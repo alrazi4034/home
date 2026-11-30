@@ -139,6 +139,16 @@ td.num, th.num { text-align: center; }
 .modal img[src*="api.qrserver.com"] { cursor: zoom-in; }
 
 .tab-link{text-decoration:none;margin-inline-start:auto;border:1px dashed currentColor;}
+/* متصدرو المعلمين — منصة التتويج */
+.tb-podium{display:flex;justify-content:center;align-items:flex-end;gap:14px;margin:10px 0 16px;padding-top:10px;background:radial-gradient(ellipse at 50% 100%,rgba(247,201,72,.15),transparent 70%)}
+.tb-pod{flex:0 1 200px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:3px}
+.tb-medal{font-size:32px}.tb-pod-1 .tb-medal{font-size:42px}
+.tb-name{font-weight:900;font-size:15px}.tb-pod-1 .tb-name{font-size:17px;color:var(--accent)}
+.tb-pts{font-weight:900;color:var(--star,#f7c948)}
+.tb-step{width:100%;margin-top:6px;border-radius:12px 12px 0 0;font-size:26px;font-weight:900;color:rgba(26,21,48,.75);padding-top:6px}
+.tb-pod-1 .tb-step{height:100px;background:linear-gradient(180deg,#ffd84d,#e6a100)}
+.tb-pod-2 .tb-step{height:74px;background:linear-gradient(180deg,#e3e7ef,#a9b1c3)}
+.tb-pod-3 .tb-step{height:54px;background:linear-gradient(180deg,#e8ab72,#b5651d)}
 
 </style>
 </head>
@@ -205,6 +215,7 @@ td.num, th.num { text-align: center; }
   <button class="tab" data-tab="sessions" onclick="showTab('sessions')">🗓️ الحصص والإدخالات</button>
   <button class="tab" data-tab="students" onclick="showTab('students')">👨‍🎓 الطلاب</button>
   <button class="tab" data-tab="stars" onclick="showTab('stars')">⭐ نجوم مدرستي</button>
+  <button class="tab" data-tab="tboard" onclick="showTab('tboard')">🏅 متصدرو المعلمين</button>
   <button class="tab" data-tab="quality" onclick="showTab('quality')">🧹 جودة البيانات <span class="badge" id="qBadge"></span></button>
   <a class="tab tab-link" href="attendance.html" title="متابعة الغياب ونواقص الإدخال — يقرأ الفورم وملفات نجوم مدرستي وسجل الغياب">📋 برنامج متابعة الغياب ↗</a>
 </nav>
@@ -216,6 +227,7 @@ td.num, th.num { text-align: center; }
   <section class="page" id="page-sessions"></section>
   <section class="page" id="page-students"></section>
   <section class="page" id="page-stars"></section>
+  <section class="page" id="page-tboard"></section>
   <section class="page" id="page-quality"></section>
   <div class="empty" id="emptyState">
     <div style="font-size:42px">🔗</div>
@@ -2909,6 +2921,148 @@ const STARS = (() => {
 })();
 
 </script>
+<script>/* ===== nojoom/shared/teacher-score.js ===== */
+/* teacher-score.js — نقاط نشاط المعلم في نجوم مدرستي (مشترك بين برنامج المعلم ولوحة التحكم)
+   كل حصة حضور محفوظة = 10 · كل ملاحظة مسجّلة = 3 · كل مشاركة = 1 · كل درجة تُدخل في تقييم = 1
+   data = ملف المعلم (نفس شكل state: classes / assessments) ، from/to = تاريخ ISO أو فارغ = الكل */
+(function () {
+  const PTS = { session: 10, note: 3, part: 1, grade: 1 };
+  function iso(v) {
+    const t = String(v || ''); let m = t.match(/(\d{4})-(\d{1,2})-(\d{1,2})/);
+    if (m) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+    m = t.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/); return m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : '';
+  }
+  function teacherScore(data, from, to) {
+    const inR = d => !!d && (!from || d >= from) && (!to || d <= to);
+    const all = !from && !to;
+    const r = { sessions: 0, notes: 0, posNotes: 0, negNotes: 0, parts: 0, grades: 0, points: 0, days: new Set(), classes: new Set() };
+    const classes = (data && data.classes) || [];
+    classes.forEach(c => {
+      (c._savedDates || []).forEach(d0 => {
+        const d = iso(d0); if (!inR(d) && !all) return;
+        const per = ((c._savedPeriods || {})[d0] || (c._savedPeriods || {})[d] || []).length || 1;
+        r.sessions += per; r.days.add(d); r.classes.add(c.name);
+      });
+      (c.students || []).forEach(s => {
+        (s.behaviorNotes || []).forEach(n => {
+          const d = iso(n.isoDate || n.date); if (!all && !inR(d)) return;
+          r.notes++; if (/neg|سلب/.test(n.type || '')) r.negNotes++; else r.posNotes++;
+        });
+        (s.pointsLog || []).forEach(e => { if (e.type === 'participation' && (+e.pts > 0) && (all || inR(iso(e.date)))) r.parts += +e.pts; });
+        Object.entries(s._dailyPart || {}).forEach(([d, n]) => { if (+n > 0 && (all || inR(iso(d)))) r.parts += +n; });
+      });
+    });
+    const ids = new Set(); classes.forEach(c => (c.students || []).forEach(s => ids.add(String(s.id))));
+    ((data && data.assessments) || []).forEach(a => {
+      const d0 = iso(a.date) || (+a.id > 1e12 ? new Date(+a.id).toISOString().slice(0, 10) : '');
+      Object.entries(a.scores || {}).forEach(([sid, v]) => {
+        if (v === '' || v == null || isNaN(parseFloat(v)) || (ids.size && !ids.has(String(sid)))) return;
+        const d = iso((a.scoreDates || {})[sid]) || d0;
+        if (all || inR(d)) r.grades++;
+      });
+    });
+    r.points = r.sessions * PTS.session + r.notes * PTS.note + r.parts * PTS.part + r.grades * PTS.grade;
+    r.days = r.days.size; r.classes = [...r.classes];
+    return r;
+  }
+  window.TEACHER_PTS = PTS;
+  window.teacherScore = teacherScore;
+})();
+
+</script>
+<script>/* ===== nojoom/dashboard/js/10-teacher-board.js ===== */
+/* 10-teacher-board.js — متصدرو المعلمين: نقاط نشاط كل معلم في نجوم مدرستي + شهادات تقدير
+   حصة حضور = 10 · ملاحظة = 3 · مشاركة = 1 · درجة تقييم = 1 (الحساب في shared/teacher-score.js) */
+let TB_WEEK = null;   // null = الكل ، وإلا {n, from, to}
+
+function tbWeeks() {
+  const term = typeof currentTerm === 'function' ? currentTerm() : null;
+  const today = todayISO();
+  if (term && term.weeks && term.weeks.length) {
+    return term.weeks.map((st, i) => ({ n: i + 1, from: st, to: addDays(st, 6) })).filter(w => w.from <= today);
+  }
+  // بلا ملف مركزي: آخر 8 أسابيع تبدأ بالأحد
+  const d = new Date(today + 'T00:00:00Z'); const sun = addDays(today, -d.getUTCDay());
+  return Array.from({ length: 8 }, (_, k) => ({ n: 8 - k, from: addDays(sun, -7 * (7 - k)), to: addDays(sun, -7 * (7 - k) + 6), rel: true }));
+}
+function tbSetWeek(n) {
+  TB_WEEK = n == null ? null : tbWeeks().find(w => w.n === n) || null;
+  renderTeacherBoard();
+}
+function tbRows() {
+  return MODEL.files.teachers.map(t => {
+    const sc = teacherScore(t.raw, TB_WEEK ? TB_WEEK.from : '', TB_WEEK ? TB_WEEK.to : '');
+    return { t, sc };
+  }).sort((a, b) => b.sc.points - a.sc.points);
+}
+function renderTeacherBoard() {
+  const el = document.getElementById('page-tboard'); if (!el) return;
+  if (!MODEL || !MODEL.files.teachers.length) {
+    el.innerHTML = `<div class="card"><h3>🏅 متصدرو المعلمين</h3><div class="muted">اربط «مجلد ملفات المعلمين» لعرض نقاط نشاط المعلمين.</div></div>`;
+    return;
+  }
+  const weeks = tbWeeks(), rows = tbRows(), P = window.TEACHER_PTS;
+  const lbl = TB_WEEK ? `الأسبوع ${TB_WEEK.n} (${TB_WEEK.from} ← ${TB_WEEK.to})` : 'كل الفترة';
+  const M = ['🥇', '🥈', '🥉'], order = [1, 0, 2];
+  const pod = `<div class="tb-podium">${order.filter(i => rows[i]).map(i => { const r = rows[i]; return `
+      <div class="tb-pod tb-pod-${i + 1}"><div class="tb-medal">${M[i]}</div><div class="tb-name">${esc(r.t.name)}</div>
+        <div class="muted" style="font-size:11.5px">${esc(r.t.subject || '')}</div><div class="tb-pts">⭐ ${r.sc.points.toLocaleString('ar')}</div>
+        <button class="btn sm" onclick="tbCert(${i})">📜 شهادة</button><div class="tb-step">${i + 1}</div></div>`; }).join('')}</div>`;
+  el.innerHTML = `
+    <div class="card"><h3>🏅 متصدرو المعلمين <span class="hint">${esc(lbl)}</span>
+        <button class="btn sm primary" style="margin-inline-start:auto" onclick="tbCertAll()">📜 شهادات الثلاثة الأوائل</button></h3>
+      <div class="chips" style="margin-bottom:10px"><button class="chip ${!TB_WEEK ? 'on' : ''}" onclick="tbSetWeek(null)">الكل</button>
+        ${weeks.map(w => `<button class="chip ${TB_WEEK && TB_WEEK.n === w.n ? 'on' : ''}" onclick="tbSetWeek(${w.n})" title="${w.from} ← ${w.to}">${w.rel ? 'أسبوع ' + w.from.slice(5).split('-').reverse().join('/') : 'أسبوع ' + w.n}</button>`).join('')}</div>
+      <div class="muted" style="font-size:12px;margin-bottom:6px">حصة حضور محفوظة = ${P.session} · ملاحظة = ${P.note} · مشاركة = ${P.part} · درجة تقييم = ${P.grade}</div>
+      ${pod}
+      ${sortableTable('tblTBoard', [{ t: '#', num: 1 }, { t: 'المعلم' }, { t: 'المادة' }, { t: 'حصص', num: 1 }, { t: 'ملاحظات', num: 1 }, { t: 'مشاركات', num: 1 }, { t: 'درجات', num: 1 }, { t: 'النقاط', num: 1 }, { t: 'شهادة' }],
+        rows.map((r, i) => `<tr><td class="num">${i < 3 ? M[i] : i + 1}</td><td><b>${esc(r.t.name)}</b></td><td>${esc(r.t.subject || '')}</td>
+          <td class="num">${r.sc.sessions}</td><td class="num">${r.sc.notes}</td><td class="num">${r.sc.parts}</td><td class="num">${r.sc.grades}</td>
+          <td class="num" style="color:var(--star);font-weight:900">${r.sc.points.toLocaleString('ar')}</td>
+          <td><button class="btn sm" onclick="tbCert(${i})">📜</button></td></tr>`))}
+    </div>`;
+}
+
+/* ---------- شهادة تقدير للمعلم ---------- */
+function tbCertHTML(r, rank) {
+  const s = MODEL.central.school || {};
+  const rk = ['المركز الأول', 'المركز الثاني', 'المركز الثالث'][rank] || `المركز ${rank + 1}`;
+  const per = TB_WEEK ? `خلال الأسبوع ${TB_WEEK.n}` : 'خلال الفترة الحالية';
+  const today = new Date().toLocaleDateString('ar-EG', { year: 'numeric', month: 'long', day: 'numeric', numberingSystem: 'latn' });
+  return `<section class="cert">
+    <div class="frame">
+      <div class="top">${esc(s.name || 'مدرسة الرازي للبنين')}</div>
+      <div class="medal">${['🥇', '🥈', '🥉'][rank] || '🏅'}</div>
+      <h1>شهادة تقدير</h1>
+      <p class="lead">تتقدّم إدارة المدرسة بخالص الشكر والتقدير إلى</p>
+      <div class="nm">${esc(r.t.name)}</div>
+      <p class="lead">${r.t.subject ? 'معلم/ة مادة ' + esc(r.t.subject) + ' — ' : ''}لحصوله/ا على <b>${rk}</b> في متصدري المعلمين على منصة «نجوم مدرستي» ${per}</p>
+      <div class="stats"><span>🗓️ ${r.sc.sessions} حصة</span><span>📝 ${r.sc.notes} ملاحظة</span><span>✋ ${r.sc.parts} مشاركة</span><span>📊 ${r.sc.grades} درجة</span><span class="p">⭐ ${r.sc.points.toLocaleString('ar')} نقطة</span></div>
+      <p class="lead">تقديراً لحرصه/ا على المتابعة اليومية ودعم الطلاب وتحفيزهم.</p>
+      <div class="sign"><div>التاريخ<br><b>${today}</b></div><div>مدير/ة المدرسة<br><b>${esc(s.principal || '')}</b></div></div>
+    </div></section>`;
+}
+function tbOpenCerts(list) {
+  const w = window.open('', '_blank'); if (!w) return toast('اسمح بالنوافذ المنبثقة لطباعة الشهادة');
+  w.document.write(`<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>شهادات تقدير المعلمين</title>
+  <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;700;900&display=swap" rel="stylesheet">
+  <style>@page{size:A4 landscape;margin:0}body{margin:0;font-family:Tajawal,sans-serif;background:#eee}
+  .cert{width:297mm;height:209mm;page-break-after:always;display:flex;align-items:center;justify-content:center;background:#fffdf5}
+  .frame{width:270mm;height:182mm;box-sizing:border-box;border:10px double #c9a227;border-radius:14px;padding:12mm 16mm;text-align:center;color:#1d2440;background:radial-gradient(circle at 50% 0,#fff6d6,#fffdf5 60%);display:flex;flex-direction:column;justify-content:center;gap:4mm}
+  .top{font-weight:900;font-size:18px;color:#7a5c00}.medal{font-size:54px;line-height:1}
+  h1{margin:0;font-size:44px;color:#b8860b;letter-spacing:2px}.lead{margin:0;font-size:19px;line-height:1.7}
+  .nm{font-size:40px;font-weight:900;color:#1d2440;border-bottom:3px solid #c9a227;display:inline-block;margin:0 auto;padding:0 20px}
+  .stats{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}.stats span{background:#fff3c4;border:1px solid #e3c25a;border-radius:20px;padding:4px 14px;font-weight:700}
+  .stats .p{background:#c9a227;color:#fff}.sign{display:flex;justify-content:space-between;margin-top:6mm;font-size:16px}
+  @media print{body{background:none}.np{display:none}}</style></head><body>
+  <div class="np" style="text-align:center;padding:10px"><button onclick="print()" style="font:700 16px Tajawal;padding:8px 24px">🖨️ طباعة / حفظ PDF</button></div>
+  ${list.map(([r, i]) => tbCertHTML(r, i)).join('')}</body></html>`);
+  w.document.close();
+}
+function tbCert(i) { const r = tbRows()[i]; if (r) tbOpenCerts([[r, i]]); }
+function tbCertAll() { tbOpenCerts(tbRows().slice(0, 3).map((r, i) => [r, i])); }
+
+</script>
 <script>/* ===== nojoom/dashboard/js/05-main.js ===== */
 /* 05-main.js — تشغيل لوحة التحكم: الفلاتر، التبويبات، الإعدادات، التصدير */
 
@@ -3002,6 +3156,7 @@ function render() {
   renderQuality(quality);
   if (typeof renderSessions === 'function') renderSessions(from, to, cls);
   if (typeof renderStudents === 'function') renderStudents(from, to, cls);
+  if (typeof renderTeacherBoard === 'function') renderTeacherBoard();
 }
 
 /* ---------- الإعدادات ---------- */

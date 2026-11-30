@@ -844,6 +844,125 @@ body:not(.light-mode) .hdr-tools .btn-ghost.btn-sm { background: rgba(255,255,25
 .header-nav { flex-wrap: wrap; }
 .header { margin-bottom: 14px; }
 
+/* ===== منصة التتويج + وضع المنافسة بين الصفوف ===== */
+.lb-mode { display:flex; background:rgba(255,255,255,0.07); border:1px solid rgba(255,255,255,0.18); border-radius:12px; padding:3px; gap:3px; }
+.lb-mode button { border:0; background:transparent; color:var(--text); font-family:inherit; font-weight:800; font-size:13px; padding:6px 12px; border-radius:9px; cursor:pointer; }
+.lb-mode button.on { background:var(--accent); color:#1a1530; }
+body.light-mode .lb-mode { background:#eef2f8; border-color:#cbd5e1; }
+.lb-podium { display:flex; justify-content:center; align-items:flex-end; gap:14px; padding:26px 12px 0; border-bottom:1px solid var(--border-color); background:radial-gradient(ellipse at 50% 100%, rgba(247,201,72,0.14), transparent 70%); }
+.lb-pod { flex:0 1 210px; display:flex; flex-direction:column; align-items:center; text-align:center; gap:3px; animation:lbRise .6s cubic-bezier(.2,1.3,.4,1) both; }
+.lb-pod-2 { animation-delay:.12s } .lb-pod-3 { animation-delay:.24s }
+@keyframes lbRise { from { transform:translateY(40px); opacity:0 } to { transform:none; opacity:1 } }
+.lb-pod-medal { font-size:30px; line-height:1 }
+.lb-pod-1 .lb-pod-medal { font-size:40px; animation:lbBob 2.4s ease-in-out infinite }
+@keyframes lbBob { 0%,100% { transform:translateY(0) } 50% { transform:translateY(-6px) } }
+.lb-pod-av { width:56px; height:56px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:24px; font-weight:900; color:#1a1530; background:linear-gradient(135deg,#d7dbe6,#a5adbf); border:3px solid rgba(255,255,255,.5); }
+.lb-pod-1 .lb-pod-av { width:70px; height:70px; font-size:30px; background:linear-gradient(135deg,#ffe066,#f4a100); box-shadow:0 0 24px rgba(247,201,72,.6); }
+.lb-pod-3 .lb-pod-av { background:linear-gradient(135deg,#e2a368,#b5651d); color:#fff; }
+.lb-pod-name { font-weight:900; font-size:15px; line-height:1.35; margin-top:4px }
+.lb-pod-1 .lb-pod-name { font-size:17px; color:var(--accent) }
+.lb-pod-sub { font-size:11.5px; color:var(--text-muted); line-height:1.5 }
+.lb-pod-pts { font-weight:900; font-size:16px; color:var(--accent) }
+.lb-pod .btn { margin-top:2px }
+.lb-pod-step { width:100%; margin-top:8px; border-radius:12px 12px 0 0; display:flex; align-items:flex-start; justify-content:center; padding-top:8px; font-size:28px; font-weight:900; color:rgba(26,21,48,.75) }
+.lb-pod-1 .lb-pod-step { height:110px; background:linear-gradient(180deg,#ffd84d,#e6a100) }
+.lb-pod-2 .lb-pod-step { height:80px; background:linear-gradient(180deg,#e3e7ef,#a9b1c3) }
+.lb-pod-3 .lb-pod-step { height:58px; background:linear-gradient(180deg,#e8ab72,#b5651d) }
+@media (max-width:600px) { .lb-podium { gap:6px; padding-top:18px } .lb-pod-name { font-size:13px } .lb-pod-1 .lb-pod-name { font-size:14px } .lb-pod-av { width:44px; height:44px; font-size:19px } .lb-pod-1 .lb-pod-av { width:54px; height:54px } }
+body:not(.light-mode) .tab-btn.active { background: linear-gradient(135deg, var(--accent), #ff9f43); color: #1a1530; }
+/* ===== تقرير اليوم ===== */
+.modal.dr-modal { max-width: 920px; width: 96vw; }
+.dr-bar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:12px; }
+.dr-ks { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:10px; }
+.dr-k { flex:1 1 110px; border:2px solid; border-radius:12px; padding:8px; display:flex; flex-direction:column; align-items:center; gap:2px; background:rgba(255,255,255,0.04); }
+.dr-k b { font-size:22px; font-weight:900; } .dr-k span { font-size:12px; color:var(--text-muted); text-align:center; }
+.dr-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:10px; }
+.dr-sec { border:1px solid var(--border-color); border-radius:12px; padding:10px 12px; margin-top:10px; background:rgba(255,255,255,0.03); }
+.dr-sec h4 { margin:0 0 6px; font-size:14px; }
+.dr-ul { margin:0; padding-right:18px; line-height:1.9; font-size:13.5px; max-height:220px; overflow:auto; }
+.dr-ul small { color:var(--text-muted); }
+.dr-empty { font-size:13px; color:var(--text-muted); }
+.dr-note { font-size:11.5px; color:var(--text-muted); margin-top:10px; }
+/* ===== التقارير: ترتيب + منبثقة الملاحظات ===== */
+.rep-sort { display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin:0 0 10px; }
+.rep-sort > span:first-child { font-size:12.5px; color:var(--text-muted); font-weight:700; }
+.rep-count { margin-inline-start:auto; font-size:12px; color:var(--text-muted); }
+.rep-rank { min-width:22px; text-align:center; font-weight:900; color:var(--text-muted); font-size:13px; }
+.rep-cls { font-size:11px; font-weight:800; padding:1px 7px; border-radius:8px; background:rgba(247,201,72,0.15); color:var(--accent); margin-inline-start:4px; }
+.rep-nlink { cursor:pointer; text-decoration:underline dotted; text-underline-offset:3px; padding:0 3px; border-radius:5px; }
+.rep-nlink:hover { background:rgba(255,255,255,0.12); }
+table.rep-notes { width:100%; border-collapse:collapse; font-size:13.5px; }
+table.rep-notes th { text-align:right; font-size:12px; color:var(--text-muted); padding:6px; border-bottom:1px solid var(--border-color); position:sticky; top:0; background:var(--surface); }
+table.rep-notes td { padding:7px 6px; border-bottom:1px solid var(--border-color); vertical-align:top; }
+/* ===== تقرير الطالب: الملخص والمقارنة والخط الزمني ===== */
+.si-summary { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:10px; margin-bottom:12px; }
+.si-sum-i { display:flex; align-items:center; gap:12px; background:var(--surface2); border:1px solid rgba(247,201,72,0.22); border-radius:14px; padding:12px 14px; }
+.si-sum-i b { display:block; font-size:15px; } .si-sum-i span { font-size:12px; color:var(--text-muted); }
+.si-big { font-size:30px; font-weight:900; color:var(--accent); min-width:46px; text-align:center; }
+.si-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:10px; }
+.si-card { background:var(--surface2); border:1px solid var(--border-color); border-radius:12px; padding:12px 14px; margin-bottom:12px; }
+.si-card h4 { margin:0 0 8px; font-size:14px; } .si-card h4 small { color:var(--text-muted); font-weight:600; }
+.si-card ul { margin:0; padding-right:18px; line-height:1.9; font-size:13.5px; }
+.si-empty { font-size:12.5px; color:var(--text-muted); }
+.si-legend { display:flex; gap:14px; font-size:12px; color:var(--text-muted); margin-bottom:6px; }
+.si-legend i { display:inline-block; width:12px; height:8px; border-radius:3px; margin-inline-end:4px; }
+.si-cmp { display:flex; align-items:center; gap:10px; padding:5px 0; border-top:1px solid var(--border-color); }
+.si-cmp-l { width:170px; font-size:13px; font-weight:700; flex-shrink:0; }
+.si-cmp-l small { display:block; font-size:11.5px; font-weight:600; color:var(--text-muted); }
+.si-cmp-b { flex:1; display:flex; flex-direction:column; gap:3px; }
+.si-bar { position:relative; height:14px; background:rgba(255,255,255,0.06); border-radius:7px; overflow:hidden; }
+.si-bar i { position:absolute; inset:0 auto 0 0; border-radius:7px; } body[dir=rtl] .si-bar i, html[dir=rtl] .si-bar i { inset:0 0 0 auto; }
+.si-bar { height:12px; } .si-bar.si-avg { height:8px; } .si-bar.si-avg i { background:rgba(160,170,200,.55); }
+.si-bar b { position:relative; font-size:10.5px; padding:0 6px; line-height:14px; color:var(--text); }
+.si-bar.si-avg b { line-height:9px; font-size:9px; color:var(--text-muted); }
+.si-tl-head { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px; }
+.si-tl { max-height:420px; overflow:auto; }
+.si-tl-row { display:flex; gap:10px; align-items:flex-start; padding:7px 4px; border-bottom:1px solid var(--border-color); }
+.si-tl-row.abs { background:rgba(255,107,107,0.06); }
+.si-tl-d { width:96px; flex-shrink:0; font-size:12.5px; font-weight:800; color:var(--text-muted); padding-top:3px; }
+.si-tl-c { display:flex; flex-wrap:wrap; gap:5px; }
+.si-chip { font-size:12px; padding:3px 9px; border-radius:20px; border:1px solid; font-weight:700; }
+.si-chip.ok { color:var(--present); border-color:rgba(78,205,196,.4); background:rgba(78,205,196,.08); }
+.si-chip.bad { color:var(--absent); border-color:rgba(255,107,107,.4); background:rgba(255,107,107,.08); }
+.si-chip.warn { color:#ffb347; border-color:rgba(255,179,71,.4); background:rgba(255,179,71,.08); }
+.si-chip.part { color:#a29bfe; border-color:rgba(162,155,254,.45); background:rgba(162,155,254,.08); }
+.si-chip.grade { color:#5fd8e8; border-color:rgba(95,216,232,.4); background:rgba(95,216,232,.08); }
+.si-plog { margin-top:8px; padding:8px 10px; border-radius:10px; background:rgba(255,255,255,0.04); border:1px dashed var(--border-color); }
+.si-plog ul { margin:0 0 6px; padding-right:18px; font-size:12.5px; line-height:1.9; }
+.si-padd { display:flex; gap:6px; flex-wrap:wrap; } .si-padd .input:first-child { flex:1; min-width:200px; } .si-padd input[type=date] { max-width:150px; }
+.si-st { font-size:11px; padding:1px 7px; border-radius:8px; font-weight:800; }
+.si-st-open { background:rgba(255,179,71,.18); color:#ffb347; } .si-st-done { background:rgba(78,205,196,.18); color:var(--present); } .si-st-closed { background:rgba(160,170,200,.18); color:var(--text-muted); }
+.si-x { border:0; background:none; cursor:pointer; font-size:12px; opacity:.7; padding:0 3px; }
+@media (max-width:600px) { .si-cmp-l { width:110px; font-size:12px; } .si-tl-d { width:72px; } }
+/* ===== الإحصائيات (هيكلة جديدة) ===== */
+.st2-title { font-size:18px; font-weight:900; margin:4px 0 10px; } .st2-title small { font-size:12.5px; color:var(--text-muted); font-weight:600; margin-inline-start:6px; }
+.st2-kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:10px; }
+.st2-k { background:var(--surface); border:1px solid var(--border-color); border-radius:14px; padding:12px; text-align:center; display:flex; flex-direction:column; align-items:center; gap:3px; }
+.st2-k-ic { font-size:22px; } .st2-k-v { font-size:28px; font-weight:900; } .st2-k-l { font-size:13px; font-weight:700; color:var(--text-muted); } .st2-k-s { font-size:11.5px; color:var(--text-muted); }
+.st2-d { font-size:12px; font-weight:800; white-space:nowrap; } .st2-d.up { color:var(--present); } .st2-d.down { color:var(--absent); } .st2-d.same, .st2-d.na { color:var(--text-muted); font-weight:600; }
+.st2-note { font-size:11.5px; color:var(--text-muted); margin:8px 2px 14px; }
+.st2-sec { padding:14px 16px; margin-bottom:14px; } .st2-h { font-size:16px; font-weight:900; margin-bottom:10px; }
+.st2-tw { overflow-x:auto; } table.st2-t { width:100%; border-collapse:collapse; font-size:13.5px; min-width:640px; }
+.st2-t th { font-size:12px; color:var(--text-muted); padding:8px 6px; border-bottom:2px solid var(--border-color); text-align:center; }
+.st2-t td { padding:8px 6px; border-bottom:1px solid var(--border-color); text-align:center; vertical-align:middle; }
+.st2-t td b { display:block; font-size:16px; } .st2-t td.hi { background:rgba(78,205,196,0.12); } .st2-t td.lo { background:rgba(255,107,107,0.10); }
+.st2-cn { text-align:right !important; font-weight:900; font-size:15px; } .st2-cn small { display:block; font-size:11px; color:var(--text-muted); font-weight:600; }
+.st2-v { font-weight:900; padding:4px 10px; border-radius:20px; white-space:nowrap; font-size:13px; }
+.st2-v.up { background:rgba(78,205,196,0.15); color:var(--present); } .st2-v.down { background:rgba(255,107,107,0.15); color:var(--absent); } .st2-v.same, .st2-v.na { background:rgba(255,255,255,0.07); color:var(--text-muted); }
+.st2-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:12px; }
+.st2-c { background:var(--surface2); border:1px solid var(--border-color); border-radius:12px; padding:12px; } .st2-c h4 { margin:0 0 8px; font-size:14px; }
+.st2-ol { margin:0; padding-right:20px; font-size:13.5px; line-height:1.7; } .st2-ol li { margin-bottom:8px; }
+.st2-n { font-size:12px; font-weight:900; padding:0 8px; border-radius:10px; } .st2-n.bad { background:rgba(255,107,107,0.18); color:var(--absent); } .st2-n.ok { background:rgba(78,205,196,0.18); color:var(--present); }
+.st2-act { font-size:12px; color:var(--text-muted); margin-top:2px; } .st2-empty { font-size:13px; color:var(--text-muted); }
+.st2-sps { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:10px; }
+.st2-sp { background:var(--surface2); border:1px solid var(--border-color); border-radius:12px; padding:10px 12px; }
+.st2-sp-h { display:flex; justify-content:space-between; font-size:13.5px; } .st2-sp-h span { font-weight:900; font-size:18px; } .st2-sp-f { font-size:11.5px; color:var(--text-muted); }
+.st2-legend { display:flex; flex-wrap:wrap; gap:12px; font-size:12px; color:var(--text-muted); margin-bottom:8px; } .st2-legend i { display:inline-block; width:12px; height:10px; border-radius:3px; margin-inline-end:4px; }
+.st2-lv { display:flex; align-items:center; gap:10px; padding:5px 0; } .st2-lv-n { width:60px; font-weight:900; }
+.st2-lv-b { flex:1; display:flex; height:22px; border-radius:8px; overflow:hidden; background:rgba(255,255,255,0.05); }
+.st2-lv-b i { display:flex; align-items:center; justify-content:center; font-style:normal; font-size:11.5px; font-weight:900; color:#1a1530; }
+.st2-lv-m { width:90px; text-align:left; }
+
 </style>
 </head>
 <body>
@@ -874,7 +993,7 @@ body:not(.light-mode) .hdr-tools .btn-ghost.btn-sm { background: rgba(255,255,25
         <!-- السطر الأول: العنوان فقط -->
         <h1 style="font-size:28px;font-weight:900;background:linear-gradient(135deg,#ffd700 0%,#ffb347 40%,#ff8c00 100%);-webkit-background-clip:text;-webkit-text-fill-color:transparent;line-height:1.3;margin:0 0 1px 0;padding-bottom:3px;letter-spacing:1px;font-family:'Tajawal',sans-serif;overflow:visible;display:inline-block">نجوم مدرستي</h1>
         <!-- السطر الثاني: وصف مختصر -->
-        <p style="font-size:11px;color:#c9cfe3;margin:0 0 4px 0;letter-spacing:0.3px;font-weight:600">حضور · مشاركة · تقييم · تحفيز <span id="njVer" style="background:#f7c948;color:#222;border-radius:6px;padding:0 6px;font-size:10px">إصدار 30/11</span></p>
+        <p style="font-size:11px;color:#c9cfe3;margin:0 0 4px 0;letter-spacing:0.3px;font-weight:600">حضور · مشاركة · تقييم · تحفيز <span id="njVer" style="background:#f7c948;color:#222;border-radius:6px;padding:0 6px;font-size:10px">إصدار 30/11د</span></p>
         <!-- السطر الثالث: المادة | المعلم | المدرسة بتنسيق مميز -->
         <div id="school-info-bar" style="display:flex;align-items:center;gap:0;flex-wrap:wrap;cursor:pointer" onclick="editSubjectInfo()" title="اضغط للتعديل">
           <span id="subject-title" style="display:none"></span>
@@ -959,11 +1078,14 @@ body:not(.light-mode) .hdr-tools .btn-ghost.btn-sm { background: rgba(255,255,25
         <button onclick="openStarsLists()" class="btn btn-primary btn-sm" title="نجوم اليوم / الأسبوع / الفصل — طباعة و Excel">🌟 قوائم النجوم</button>
         <button onclick="openPointsToGrades()" class="btn btn-ghost btn-sm" title="تحويل النقاط إلى درجات من 100 بشروط">📝 النقاط ← درجات</button>
         <button onclick="openMarsadReview()" class="btn btn-ghost btn-sm" title="مراجعة بنود مرصاد المقترحة لكل طالب ثم تصدير ملف مرصاد">🧭 مراجعة مرصاد</button>
-        <button onclick="toggleLbFilterPanel()" class="btn btn-ghost btn-sm" id="lb-filter-btn">🔽 تصفية الصفوف</button>
-        <span id="lb-filter-summary" style="font-size:12px;color:var(--text-muted)">جميع الصفوف</span>
       </div>
     </div>
-    <div id="lb-filter-panel" style="display:none;padding:12px 16px;border-bottom:1px solid var(--border-color);flex-wrap:wrap;gap:8px"></div>
+    <!-- الصفوف: ظاهرة دائماً مع اختيار متعدد + وضع المنافسة بين الصفوف -->
+    <div id="lb-class-bar" style="padding:10px 16px;border-bottom:1px solid var(--border-color);display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+      <div class="lb-mode" id="lb-mode"></div>
+      <span style="font-size:12px;color:var(--text-muted);font-weight:700">🏫 الصفوف:</span>
+      <div id="lb-class-chips" style="display:flex;gap:6px;flex-wrap:wrap;flex:1"></div>
+    </div>
     <!-- فلتر الأسابيع -->
     <div id="lb-week-bar" style="padding:10px 16px;border-bottom:1px solid var(--border-color);display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-height:42px">
       <span style="font-size:12px;color:var(--text-muted);font-weight:600;flex-shrink:0">📅 الأسابيع:</span>
@@ -1007,6 +1129,7 @@ body:not(.light-mode) .hdr-tools .btn-ghost.btn-sm { background: rgba(255,255,25
     <div class="card-header">
       <div class="card-title">📊 تقارير الطلاب</div>
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <button class="btn btn-primary btn-sm" onclick="openDailyReport()" title="أهم ما أنجزته في المنصة اليوم: الحصص، الغياب، المشاركات، الملاحظات، الدرجات ونقاطك">📅 تقرير اليوم</button>
         <div id="report-class-filter" style="display:flex;gap:7px;flex-wrap:wrap"></div>
 
       </div>
@@ -1087,7 +1210,7 @@ body:not(.light-mode) .hdr-tools .btn-ghost.btn-sm { background: rgba(255,255,25
   <div style="margin-bottom:16px;display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:12px">
     <div>
       <div class="card-title" style="font-size:20px;margin-bottom:4px">📈 لوحة الإحصائيات العامة</div>
-      <div style="font-size:13px;color:var(--text-muted)">ملخص أداء الصفوف — الحضور والمشاركات والتقييمات والملاحظات</div>
+      <div style="font-size:13px;color:var(--text-muted)">أرقام الأسبوع المختار مقارنة بالأسبوع الذي قبله — لكل صف: تحسّن أم تراجع</div>
     </div>
   </div>
   <!-- فلاتر الإحصائيات -->
@@ -1100,7 +1223,7 @@ body:not(.light-mode) .hdr-tools .btn-ghost.btn-sm { background: rgba(255,255,25
       </div>
       <!-- فلتر الأسابيع -->
       <div>
-        <div style="font-size:11px;font-weight:700;color:var(--text-muted);margin-bottom:6px">📅 الأسابيع</div>
+        <div style="font-size:11px;font-weight:700;color:var(--text-muted);margin-bottom:6px">📅 الأسبوع المعروض (يُقارن بالأسبوع السابق)</div>
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
           <div id="stats-week-buttons" style="display:flex;gap:6px;flex-wrap:wrap;flex:1"></div>
           <button id="stats-multi-btn" onclick="toggleStatsMultiWeek()"
@@ -1262,6 +1385,7 @@ function load() {
         if (ss._dailyPart)   st._dailyPart   = ss._dailyPart;
         if (ss._dailyDeduct) st._dailyDeduct = ss._dailyDeduct;
         if (ss.deductReasons) st.deductReasons = ss.deductReasons;     // أسباب الخصم (لمرصاد)
+        if (Array.isArray(ss.remedialLog)) st.remedialLog = ss.remedialLog;   // إجراءات الخطط العلاجية
         if (Array.isArray(ss._mPart)) st._mPart = ss._mPart;            // علامات الدمج
         if (Array.isArray(ss._mBonus)) st._mBonus = ss._mBonus;
         if (ss.sid) st.sid = ss.sid;
@@ -1322,7 +1446,7 @@ function load() {
               pointsLog: ss.pointsLog||[],
               _dailyPart: ss._dailyPart||{},
               _dailyDeduct: ss._dailyDeduct||{},
-              deductReasons: ss.deductReasons||[],
+              deductReasons: ss.deductReasons||[], remedialLog: ss.remedialLog||[],
               _mPart: ss._mPart||[], _mBonus: ss._mBonus||[],
               _manualBonus: ss._manualBonus !== undefined ? ss._manualBonus
                 : (ss._bonusPoints !== undefined
@@ -1925,7 +2049,7 @@ function toggleLang() {
 function syncActiveClassToPages() {
   const id = state.activeClass;
   if (!id || !state.classes.some(c => c.id === id)) return;
-  if (typeof reportActiveClass !== 'undefined' && reportActiveClass !== id) { reportActiveClass = id; reportActiveStudent = null; }
+  if (typeof reportActiveClass !== 'undefined' && reportActiveClass !== id) { reportActiveClass = id; reportActiveStudent = null; if (typeof repClasses !== 'undefined' && repClasses.size === 1) repClasses = new Set([id]); }
   if (typeof absenceClassId !== 'undefined') absenceClassId = id;
 }
 function showPage(page, btn) {
@@ -3836,112 +3960,90 @@ function toggleLbMultiWeek() {
   updateLeaderboard();
 }
 
-function toggleLbFilterPanel() {
-  const panel = document.getElementById('lb-filter-panel');
-  const isVisible = panel.style.display !== 'none';
-  panel.style.display = isVisible ? 'none' : 'flex';
-  if (!isVisible) renderLbFilterPanel();
+let lbMode = 'students';   // students | classes
+function lbSetMode(m) { lbMode = m; updateLeaderboard(); }
+function renderLbClassChips() {
+  const box = document.getElementById('lb-class-chips'); if (!box) return;
+  const none = lbSelectedClasses.size === 0;
+  box.innerHTML = `<button onclick="lbSelectAll()" class="flt-btn ${none ? 'flt-btn-on' : ''}">الكل</button>` +
+    state.classes.map(c => `<button onclick="lbToggleClass(${JSON.stringify(c.id).replace(/"/g, '&quot;')})" class="flt-btn ${lbSelectedClasses.has(c.id) ? 'flt-btn-on' : ''}">${escapeHtml(c.name)}</button>`).join('');
+  const md = document.getElementById('lb-mode');
+  if (md) md.innerHTML = `<button class="${lbMode === 'students' ? 'on' : ''}" onclick="lbSetMode('students')">👤 الطلاب</button><button class="${lbMode === 'classes' ? 'on' : ''}" onclick="lbSetMode('classes')" title="مجموع نقاط كل صف — منافسة بين الصفوف">🏫 الصفوف المتصدرة</button>`;
 }
-
-function renderLbFilterPanel() {
-  const panel = document.getElementById('lb-filter-panel');
-  if (!panel) return;
-  panel.innerHTML = `
-    <button onclick="lbSelectAll()" class="btn btn-sm ${lbSelectedClasses.size===0?'btn-primary':'btn-ghost'}">الكل</button>
-    ${state.classes.map(cls => `
-      <button onclick="lbToggleClass(${cls.id})" class="btn btn-sm ${lbSelectedClasses.has(cls.id)?'btn-primary':'btn-ghost'}">
-        ${cls.name}
-      </button>`).join('')}
-  `;
-}
-
-function lbSelectAll() {
-  lbSelectedClasses.clear();
-  renderLbFilterPanel();
-  updateLeaderboard();
-}
-
+function escapeHtml(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function lbSelectAll() { lbSelectedClasses.clear(); updateLeaderboard(); }
 function lbToggleClass(id) {
-  if (lbSelectedClasses.has(id)) lbSelectedClasses.delete(id);
-  else lbSelectedClasses.add(id);
-  renderLbFilterPanel();
+  if (lbSelectedClasses.has(id)) lbSelectedClasses.delete(id); else lbSelectedClasses.add(id);
+  if (lbSelectedClasses.size === state.classes.length) lbSelectedClasses.clear();
   updateLeaderboard();
+}
+
+function lbPodium(items) {   // items: [{title, sub, pts, avatar, extra}] — أول 3 على منصة التتويج (الترتيب 2-1-3)
+  const M = ['🥇', '🥈', '🥉'], order = [1, 0, 2];
+  return `<div class="lb-podium">${order.filter(i => items[i]).map(i => { const it = items[i]; return `
+    <div class="lb-pod lb-pod-${i + 1}">
+      <div class="lb-pod-medal">${M[i]}</div>
+      <div class="lb-pod-av">${it.avatar}</div>
+      <div class="lb-pod-name">${escapeHtml(it.title)}</div>
+      <div class="lb-pod-sub">${it.sub}</div>
+      <div class="lb-pod-pts">⭐ ${it.pts}</div>
+      ${it.extra || ''}
+      <div class="lb-pod-step"><span>${i + 1}</span></div>
+    </div>`; }).join('')}</div>`;
 }
 
 function updateLeaderboard() {
-  const summary = document.getElementById('lb-filter-summary');
-  if (summary) {
-    summary.textContent = lbSelectedClasses.size === 0
-      ? 'جميع الصفوف'
-      : [...lbSelectedClasses].map(id => state.classes.find(c=>c.id===id)?.name).filter(Boolean).join('، ');
-  }
-
+  renderLbClassChips();
+  const W = lbSelectedWeeks.size > 0 ? lbSelectedWeeks : null;
+  const classes = state.classes.filter(c => lbSelectedClasses.size === 0 || lbSelectedClasses.has(c.id));
   let all = [];
-  state.classes.forEach(cls => {
-    if (lbSelectedClasses.size === 0 || lbSelectedClasses.has(cls.id)) {
-      cls.students.forEach(s => all.push({ ...s, className: cls.name }));
-    }
-  });
-  // احسب النقاط حسب الأسابيع المحددة
-  all = all.map(s => ({
-    ...s,
-    _displayPoints: getPointsForWeeks(s, lbSelectedWeeks.size > 0 ? lbSelectedWeeks : null)
-  }));
-  all.sort((a,b) => b._displayPoints - a._displayPoints);
-  const max = all[0]?._displayPoints || 1;
-  const weekLabel = lbSelectedWeeks.size === 0 ? '' : ` (${lbSelectedWeeks.size===1?'أسبوع '+[...lbSelectedWeeks][0]:lbSelectedWeeks.size+' أسابيع'})`;
+  classes.forEach(cls => cls.students.forEach(s => all.push({ s, cls, pts: W ? getPointsForWeeks(s, W) : (s.points || 0) })));   // الطالب الأصلي (لا نسخة) ليُحسب أسبوعياً بشكل صحيح
+  all.sort((a, b) => b.pts - a.pts);
+  const weekLabel = !W ? '' : ` (${W.size === 1 ? 'أسبوع ' + [...W][0] : W.size + ' أسابيع'})`;
   document.getElementById('stat-count').textContent = all.length;
-  document.getElementById('stat-top').textContent = (all[0]?._displayPoints || 0) + weekLabel;
-  document.getElementById('stat-avg').textContent = all.length ? Math.round(all.reduce((s,x) => s+x._displayPoints,0)/all.length) : 0;
+  document.getElementById('stat-top').textContent = (all[0]?.pts || 0) + weekLabel;
+  document.getElementById('stat-avg').textContent = all.length ? Math.round(all.reduce((n, x) => n + x.pts, 0) / all.length) : 0;
   renderLbWeekButtons();
 
   const list = document.getElementById('leaderboard-list');
   if (!list) return;
   if (!all.length) { list.innerHTML = `<div class="empty-state"><div class="icon">🏆</div><p>لا يوجد طلاب</p></div>`; return; }
 
-  list.innerHTML = all.map((s, i) => {
-    const rankClass = i===0?'rank-1':i===1?'rank-2':i===2?'rank-3':'rank-other';
-    const rankIcon  = i===0?'🥇':i===1?'🥈':i===2?'🥉':i+1;
-    const rowClass  = i===0?'leader-row leader-row-1':i===1?'leader-row leader-row-2':i===2?'leader-row leader-row-3':'leader-row';
-    const nameClass = i<3 ? `leader-name-top leader-name-${i+1}` : '';
-    const pct = max > 0 ? Math.round((s.points/max)*100) : 0;
-    const barColor = i===0?'linear-gradient(90deg,#ffd700,#ff9f43)':i===1?'linear-gradient(90deg,#c0c0c0,#a0a0a0)':i===2?'linear-gradient(90deg,#cd7f32,#b5651d)':'linear-gradient(90deg,var(--accent),#ff9f43)';
-    const specialBadge = i===0 ? `<span style="font-size:10px;background:rgba(255,215,0,0.2);color:#ffd700;border:1px solid rgba(255,215,0,0.4);border-radius:8px;padding:1px 6px;margin-right:5px">المتصدر 🌟</span>` :
-                         i===1 ? `<span style="font-size:10px;background:rgba(192,192,192,0.15);color:var(--text-muted);border:1px solid rgba(192,192,192,0.3);border-radius:8px;padding:1px 6px;margin-right:5px">المركز الثاني</span>` :
-                         i===2 ? `<span style="font-size:10px;background:rgba(205,127,50,0.15);color:#cd7f32;border:1px solid rgba(205,127,50,0.3);border-radius:8px;padding:1px 6px;margin-right:5px">المركز الثالث</span>` : '';
-    const avatarStyle = i===0?'width:44px;height:44px;font-size:18px;background:linear-gradient(135deg,#ffd700,#ff9f43);color:#1a1530;border:2px solid rgba(255,215,0,0.5)':
-                        i===1?'background:linear-gradient(135deg,#a0a0a0,#d0d0d0);color:#222':
-                        i===2?'background:linear-gradient(135deg,#cd7f32,#b5651d);color:#fff':'';
-    const total = (s.present||0)+(s.absent||0);
-    const attPct = total>0 ? Math.round((s.present/total)*100) : 0;
-    const pctColor = attPct>=75?'var(--present)':attPct>0?'#ff9f43':'var(--absent)';
-
-    return `<div class="${rowClass}" style="position:relative">
-      <div class="rank-badge ${rankClass}" style="${i<3?'width:40px;height:40px;font-size:'+(i===0?'22':'18')+'px':''}">
-        ${rankIcon}
-      </div>
-      <div class="student-avatar" style="${avatarStyle}">${s.name.charAt(0)}</div>
-      <div style="flex:1;min-width:80px">
-        <div class="${nameClass}" style="${!nameClass?'font-weight:700;font-size:14px':''}">${s.name} ${specialBadge}</div>
-        <div style="font-size:11px;color:var(--text-muted);margin-top:2px">
-          ${s.className} · حضر: ${s.present} · غاب: ${s.absent}
-          <span style="color:${pctColor};font-weight:700;margin-right:4px">${attPct}%</span>
-        </div>
-      </div>
-      <div class="leader-bar-wrap"><div class="leader-bar" style="width:${pct}%;background:${barColor}"></div></div>
-      <div class="leader-points" style="${i===0?'font-size:18px;color:#ffd700':i<3?'font-size:15px':''}">⭐${s._displayPoints}</div>
-      <button onclick="showCertificate(this)" 
-        data-sid="${s.id}" data-rank="${i+1}"
-        class="btn btn-ghost btn-sm" title="شهادة تقدير"
-        style="font-size:13px;padding:4px 8px;color:#f7c948;border-color:rgba(247,201,72,0.3);flex-shrink:0">
-        📜
-      </button>
-    </div>`;
-  }).join('');
-
-  if (all[0]?.points > 0) {
-    setTimeout(() => spawnConfetti(), 300);
+  if (lbMode === 'classes') {
+    const rows = classes.map(cls => {
+      const st = all.filter(x => x.cls === cls), total = st.reduce((n, x) => n + x.pts, 0);
+      return { cls, total, n: st.length, avg: st.length ? Math.round(total / st.length) : 0, top: st[0] };
+    }).sort((a, b) => b.total - a.total);
+    const max = Math.max(1, rows[0]?.total || 1);
+    list.innerHTML = lbPodium(rows.slice(0, 3).map(r => ({ title: r.cls.name, avatar: '🏫', pts: r.total.toLocaleString('ar'),
+        sub: `${r.n} طالب · متوسط ${r.avg}${r.top ? '<br>⭐ ' + escapeHtml(r.top.s.name.split(' ').slice(0, 2).join(' ')) : ''}` }))) +
+      rows.slice(3).map((r, k) => `<div class="leader-row"><div class="rank-badge rank-other">${k + 4}</div><div class="student-avatar">🏫</div>
+        <div style="flex:1;min-width:80px"><div style="font-weight:800;font-size:15px">${escapeHtml(r.cls.name)}</div><div style="font-size:11.5px;color:var(--text-muted)">${r.n} طالب · متوسط ${r.avg} للطالب${r.top ? ' · الأول: ' + escapeHtml(r.top.s.name) : ''}</div></div>
+        <div class="leader-bar-wrap"><div class="leader-bar" style="width:${Math.round(r.total / max * 100)}%"></div></div>
+        <div class="leader-points">⭐${r.total.toLocaleString('ar')}</div></div>`).join('') +
+      `<div style="padding:10px 16px;font-size:12px;color:var(--text-muted)">الترتيب حسب مجموع نقاط طلاب الصف${weekLabel}. المتوسط يوضّح المقارنة العادلة بين صفوف مختلفة العدد.</div>`;
+    return;
   }
+
+  const max = Math.max(1, all[0]?.pts || 1);
+  const att = s => { const t = (s.present || 0) + (s.absent || 0); return t ? Math.round(s.present / t * 100) : 0; };
+  const certBtn = (x, i) => `<button onclick="showCertificate(this)" data-sid="${x.s.id}" data-rank="${i + 1}" class="btn btn-ghost btn-sm" title="شهادة تقدير" style="font-size:13px;padding:4px 8px;color:#f7c948;border-color:rgba(247,201,72,0.3);flex-shrink:0">📜</button>`;
+  list.innerHTML = lbPodium(all.slice(0, 3).map((x, i) => ({ title: x.s.name.split(' ').slice(0, 3).join(' '), avatar: escapeHtml(x.s.name.charAt(0)), pts: x.pts,
+      sub: `${escapeHtml(x.cls.name)} · حضور ${att(x.s)}%`, extra: certBtn(x, i) }))) +
+    all.slice(3).map((x, k) => {
+      const i = k + 3, s = x.s, a = att(s), pc = a >= 75 ? 'var(--present)' : a > 0 ? '#ff9f43' : 'var(--absent)';
+      return `<div class="leader-row" style="position:relative">
+        <div class="rank-badge rank-other">${i + 1}</div>
+        <div class="student-avatar">${escapeHtml(s.name.charAt(0))}</div>
+        <div style="flex:1;min-width:80px">
+          <div style="font-weight:700;font-size:14px">${escapeHtml(s.name)}</div>
+          <div style="font-size:11px;color:var(--text-muted);margin-top:2px">${escapeHtml(x.cls.name)} · حضر: ${s.present || 0} · غاب: ${s.absent || 0} <span style="color:${pc};font-weight:700;margin-right:4px">${a}%</span></div>
+        </div>
+        <div class="leader-bar-wrap"><div class="leader-bar" style="width:${Math.max(0, Math.round(x.pts / max * 100))}%"></div></div>
+        <div class="leader-points">⭐${x.pts}</div>
+        ${certBtn(x, i)}
+      </div>`;
+    }).join('');
 }
 
 function spawnConfetti() {
@@ -3969,33 +4071,59 @@ function updateReportSelects() {
 
 function initReportPage() {
   if (!reportActiveClass) reportActiveClass = state.classes[0]?.id || null;
+  if (!repClasses.size && !initReportPage._done && reportActiveClass) repClasses = new Set([reportActiveClass]);   // أول فتح: الشعبة الحالية
+  initReportPage._done = true;
   renderReportClassFilter();
   renderReportStudentsList();
   document.getElementById('report-detail-box').innerHTML = '';
 }
 
+let repClasses = new Set();      // الشعب المختارة في التقارير — فارغ = الكل
+let repSort = 'points';           // points | part | att | pos | neg | alpha
+function repClassList() { return state.classes.filter(c => repClasses.size === 0 || repClasses.has(c.id)); }
 function renderReportClassFilter() {
   const c = document.getElementById('report-class-filter');
   if (!c) return;
-  c.innerHTML = state.classes.map(cls => `
-    <button class="flt-btn ${cls.id === reportActiveClass ? 'flt-btn-on' : ''}"
-      onclick="setReportClass(${cls.id})">
-      ${cls.name}
-    </button>`).join('');
+  c.innerHTML = `<button class="flt-btn ${repClasses.size === 0 ? 'flt-btn-on' : ''}" onclick="setReportAll()">الكل</button>` +
+    state.classes.map(cls => `<button class="flt-btn ${repClasses.has(cls.id) ? 'flt-btn-on' : ''}" onclick="toggleReportClass(${cls.id})">${cls.name}</button>`).join('');
 }
-
-function setReportClass(id) {
+function _repReset() { reportActiveStudent = null; _reportLetterFilter = 'all'; renderReportClassFilter(); renderReportStudentsList(); document.getElementById('report-detail-box').innerHTML = ''; }
+function setReportAll() { repClasses.clear(); _repReset(); }
+function toggleReportClass(id) {
+  if (repClasses.has(id)) repClasses.delete(id); else repClasses.add(id);
+  if (repClasses.size === state.classes.length) repClasses.clear();
+  if (repClasses.size === 1) { reportActiveClass = [...repClasses][0]; state.activeClass = reportActiveClass; }
+  _repReset();
+}
+function setReportClass(id) {   // اختيار شعبة واحدة (من الصفحات الأخرى / الأوامر الصوتية)
+  repClasses = new Set([id]);
   reportActiveClass = id;
   state.activeClass = id;   // يبقى نفس الصف في باقي الصفحات
-  reportActiveStudent = null;
-  _reportLetterFilter = 'all';
   repSelectedWeeks.clear();
   repMultiWeek = false;
-  renderReportClassFilter();
-  renderReportStudentsList();
-  document.getElementById('report-detail-box').innerHTML = '';
+  _repReset();
 }
+function setRepSort(k) { repSort = k; renderReportStudentsList(); }
 
+/* منبثقة الملاحظات: كل ملاحظة مع اليوم والنقاط */
+function showStudentNotes(clsId, sid, kind) {
+  const cls = state.classes.find(c => c.id === clsId), s = cls && cls.students.find(x => x.id === sid);
+  if (!s) return;
+  const all = (s.behaviorNotes || []).map(n => ({ ...n, _d: _isoOf(n.isoDate || n.date), neg: n.type !== 'positive' }))
+    .filter(n => kind === 'all' || (kind === 'neg' ? n.neg : !n.neg)).sort((a, b) => (b._d || '').localeCompare(a._d || ''));
+  const day = d => d ? new Date(d + 'T12:00:00').toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'numeric', year: 'numeric', numberingSystem: 'latn' }) : '—';
+  const sum = all.reduce((a, n) => a + (+n.points || 0), 0);
+  const title = kind === 'neg' ? '⚠️ الملاحظات السلبية' : kind === 'pos' ? '🌟 الملاحظات الإيجابية' : '📝 كل الملاحظات';
+  openModal(`<div class="modal-title">${title} — ${escapeHtml(s.name)}</div>
+    <div style="display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap">
+      ${[['all', 'الكل'], ['pos', '🌟 إيجابية'], ['neg', '⚠️ سلبية']].map(([k, l]) => `<button class="flt-btn ${k === kind ? 'flt-btn-on' : ''}" onclick="showStudentNotes(${clsId},${sid},'${k}')">${l}</button>`).join('')}
+      <span style="margin-inline-start:auto;font-size:13px;color:var(--text-muted)">${all.length} ملاحظة · صافي النقاط <b style="color:${sum < 0 ? 'var(--absent)' : 'var(--present)'}">${sum > 0 ? '+' : ''}${sum}</b></span></div>
+    <div style="max-height:60vh;overflow:auto">${all.length ? `<table class="rep-notes"><thead><tr><th>اليوم</th><th>الملاحظة</th><th>النقاط</th></tr></thead><tbody>
+      ${all.map(n => `<tr><td style="white-space:nowrap">${day(n._d)}</td><td>${n.neg ? '⚠️' : '🌟'} ${escapeHtml(n.text || '')}${n.code ? ` <small style="color:var(--text-muted)">(${escapeHtml(n.code)})</small>` : ''}</td>
+        <td style="text-align:center;font-weight:900;color:${(+n.points || 0) < 0 ? 'var(--absent)' : (+n.points || 0) > 0 ? 'var(--present)' : 'var(--text-muted)'}">${(+n.points || 0) > 0 ? '+' : ''}${+n.points || 0}</td></tr>`).join('')}
+      </tbody></table>` : '<div class="empty-state" style="padding:20px"><p>لا توجد ملاحظات</p></div>'}</div>
+    <div class="modal-actions"><button class="btn btn-ghost" style="flex:1" onclick="closeModalForce()">إغلاق</button></div>`);
+}
 
 // دالة مشتركة لبناء شارات ملخص التقييمات
 function buildAssessBadges(sAssessments, studentId) {
@@ -4030,67 +4158,65 @@ function buildAssessBadges(sAssessments, studentId) {
 function renderReportStudentsList() {
   const list = document.getElementById('report-students-list');
   if (!list) return;
-  const cls = state.classes.find(c => c.id === reportActiveClass);
-  if (!cls || !cls.students.length) {
-    list.innerHTML = `<div class="empty-state" style="padding:30px"><div class="icon">👤</div><p>لا يوجد طلاب في هذا الصف</p></div>`;
-    return;
-  }
+  const classes = repClassList();
+  const multi = classes.length > 1;
   const dateFrom = document.getElementById('report-date-from')?.value || '';
   const dateTo   = document.getElementById('report-date-to')?.value || '';
+  const W = repSelectedWeeks.size > 0 ? repSelectedWeeks : null;
+  const rows = [];
+  classes.forEach(cls => cls.students.forEach(s => {
+    let present = s.present || 0, absent = s.absent || 0;
+    if (dateFrom || dateTo) {
+      const savedDays = (cls._savedDates || []).filter(d => (!dateFrom || d >= dateFrom) && (!dateTo || d <= dateTo));
+      absent = (s.absenceDates || []).filter(d => savedDays.includes(d)).length;
+      present = savedDays.length - absent;
+    }
+    const posN = (s.behaviorNotes || []).filter(n => n.type === 'positive').length;
+    const negN = (s.behaviorNotes || []).filter(n => n.type !== 'positive').length;
+    const tot = present + absent;
+    rows.push({ s, cls, present, absent, pct: tot > 0 ? Math.round(present / tot * 100) : 0, posN, negN, part: s.participation || 0, pts: getPointsForWeeks(s, W) });
+  }));
+  if (!rows.length) {
+    list.innerHTML = `<div class="empty-state" style="padding:30px"><div class="icon">👤</div><p>لا يوجد طلاب في الشعب المختارة</p></div>`;
+    renderReportLetterFilter(); renderRepWeekButtons(); return;
+  }
+  const SORTS = { points: ['⭐ مجموع النقاط', r => -r.pts], part: ['✋ المشاركة', r => -r.part], att: ['✅ الحضور', r => -r.pct * 1000 - r.present], pos: ['🌟 الملاحظات الإيجابية', r => -r.posN], neg: ['⚠️ الملاحظات السلبية', r => -r.negN], alpha: ['🔤 أبجدي', null] };
+  if (repSort === 'alpha') rows.sort((a, b) => a.s.name.localeCompare(b.s.name, 'ar'));
+  else rows.sort((a, b) => SORTS[repSort][1](a) - SORTS[repSort][1](b) || a.s.name.localeCompare(b.s.name, 'ar'));
+  const maxPts = Math.max(1, ...rows.map(r => r.pts));
+  const sep = ' <span style="color:rgba(128,128,128,0.35)">|</span> ';
+  const assessOf = {}; classes.forEach(c => assessOf[c.id] = (state.assessments || []).filter(a => (a.classIds || []).includes(c.id)));
 
-  list.innerHTML = `<div class="card"><div style="padding:4px 0">` +
-    cls.students.map(s => {
-      const isActive = s.id === reportActiveStudent;
-      // حساب الحضور والغياب ضمن نطاق التاريخ
-      let present = s.present, absent = s.absent;
-      if (dateFrom || dateTo) {
-        const savedDays = (cls._savedDates || []).filter(d => (!dateFrom || d >= dateFrom) && (!dateTo || d <= dateTo));
-        const absentInRange = (s.absenceDates || []).filter(d => savedDays.includes(d)).length;
-        absent  = absentInRange;
-        present = savedDays.length - absentInRange;
-      }
-      const total = present + absent;
-      const pct = total > 0 ? Math.round((present/total)*100) : 0;
-      const pctColor = pct >= 75 ? 'var(--present)' : pct > 0 ? '#ff9f43' : 'var(--absent)';
-      const _wPts  = getPointsForWeeks(s, repSelectedWeeks.size > 0 ? repSelectedWeeks : null);
-      const maxPts = Math.max(...cls.students.map(x => getPointsForWeeks(x, repSelectedWeeks.size > 0 ? repSelectedWeeks : null)), 1);
-      const ptsPct = Math.min(100, Math.round((_wPts / maxPts) * 100));
-      const maxPart = Math.max(...cls.students.map(x => x.participation), 1);
-      const partPct = Math.min(100, Math.round((s.participation / maxPart) * 100));
-      const partColor = s.participation >= maxPart * 0.7 ? 'var(--present)' : s.participation >= maxPart * 0.4 ? '#a29bfe' : 'var(--text-muted)';
-
-      return `<div class="student-row" style="cursor:pointer;${isActive ? 'background:rgba(247,201,72,0.1);border-right:3px solid var(--accent)' : ''}"
-        onclick="selectReportStudent(${s.id})">
+  list.innerHTML = `<div class="rep-sort"><span>ترتيب حسب:</span>${Object.entries(SORTS).map(([k, [l]]) => `<button class="flt-btn ${repSort === k ? 'flt-btn-on' : ''}" onclick="setRepSort('${k}')">${l}</button>`).join('')}
+      <span class="rep-count">${rows.length} طالب${multi ? ' · ' + classes.length + ' شعب' : ''}</span></div>
+    <div class="card"><div style="padding:4px 0">` +
+    rows.map((r, i) => {
+      const s = r.s, isActive = s.id === reportActiveStudent;
+      const pctColor = r.pct >= 75 ? 'var(--present)' : r.pct > 0 ? '#ff9f43' : 'var(--absent)';
+      const ptsPct = Math.min(100, Math.round((r.pts / maxPts) * 100));
+      const nb = (n, k, cl) => n ? `<b class="${cl} rep-nlink" onclick="event.stopPropagation();showStudentNotes(${r.cls.id},${s.id},'${k}')" title="عرض الملاحظات">${n}</b>` : `<b class="${cl}">0</b>`;
+      return `<div class="student-row" style="cursor:pointer;${isActive ? 'background:rgba(247,201,72,0.1);border-right:3px solid var(--accent)' : ''}" onclick="selectReportStudent(${s.id},${r.cls.id})">
+        <div class="rep-rank">${repSort === 'alpha' ? '' : i + 1}</div>
         <div class="student-avatar" style="${isActive ? 'background:linear-gradient(135deg,var(--accent),#ff9f43);color:#1a1530' : ''}">${s.name.charAt(0)}</div>
         <div class="student-info">
-          <div class="student-name">${s.name}</div>
-          <div class="student-meta">${(() => {
-            const posN = (s.behaviorNotes||[]).filter(n=>n.type==='positive').length;
-            const negN = (s.behaviorNotes||[]).filter(n=>n.type!=='positive').length;
-            const parts = [
-              `<span>حضر: <b class="mc-present">${present}</b></span>`,
-              `<span>غاب: <b class="mc-absent">${absent}</b></span>`,
-              `<span>شارك: <b class="mc-purple">${s.participation}</b></span>`,
-              `<span>ملاحظات +: <b class="mc-present">${posN}</b></span>`,
-              `<span>ملاحظات -: <b class="mc-absent">${negN}</b></span>`,
-            ];
-            return parts.join(' <span style="color:rgba(255,255,255,0.2)">|</span> ');
-          })()}</div>
-          ${buildAssessBadges((state.assessments||[]).filter(a => a.classIds.includes(reportActiveClass)), s.id)}
+          <div class="student-name">${s.name}${multi ? ` <span class="rep-cls">${escapeHtml(r.cls.name)}</span>` : ''}</div>
+          <div class="student-meta">${[
+            `<span>حضر: <b class="mc-present">${r.present}</b></span>`, `<span>غاب: <b class="mc-absent">${r.absent}</b></span>`,
+            `<span>شارك: <b class="mc-purple">${r.part}</b></span>`,
+            `<span>ملاحظات +: ${nb(r.posN, 'pos', 'mc-present')}</span>`, `<span>ملاحظات -: ${nb(r.negN, 'neg', 'mc-absent')}</span>`].join(sep)}</div>
+          ${buildAssessBadges(assessOf[r.cls.id], s.id)}
         </div>
         <div style="display:flex;flex-direction:column;align-items:center;min-width:54px;margin:0 4px">
           <div style="background:rgba(247,201,72,0.15);border:1px solid rgba(247,201,72,0.3);border-radius:10px;padding:4px 7px;text-align:center;width:100%">
-            <div style="font-size:14px;font-weight:900;color:var(--accent);line-height:1">⭐${_wPts}${repSelectedWeeks.size>0?'<span style=\"font-size:9px;color:var(--text-muted);display:block;margin-top:1px\">أسبوعي</span>':''}</div>
+            <div style="font-size:14px;font-weight:900;color:var(--accent);line-height:1">⭐${r.pts}${W ? '<span style="font-size:9px;color:var(--text-muted);display:block;margin-top:1px">أسبوعي</span>' : ''}</div>
           </div>
           <div style="width:100%;background:rgba(247,201,72,0.1);border-radius:4px;height:4px;margin-top:3px;overflow:hidden">
-            <div style="width:${ptsPct}%;height:100%;background:linear-gradient(90deg,var(--accent),#ff9f43);border-radius:4px;transition:width 0.5s"></div>
+            <div style="width:${ptsPct}%;height:100%;background:linear-gradient(90deg,var(--accent),#ff9f43);border-radius:4px"></div>
           </div>
         </div>
         <div style="display:flex;flex-direction:column;align-items:flex-end;gap:3px;min-width:50px">
-          <span style="color:${pctColor};font-weight:800;font-size:13px">${pct}%</span>
-          <div style="width:50px;background:rgba(255,255,255,0.08);border-radius:6px;height:5px;overflow:hidden">
-            <div style="width:${pct}%;height:100%;background:${pctColor};border-radius:6px"></div>
-          </div>
+          <span style="color:${pctColor};font-weight:800;font-size:13px">${r.pct}%</span>
+          <div style="width:50px;background:rgba(255,255,255,0.08);border-radius:6px;height:5px;overflow:hidden"><div style="width:${r.pct}%;height:100%;background:${pctColor};border-radius:6px"></div></div>
         </div>
       </div>`;
     }).join('') + `</div></div>`;
@@ -4099,8 +4225,10 @@ function renderReportStudentsList() {
   setTimeout(applyReportLetterFilter, 10);
 }
 
-function selectReportStudent(studentId) {
+function selectReportStudent(studentId, clsId) {
   reportActiveStudent = studentId;
+  if (clsId == null) { const c = state.classes.find(c => c.students.some(x => x.id === studentId)); if (c) clsId = c.id; }
+  if (clsId != null) reportActiveClass = clsId;
   renderReportStudentsList();
   showStudentReport();
   setTimeout(() => document.getElementById('report-detail-box')?.scrollIntoView({ behavior:'smooth', block:'start' }), 100);
@@ -4119,7 +4247,7 @@ function renderRepWeekButtons() {
     bar.innerHTML = '<span style="font-size:11px;color:var(--text-muted);font-style:italic">أدخل تاريخ بداية الفصل لتفعيل فلتر الأسابيع</span>';
     return;
   }
-  const clsIds = reportActiveClass ? [reportActiveClass] : null;
+  const clsIds = repClasses.size ? [...repClasses] : null;
   const weeks = getAvailableWeeks(clsIds);
   if (!weeks.length) { bar.innerHTML = '<span style="font-size:11px;color:var(--text-muted)">لا توجد بيانات أسابيع بعد</span>'; return; }
   const allActive = repSelectedWeeks.size === 0;
@@ -4168,9 +4296,9 @@ function toggleRepMultiWeek() {
 function renderReportLetterFilter() {
   const c = document.getElementById('report-letter-filter');
   if (!c) return;
-  const cls = state.classes.find(cl => cl.id === reportActiveClass);
-  if (!cls) { c.innerHTML = ''; return; }
-  const letters = [...new Set(cls.students.map(s => s.name.charAt(0)))].sort();
+  const studs = repClassList().flatMap(cl => cl.students);
+  if (!studs.length) { c.innerHTML = ''; return; }
+  const letters = [...new Set(studs.map(s => s.name.charAt(0)))].sort();
   if (letters.length <= 1) { c.innerHTML = ''; return; }
   c.innerHTML = `
     <button onclick="setReportLetterFilter('all')" class="flt-btn ${_reportLetterFilter==='all'?'flt-btn-on':''}">الكل</button>
@@ -4337,6 +4465,7 @@ function showStudentReport() {
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
           <div class="points-badge" style="font-size:15px">⭐ ${s.points}</div>
           <button onclick="printParentReport(${cls.id},${s.id})" class="btn btn-primary btn-sm" title="تقرير A4 جاهز للطباعة والعرض على ولي الأمر">🖨️ تقرير ولي الأمر</button>
+          <button onclick="openParentBrief()" class="btn btn-success btn-sm" title="رسالة مختصرة وإيجابية لولي الأمر — واتساب أو طباعة">👪 نسخة ولي الأمر</button>
           ${s.parentPhone ? `<button onclick="showReportSummaryQR(${reportActiveStudent},'${s.name}','${s.parentPhone}')" class="btn btn-success btn-sm">📊 ملخص لولي الأمر</button>
           <button onclick="showCallQR('${s.parentPhone}','${s.name}')" class="btn btn-ghost btn-sm" style="color:#a29bfe;border-color:#a29bfe" title="QR Code للاتصال السريع">📲 QR اتصال</button>` : ''}
         </div>
@@ -4390,6 +4519,9 @@ function showStudentReport() {
           </div>`;
         })()}
 
+        <!-- الملخص + القوة/التحسين + المقارنة بمتوسط الشعبة -->
+        <div id="report-insights-top"></div>
+
         <!-- جدول تفاصيل احتساب رصيد النقاط -->
         ${(() => {
           const rows = _R ? [
@@ -4432,23 +4564,8 @@ function showStudentReport() {
           ${gradesHTML}
         </div>
 
-        <!-- سجل الحضور والغياب -->
-        <div style="background:var(--surface2);border-radius:12px;padding:16px;margin-bottom:14px;border:1px solid rgba(255,255,255,0.1)">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px">
-            <div style="font-size:14px;font-weight:800;color:var(--text)">📅 سجل الحضور والغياب — ${allDates.length} حصة</div>
-            <div style="display:flex;gap:6px">
-              <button id="tl-btn-absent" onclick="switchReportTimeline('absent')" 
-                style="padding:4px 10px;border-radius:8px;border:1px solid var(--absent);background:rgba(255,107,107,0.2);color:var(--absent);font-family:Tajawal,sans-serif;font-size:12px;font-weight:700;cursor:pointer">
-                غياب فقط
-              </button>
-              <button id="tl-btn-all" onclick="switchReportTimeline('all')"
-                style="padding:4px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.2);background:transparent;color:var(--text-muted);font-family:Tajawal,sans-serif;font-size:12px;font-weight:700;cursor:pointer">
-                الكل
-              </button>
-            </div>
-          </div>
-          <div id="report-timeline-content">${timelineHTML}</div>
-        </div>
+        <!-- الخط الزمني الموحّد: الحضور والمشاركة والحسم والملاحظات والدرجات لكل يوم -->
+        <div id="report-unified-tl" style="background:var(--surface2);border-radius:12px;padding:16px;margin-bottom:14px;border:1px solid rgba(255,255,255,0.1)"></div>
 
         <!-- الملاحظات السلوكية -->
         <div style="background:var(--surface2);border-radius:12px;padding:16px;margin-bottom:14px;border:1px solid rgba(162,155,254,0.2)">
@@ -4495,6 +4612,7 @@ function showStudentReport() {
     </div>`;
   renderWeeklyChart();
   try { renderStudentProgress(cls, s); } catch (e) { console.warn('progress', e); }
+  try { renderStudentInsights(cls, s); renderUnifiedTimeline(cls, s); } catch (e) { console.warn('insights', e); }
 }
 
 function renderWeeklyChart() {
@@ -4879,6 +4997,7 @@ function renderStudentProgress(cls, s) {
           <div style="font-size:12px;color:var(--text-muted);margin:3px 0 6px">السبب: ${p.why}</div>
           <ol style="margin:0;padding-right:18px;font-size:12.5px;line-height:1.9">${P.steps.map(x => `<li>${x}</li>`).join('')}</ol>
           <div style="font-size:11.5px;color:var(--text-muted);margin-top:4px">👥 ${P.who} · ⏱️ المتابعة بعد أسبوعين</div>
+          ${typeof siPlanLog === 'function' ? siPlanLog(p.key) : ''}
         </div>`; }).join('')}
       <div style="font-size:11px;color:var(--text-muted)">الخطط مقترحة تلقائياً من بيانات المعلم في هذه المادة، ويمكن تعديلها حسب تقدير المعلم.</div>
     </div>`;
@@ -5138,6 +5257,350 @@ function p2gExcel() {
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['الشروط'], [p2gDesc(c)]]), 'الشروط');
   wb.Workbook = { Views: [{ RTL: true }] };
   XLSX.writeFile(wb, `درجات_من_النقاط_${_today()}.xlsx`);
+}
+
+</script>
+<script>/* ===== nojoom/shared/teacher-score.js ===== */
+/* teacher-score.js — نقاط نشاط المعلم في نجوم مدرستي (مشترك بين برنامج المعلم ولوحة التحكم)
+   كل حصة حضور محفوظة = 10 · كل ملاحظة مسجّلة = 3 · كل مشاركة = 1 · كل درجة تُدخل في تقييم = 1
+   data = ملف المعلم (نفس شكل state: classes / assessments) ، from/to = تاريخ ISO أو فارغ = الكل */
+(function () {
+  const PTS = { session: 10, note: 3, part: 1, grade: 1 };
+  function iso(v) {
+    const t = String(v || ''); let m = t.match(/(\d{4})-(\d{1,2})-(\d{1,2})/);
+    if (m) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+    m = t.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/); return m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : '';
+  }
+  function teacherScore(data, from, to) {
+    const inR = d => !!d && (!from || d >= from) && (!to || d <= to);
+    const all = !from && !to;
+    const r = { sessions: 0, notes: 0, posNotes: 0, negNotes: 0, parts: 0, grades: 0, points: 0, days: new Set(), classes: new Set() };
+    const classes = (data && data.classes) || [];
+    classes.forEach(c => {
+      (c._savedDates || []).forEach(d0 => {
+        const d = iso(d0); if (!inR(d) && !all) return;
+        const per = ((c._savedPeriods || {})[d0] || (c._savedPeriods || {})[d] || []).length || 1;
+        r.sessions += per; r.days.add(d); r.classes.add(c.name);
+      });
+      (c.students || []).forEach(s => {
+        (s.behaviorNotes || []).forEach(n => {
+          const d = iso(n.isoDate || n.date); if (!all && !inR(d)) return;
+          r.notes++; if (/neg|سلب/.test(n.type || '')) r.negNotes++; else r.posNotes++;
+        });
+        (s.pointsLog || []).forEach(e => { if (e.type === 'participation' && (+e.pts > 0) && (all || inR(iso(e.date)))) r.parts += +e.pts; });
+        Object.entries(s._dailyPart || {}).forEach(([d, n]) => { if (+n > 0 && (all || inR(iso(d)))) r.parts += +n; });
+      });
+    });
+    const ids = new Set(); classes.forEach(c => (c.students || []).forEach(s => ids.add(String(s.id))));
+    ((data && data.assessments) || []).forEach(a => {
+      const d0 = iso(a.date) || (+a.id > 1e12 ? new Date(+a.id).toISOString().slice(0, 10) : '');
+      Object.entries(a.scores || {}).forEach(([sid, v]) => {
+        if (v === '' || v == null || isNaN(parseFloat(v)) || (ids.size && !ids.has(String(sid)))) return;
+        const d = iso((a.scoreDates || {})[sid]) || d0;
+        if (all || inR(d)) r.grades++;
+      });
+    });
+    r.points = r.sessions * PTS.session + r.notes * PTS.note + r.parts * PTS.part + r.grades * PTS.grade;
+    r.days = r.days.size; r.classes = [...r.classes];
+    return r;
+  }
+  window.TEACHER_PTS = PTS;
+  window.teacherScore = teacherScore;
+})();
+
+</script>
+<script>/* ===== nojoom/js/06d-daily-report.js ===== */
+/* 06d-daily-report.js — تقرير اليوم للمعلم: أهم ما أُنجز في المنصة خلال يوم واحد (من صفحة التقارير) */
+function _drIso(v) { return typeof _isoOf === 'function' ? _isoOf(v) : String(v || '').slice(0, 10); }
+function _drEsc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function _drShort(n) { return String(n || '').split(' ').slice(0, 2).join(' '); }
+
+function dailyReportData(D) {
+  const r = { date: D, periods: [], absent: [], late: [], parts: [], deducts: [], notes: [], grades: [], unsaved: [] };
+  // الحصص: الجدول + المحفوظ
+  const sched = typeof ttScheduleFor === 'function' ? ttScheduleFor(D) : [];
+  sched.forEach(x => {
+    const done = (((x.cls._savedPeriods || {})[D]) || []).map(Number).includes(x.p) || (!((x.cls._savedPeriods || {})[D] || []).length && (x.cls._savedDates || []).includes(D) && !x.extra);
+    r.periods.push({ p: x.p, cls: x.cls.name, done, extra: x.extra });
+  });
+  state.classes.forEach(c => {
+    const saved = (c._savedDates || []).map(_drIso).includes(D);
+    if (saved && !sched.some(x => x.cls === c)) r.periods.push({ p: ((c._savedPeriods || {})[D] || [])[0] || '—', cls: c.name, done: true, extra: true });
+    c.students.forEach(s => {
+      if (saved && (s.absenceDates || []).map(_drIso).includes(D)) r.absent.push({ cls: c.name, name: s.name });
+      if (saved && (s.lateDates || []).map(_drIso).includes(D)) r.late.push({ cls: c.name, name: s.name });
+      let p = ((s._dailyPart || {})[D] || 0), dd = ((s._dailyDeduct || {})[D] || 0);
+      (s.pointsLog || []).forEach(e => { if (_drIso(e.date) !== D) return; if (e.type === 'participation' && +e.pts > 0) p += +e.pts; if (e.type === 'deduct') dd += Math.abs(+e.pts || 0); });
+      if (p) r.parts.push({ cls: c.name, name: s.name, n: p });
+      if (dd) r.deducts.push({ cls: c.name, name: s.name, n: dd });
+      (s.behaviorNotes || []).forEach(n => { if (_drIso(n.isoDate || n.date) === D) r.notes.push({ cls: c.name, name: s.name, neg: /neg/.test(n.type || ''), text: n.text || '', pts: n.points || 0 }); });
+    });
+    if (!saved && c.students.some(s => (s._dailyPart || {})[D] || (s._dailyDeduct || {})[D] || (s._todayAtt && D === sessionDate))) r.unsaved.push(c.name);
+  });
+  (state.assessments || []).forEach(a => {
+    let n = 0;
+    Object.entries(a.scores || {}).forEach(([sid, v]) => { if (v === '' || v == null || isNaN(parseFloat(v))) return; const d = _drIso((a.scoreDates || {})[sid]) || _drIso(a.date); if (d === D) n++; });
+    if (n) r.grades.push({ name: a.name, n });
+  });
+  r.parts.sort((a, b) => b.n - a.n);
+  r.periods.sort((a, b) => (+a.p || 99) - (+b.p || 99));
+  r.score = typeof teacherScore === 'function' ? teacherScore(state, D, D) : null;
+  const d0 = new Date(D + 'T12:00:00'); const sun = new Date(d0); sun.setDate(d0.getDate() - ((d0.getDay() + 6) % 7));   // بداية الأسبوع الدراسي (الاثنين)
+  const sunIso = _localDateStr(sun);
+  r.week = typeof teacherScore === 'function' ? teacherScore(state, sunIso, D) : null;
+  return r;
+}
+
+let DR_DATE = null;
+function openDailyReport(d) {
+  DR_DATE = d || DR_DATE || (typeof todayISO === 'function' ? todayISO() : sessionDate);
+  const r = dailyReportData(DR_DATE);
+  const done = r.periods.filter(x => x.done).length, plan = r.periods.filter(x => !x.extra).length;
+  const missing = r.periods.filter(x => !x.done);
+  const dayName = new Date(DR_DATE + 'T12:00:00').toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'long', numberingSystem: 'latn' });
+  const K = (v, l, c) => `<div class="dr-k" style="border-color:${c}"><b style="color:${c}">${v}</b><span>${l}</span></div>`;
+  const list = (arr, f, empty) => arr.length ? `<ul class="dr-ul">${arr.map(f).join('')}</ul>` : `<div class="dr-empty">${empty}</div>`;
+  const totalParts = r.parts.reduce((n, x) => n + x.n, 0);
+  const posN = r.notes.filter(n => !n.neg).length, negN = r.notes.length - posN;
+  const highlights = [];
+  if (done) highlights.push(`✅ سجّلت ${done} حصة${plan ? ' من ' + plan + ' في جدولك' : ''}`);
+  if (missing.length) highlights.push(`⚠️ لم تُحفظ: ${missing.map(x => 'الحصة ' + x.p + ' (' + x.cls + ')').join('، ')}`);
+  if (r.unsaved.length) highlights.push(`💾 بيانات غير محفوظة في: ${r.unsaved.join('، ')}`);
+  if (r.parts[0]) highlights.push(`🌟 الأكثر مشاركة: ${r.parts.slice(0, 3).map(x => _drShort(x.name) + ' (' + x.n + ')').join('، ')}`);
+  if (negN >= 2) highlights.push(`🔎 ${negN} ملاحظات سلبية اليوم — راجعها قبل نهاية الدوام`);
+  if (!highlights.length) highlights.push('لا يوجد نشاط مسجّل في هذا اليوم.');
+  openModal(`<div class="modal-title">📅 تقرير اليوم — ${_drEsc(dayName)}</div>
+    <div class="dr-bar"><button class="btn btn-ghost btn-sm" onclick="drShift(-1)">→ اليوم السابق</button>
+      <input type="date" class="input" value="${DR_DATE}" onchange="openDailyReport(this.value)" style="max-width:170px">
+      <button class="btn btn-ghost btn-sm" onclick="drShift(1)">اليوم التالي ←</button>
+      <button class="btn btn-primary btn-sm" style="margin-inline-start:auto" onclick="printDailyReport()">🖨️ طباعة</button></div>
+    <div id="dr-body">
+      <div class="dr-ks">
+        ${K(done + (plan ? '/' + plan : ''), 'حصص محفوظة', '#4ecdc4')}${K(r.absent.length, 'غياب', '#ff7a7a')}${K(totalParts, 'مشاركات', '#f7c948')}
+        ${K(r.notes.length, `ملاحظات (${posN}+ / ${negN}−)`, '#a29bfe')}${K(r.grades.reduce((n, g) => n + g.n, 0), 'درجات أُدخلت', '#55efc4')}
+        ${r.score ? K('⭐ ' + r.score.points, 'نقاطك اليوم', '#ffb347') : ''}${r.week ? K('⭐ ' + r.week.points, 'نقاطك هذا الأسبوع', '#ffb347') : ''}
+      </div>
+      <div class="dr-sec"><h4>💡 أهم ما في اليوم</h4><ul class="dr-ul">${highlights.map(h => `<li>${_drEsc(h)}</li>`).join('')}</ul></div>
+      <div class="dr-grid">
+        <div class="dr-sec"><h4>🗓️ الحصص</h4>${list(r.periods, x => `<li>${x.done ? '🟢' : '🔴'} الحصة ${_drEsc(x.p)} — ${_drEsc(x.cls)}${x.extra ? ' <small>(خارج الجدول)</small>' : ''}</li>`, 'لا حصص في الجدول لهذا اليوم')}</div>
+        <div class="dr-sec"><h4>🚫 الغائبون (${r.absent.length})${r.late.length ? ` · ⏰ المتأخرون (${r.late.length})` : ''}</h4>${list(r.absent.concat(r.late.map(x => ({ ...x, late: 1 }))), x => `<li>${x.late ? '⏰' : '🚫'} ${_drEsc(x.name)} <small>${_drEsc(x.cls)}</small></li>`, 'لا غياب 🎉')}</div>
+        <div class="dr-sec"><h4>✋ المشاركات</h4>${list(r.parts.slice(0, 10), x => `<li>${_drEsc(x.name)} <small>${_drEsc(x.cls)}</small> <b>+${x.n}</b></li>`, 'لا مشاركات مسجّلة')}</div>
+        <div class="dr-sec"><h4>📝 الملاحظات</h4>${list(r.notes, x => `<li>${x.neg ? '⚠️' : '🌟'} ${_drEsc(_drShort(x.name))} <small>${_drEsc(x.cls)}</small>: ${_drEsc(x.text)}${x.pts ? ` <b>${x.pts > 0 ? '+' : ''}${x.pts}</b>` : ''}</li>`, 'لا ملاحظات')}</div>
+        ${r.deducts.length ? `<div class="dr-sec"><h4>📉 الحسم</h4>${list(r.deducts, x => `<li>${_drEsc(x.name)} <small>${_drEsc(x.cls)}</small> <b>−${x.n}</b></li>`, '')}</div>` : ''}
+        ${r.grades.length ? `<div class="dr-sec"><h4>📊 التقييمات</h4>${list(r.grades, g => `<li>${_drEsc(g.name)}: ${g.n} درجة</li>`, '')}</div>` : ''}
+      </div>
+      ${r.score ? `<div class="dr-note">نقاط المعلم: حصة محفوظة = 10 · ملاحظة = 3 · مشاركة = 1 · درجة تقييم = 1 — تظهر للإدارة في «متصدرو المعلمين».</div>` : ''}
+    </div>
+    <div class="modal-actions"><button class="btn btn-ghost" style="flex:1" onclick="closeModalForce()">إغلاق</button></div>`);
+  const m = document.querySelector('.modal'); if (m) m.classList.add('dr-modal');
+}
+function drShift(n) {
+  const d = new Date(DR_DATE + 'T12:00:00');
+  do { d.setDate(d.getDate() + n); } while (d.getDay() === 0 || d.getDay() === 6);
+  openDailyReport(_localDateStr(d));
+}
+function printDailyReport() {
+  const b = document.getElementById('dr-body'); if (!b) return;
+  const t = document.querySelector('.modal-title')?.textContent || 'تقرير اليوم';
+  const w = window.open('', '_blank'); if (!w) return toast('اسمح بالنوافذ المنبثقة للطباعة', '⚠️');
+  w.document.write(`<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>${_drEsc(t)}</title><style>
+    body{font-family:Tajawal,Arial,sans-serif;padding:18px;color:#1d2440}h2{margin:0 0 10px}
+    .dr-ks{display:flex;flex-wrap:wrap;gap:8px}.dr-k{border:2px solid;border-radius:10px;padding:6px 12px;display:flex;flex-direction:column;align-items:center;min-width:90px}.dr-k b{font-size:20px}
+    .dr-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.dr-sec{border:1px solid #ddd;border-radius:10px;padding:8px 12px;margin-top:10px}.dr-sec h4{margin:0 0 6px}
+    .dr-ul{margin:0;padding-right:18px;line-height:1.8}small{color:#777}.dr-note{font-size:12px;color:#666;margin-top:10px}</style></head>
+    <body><h2>${_drEsc(t)}</h2><div>${_drEsc((getSchoolInfo().teacher || '') + ' — ' + (getSchoolInfo().schoolName || ''))}</div>${b.innerHTML}<script>setTimeout(()=>print(),300)<\/script></body></html>`);
+  w.document.close();
+}
+
+</script>
+<script>/* ===== nojoom/js/06e-student-insights.js ===== */
+/* 06e-student-insights.js — إضافات تقرير الطالب:
+   1) بطاقة ملخص: المستوى + الترتيب في الشعبة + اتجاه آخر 3 أسابيع
+   2) خط زمني موحّد لكل يوم (حضور، مشاركة، حسم، ملاحظات، درجات)
+   3) نقاط القوة ومجالات التحسين (تلقائياً)
+   4) الخطط العلاجية + سجل الإجراءات المتخذة (يُحفظ في ملف المعلم)
+   5) نسخة مختصرة إيجابية لولي الأمر (واتساب / طباعة)
+   6) مقارنة الطالب بمتوسط شعبته (بدون أسماء الزملاء) */
+
+const _si = {
+  esc: t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])),
+  iso: v => (typeof _isoOf === 'function' ? _isoOf(v) : String(v || '').slice(0, 10)),
+  first: n => String(n || '').split(' ')[0],
+  W: () => (typeof repSelectedWeeks !== 'undefined' && repSelectedWeeks.size ? repSelectedWeeks : null)
+};
+
+/* ---------- مقاييس طالب واحد ---------- */
+function siMetrics(cls, s) {
+  const saved = (cls._savedDates || []).map(_si.iso), abs = new Set((s.absenceDates || []).map(_si.iso));
+  const absN = saved.filter(d => abs.has(d)).length, tot = saved.length;
+  const aList = (state.assessments || []).filter(a => (a.classIds || []).includes(cls.id));
+  const sc = aList.map(a => { const v = (a.scores || {})[s.id]; return v === '' || v == null || isNaN(parseFloat(v)) || !a.maxScore ? null : parseFloat(v) / a.maxScore * 100; }).filter(x => x !== null);
+  const notes = s.behaviorNotes || [];
+  return {
+    att: tot ? (tot - absN) / tot * 100 : null, absent: absN, sessions: tot, late: (s.lateDates || []).length,
+    part: s.participation || 0, pts: getPointsForWeeks(s, _si.W()),
+    pos: notes.filter(n => n.type === 'positive').length, neg: notes.filter(n => n.type !== 'positive').length,
+    assess: sc.length ? sc.reduce((a, b) => a + b, 0) / sc.length : null, low: sc.filter(x => x < 50).length, nAssess: sc.length
+  };
+}
+function siClassAvg(cls) {
+  const L = cls.students.map(x => siMetrics(cls, x)), avg = f => { const v = L.map(f).filter(x => x !== null && !isNaN(x)); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+  return { att: avg(m => m.att), part: avg(m => m.part), pts: avg(m => m.pts), pos: avg(m => m.pos), neg: avg(m => m.neg), assess: avg(m => m.assess), list: L };
+}
+
+/* ---------- 1) الملخص + 6) المقارنة + 3) القوة/التحسين ---------- */
+function renderStudentInsights(cls, s) {
+  const box = document.getElementById('report-insights-top'); if (!box) return;
+  const m = siMetrics(cls, s), A = siClassAvg(cls);
+  const sorted = cls.students.map(x => ({ x, p: getPointsForWeeks(x, _si.W()) })).sort((a, b) => b.p - a.p);
+  const rank = sorted.findIndex(r => r.x === s) + 1, n = sorted.length;
+  const level = m.pts >= 100 ? ['🥇', 'ممتاز'] : m.pts >= 60 ? ['🥈', 'جيد جداً'] : m.pts >= 30 ? ['🥉', 'جيد'] : ['📘', 'مبتدئ'];
+  let an = null; try { an = pgAnalyze(cls, s); } catch (e) {}
+  const v = an ? an.verdict : { t: '—', c: 'var(--text-muted)', i: '' };
+  const pct = rank && n ? Math.round((1 - (rank - 1) / n) * 100) : 0;
+
+  // المقارنة بالمتوسط
+  const f1 = x => x === null ? '—' : (Math.round(x * 10) / 10);
+  const CMP = [
+    ['✅ الحضور %', m.att, A.att, 100, true], ['✋ المشاركة', m.part, A.part, null, true], ['⭐ النقاط', m.pts, A.pts, null, true],
+    ['🌟 ملاحظات إيجابية', m.pos, A.pos, null, true], ['⚠️ ملاحظات سلبية', m.neg, A.neg, null, false], ['📝 متوسط التقييمات %', m.assess, A.assess, 100, true]
+  ].filter(r => r[1] !== null || r[2] !== null);
+  const cmpHTML = CMP.map(([l, sv, av, mx, hb]) => {
+    const M = mx || Math.max(1, sv || 0, av || 0) * 1.15, w1 = Math.round((sv || 0) / M * 100), w2 = Math.round((av || 0) / M * 100);
+    const good = sv === null || av === null ? null : hb ? sv >= av : sv <= av;
+    const col = good === null ? 'var(--accent)' : good ? 'var(--present)' : 'var(--absent)';
+    return `<div class="si-cmp"><div class="si-cmp-l">${l}<small><b style="color:${col}">${f1(sv)}</b> · المتوسط ${f1(av)}</small></div><div class="si-cmp-b">
+      <div class="si-bar"><i style="width:${Math.min(100, w1)}%;background:${col}"></i></div>
+      <div class="si-bar si-avg"><i style="width:${Math.min(100, w2)}%"></i></div></div></div>`;
+  }).join('');
+
+  // القوة والتحسين
+  const S = [], I = [];
+  if (m.att !== null && m.att >= 95) S.push(`انتظام ممتاز في الحضور (${Math.round(m.att)}%)`);
+  if (m.att !== null && m.att < 85) I.push(`الحضور ${Math.round(m.att)}% (غاب ${m.absent} حصة)`);
+  if (A.part !== null && m.part >= A.part * 1.3 && m.part >= 5) S.push(`مشاركة أعلى من متوسط الشعبة (${m.part} مقابل ${Math.round(A.part)})`);
+  if (A.part !== null && m.part < A.part * 0.5 && m.sessions >= 6) I.push(`المشاركة أقل من نصف متوسط الشعبة (${m.part} مقابل ${Math.round(A.part)})`);
+  if (m.assess !== null && m.assess >= 85) S.push(`تحصيل متميز في التقييمات (متوسط ${Math.round(m.assess)}%)`);
+  if (m.low) I.push(`${m.low} تقييم دون 50%`);
+  if (m.late >= 3) I.push(`تأخر ${m.late} مرات`);
+  const posT = {}, negT = {};
+  (s.behaviorNotes || []).forEach(x => { const t = x.text || ''; if (!t) return; (x.type === 'positive' ? posT : negT)[t] = ((x.type === 'positive' ? posT : negT)[t] || 0) + 1; });
+  Object.entries(posT).sort((a, b) => b[1] - a[1]).slice(0, 2).forEach(([t, k]) => S.push(`${t}${k > 1 ? ` (${k} مرات)` : ''}`));
+  Object.entries(negT).sort((a, b) => b[1] - a[1]).filter(([, k]) => k >= 2).slice(0, 2).forEach(([t, k]) => I.push(`تكرار: ${t} (${k} مرات)`));
+  if (an) an.rows.forEach(r => { if (r.dir === 'up') S.push(`تحسّن مؤخراً في: ${r.name}`); if (r.dir === 'down') I.push(`تراجع مؤخراً في: ${r.name}`); });
+  if (!m.neg && m.sessions >= 5) S.push('لا توجد ملاحظات سلبية');
+  const li = (arr, e) => arr.length ? `<ul>${arr.slice(0, 6).map(x => `<li>${_si.esc(x)}</li>`).join('')}</ul>` : `<div class="si-empty">${e}</div>`;
+
+  box.innerHTML = `
+    <div class="si-summary">
+      <div class="si-sum-i"><div class="si-big">${level[0]}</div><div><b>${level[1]}</b><span>المستوى (${m.pts} نقطة${_si.W() ? ' أسبوعياً' : ''})</span></div></div>
+      <div class="si-sum-i"><div class="si-big">#${rank || '—'}</div><div><b>من ${n} في ${_si.esc(cls.name)}</b><span>${pct >= 75 ? 'ضمن الربع الأعلى' : pct >= 50 ? 'فوق المنتصف' : pct >= 25 ? 'دون المنتصف' : 'ضمن الربع الأدنى'}</span></div></div>
+      <div class="si-sum-i"><div class="si-big" style="color:${v.c}">${v.i}</div><div><b style="color:${v.c}">${_si.esc(v.t)}</b><span>اتجاه آخر 3 أسابيع</span></div></div>
+    </div>
+    <div class="si-grid">
+      <div class="si-card"><h4>💪 نقاط القوة</h4>${li(S, 'لا تظهر نقاط قوة بارزة بعد — تحتاج بيانات أكثر')}</div>
+      <div class="si-card"><h4>🎯 مجالات التحسين</h4>${li(I, 'لا توجد مؤشرات مقلقة 👍')}</div>
+    </div>
+    <div class="si-card"><h4>⚖️ مقارنة بمتوسط الشعبة <small>(بدون أسماء الزملاء)</small></h4>
+      <div class="si-legend"><span><i style="background:var(--present)"></i> الطالب</span><span><i style="background:rgba(160,170,200,.55)"></i> متوسط الشعبة</span></div>${cmpHTML}</div>`;
+}
+
+/* ---------- 2) الخط الزمني الموحّد ---------- */
+let SI_TL_MODE = 'events';
+function siTimelineDays(cls, s) {
+  const D = {}, day = d => (D[d] = D[d] || { att: null, late: false, part: 0, ded: 0, notes: [], grades: [] });
+  const abs = new Set((s.absenceDates || []).map(_si.iso)), late = new Set((s.lateDates || []).map(_si.iso));
+  (cls._savedDates || []).forEach(d0 => { const d = _si.iso(d0); if (!d) return; const x = day(d); x.att = abs.has(d) ? 'absent' : 'present'; x.late = late.has(d); x.periods = ((cls._savedPeriods || {})[d0] || []).join('، '); });
+  (s.pointsLog || []).forEach(e => { const d = _si.iso(e.date); if (!d) return; if (e.type === 'participation' && +e.pts > 0) day(d).part += +e.pts; if (e.type === 'deduct') day(d).ded += Math.abs(+e.pts || 0); });
+  Object.entries(s._dailyPart || {}).forEach(([d, k]) => { if (+k) day(d).part += +k; });
+  Object.entries(s._dailyDeduct || {}).forEach(([d, k]) => { if (+k) day(d).ded += +k; });
+  (s.behaviorNotes || []).forEach(n => { const d = _si.iso(n.isoDate || n.date); if (d) day(d).notes.push(n); });
+  (state.assessments || []).filter(a => (a.classIds || []).includes(cls.id)).forEach(a => {
+    const v = (a.scores || {})[s.id]; if (v === '' || v == null || isNaN(parseFloat(v))) return;
+    const d = _si.iso((a.scoreDates || {})[s.id]) || _si.iso(a.date); if (d) day(d).grades.push({ name: a.name, v, max: a.maxScore });
+  });
+  const W = _si.W();
+  return Object.keys(D).filter(d => !W || W.has(getTermWeek(d))).sort().reverse().map(d => ({ d, ...D[d] }));
+}
+function renderUnifiedTimeline(cls, s, mode) {
+  if (mode) SI_TL_MODE = mode;
+  const box = document.getElementById('report-unified-tl'); if (!box) return;
+  cls = cls || state.classes.find(c => c.id === reportActiveClass); s = s || cls?.students.find(x => x.id === reportActiveStudent); if (!s) return;
+  const all = siTimelineDays(cls, s);
+  const list = SI_TL_MODE === 'absent' ? all.filter(x => x.att === 'absent' || x.late)
+    : SI_TL_MODE === 'events' ? all.filter(x => x.att === 'absent' || x.late || x.part || x.ded || x.notes.length || x.grades.length) : all;
+  const fmt = d => new Date(d + 'T12:00:00').toLocaleDateString('ar-EG', { weekday: 'short', day: 'numeric', month: 'numeric', numberingSystem: 'latn' });
+  const chip = (c, t) => `<span class="si-chip ${c}">${t}</span>`;
+  box.innerHTML = `<div class="si-tl-head"><div style="font-size:14px;font-weight:800">🗓️ الخط الزمني الموحّد <small style="color:var(--text-muted);font-weight:600">${list.length} يوم${_si.W() ? ' · حسب فلتر الأسابيع' : ''}</small></div>
+      <div style="display:flex;gap:6px">${[['events', 'أيام فيها أحداث'], ['absent', 'الغياب والتأخر'], ['all', 'كل الأيام']].map(([k, l]) => `<button class="flt-btn ${SI_TL_MODE === k ? 'flt-btn-on' : ''}" onclick="renderUnifiedTimeline(null,null,'${k}')">${l}</button>`).join('')}</div></div>
+    ${list.length ? `<div class="si-tl">${list.map(x => `<div class="si-tl-row ${x.att === 'absent' ? 'abs' : ''}">
+        <div class="si-tl-d">${fmt(x.d)}</div>
+        <div class="si-tl-c">${x.att === 'absent' ? chip('bad', '🚫 غياب') : x.att === 'present' ? chip(x.late ? 'warn' : 'ok', x.late ? '⏰ متأخر' : '✅ حاضر') : ''}
+          ${x.part ? chip('part', '✋ +' + x.part) : ''}${x.ded ? chip('bad', '📉 −' + x.ded) : ''}
+          ${x.grades.map(g => chip('grade', `📝 ${_si.esc(g.name)}: ${g.v}/${g.max}`)).join('')}
+          ${x.notes.map(n => chip(n.type === 'positive' ? 'ok' : 'bad', `${n.type === 'positive' ? '🌟' : '⚠️'} ${_si.esc(n.text || '')}${n.points ? ` (${n.points > 0 ? '+' : ''}${n.points})` : ''}`)).join('')}</div></div>`).join('')}</div>`
+      : `<div class="si-empty" style="padding:12px">لا توجد أيام مطابقة</div>`}`;
+}
+
+/* ---------- 4) سجل الإجراءات العلاجية ---------- */
+function siPlanLog(planKey) {
+  const cls = state.classes.find(c => c.id === reportActiveClass), s = cls?.students.find(x => x.id === reportActiveStudent);
+  if (!s) return '';
+  const L = (s.remedialLog || []).filter(e => e.plan === planKey);
+  return `<div class="si-plog">
+    <div style="font-weight:800;font-size:12.5px;margin-bottom:4px">📌 الإجراءات المتخذة</div>
+    ${L.length ? `<ul>${L.map(e => `<li><b>${_si.esc(e.date)}</b> — ${_si.esc(e.text)} <span class="si-st si-st-${e.status}">${{ open: 'قيد المتابعة', done: 'تم', closed: 'أُغلقت' }[e.status] || ''}</span>
+      <button class="si-x" title="تغيير الحالة" onclick="siCycleAction('${e.id}')">🔄</button><button class="si-x" title="حذف" onclick="siDelAction('${e.id}')">🗑️</button></li>`).join('')}</ul>` : '<div class="si-empty">لم يُسجَّل إجراء بعد</div>'}
+    <div class="si-padd"><input class="input" id="si-a-${planKey}" placeholder="مثال: تواصلت مع ولي الأمر واتفقنا على متابعة أسبوعية">
+      <input type="date" class="input" id="si-d-${planKey}" value="${typeof todayISO === 'function' ? todayISO() : ''}">
+      <button class="btn btn-primary btn-sm" onclick="siAddAction('${planKey}')">➕ إضافة</button></div></div>`;
+}
+function _siStudent() { const cls = state.classes.find(c => c.id === reportActiveClass); return cls?.students.find(x => x.id === reportActiveStudent); }
+function siAddAction(planKey) {
+  const s = _siStudent(); if (!s) return;
+  const t = (document.getElementById('si-a-' + planKey)?.value || '').trim(), d = document.getElementById('si-d-' + planKey)?.value || todayISO();
+  if (!t) return toast('اكتب الإجراء المتخذ', '⚠️');
+  (s.remedialLog = s.remedialLog || []).push({ id: 'r' + Date.now(), plan: planKey, text: t, date: d, status: 'open' });
+  save(); siRefreshPlans(); toast('تم حفظ الإجراء', '📌');
+}
+function siCycleAction(id) { const s = _siStudent(); const e = (s?.remedialLog || []).find(x => x.id === id); if (!e) return; e.status = { open: 'done', done: 'closed', closed: 'open' }[e.status] || 'open'; save(); siRefreshPlans(); }
+function siDelAction(id) { const s = _siStudent(); if (!s || !confirm('حذف هذا الإجراء؟')) return; s.remedialLog = (s.remedialLog || []).filter(x => x.id !== id); save(); siRefreshPlans(); }
+function siRefreshPlans() { const cls = state.classes.find(c => c.id === reportActiveClass), s = _siStudent(); if (s) try { renderStudentProgress(cls, s); } catch (e) {} }
+
+/* ---------- 5) نسخة ولي الأمر ---------- */
+function siParentText(cls, s) {
+  const m = siMetrics(cls, s), si = getSchoolInfo(), nm = _si.first(s.name);
+  const posT = {}; (s.behaviorNotes || []).filter(n => n.type === 'positive').forEach(n => { if (n.text) posT[n.text] = (posT[n.text] || 0) + 1; });
+  const best = Object.entries(posT).sort((a, b) => b[1] - a[1]).slice(0, 2).map(x => x[0]);
+  const negT = {}; (s.behaviorNotes || []).filter(n => n.type !== 'positive').forEach(n => { if (n.text) negT[n.text] = (negT[n.text] || 0) + 1; });
+  const focus = Object.entries(negT).sort((a, b) => b[1] - a[1]).find(x => x[1] >= 2);
+  const L = [`السلام عليكم ورحمة الله،`, `ولي أمر الطالب ${s.name} المحترم،`, ``,
+    `يسعدنا مشاركتكم ملخص أداء ${nm} في مادة ${si.subject || ''}:`];
+  if (m.att !== null) L.push(`✅ الحضور: ${Math.round(m.att)}%${m.absent ? ` (غياب ${m.absent} حصة)` : ' — حضور كامل 👏'}`);
+  L.push(`✋ المشاركات: ${m.part}`, `⭐ النقاط: ${m.pts}`);
+  if (m.assess !== null) L.push(`📝 متوسط التقييمات: ${Math.round(m.assess)}%`);
+  if (best.length) L.push(`🌟 تميّز في: ${best.join('، ')}`);
+  if (focus) L.push(``, `🎯 نأمل تعاونكم في: ${focus[0]}`);
+  else if (m.att !== null && m.att < 85) L.push(``, `🎯 نأمل تعاونكم في: الانتظام في الحضور`);
+  L.push(``, `شاكرين تعاونكم،`, `${si.teacher || ''}${si.schoolName ? ' — ' + si.schoolName : ''}`);
+  return L.join('\n');
+}
+function openParentBrief() {
+  const cls = state.classes.find(c => c.id === reportActiveClass), s = cls?.students.find(x => x.id === reportActiveStudent); if (!s) return;
+  const txt = siParentText(cls, s), ph = String(s.parentPhone || '').replace(/\D/g, '');
+  openModal(`<div class="modal-title">👪 نسخة ولي الأمر — ${_si.esc(s.name)}</div>
+    <div style="font-size:12px;color:var(--text-muted);margin-bottom:6px">مختصرة وإيجابية، بدون ترتيب الطالب أو أرقام زملائه. يمكنك تعديل النص قبل الإرسال.</div>
+    <textarea id="si-pb" class="input" style="width:100%;min-height:280px;line-height:1.8;font-size:14px">${_si.esc(txt)}</textarea>
+    <div class="modal-actions" style="flex-wrap:wrap">
+      ${ph ? `<button class="btn btn-success" style="flex:1" onclick="window.open('https://wa.me/${ph}?text='+encodeURIComponent(document.getElementById('si-pb').value),'_blank')">📱 إرسال واتساب</button>` : `<span style="font-size:12px;color:var(--text-muted);flex:1">لا يوجد رقم ولي أمر لهذا الطالب</span>`}
+      <button class="btn btn-ghost" onclick="navigator.clipboard.writeText(document.getElementById('si-pb').value).then(()=>toast('تم النسخ','📋'))">📋 نسخ</button>
+      <button class="btn btn-ghost" onclick="siPrintParent()">🖨️ طباعة</button>
+      <button class="btn btn-ghost" onclick="closeModalForce()">إغلاق</button></div>`);
+}
+function siPrintParent() {
+  const t = document.getElementById('si-pb')?.value || ''; const w = window.open('', '_blank'); if (!w) return toast('اسمح بالنوافذ المنبثقة', '⚠️');
+  w.document.write(`<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>رسالة لولي الأمر</title><style>body{font-family:Tajawal,Tahoma,sans-serif;padding:40px;font-size:17px;line-height:2;white-space:pre-wrap;color:#111}</style></head><body>${_si.esc(t)}<script>setTimeout(()=>print(),300)<\/script></body></html>`);
+  w.document.close();
 }
 
 </script>
@@ -7075,6 +7538,7 @@ function saveGrades() {
       if (!input) return;
       const v = input.value.trim();
       const newScore = v === '' ? '' : parseFloat(v);
+      if (newScore !== '' && assess.scores[s.id] !== newScore) (assess.scoreDates = assess.scoreDates || {})[s.id] = todayISO();   // تاريخ إدخال الدرجة (لتقرير اليوم ونقاط المعلم)
       assess.scores[s.id] = newScore;
       if (newScore !== '' && pointsValue > 0) {
         const pct = parseFloat(newScore) / assess.maxScore;
@@ -7588,7 +8052,7 @@ function buildBackupData() {
         pointsLog: s.pointsLog||[],
         _dailyPart:   s._dailyPart   || {},
         _dailyDeduct: s._dailyDeduct || {},
-        deductReasons: s.deductReasons || [],
+        deductReasons: s.deductReasons || [], remedialLog: s.remedialLog || [],
         _mPart: s._mPart || [], _mBonus: s._mBonus || []          // علامات الدمج (تمنع إضافة العدادات مرتين)
       }))
     })),
@@ -8103,6 +8567,7 @@ function importFromJSON(text) {
       if (ss._dailyPart) st._dailyPart = ss._dailyPart;
       if (ss._dailyDeduct) st._dailyDeduct = ss._dailyDeduct;
       if (Array.isArray(ss.deductReasons)) st.deductReasons = ss.deductReasons;
+      if (Array.isArray(ss.remedialLog)) st.remedialLog = ss.remedialLog;
       if (Array.isArray(ss._mPart)) st._mPart = ss._mPart;
       if (Array.isArray(ss._mBonus)) st._mBonus = ss._mBonus;
       updated++;
@@ -9032,6 +9497,166 @@ function renderStatsDashboard() {
     + collapsibleSection('cls',   '🏫 ملخص كل صف',                           classCardsContent, false);
 }
 
+
+</script>
+<script>/* ===== nojoom/js/10b-stats-v2.js ===== */
+/* 10b-stats-v2.js — صفحة الإحصائيات (هيكلة جديدة): أرقام واضحة + تحسّن/تراجع لكل صف
+   الأسبوع المختار يُقارن بالأسبوع الذي قبله.
+   1) مؤشرات الأسبوع  2) الصفوف: تحسّن أم تراجع  3) الأكثر تكراراً  4) اتجاه الأسابيع  5) توزيع المستويات */
+let ST2_WEEK = null;   // null = آخر أسبوع فيه بيانات ، 'all' = الفصل كاملاً
+const _st2 = {
+  esc: t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])),
+  iso: v => _isoOf(v),
+  r1: v => v === null || isNaN(v) ? '—' : (Math.round(v * 10) / 10).toLocaleString('en')
+};
+function st2Classes() { return state.classes.filter(c => statsSelectedClasses.size === 0 || statsSelectedClasses.has(c.id)); }
+function st2Weeks() { return getAvailableWeeks(st2Classes().map(c => c.id)); }
+
+/* مقاييس شعبة في مجموعة أسابيع (W = Set أو null = الكل) */
+function st2Metrics(cls, W) {
+  const inW = d => { if (!W) return true; const w = getTermWeek(d); return w !== null && W.has(w); };
+  const days = (cls._savedDates || []).map(_st2.iso).filter(d => d && inW(d));
+  const dset = new Set(days), n = cls.students.length;
+  let absent = 0, part = 0, pos = 0, neg = 0, ptsSum = 0;
+  const negT = {}, posT = {};
+  cls.students.forEach(s => {
+    (s.absenceDates || []).forEach(d => { if (dset.has(_st2.iso(d))) absent++; });
+    (s.pointsLog || []).forEach(e => { if (e.type === 'participation' && +e.pts > 0 && inW(_st2.iso(e.date))) part += +e.pts; });
+    Object.entries(s._dailyPart || {}).forEach(([d, k]) => { if (+k > 0 && inW(d)) part += +k; });
+    (s.behaviorNotes || []).forEach(x => {
+      const d = _st2.iso(x.isoDate || x.date); if (!d || !inW(d)) return;
+      const t = (x.text || '').trim() || '—';
+      if (x.type === 'positive') { pos++; posT[t] = (posT[t] || 0) + 1; } else { neg++; negT[t] = negT[t] || { n: 0, code: x.code || '' }; negT[t].n++; }
+    });
+    ptsSum += W ? getPointsForWeeks(s, W) : (s.points || 0);
+  });
+  const slots = days.length * n;
+  const aList = (state.assessments || []).filter(a => (a.classIds || []).includes(cls.id) && a.maxScore);
+  const sc = []; aList.forEach(a => cls.students.forEach(s => { const v = (a.scores || {})[s.id]; if (v !== '' && v != null && !isNaN(parseFloat(v))) sc.push(parseFloat(v) / a.maxScore * 100); }));
+  return { cls, n, sessions: days.length, att: slots ? (slots - absent) / slots * 100 : null, absent, part, partPer: days.length ? part / days.length : null,
+    pos, neg, ptsAvg: n ? ptsSum / n : null, assess: sc.length ? sc.reduce((a, b) => a + b, 0) / sc.length : null, negT, posT };
+}
+function st2Sum(list) {   // دمج عدة شعب
+  const t = { sessions: 0, slots: 0, absent: 0, part: 0, pos: 0, neg: 0, n: 0, pts: 0, negT: {}, posT: {}, sc: [] };
+  list.forEach(m => {
+    t.sessions += m.sessions; t.slots += m.sessions * m.n; t.absent += m.absent; t.part += m.part; t.pos += m.pos; t.neg += m.neg; t.n += m.n; t.pts += (m.ptsAvg || 0) * m.n;
+    Object.entries(m.negT).forEach(([k, v]) => { t.negT[k] = t.negT[k] || { n: 0, code: v.code }; t.negT[k].n += v.n; });
+    Object.entries(m.posT).forEach(([k, v]) => { t.posT[k] = (t.posT[k] || 0) + v; });
+    if (m.assess !== null) t.sc.push(m.assess);
+  });
+  return { sessions: t.sessions, att: t.slots ? (t.slots - t.absent) / t.slots * 100 : null, partPer: t.sessions ? t.part / t.sessions : null, part: t.part,
+    pos: t.pos, neg: t.neg, ptsAvg: t.n ? t.pts / t.n : null, assess: t.sc.length ? t.sc.reduce((a, b) => a + b, 0) / t.sc.length : null, negT: t.negT, posT: t.posT };
+}
+
+/* مقارنة قيمة بسابقتها: ↑ تحسّن / ↓ تراجع / = ثابت */
+function st2Delta(cur, prev, higherBetter, th) {
+  if (cur === null || prev === null || cur === undefined || prev === undefined) return { dir: 'na', html: '<span class="st2-d na">—</span>' };
+  const d = cur - prev;
+  if (Math.abs(d) < th) return { dir: 'same', html: '<span class="st2-d same">= ثابت</span>' };
+  const good = (d > 0) === higherBetter;
+  return { dir: good ? 'up' : 'down', html: `<span class="st2-d ${good ? 'up' : 'down'}">${d > 0 ? '▲' : '▼'} ${_st2.r1(Math.abs(d))} ${good ? 'تحسّن' : 'تراجع'}</span>` };
+}
+
+/* ---------- الفلاتر ---------- */
+function initStatsPage() { renderStatsClassFilter(); renderStatsWeekButtons(); renderStatsDashboard(); }
+function renderStatsWeekButtons() {
+  const bar = document.getElementById('stats-week-buttons'); if (!bar) return;
+  const mb = document.getElementById('stats-multi-btn'); if (mb) mb.style.display = 'none';
+  if (!getSchoolInfo().termStart) { bar.innerHTML = '<span style="font-size:11px;color:var(--text-muted)">أدخل تاريخ بداية الفصل لتفعيل المقارنة الأسبوعية</span>'; return; }
+  const ws = st2Weeks(), cur = ST2_WEEK === 'all' ? 'all' : (ST2_WEEK && ws.includes(ST2_WEEK) ? ST2_WEEK : ws[ws.length - 1]);
+  bar.innerHTML = ws.map(w => `<button onclick="setStatsWeek(${w})" class="flt-btn ${cur === w ? 'flt-btn-on' : ''}">أسبوع ${w}</button>`).join('') +
+    `<button onclick="setStatsWeek('all')" class="flt-btn ${cur === 'all' ? 'flt-btn-on' : ''}">الفصل كاملاً</button>`;
+}
+function setStatsWeek(w) { ST2_WEEK = w; renderStatsWeekButtons(); renderStatsDashboard(); }
+
+/* ---------- العرض ---------- */
+function renderStatsDashboard() {
+  const box = document.getElementById('stats-dashboard'); if (!box) return;
+  const classes = st2Classes();
+  if (!classes.length) { box.innerHTML = '<div class="empty-state"><p>لا توجد صفوف</p></div>'; return; }
+  const ws = st2Weeks();
+  const all = ST2_WEEK === 'all';
+  const cw = all ? ws[ws.length - 1] : (ST2_WEEK && ws.includes(ST2_WEEK) ? ST2_WEEK : ws[ws.length - 1]);
+  const pw = ws.filter(w => w < cw).pop();
+  const curW = all ? null : (cw ? new Set([cw]) : null), lastW = cw ? new Set([cw]) : null, prevW = pw ? new Set([pw]) : null;
+  const M = classes.map(c => st2Metrics(c, curW)), T = st2Sum(M);
+  const Mc = classes.map(c => st2Metrics(c, lastW)), Mp = classes.map(c => prevW ? st2Metrics(c, prevW) : null);
+  const Tc = st2Sum(Mc), Tp = prevW ? st2Sum(Mp) : null;
+  const cmpLbl = pw ? `أسبوع ${cw} مقارنة بأسبوع ${pw}` : 'لا يوجد أسبوع سابق للمقارنة';
+  const title = all ? 'الفصل كاملاً' : `أسبوع ${cw || '—'}`;
+
+  // 1) مؤشرات
+  const K = (ic, lbl, val, unit, d, sub) => `<div class="st2-k"><div class="st2-k-ic">${ic}</div><div class="st2-k-v">${val}${unit}</div><div class="st2-k-l">${lbl}</div>${d}${sub ? `<div class="st2-k-s">${sub}</div>` : ''}</div>`;
+  const kpis = `<div class="st2-kpis">
+    ${K('✅', 'الحضور', _st2.r1(T.att), '%', st2Delta(Tc.att, Tp && Tp.att, true, 1).html, `${T.sessions} حصة مسجّلة`)}
+    ${K('✋', 'مشاركة لكل حصة', _st2.r1(T.partPer), '', st2Delta(Tc.partPer, Tp && Tp.partPer, true, 0.5).html, `${T.part} مشاركة`)}
+    ${K('🌟', 'ملاحظات إيجابية', T.pos, '', st2Delta(Tc.pos, Tp && Tp.pos, true, 1).html, '')}
+    ${K('⚠️', 'ملاحظات سلبية', T.neg, '', st2Delta(Tc.neg, Tp && Tp.neg, false, 1).html, T.pos + T.neg ? `${Math.round(T.pos / (T.pos + T.neg) * 100)}% من الملاحظات إيجابية` : '')}
+    ${K('📝', 'متوسط التقييمات', _st2.r1(T.assess), T.assess === null ? '' : '%', '<span class="st2-d na">كل التقييمات</span>', '')}
+  </div><div class="st2-note">الأسهم: ${_st2.esc(cmpLbl)}</div>`;
+
+  // 2) الصفوف
+  const COLS = [['att', 'الحضور %', true, 1], ['partPer', 'مشاركة/حصة', true, 0.5], ['pos', 'إيجابية', true, 1], ['neg', 'سلبية', false, 1], ['ptsAvg', 'نقاط/طالب', true, 1]];
+  const best = {}; COLS.forEach(([k, , hb]) => { const v = M.map(m => m[k]).filter(x => x !== null); if (v.length > 1) best[k] = { hi: hb ? Math.max(...v) : Math.min(...v), lo: hb ? Math.min(...v) : Math.max(...v) }; });
+  const rows = M.map((m, i) => {
+    let sc = 0;
+    const cells = COLS.map(([k, , hb, th]) => {
+      const d = st2Delta(Mc[i][k], Mp[i] && Mp[i][k], hb, th); if (d.dir === 'up') sc++; if (d.dir === 'down') sc--;
+      const cls = best[k] && m[k] === best[k].hi ? 'hi' : best[k] && m[k] === best[k].lo ? 'lo' : '';
+      return `<td class="${cls}"><b>${_st2.r1(m[k])}</b>${d.html}</td>`;
+    }).join('');
+    const v = !Mp[i] ? ['⏳', 'لا مقارنة', 'na'] : sc >= 2 ? ['📈', 'تحسّن', 'up'] : sc <= -2 ? ['📉', 'تراجع', 'down'] : sc === 1 ? ['↗️', 'تحسّن طفيف', 'up'] : sc === -1 ? ['↘️', 'تراجع طفيف', 'down'] : ['➖', 'ثابت', 'same'];
+    return `<tr><td class="st2-cn">${_st2.esc(m.cls.name)}<small>${m.n} طالب · ${m.sessions} حصة</small></td>${cells}<td><b>${_st2.r1(m.assess)}${m.assess === null ? '' : '%'}</b></td><td><span class="st2-v ${v[2]}">${v[0]} ${v[1]}</span></td></tr>`;
+  }).join('');
+  const table = `<div class="st2-tw"><table class="st2-t"><thead><tr><th>الصف</th>${COLS.map(c => `<th>${c[1]}</th>`).join('')}<th>التقييمات</th><th>الحكم</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <div class="st2-note">الحكم: عدد المؤشرات التي تحسّنت ناقص التي تراجعت (${_st2.esc(cmpLbl)}). 🟩 الأفضل في العمود · 🟥 الأضعف.</div>`;
+
+  // 3) الأكثر تكراراً
+  const planOf = code => { const k = typeof PG_CODE_PLAN !== 'undefined' && PG_CODE_PLAN[code]; const P = k && PG_PLANS[k]; return P ? P.steps[1] || P.steps[0] : 'مناقشة السلوك مع الطلاب والاتفاق على قاعدة صفية واضحة مع تعزيز البديل الإيجابي.'; };
+  const topNeg = Object.entries(T.negT).sort((a, b) => b[1].n - a[1].n).slice(0, 5);
+  const topPos = Object.entries(T.posT).sort((a, b) => b[1] - a[1]).slice(0, 5);
+  const freq = `<div class="st2-grid">
+    <div class="st2-c"><h4>⚠️ أكثر 5 سلوكيات سلبية</h4>${topNeg.length ? `<ol class="st2-ol">${topNeg.map(([t, v]) => `<li><div><b>${_st2.esc(t)}</b> <span class="st2-n bad">${v.n}</span></div><div class="st2-act">💡 ${_st2.esc(planOf(v.code))}</div></li>`).join('')}</ol>` : '<div class="st2-empty">لا توجد ملاحظات سلبية 👍</div>'}</div>
+    <div class="st2-c"><h4>🌟 أكثر 5 سلوكيات إيجابية</h4>${topPos.length ? `<ol class="st2-ol">${topPos.map(([t, n]) => `<li><div><b>${_st2.esc(t)}</b> <span class="st2-n ok">${n}</span></div></li>`).join('')}</ol><div class="st2-act">💡 عزّز هذه السلوكيات بإبرازها أمام الصف وفي رسائل الشكر لأولياء الأمور.</div>` : '<div class="st2-empty">لا توجد ملاحظات إيجابية بعد</div>'}</div></div>`;
+
+  // 4) اتجاه الأسابيع (3 رسوم صغيرة)
+  const tw = ws.slice(-10), TS = tw.map(w => st2Sum(classes.map(c => st2Metrics(c, new Set([w])))));
+  const spark = (title, vals, unit, color) => {
+    const v = vals.map(x => x === null ? 0 : x), mx = Math.max(1, ...v), Wd = 300, H = 90, p = 14, st = tw.length > 1 ? (Wd - p * 2) / (tw.length - 1) : 0;
+    const pt = (x, i) => `${p + i * st},${H - 18 - (x / mx) * (H - 34)}`;
+    const last = vals[vals.length - 1], first = vals[0];
+    return `<div class="st2-sp"><div class="st2-sp-h"><b>${title}</b><span style="color:${color}">${_st2.r1(last)}${unit}</span></div>
+      <svg viewBox="0 0 ${Wd} ${H}" style="width:100%;height:auto;direction:ltr"><polyline points="${v.map(pt).join(' ')}" fill="none" stroke="${color}" stroke-width="3" stroke-linejoin="round"/>
+      ${v.map((x, i) => `<circle cx="${p + i * st}" cy="${H - 18 - (x / mx) * (H - 34)}" r="3.5" fill="${color}"><title>أسبوع ${tw[i]}: ${_st2.r1(vals[i])}${unit}</title></circle><text x="${p + i * st}" y="${H - 3}" font-size="9" fill="#9aa3bf" text-anchor="middle">${tw[i]}</text>`).join('')}</svg>
+      <div class="st2-sp-f">من ${_st2.r1(first)}${unit} إلى ${_st2.r1(last)}${unit}</div></div>`;
+  };
+  const trend = tw.length >= 2 ? `<div class="st2-sps">${spark('✅ الحضور', TS.map(x => x.att), '%', '#4ecdc4')}${spark('✋ مشاركة/حصة', TS.map(x => x.partPer), '', '#a29bfe')}${spark('🌟 إيجابية', TS.map(x => x.pos), '', '#f7c948')}${spark('⚠️ سلبية', TS.map(x => x.neg), '', '#ff7a7a')}</div>` : '<div class="st2-empty">يحتاج أسبوعين على الأقل</div>';
+
+  // 5) توزيع المستويات + الانتقال بين المستويات
+  const LV = [['ممتاز', 100, '#f7c948'], ['جيد جداً', 60, '#4ecdc4'], ['جيد', 30, '#a29bfe'], ['مبتدئ', -1e9, '#8f98b6']];
+  const lvOf = p => LV.findIndex(l => p >= l[1]);
+  const upTo = w => new Set(ws.filter(x => x <= w));
+  const dist = classes.map(c => {
+    const cnt = [0, 0, 0, 0]; let up = 0, down = 0;
+    c.students.forEach(s => {
+      const now = all || !cw ? (s.points || 0) : getPointsForWeeks(s, upTo(cw)); cnt[lvOf(now)]++;
+      if (pw && cw) { const a = lvOf(getPointsForWeeks(s, upTo(pw))), b = lvOf(getPointsForWeeks(s, upTo(cw))); if (b < a) up++; if (b > a) down++; }
+    });
+    const n = c.students.length || 1;
+    return `<div class="st2-lv"><div class="st2-lv-n">${_st2.esc(c.name)}</div><div class="st2-lv-b">${cnt.map((k, i) => k ? `<i style="width:${k / n * 100}%;background:${LV[i][2]}" title="${LV[i][0]}: ${k}">${k}</i>` : '').join('')}</div>
+      <div class="st2-lv-m">${pw ? `<span class="st2-d up">▲ ${up}</span> <span class="st2-d down">▼ ${down}</span>` : ''}</div></div>`;
+  }).join('');
+  const levels = `<div class="st2-legend">${LV.map(l => `<span><i style="background:${l[2]}"></i>${l[0]}${l[1] > 0 ? ` (${l[1]}+)` : ''}</span>`).join('')}</div>${dist}
+    <div class="st2-note">النقاط التراكمية حتى نهاية ${all ? 'الفصل' : 'أسبوع ' + (cw || '—')}. ▲/▼ عدد الطلاب الذين ارتقوا أو نزلوا مستوى منذ أسبوع ${pw || '—'}.</div>`;
+
+  const sec = (t, h) => `<div class="card st2-sec"><div class="st2-h">${t}</div>${h}</div>`;
+  box.innerHTML = `<div class="st2-title">📊 ${_st2.esc(title)} <small>${classes.length === state.classes.length ? 'كل الصفوف' : classes.map(c => _st2.esc(c.name)).join('، ')}</small></div>
+    ${kpis}
+    ${sec('🏫 الصفوف: تحسّن أم تراجع؟', table)}
+    ${sec('🔁 الأكثر تكراراً', freq)}
+    ${sec('📈 اتجاه الأسابيع', trend)}
+    ${sec('👥 توزيع الطلاب على المستويات', levels)}`;
+}
 
 </script>
 <script>/* ===== nojoom/js/11-certificate.js ===== */
@@ -12949,15 +13574,15 @@ window.NJ_CLAP='data:audio/mpeg;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYwLjE2L
   /* ---------- كلمات الأوامر ---------- */
   const CMD = [
     { k: 'cheer', re: /(صفق|تصفيق|شجع|تشجيع|برافو|احتفل|احتفال|حيو|تحيه|^كفو|^كفوو|^عاش$|^هييه|^ياسلام)/ },
-    { k: 'absent', re: /(غائب|غايب|غياب|متغيب|^غاب$|^مغيب|^ماجا|^مجاش|^ماحضر|^منقطع|^ماداوم|^مداوم$)/ },
+    { k: 'absent', re: /(غائب|غايب|غياب|متغيب|^غاب$|^مغيب)/ },
     { k: 'late', re: /(متاخر|تاخر|تاخير|^متاخرا|^اتاخر|^مبطي|^ابطا)/ },
-    { k: 'present', re: /(حاضر|حضور|^حضر$|^موجود$|^وصل$|^جا$|^جاء$|^اجا$|^دخل$|^احضر|^حضرو|^متواجد$|^داوم$)/ },
-    { k: 'deduct', re: /^(احسم|حسم|اخصم|خصم|انقص|نقص|شيل|نزل|سحب|اسحب|اطرح|عاقب|سالب|ناقص|اقطع|اشطب)/ },
-    { k: 'neg', re: /(سلبي|سلبيه|مخالفه|انذار|^نبه|تنبيه|^ازعاج|^مزعج|^مشاغب|شغب|^مشوش|^تشويش|^مخالف$|^غلط$)/ },
+    { k: 'present', re: /(حاضر|حضور|^حضر$|^موجود$|^وصل$|^احضر|^حضرو)/ },
+    { k: 'deduct', re: /^(احسم|حسم|اخصم|خصم|انقص|نقص|شيل|نزل|سحب|اسحب|اطرح|عاقب|سالب|ناقص|اقطع|اشطب|^قلل|^خفض|^عقوبه)/ },
+    { k: 'neg', re: /(سلبي|سلبيه|مخالفه|انذار|^نبه|تنبيه|^ازعاج|^مزعج|^مشاغب|شغب|^مشوش|^تشويش)/ },
     { k: 'pos', re: /(ايجابي|ايجابيه|^شكر|^اشكر|^ثناء|^امدح|^مدح|^تميز|^متميز|^ممتاز|^رائع|^مبدع|^ابداع)/ },
-    { k: 'part', re: /(مشارك|^شارك|نقط|نجم|ضيف|اضف|ضاف|اضاف|زود|^زيد$|اعط|عطي|يستاهل|^جاوب|^اجاب|^اجابه|^جواب|^ساهم|^بونص|^مكافا|^كافئ|^كافي|^احسنت|^شاطر|^بطل$|^صح$|^صحيح$)/ }
+    { k: 'part', re: /(مشارك|^شارك|نقط|نجم|ضيف|اضف|ضاف|اضاف|زود|^زيد$|اعط|عطي|يستاهل|^جاوب|^اجاب|^اجابه|^جواب|^ساهم|^بونص|^مكافا|^كافئ|^كافي|^نقاط$|^درجات$|^درجه$|^درجتين$|^ستار$|^ستارز$|^بوينت|^احسنت|^شاطر)/ }
   ];
-  const STOP = new Set(['نجوم', 'ل', 'لل', 'الى', 'علي', 'على', 'من', 'عن', 'في', 'سجل', 'اكتب', 'ضع', 'حط', 'الطالب', 'للطالب', 'ملاحظه', 'ملاحظات', 'بسبب', 'سبب', 'نقطه', 'نقطتين', 'نقاط', 'مشاركه', 'و', 'يا', 'لطالب', 'كل', 'الصف', 'جميعا', 'جميع', 'له', 'لها', 'اليوم', 'الحين', 'الان', 'لو', 'سمحت', 'رجاء', 'هذا', 'هاد', 'هذي', 'خلي', 'خل', 'اعمل', 'سوي', 'بالله', 'ابغي', 'ابي', 'اريد', 'كمان', 'ايضا', 'بعد', 'مره', 'ثانيه', 'واحد', 'الاستاذ', 'استاذ']);
+  const STOP = new Set(['نجوم', 'ل', 'لل', 'الى', 'علي', 'على', 'من', 'عن', 'في', 'سجل', 'اكتب', 'ضع', 'حط', 'الطالب', 'للطالب', 'ملاحظه', 'ملاحظات', 'بسبب', 'سبب', 'نقطه', 'نقطتين', 'نقاط', 'مشاركه', 'و', 'يا', 'لطالب', 'كل', 'الصف', 'جميعا', 'جميع', 'له', 'لها', 'اليوم', 'الحين', 'الان', 'لو', 'سمحت', 'رجاء', 'هذا', 'هاد', 'هذي', 'خلي', 'خل', 'اعمل', 'سوي', 'بالله', 'ابغي', 'ابي', 'اريد', 'كمان', 'ايضا', 'بعد', 'مره', 'ثانيه', 'واحد', 'الاستاذ', 'استاذ', 'ارصد', 'رصد', 'دون', 'ثبت', 'لو', 'سمحت', 'الحين', 'اذهب', 'روح', 'افتح', 'اعرض', 'الى', 'لتقرير', 'تقرير', 'درجات', 'درجه', 'درجتين']);
 
   /* ---------- مطابقة الاسم (الشعبة المفتوحة فقط) ---------- */
   function variants(name) {
@@ -12997,24 +13622,25 @@ window.NJ_CLAP='data:audio/mpeg;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYwLjE2L
     // كلمة قبل الاسم تبدأ بـ «ل» ولم تُطابق (مثل «لزيد خالد») ← الاسم المقصود غير موجود، فلا نختار عشوائياً
     if (top.span && top.span[0] > 0) {
       const pv = toks[top.span[0] - 1];
-      if (/^ل/.test(pv) && pv.length > 2 && !isStop(pv) && !CMD.some(c => c.re.test(pv)) && !(pv.replace(/^لل?/, '') in NUMW)) return { s: null, alts: [], span: null };
+      if (/^ل/.test(pv) && pv.length > 2 && !isStop(pv) && !KEYW.test(pv) && !CMD.some(c => c.re.test(pv)) && !(pv.replace(/^لل?/, '') in NUMW)) return { s: null, alts: [], span: null };
     }
     const alts = scored.filter(x => x !== top && top.sc - x.sc < 0.04 && x.sc >= 0.72);
     return { s: alts.length ? null : top.s, alts: alts.length ? [top, ...alts] : [], span: top.span, sc: top.sc };   // عند التشابه: لا اختيار تلقائي
   }
 
+  const KEYW = /(تقرير|ملف|شهاد|ملاحظ|مشارك|نقاط|نقط|غياب|حضور|تاخير|حسم|خصم|مكافا|تكريم|تواصل|ولي|متصدر|طالب|حصه|شعبه|صف)/;
   /* ---------- مطابقة نص الملاحظة وسبب الحسم ---------- */
   const SYN = {
-    B02: 'اكل ياكل طعام اكل اكلات اكله بسكويت شيبس', B03: 'نوم نايم ينام نام', B08: 'كلام يتكلم مقاطعه يقاطع ثرثره سوالف', B09: 'تعليمات لم يلتزم ما التزم رفض يرفض فوضى لعب يلعب',
+    B02: 'اكل ياكل طعام اكل اكلات اكله بسكويت شيبس', B03: 'نوم نايم ينام نام', B08: 'كلام يتكلم مقاطعه يقاطع ثرثره سوالف ازعاج مزعج يزعج ضجه صراخ', B09: 'تعليمات لم يلتزم ما التزم رفض يرفض فوضى لعب يلعب',
     B01: 'جدال يجادل نقاش', B04: 'خروج خرج طلع بدون اذن', B14: 'جوال هاتف تلفون موبايل ايباد جهاز العاب', B10: 'الفاظ شتم سب كلام بذيء', B11: 'ضرب يضرب عدواني تنمر دفع',
-    B13: 'عبث تخريب كسر ممتلكات', B15: 'زي مظهر لبس شعر', A01: 'كتب كتاب ادوات دفتر قلم', A02: 'واجب واجبات حل'
+    B13: 'عبث تخريب كسر ممتلكات', B15: 'زي مظهر لبس شعر', A01: 'كتب كتاب كتبه ادوات ادواته دفتر قلم نسي ناسي ماجاب جاب', A02: 'واجب واجبات حل'
   };
-  const POS_SYN = ['انضباط التزام هدوء رفع اليد', 'تفاعل مشاركه فعاله نشاط', 'انجاز واجب مهام اتقان', 'احضار كتب ادوات', 'تحسن اداء مستوى', 'مساعده تعاون احترام زملاء', 'صدق امانه', 'صلاه خشوع', 'نظافه نظيف مظهر'];
+  const POS_SYN = ['انضباط التزام ملتزم هدوء هادي رفع اليد', 'تفاعل متفاعل مشاركه فعاله نشاط نشيط', 'انجاز واجب مهام اتقان حل انجز خلص', 'احضار كتب ادوات جاب', 'تحسن تحسن اداء مستوى تطور', 'مساعده ساعد يساعد تعاون متعاون احترام محترم زميل زميله زملاء', 'صدق امانه', 'صلاه خشوع', 'نظافه نظيف مظهر'];
   const DED_SYN = { B07: 'تحدث كلام سوالف يتكلم', A05: 'تركيز سرحان انتباه', A06: 'نشاط لم يكمل ما كمل', A01: 'ادوات كتب دفتر', A02: 'واجب', B09: 'تعليمات التزام' };
   function overlap(words, bag) {
     const b = norm(bag).split(' ');
     let sc = 0;
-    for (const w of words) { if (w.length < 2) continue; let m = 0; for (const x of b) { if (x.length < 2) continue; const s = (x.startsWith(w) || w.startsWith(x)) && Math.min(x.length, w.length) >= 3 ? 1 : sim(w, x) >= 0.8 ? 0.9 : 0; m = Math.max(m, s); } sc += m; }
+    for (let w of words) { if (w.length < 2) continue; if (w.length > 4) w = w.replace(/^(بال|وال|لل|ال)/, ''); let m = 0; for (const x of b) { if (x.length < 2) continue; const s = (x.startsWith(w) || w.startsWith(x)) && Math.min(x.length, w.length) >= 3 ? 1 : sim(w, x) >= 0.8 ? 0.9 : 0; m = Math.max(m, s); } sc += m; }
     return sc;
   }
   function restWords(text, span) {
@@ -13062,14 +13688,15 @@ window.NJ_CLAP='data:audio/mpeg;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYwLjE2L
   const hasAll = t => /(^| )(الكل|للكل|بالكل|الجميع|للجميع|جميع|جميعهم|كلهم|الطلاب كلهم|كل الطلاب|كل الصف|الصف كله)( |$)/.test(t);
   function parse(text, clsOverride) {
     const cls = clsOverride || state.classes.find(c => c.id === state.activeClass);
-    const t = norm(toWestern(text));
+    text = toWestern(String(text || ''));
+    const t = norm(text);
     const base = { heard: text, cls };
     if (/^(تراجع|ارجع|رجع|رجوع)( |$)/.test(t) || /(تراجع عن|(الغ|الغي|الغاء|امسح|احذف|شيل) (اخر|الاخير|اخر خطوه|اخر امر|اخر عمليه))/.test(t)) return { ...base, kind: 'undo' };
     if (/^(توقف|وقف|اوقف|ايقاف|اسكت|بس)( (الاستماع|الميكروفون|المايك))?$/.test(t) || /(اوقف|ايقاف|وقف|اقفل|سكر) (الاستماع|الميكروفون|المايك)/.test(t)) return { ...base, kind: 'stopListen' };
     if (/(مساعده|الاوامر|اوامر الصوت|شو اقول|ماذا اقول|ايش اقول)/.test(t)) return { ...base, kind: 'help' };
     if (/(حصتي الان|حصتي الحين|الحصه الحاليه|حصه الان|الحصه الحين)/.test(t)) return { ...base, kind: 'now' };
     if (/(عشوا|قرعه|اختر طالب|اختار طالب)/.test(t)) return { ...base, kind: 'random' };
-    if (/(لوحه النجوم|المتصدرين|المتصدرون|الصداره|من الاول|الترتيب)/.test(t)) return { ...base, kind: 'board' };
+    if (/(لوحه النجوم|متصدر|الصداره|من الاول|الترتيب|الاوائل|الابطال)/.test(t)) return { ...base, kind: 'board' };
     if (/(ملخص|كم (ال)?(حاضر|غايب|غياب|متاخر)|عدد (ال)?(حاضر|غياب|غايب)|احصاييه|احصائيه)/.test(t)) return { ...base, kind: 'summary' };
     if (/(^| )(احفظ|حفظ|خزن|سجل) (الحصه|الحضور|الدرس)/.test(t) || /^(احفظ|حفظ)$/.test(t)) {
       const n = numsOf(t).find(x => x >= 1 && x <= 10) || null;
@@ -13081,23 +13708,28 @@ window.NJ_CLAP='data:audio/mpeg;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYwLjE2L
       return { err: 'لم أتعرف على الشعبة', heard: text };
     }
     if (!cls) return { err: 'افتح شعبة أولاً', heard: text };
+    if (/^((سجل|ارصد|اكتب|دون|ثبت|خلي|حط) )?(ال)?(حضور|تحضير)( (اليوم|الصف|الحصه|للصف|للجميع|للكل))?$/.test(t)) return { ...base, kind: 'allPresent' };
     if (/(تحضير|حضر|حاضر|حضور|موجود)/.test(t) && (hasAll(t) || /(حضر|تحضير) (الكل|الجميع|الصف|الطلاب)/.test(t))) return { ...base, kind: 'allPresent' };
     if (hasAll(t) && /(غائب|غياب|غايب)/.test(t)) return { ...base, kind: 'allAbsent' };
     if (hasAll(t) && /(مشارك|نقط|نجم|بونص)/.test(t)) return { ...base, kind: 'allPart' };
     if (hasAll(t) && /(صفق|تصفيق|شجع|برافو|احتفل)/.test(t)) return { ...base, kind: 'cheerAll' };
     let kind = null;
-    if (/(تقرير|ملف الطالب|(^| )ملف( |$)|كشف|سجل الطالب)/.test(t)) kind = 'report';
+    if (/(تقرير|ملف الطالب|(^| )ل?ملف( |$)|كشف|سجل الطالب|بيانات الطالب)/.test(t)) kind = 'report';
     else if (/(شهاده|شهادة تقدير|كرمه|تكريم)/.test(t)) kind = 'cert';
     else if (/(تواصل|ولي امر|ولي الامر|اولياء|واتساب|راسل|ارسل لاهل|كلم اهل|اتصل|ابلغ|بلغ|ابوه|والده|اهله)/.test(t)) kind = 'contact';
-    if (!kind && /(^| )(ما|لم|مو|مش|ماهو) ?(حضر|يحضر|جا|جاء|اجا|موجود|حاضر)( |$)/.test(t)) kind = 'absent';
+    // للدقة: نفي مع حضور («مو حاضر / مب موجود / ما جا») قد يُسمع بلا النفي ← لا نخمّن، نطلب كلمة صريحة
+    if (/(^| )(ما|لم|مو|مش|مب|ماهو|موب|مهوب|غير) ?(حضر|يحضر|جا|جاء|اجا|موجود|حاضر|متواجد)( |$)/.test(t)) return { err: 'للدقة قل «غائب» أو «حاضر» صراحة', heard: text };
+    if (/(^| )(خذ|اخذ)( |$)/.test(t) && /(^| )من( |$)/.test(t)) return { err: 'غير واضح: قل «اخصم» للحسم أو «اعطِ» للنقاط', heard: text };
     if (!kind) for (const c of CMD) if (t.split(' ').some(w => c.re.test(w))) { kind = c.k; break; }
     if (kind === 'part' && /سلبي|سلبيه/.test(t)) kind = 'neg';
     if (kind === 'part' && /ايجابي/.test(t)) kind = 'pos';
     if (!kind && /ملاحظ/.test(t)) kind = 'note';                    // نوع غير محدد ← نافذة الملاحظات
-    if (!kind) {   // «عدنان ياكل في الصف» ← ملاحظة سلبية إذا طابق وصفاً معروفاً
+    if (!kind) {   // من السياق — للسلوكيات السلبية الواضحة فقط (أكل، نوم، خروج، جوال، ضرب…). الواجب/الكتب والإيجابي تحتاج كلمة «ملاحظة» صريحة
       const m0 = matchStudent(text, cls), w0 = restWords(text, m0.span);
-      let best = 0; MARSAD_NOTES.forEach(n => { best = Math.max(best, overlap(w0, SYN[n.code] || '')); });
-      if (best >= 0.9 && (m0.s || m0.alts.length)) kind = 'neg';
+      if (m0.s || m0.alts.length) {
+        let bn = 0, bc = ''; MARSAD_NOTES.forEach(n => { const v = overlap(w0, SYN[n.code] || ''); if (v > bn) { bn = v; bc = n.code; } });
+        if (bn >= 0.9 && !/^(A01|A02)$/.test(bc) && !/(^| )(ما|لم|مو|مش|مب|ماهو)( |$)/.test(t)) kind = 'neg';
+      }
     }
     if (!kind) return { err: 'لم أفهم الأمر', heard: text };
     const m = matchStudent(text, cls);
@@ -13117,7 +13749,7 @@ window.NJ_CLAP='data:audio/mpeg;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYwLjE2L
   /* ---------- أوامر متعددة في جملة واحدة ----------
      «أحمد سالم وعلي راشد غائبين» · «حسام غايب واحفظ الحصة الثانية» · «انتقل للخامس 2 ثم حضر الكل وخالد غايب» */
   const SEP = new Set(['ثم', 'وثم', 'بعدين', 'وبعدين', 'بعدها', 'وبعدها', 'كمان', 'وكمان', 'ايضا', 'وايضا', 'كذلك', 'وكذلك', 'وبعد']);
-  const VERB = /^(احفظ|حفظ|انتقل|اذهب|روح|خذني|سجل|اكتب|ضيف|اضف|زود|اعط|عطي|احسم|اخصم|شيل|حضر|غيب|صفق|صفقوا|شجع|شجعوا|افتح|تواصل|كلم|اختر|تراجع|امسح|ملاحظه|مشاركه|نجمه|نقطه|غياب|حضور|تحضير|اعطي|كافئ|عاقب)/;
+  const VERB = /^(ارصد|رصد|دون|ثبت|حط|ضع|خصم|حسم|انقص|نزل|اسحب|سحب|ارفع|ارجع|اعرض|ادخل|ودني|وديني|افتح|اطلع|طلع|كرم|اشكر|نبه|انذر|اتصل|راسل|بلغ|ابلغ|احفظ|حفظ|انتقل|اذهب|روح|خذني|سجل|اكتب|ضيف|اضف|زود|اعط|عطي|احسم|اخصم|شيل|حضر|غيب|صفق|صفقوا|شجع|شجعوا|افتح|تواصل|كلم|اختر|تراجع|امسح|ملاحظه|مشاركه|نجمه|نقطه|غياب|حضور|تحضير|اعطي|كافئ|عاقب)/;
   function splitSegments(text, cls) {
     const toks = norm(toWestern(text)).split(' ').filter(Boolean);
     const first = new Set(), full = new Set();
@@ -13282,20 +13914,27 @@ window.NJ_CLAP='data:audio/mpeg;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYwLjE2L
   /* ---------- قائمة الأوامر ---------- */
   function help() {
     const R = [
-      ['✅ الحضور', 'خالد حاضر · حضر خالد · خالد موجود · خالد وصل'], ['🚫 الغياب', 'خالد غائب · خالد غاب · خالد ما جا · خالد مو موجود'], ['⏰ التأخر', 'خالد متأخر · خالد وصل متأخر'],
-      ['✅ تحضير الكل', 'حضر الكل · الجميع حاضر · الطلاب كلهم حاضرين'], ['🚫 غياب الكل', 'غياب الكل (ينتظر تأكيدك)'],
-      ['✋ مشاركة', 'مشاركة لحمد · نجمة لحمد · حمد شارك · حمد جاوب · اعطي حمد نجمتين · بونص لحمد'], ['✋ للجميع', 'مشاركة للجميع · نقطة للجميع'],
-      ['📉 حسم', 'احسم من سيف · شيل نقطتين من سيف بسبب الكلام · عاقب سيف'],
-      ['🌟 ملاحظة إيجابية', 'ملاحظة إيجابية لحمدان النظافة 3 نقاط · اشكر حمد · حمد متميز'], ['⚠️ ملاحظة سلبية', 'ملاحظة سلبية الأكل لعدنان · عدنان ياكل في الصف · عدنان نايم · انذار لعدنان'],
-      ['📝 ملاحظة', 'ملاحظة لحمد (تفتح النافذة لتختار)'], ['📱 ولي الأمر', 'تواصل مع ولي أمر حمد · كلم أهل حمد'],
-      ['📄 التقرير', 'تقرير حمد · ملف عدنان'], ['🏅 شهادة', 'شهادة تقدير لحمد'], ['👏 احتفال', 'صفقوا لحمد · شجعوا حمد · كفو حمد · صفقوا للجميع'],
-      ['🏫 الانتقال', 'انتقل للخامس 2 · اذهب للثامن 3 · خذني للسادس 1'], ['⚡ حصتي الآن', 'حصتي الآن'], ['💾 الحفظ', 'احفظ الحصة · احفظ الحصة الثالثة'],
-      ['🎲 عشوائي', 'اختر طالب عشوائي · قرعة'], ['📊 ملخص', 'ملخص الحصة · كم الغائبين'], ['🏆 المتصدرون', 'لوحة المتصدرين'],
-      ['↩️ تراجع', 'تراجع · تراجع عن آخر خطوة · امسح آخر أمر'], ['🔇 إيقاف', 'وقف الاستماع'],
-      ['🔗 أوامر متعددة', 'أحمد سالم وعلي راشد غائبين · حسام غايب واحفظ الحصة الثانية · نجمة لحمد ثم عدنان متأخر · انتقل للخامس 2 وخالد غائب'],
-      ['⏳ التجميع', 'استمر في الكلام جملةً بعد جملة؛ يعالجها البرنامج كلها بعد سكوت ثانيتين ونصف أو عند قول «خلاص / انتهيت / بس»'],
-      ['🔔 كلمة التنبيه', 'نجوم · يا نجوم · يانجوم · النجوم (أو اضغط ⚙️ لتغييرها)'],
-      ['✔/✖ للإشعار', 'تأكيد · نعم · نفذ — إلغاء · لا (في الاستماع المستمر)']
+      ['🔔 التنبيه', 'نجوم · يا نجوم · يانجوم · النجوم — ثم قل أمرك (أو اضغط النجمة وقل الأمر مباشرة)'],
+      ['✅ الحضور', 'خالد حاضر · حضر خالد · خالد موجود · خالد وصل · سجّل حضور خالد'],
+      ['🚫 الغياب', 'خالد غائب · خالد غايب · خالد غاب · سجّل غياب خالد · ارصد غياب لخالد'],
+      ['⏰ التأخر', 'خالد متأخر · وصل متأخر · جا متأخر · سجّل خالد متأخر'],
+      ['👥 للجميع', 'حضّر الكل · سجّل الجميع حاضر · الكل حاضر · حضور · سجّل حضور · غياب الكل (ينتظر تأكيدك) · مشاركة للجميع · صفّقوا للجميع'],
+      ['✋ نقاط/مشاركة', 'سجّل 3 نقاط لمروان · ارصد 4 نقاط لمروان · اعطِ مروان نقطتين · ضيف 2 لمروان · نجمة لمروان · ستار لمروان · مروان شارك / جاوب / أحسنت / شاطر'],
+      ['📉 حسم', 'احسم · اخصم · خصم · انقص · نقّص · قلّل · نزّل · اسحب · شيل · اشطب · عاقب — مثل: اخصم نقطتين لفارس · نقص نقطة من فارس · فارس ناقص 2 · فارس سالب 2 · احسم 3 نقاط من فارس بسبب الكلام'],
+      ['🌟 ملاحظة إيجابية', 'سجّل ملاحظة إيجابية لمروان النظافة 3 نقاط · اشكر مروان · مروان متميز / ممتاز / مبدع'],
+      ['⚠️ ملاحظة سلبية', 'سجّل ملاحظة سلبية لعمر خالد نوم و4 نقاط · إنذار لعدنان · مزعج · مشاغب — ومن السياق للسلوك الواضح فقط: عدنان ياكل في الصف · نايم · طلع بدون إذن. (الواجب والكتب والإيجابي: قل «ملاحظة» صراحة)'],
+      ['📝 نافذة الملاحظة', 'ملاحظة لمروان · افتح ملاحظة لمروان (تفتح النافذة لتختار)'],
+      ['📱 ولي الأمر', 'تواصل مع ولي أمر فارس · كلّم أهل فارس · ارسل لولي أمر مروان'],
+      ['📄 التقرير / 🏅 شهادة', 'تقرير مروان · اذهب لتقرير مروان · وريني تقرير مروان · ملف مروان · شهادة تقدير لمروان · اطبع شهادة لمروان'],
+      ['👏 احتفال', 'صفّقوا لمروان · شجّعوا · برافو · كفو · عاش · يا سلام'],
+      ['🏫 التنقل', 'انتقل للخامس 2 · اذهب للثامن 3 · خذني للسادس 1 · اذهب للمتصدرين · حصتي الآن'],
+      ['💾 الحفظ', 'احفظ الحصة · احفظ الحصة الثالثة'],
+      ['🎲 📊', 'اختر طالب عشوائي · قرعة · ملخص الحصة · كم الغائبين'],
+      ['↩️ تراجع / 🔇', 'تراجع · امسح آخر أمر — وقف الاستماع'],
+      ['🔗 أوامر متعددة', 'أحمد سالم وعلي راشد غائبين · حسام غايب واحفظ الحصة الثانية · نجوم سجّل حضور مروان وغياب فارس · نجمة لحمد ثم عدنان متأخر · انتقل للخامس 2 وخالد غائب'],
+      ['⏳ التجميع', 'استمر في الكلام جملة بعد جملة؛ يُنفَّذ الكل بعد سكوت ثانيتين ونصف أو عند «خلاص / انتهيت / بس»'],
+      ['🛡️ للدقة', 'للغياب قل «غائب» صراحة (لا «مو حاضر») · الترتيب حر · الأفعال اختيارية (سجّل/ارصد/اكتب/دوّن/ثبّت) · الأرقام بالكلمات أو الأرقام · لا يختار عشوائياً: إن تشابه اسمان يعرض الأسماء لتختار'],
+      ['✔/✖ للإشعار', 'تأكيد · نعم · نفّذ — إلغاء · لا']
     ];
     openModal(`<div class="modal-title">🎤 الأوامر الصوتية</div>
       <div style="font-size:12.5px;color:var(--text-muted);margin-bottom:8px">لا يلزم ترتيب معيّن: اذكر <b>اسم الطالب</b> و<b>ما تريد</b>. في الاستماع المستمر ابدأ بكلمة التنبيه («${esc(wakeWords().slice(-1)[0])}»).</div>
