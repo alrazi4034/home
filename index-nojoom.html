@@ -12848,6 +12848,13 @@ updateReportSelects();
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   const LS_KEY = 'nj_voice_mode';
   let mode = (() => { try { return localStorage.getItem(LS_KEY) || 'press'; } catch (e) { return 'press'; } })();
+  const WK = 'nj_voice_wake';
+  function wakeWords() { let v = 'نجوم، يا نجوم'; try { v = localStorage.getItem(WK) || v; } catch (e) {} return v.split(/[،,]/).map(x => norm(x)).filter(Boolean).sort((a, b) => b.length - a.length); }
+  function editWake() {
+    const cur = wakeWords().join('، ');
+    const v = prompt('كلمات التنبيه في وضع الاستماع المستمر (افصل بينها بفاصلة).\nأي أمر يبدأ بإحداها يُنفَّذ دون ضغط:', cur);
+    if (v === null) return; try { localStorage.setItem(WK, v); } catch (e) {} toast('كلمات التنبيه: ' + wakeWords().join('، '), '🎤');
+  }
   let rec = null, listening = false, wantContinuous = false, pending = null;
 
   /* ---------- أدوات النص العربي ---------- */
@@ -12911,7 +12918,12 @@ updateReportSelects();
     }
     scored.sort((a, b) => b.sc - a.sc);
     const top = scored[0];
-    if (!top || top.sc < 0.72) return { s: null, alts: scored.slice(0, 4).filter(x => x.sc > 0.5), span: null };
+    if (!top || top.sc < 0.72) return { s: null, alts: [], span: null };
+    // كلمة قبل الاسم تبدأ بـ «ل» ولم تُطابق (مثل «لزيد خالد») ← الاسم المقصود غير موجود، فلا نختار عشوائياً
+    if (top.span && top.span[0] > 0) {
+      const pv = toks[top.span[0] - 1];
+      if (/^ل/.test(pv) && pv.length > 2 && !STOP.has(pv) && !CMD.some(c => c.re.test(pv)) && !(pv.replace(/^لل?/, '') in NUMW)) return { s: null, alts: [], span: null };
+    }
     const alts = scored.filter(x => x !== top && top.sc - x.sc < 0.04 && x.sc >= 0.72);
     return { s: alts.length ? null : top.s, alts: alts.length ? [top, ...alts] : [], span: top.span, sc: top.sc };   // عند التشابه: لا اختيار تلقائي
   }
@@ -12922,7 +12934,7 @@ updateReportSelects();
     B01: 'جدال يجادل نقاش', B04: 'خروج خرج طلع بدون اذن', B14: 'جوال هاتف تلفون موبايل ايباد جهاز العاب', B10: 'الفاظ شتم سب كلام بذيء', B11: 'ضرب يضرب عدواني تنمر دفع',
     B13: 'عبث تخريب كسر ممتلكات', B15: 'زي مظهر لبس شعر', A01: 'كتب كتاب ادوات دفتر قلم', A02: 'واجب واجبات حل'
   };
-  const POS_SYN = ['انضباط التزام هدوء رفع اليد', 'تفاعل مشاركه فعاله نشاط', 'انجاز واجب مهام اتقان', 'احضار كتب ادوات', 'تحسن اداء مستوى', 'مساعده تعاون احترام زملاء', 'صدق امانه', 'صلاه خشوع', 'نظافه مظهر'];
+  const POS_SYN = ['انضباط التزام هدوء رفع اليد', 'تفاعل مشاركه فعاله نشاط', 'انجاز واجب مهام اتقان', 'احضار كتب ادوات', 'تحسن اداء مستوى', 'مساعده تعاون احترام زملاء', 'صدق امانه', 'صلاه خشوع', 'نظافه نظيف مظهر'];
   const DED_SYN = { B07: 'تحدث كلام سوالف يتكلم', A05: 'تركيز سرحان انتباه', A06: 'نشاط لم يكمل ما كمل', A01: 'ادوات كتب دفتر', A02: 'واجب', B09: 'تعليمات التزام' };
   function overlap(words, bag) {
     const b = norm(bag).split(' ');
@@ -12938,16 +12950,16 @@ updateReportSelects();
     if (isPos) {
       let best = -1, bi = 0;
       POS_SYN.forEach((bag, i) => { const sc = overlap(words, bag + ' ' + MRS.POS_GROUPS[i].t); if (sc > best) { best = sc; bi = i; } });
-      return best > 0 ? MRS.POS_GROUPS[bi].t : null;
+      return best >= 0.9 ? MRS.POS_GROUPS[bi].t : null;   // ما لا يُفهم لا يُختار عشوائياً
     }
     let best = 0, txt = null;
     MARSAD_NOTES.forEach(n => { const sc = overlap(words, (SYN[n.code] || '') + ' ' + n.text); if (sc > best) { best = sc; txt = n.text; } });
-    return txt;
+    return best >= 0.9 ? txt : null;
   }
   function matchDeduct(words) {
     let best = 0, code = null;
     MRS.DEDUCT_REASONS.forEach(r => { const sc = overlap(words, (DED_SYN[r.code] || '') + ' ' + r.t); if (sc > best) { best = sc; code = r.code; } });
-    return code;
+    return best >= 0.9 ? code : null;
   }
   function numberIn(text) {
     const t = norm(toWestern(text));
@@ -12957,123 +12969,195 @@ updateReportSelects();
   }
 
   /* ---------- تحليل الأمر ---------- */
+  const GRADE = { 'الاول': 1, 'اول': 1, 'الثاني': 2, 'ثاني': 2, 'الثالث': 3, 'ثالث': 3, 'الرابع': 4, 'رابع': 4, 'الخامس': 5, 'خامس': 5, 'السادس': 6, 'سادس': 6, 'السابع': 7, 'سابع': 7, 'الثامن': 8, 'ثامن': 8, 'التاسع': 9, 'تاسع': 9, 'العاشر': 10, 'عاشر': 10,
+    'الاولي': 1, 'الثانيه': 2, 'الثالثه': 3, 'الرابعه': 4, 'الخامسه': 5, 'السادسه': 6 };
+  function numsOf(t) {
+    const out = [];
+    for (let w of t.split(' ')) {
+      const cands = [w, w.replace(/^لل/, 'ال'), w.replace(/^لل/, ''), w.replace(/^[لب]/, '')];
+      const g = cands.find(x => x in GRADE); if (g) { out.push(GRADE[g]); continue; }
+      if (/^\d+$/.test(w)) out.push(+w); else if (w in GRADE) out.push(GRADE[w]); else if (w in NUMW && w !== 'نقطه' && w !== 'نقطتين') out.push(NUMW[w]);
+    }
+    return out;
+  }
+  function findClass(t) {
+    const n = numsOf(t); if (n.length < 2) return null;
+    return state.classes.find(c => { const m = norm(toWestern(c.name)).match(/(\d+)\D+(\d+)/); return m && +m[1] === n[0] && +m[2] === n[1]; }) || null;
+  }
+  const hasAll = t => /(^| )(الكل|للكل|الجميع|للجميع|جميع|كل الطلاب|كل الصف)( |$)/.test(t);
   function parse(text) {
     const cls = state.classes.find(c => c.id === state.activeClass);
-    if (!cls) return { err: 'افتح شعبة أولاً' };
-    const t = norm(text);
+    const t = norm(toWestern(text));
+    const base = { heard: text, cls };
+    if (/^(تراجع|ارجع|الغ اخر|تراجع عن)/.test(t) || /(تراجع عن اخر|الغ اخر خطوه)/.test(t)) return { ...base, kind: 'undo' };
+    if (/(انتقل|اذهب|روح|افتح|حول|ادخل)/.test(t) && !/تقرير/.test(t)) {
+      const c = findClass(t); if (c) return { ...base, kind: 'goto', target: c };
+      return { err: 'لم أتعرف على الشعبة', heard: text };
+    }
+    if (!cls) return { err: 'افتح شعبة أولاً', heard: text };
+    if (hasAll(t) && /(حاضر|حضور|تحضير|حضر)/.test(t)) return { ...base, kind: 'allPresent' };
+    if (hasAll(t) && /(مشارك|نقط|نجم)/.test(t)) return { ...base, kind: 'allPart' };
     let kind = null;
-    // صيغ من أكثر من كلمة
-    if (/(^| )(ما|لم|مو|مش|ماهو) ?(حضر|يحضر|جا|جاء|اجا|موجود|حاضر)( |$)/.test(t)) kind = 'absent';
+    if (/تقرير/.test(t)) kind = 'report';
+    else if (/(تواصل|ولي امر|ولي الامر|ولي|واتساب|راسل|كلم اهل)/.test(t)) kind = 'contact';
+    if (!kind && /(^| )(ما|لم|مو|مش|ماهو) ?(حضر|يحضر|جا|جاء|اجا|موجود|حاضر)( |$)/.test(t)) kind = 'absent';
     if (!kind) for (const c of CMD) if (t.split(' ').some(w => c.re.test(w))) { kind = c.k; break; }
     if (kind === 'part' && /سلبي|سلبيه/.test(t)) kind = 'neg';
     if (kind === 'part' && /ايجابي/.test(t)) kind = 'pos';
-    if (!kind && /ملاحظ/.test(t)) kind = 'pos';
-    if (!kind) {   // بدون كلمة أمر: «عدنان ياكل في الصف» ← ملاحظة سلبية إذا طابق وصفاً معروفاً
+    if (!kind && /ملاحظ/.test(t)) kind = 'note';                    // نوع غير محدد ← نافذة الملاحظات
+    if (!kind) {   // «عدنان ياكل في الصف» ← ملاحظة سلبية إذا طابق وصفاً معروفاً
       const m0 = matchStudent(text, cls), w0 = restWords(text, m0.span);
       let best = 0; MARSAD_NOTES.forEach(n => { best = Math.max(best, overlap(w0, SYN[n.code] || '')); });
       if (best >= 0.9 && (m0.s || m0.alts.length)) kind = 'neg';
     }
-    if (!kind) return { err: 'لم أفهم نوع الأمر', heard: text };
+    if (!kind) return { err: 'لم أفهم الأمر', heard: text };
     const m = matchStudent(text, cls);
+    if (!m.s && !m.alts.length) return { err: 'لم أتعرف على اسم الطالب في ' + cls.name, heard: text };
     const words = restWords(text, m.span);
-    const cmd = { kind, cls, s: m.s, alts: m.alts, heard: text, n: 1 };
-    if (kind === 'part' || kind === 'deduct') cmd.n = Math.max(1, Math.min(10, numberIn(text) || 1));
+    const cmd = { ...base, kind, s: m.s, alts: m.alts, n: 1 };
+    const num = numberIn(text);
+    if (kind === 'part' || kind === 'deduct') cmd.n = Math.max(1, Math.min(10, num || 1));
     if (kind === 'deduct') cmd.reason = matchDeduct(words);
     if (kind === 'pos' || kind === 'neg') {
-      cmd.note = matchNote(kind === 'pos', words) || (words.length ? words.join(' ') : null);
-      cmd.pts = numberIn(text) && /نقط/.test(t) ? numberIn(text) : 0;
+      cmd.note = matchNote(kind === 'pos', words);                 // null إذا لم تُفهم ← تُفتح النافذة
+      cmd.pts = num && /نقا?ط|نجم/.test(t) ? Math.min(10, num) : 0;
     }
     return cmd;
   }
 
-  /* ---------- كرت التأكيد ---------- */
+  /* ---------- التراجع الموحّد لأوامر الصوت ---------- */
+  function undoable(ids, desc, fn) {
+    const hasU = typeof UNDO !== 'undefined';
+    const len = hasU ? UNDO.length : 0;
+    const before = ids.map(id => { const f = undoFindStudent(id); return f ? { id, json: JSON.stringify(f.s) } : null; }).filter(Boolean);
+    fn();
+    if (!hasU) return;
+    UNDO.splice(len);                                         // دمج العمليات الداخلية في خطوة واحدة
+    const changed = before.some(b => { const f = undoFindStudent(b.id); return f && JSON.stringify(f.s) !== b.json; });
+    if (changed) { UNDO.push({ desc: '🎤 ' + desc, snap: before }); if (UNDO.length > 20) UNDO.shift(); undoRefreshButton(); }
+  }
+
+  /* ---------- الإشعار: تنفيذ تلقائي بعد 5 ثوانٍ ---------- */
   const KIND = {
-    part: ['✋', 'مشاركة'], absent: ['🚫', 'تسجيل غياب'], late: ['⏰', 'تسجيل تأخر'], present: ['✅', 'تسجيل حضور'],
-    pos: ['🌟', 'ملاحظة إيجابية'], neg: ['⚠️', 'ملاحظة سلبية'], deduct: ['📉', 'حسم نقاط'], cheer: ['👏', 'تصفيق وتشجيع']
+    part: ['✋', 'مشاركة'], absent: ['🚫', 'غياب'], late: ['⏰', 'تأخر'], present: ['✅', 'حضور'],
+    pos: ['🌟', 'ملاحظة إيجابية'], neg: ['⚠️', 'ملاحظة سلبية'], note: ['📝', 'ملاحظة'], deduct: ['📉', 'حسم'], cheer: ['👏', 'تصفيق'],
+    report: ['📄', 'تقرير الطالب'], contact: ['📱', 'تواصل مع ولي الأمر'], allPresent: ['✅', 'تحضير الكل'], allPart: ['✋', 'مشاركة للجميع'],
+    undo: ['↩️', 'تراجع'], goto: ['🏫', 'انتقال']
   };
+  const DIRECT = new Set(['undo', 'goto', 'report', 'contact', 'note', 'cheer']);   // لا تحتاج انتظاراً
   const esc = s => String(s || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const short = n => String(n).split('(')[0].trim();
-  function showCard(cmd) {
-    pending = cmd;
-    let el = document.getElementById('vcCard');
-    if (!el) { el = document.createElement('div'); el.id = 'vcCard'; document.body.appendChild(el); }
-    if (cmd.err) {
-      el.innerHTML = `<div class="vc-box"><div class="vc-t">🎤 ${esc(cmd.err)}</div>${cmd.heard ? `<div class="vc-h">سمعت: «${esc(cmd.heard)}»</div>` : ''}
-        <div class="vc-h">أمثلة: «مشاركة لحمد الكعبي» · «ملاحظة سلبية الأكل في الصف لعدنان» · «احسم نقطتين من سيف» · «صفقوا لحمد»</div>
-        <div class="vc-btns"><button class="btn btn-ghost" onclick="NJV.close()">إغلاق</button></div></div>`;
-      el.classList.add('show'); return;
+  let timer = null;
+  function box() { let el = document.getElementById('vcNote'); if (!el) { el = document.createElement('div'); el.id = 'vcNote'; document.body.appendChild(el); } return el; }
+  function describe(c) {
+    const nm = c.s ? short(c.s.name) : '';
+    switch (c.kind) {
+      case 'part': return `${c.n > 1 ? c.n + ' مشاركات' : 'مشاركة'} لـ <b>${esc(nm)}</b>`;
+      case 'deduct': return `حسم ${c.n} ${c.n > 1 ? 'نقاط' : 'نقطة'} من <b>${esc(nm)}</b>${c.reason ? ' — ' + esc((MRS.DEDUCT_REASONS.find(r => r.code === c.reason) || {}).t || '') : ''}`;
+      case 'pos': case 'neg': return `${KIND[c.kind][1]} لـ <b>${esc(nm)}</b>: ${esc(c.note)}${c.pts ? ` (${c.kind === 'pos' ? '+' : '−'}${c.pts} ⭐)` : ''}`;
+      case 'allPresent': return `تحضير جميع طلاب <b>${esc(c.cls.name)}</b>`;
+      case 'allPart': return `مشاركة +1 لجميع الحاضرين في <b>${esc(c.cls.name)}</b>`;
+      default: return `${KIND[c.kind][1]}: <b>${esc(nm)}</b>`;
     }
-    const [ic, lbl] = KIND[cmd.kind];
-    const opts = cmd.cls.students.map(s => `<option value="${s.id}" ${cmd.s && s.id === cmd.s.id ? 'selected' : ''}>${esc(short(s.name))}</option>`).join('');
-    const altBtns = cmd.alts && cmd.alts.length ? `<div class="vc-w">أكثر من طالب بهذا الاسم — اختر: ${cmd.alts.map(a => a.s).map(s => `<button class="vc-alt" onclick="NJV.pick(${s.id})">${esc(short(s.name))}</button>`).join(' ')}</div>` : '';
-    let extra = '';
-    if (cmd.kind === 'part' || cmd.kind === 'deduct') extra += `<label class="vc-l">العدد <input id="vcN" type="number" min="1" max="10" value="${cmd.n}" class="input" style="width:70px;display:inline-block"></label>`;
-    if (cmd.kind === 'deduct') extra += `<label class="vc-l">السبب <select id="vcR" class="input"><option value="">بدون سبب</option>${MRS.DEDUCT_REASONS.map(r => `<option value="${r.code}" ${r.code === cmd.reason ? 'selected' : ''}>${r.t}</option>`).join('')}</select></label>`;
-    if (cmd.kind === 'pos' || cmd.kind === 'neg') {
-      const list = cmd.kind === 'pos' ? MRS.POS_GROUPS.map(g => g.t) : MARSAD_NOTES.map(n => n.text);
-      const custom = cmd.note && !list.includes(cmd.note) ? cmd.note : '';
-      extra += `<label class="vc-l">الملاحظة <select id="vcNote" class="input" onchange="document.getElementById('vcCustom').style.display=this.value==='__c'?'':'none'">
-        ${list.map(x => `<option ${x === cmd.note ? 'selected' : ''}>${esc(x)}</option>`).join('')}<option value="__c" ${custom || !cmd.note ? 'selected' : ''}>نص آخر…</option></select></label>
-        <input id="vcCustom" class="input" value="${esc(custom)}" placeholder="اكتب الملاحظة" style="${custom || !cmd.note ? '' : 'display:none'}">
-        <label class="vc-l">النقاط <input id="vcPts" type="number" min="0" max="10" value="${cmd.pts || 0}" class="input" style="width:70px;display:inline-block"> <small>(${cmd.kind === 'pos' ? 'تُضاف' : 'تُخصم'})</small></label>`;
-    }
-    const warn = cmd.s && (cmd.kind === 'part' || cmd.kind === 'pos' || cmd.kind === 'cheer') && cmd.s._todayAtt === 'absent' ? `<div class="vc-w">⚠️ الطالب مسجّل غائباً اليوم</div>` : '';
-    el.innerHTML = `<div class="vc-box"><div class="vc-t">${ic} ${lbl}</div>
-      <label class="vc-l">الطالب <select id="vcS" class="input" style="font-weight:800">${cmd.s ? '' : '<option value="">— اختر الطالب —</option>'}${opts}</select></label>
-      ${altBtns}${warn}${extra}
-      <div class="vc-h">سمعت: «${esc(cmd.heard)}»</div>
-      <div class="vc-btns"><button class="btn btn-primary" style="flex:1" onclick="NJV.exec()">✔ تنفيذ</button><button class="btn btn-ghost" onclick="NJV.close()">✖ إلغاء</button></div>
-      ${mode === 'wake' ? '<div class="vc-h" style="text-align:center">أو قل «تأكيد» / «إلغاء»</div>' : ''}</div>`;
-    el.classList.add('show');
   }
-  function close() { pending = null; const el = document.getElementById('vcCard'); if (el) el.classList.remove('show'); }
-  function pick(id) { const sel = document.getElementById('vcS'); if (sel) sel.value = id; }
+  function notify(cmd) {
+    clearTimeout(timer); pending = cmd;
+    const el = box();
+    if (cmd.err) {
+      el.className = 'show err';
+      el.innerHTML = `<div class="vn-row"><span class="vn-ic">🎤</span><div class="vn-tx"><b>${esc(cmd.err)}</b><div class="vn-h">سمعت: «${esc(cmd.heard)}»</div></div><button class="vn-x" onclick="NJV.close()">✖</button></div>`;
+      timer = setTimeout(close, 5000); return;
+    }
+    const needNote = (cmd.kind === 'pos' || cmd.kind === 'neg') && !cmd.note;
+    if ((DIRECT.has(cmd.kind) || needNote) && !(cmd.alts || []).length) return exec();
+    const ambiguous = !cmd.s && cmd.alts && cmd.alts.length;
+    const absentWarn = cmd.s && /^(part|pos|cheer|deduct)$/.test(cmd.kind) && cmd.s._todayAtt === 'absent';
+    const wait = ambiguous || absentWarn;
+    const canEdit = cmd.kind === 'pos' || cmd.kind === 'neg';
+    el.className = 'show';
+    el.innerHTML = `<div class="vn-row"><span class="vn-ic">${KIND[cmd.kind][0]}</span>
+      <div class="vn-tx">${ambiguous ? `<b>${KIND[cmd.kind][1]}</b> — أكثر من طالب بهذا الاسم، اضغط الاسم الصحيح:
+        <div class="vn-names">${cmd.alts.map(a => `<button onclick="NJV.pick(${a.s.id})">${esc(short(a.s.name))}</button>`).join('')}</div>` : describe(cmd)}
+        ${absentWarn ? '<div class="vn-w">⚠️ الطالب مسجّل غائباً اليوم — اضغط «تنفيذ» للتأكيد</div>' : ''}
+        <div class="vn-h">سمعت: «${esc(cmd.heard)}»</div></div>
+      <div class="vn-b">${ambiguous ? '' : '<button class="vn-ok" onclick="NJV.exec()">✔ تنفيذ</button>'}${canEdit && !ambiguous ? '<button onclick="NJV.edit()">✏️ تعديل</button>' : ''}<button onclick="NJV.close()">✖ إلغاء</button></div></div>
+      ${wait ? '' : '<div class="vn-bar"><i></i></div>'}`;
+    if (!wait) { requestAnimationFrame(() => { const i = el.querySelector('.vn-bar i'); if (i) i.style.width = '0%'; }); timer = setTimeout(exec, 5000); }
+  }
+  function close() { clearTimeout(timer); pending = null; const el = document.getElementById('vcNote'); if (el) el.className = ''; }
+  function pick(id) {
+    const c = pending; if (!c) return;
+    c.s = c.cls.students.find(x => x.id === id); c.alts = [];
+    if (DIRECT.has(c.kind) || ((c.kind === 'pos' || c.kind === 'neg') && !c.note)) return exec();
+    notify(c);
+  }
+  function done(msg, undo) {
+    clearTimeout(timer); pending = null;
+    const el = box(); el.className = 'show ok';
+    el.innerHTML = `<div class="vn-row"><span class="vn-ic">✓</span><div class="vn-tx">تم: ${msg}</div>${undo ? '<div class="vn-b"><button onclick="NJV.close();undoLast()">↩️ تراجع</button></div>' : ''}</div>`;
+    timer = setTimeout(close, 3500);
+  }
 
   /* ---------- التنفيذ ---------- */
   function setAtt(cls, s, att, late) {
     s._todayAtt = att; s._todayLate = !!late;
     const btn = document.getElementById('att-' + s.id);
     if (btn) { btn.className = 'att-btn ' + attClass(s); btn.textContent = attLabel(s); }
+    if (typeof markSessionTouched === 'function') markSessionTouched();
     updateSessionSummary(cls); save();
     if (typeof _updateTempCounterUI === 'function') _updateTempCounterUI(s.id);
   }
-  function addNote(cls, s, type, text, pts) {
-    if (!s.behaviorNotes) s.behaviorNotes = [];
-    const iso = todayISO(), p = !pts ? 0 : type === 'negative' ? -Math.abs(pts) : Math.abs(pts);
-    s.behaviorNotes.push({ type, text, code: type === 'negative' ? marsadCodeOf(text) : '', date: new Date().toLocaleDateString('ar-EG', { numberingSystem: 'latn' }), points: p, isoDate: iso });
-    if (p) logPoints(s, 'note', p, iso, { noteText: text });
-    recomputeWithAssessments(cls, s); save(); refreshAllPointsUI(s.id);
+  function openNote(cmd) {   // نافذة الملاحظات مع تعبئة ما فُهم صوتياً
+    const s = cmd.s; close();
+    showAddNoteModal(s.id, s.name, s.parentPhone || '');
+    if (cmd.kind === 'neg') switchNoteTab('negative');
+    if (cmd.note) { const sel = document.getElementById('note-select'); if (sel) { sel.value = cmd.note; onNoteSelectChange && onNoteSelectChange(); } }
+    if (cmd.pts) setNotePointsMode(cmd.kind === 'neg' ? 'sub' : 'add', cmd.pts);
   }
+  function edit() { const c = pending; if (c && c.s) openNote(c); }
   function exec() {
+    clearTimeout(timer);
     const cmd = pending; if (!cmd || cmd.err) return close();
-    const sid = +document.getElementById('vcS').value;
-    const s = cmd.cls.students.find(x => x.id === sid);
-    if (!s) return toast('اختر الطالب', '⚠️');
-    const nm = short(s.name), n = Math.max(1, Math.min(10, +(document.getElementById('vcN') || {}).value || 1));
-    switch (cmd.kind) {
-      case 'part': for (let i = 0; i < n; i++) addParticipation(cmd.cls.id, s.id); break;
-      case 'absent': setAtt(cmd.cls, s, 'absent'); toast(`🚫 ${nm}: غائب`, '📋'); break;
-      case 'late': setAtt(cmd.cls, s, 'present', true); toast(`⏰ ${nm}: متأخر`, '📋'); break;
-      case 'present': setAtt(cmd.cls, s, 'present'); toast(`✅ ${nm}: حاضر`, '📋'); break;
-      case 'deduct': {
-        const before = s.points;
-        for (let i = 0; i < n; i++) if (s.points > 0) subtractPoint(cmd.cls.id, s.id);
-        if (typeof hideDeductReasonBar === 'function') hideDeductReasonBar();
-        const r = document.getElementById('vcR').value;
-        if (r && before > s.points) { if (!s.deductReasons) s.deductReasons = []; s.deductReasons.push({ date: sessionDate, code: r }); save(); }
-        break;
+    const cls = cmd.cls, s = cmd.s, nm = s ? short(s.name) : '';
+    if (!s && !/^(undo|goto|allPresent|allPart)$/.test(cmd.kind)) return;
+    const qt = typeof toast === 'function' ? toast : () => {};
+    window.toast = () => {};                                   // الشريط الموحّد بدل رسائل الدوال الداخلية
+    try {
+      switch (cmd.kind) {
+        case 'undo': window.toast = qt; close(); return undoLast();
+        case 'goto': window.toast = qt; close(); if (typeof onAttendancePage === 'function' && !onAttendancePage()) showPage('attendance', document.querySelector('.tab-btn')); setActiveClass(cmd.target.id); if (state.activeClass === cmd.target.id) done('الانتقال إلى ' + esc(cmd.target.name)); return;
+        case 'report': window.toast = qt; close(); return goStudentReport(cls.id, s.id);
+        case 'contact': case 'note': window.toast = qt; return openNote(cmd);
+        case 'cheer': close(); return celebrate(nm);
+        case 'part': undoable([s.id], `${cmd.n} مشاركة لـ ${nm}`, () => { for (let i = 0; i < cmd.n; i++) addParticipation(cls.id, s.id); }); break;
+        case 'absent': undoable([s.id], 'غياب ' + nm, () => setAtt(cls, s, 'absent')); break;
+        case 'late': undoable([s.id], 'تأخر ' + nm, () => setAtt(cls, s, 'present', true)); break;
+        case 'present': undoable([s.id], 'حضور ' + nm, () => setAtt(cls, s, 'present')); break;
+        case 'deduct': undoable([s.id], `حسم ${cmd.n} من ${nm}`, () => {
+          const before = s.points;
+          for (let i = 0; i < cmd.n; i++) if (s.points > 0) subtractPoint(cls.id, s.id);
+          if (typeof hideDeductReasonBar === 'function') hideDeductReasonBar();
+          if (cmd.reason && before > s.points) { if (!s.deductReasons) s.deductReasons = []; s.deductReasons.push({ date: sessionDate, code: cmd.reason }); save(); }
+        }); break;
+        case 'pos': case 'neg': {
+          if (!cmd.note) { window.toast = qt; return openNote(cmd); }
+          undoable([s.id], KIND[cmd.kind][1] + ' لـ ' + nm, () => {
+            if (!s.behaviorNotes) s.behaviorNotes = [];
+            const iso = todayISO(), type = cmd.kind === 'pos' ? 'positive' : 'negative', p = !cmd.pts ? 0 : type === 'negative' ? -cmd.pts : cmd.pts;
+            s.behaviorNotes.push({ type, text: cmd.note, code: type === 'negative' ? marsadCodeOf(cmd.note) : '', date: new Date().toLocaleDateString('ar-EG', { numberingSystem: 'latn' }), points: p, isoDate: iso });
+            if (p) logPoints(s, 'note', p, iso, { noteText: cmd.note });
+            recomputeWithAssessments(cls, s); save(); refreshAllPointsUI(s.id);
+          }); break;
+        }
+        case 'allPresent': undoable(cls.students.map(x => x.id), 'تحضير الكل', () => markAllPresent()); break;
+        case 'allPart': {
+          const who = cls.students.filter(x => x._todayAtt !== 'absent');
+          undoable(who.map(x => x.id), 'مشاركة للجميع', () => who.forEach(x => addParticipation(cls.id, x.id)));
+          break;
+        }
       }
-      case 'pos': case 'neg': {
-        const sel = document.getElementById('vcNote').value;
-        const text = sel === '__c' ? document.getElementById('vcCustom').value.trim() : sel;
-        if (!text) return toast('اكتب نص الملاحظة', '⚠️');
-        addNote(cmd.cls, s, cmd.kind === 'pos' ? 'positive' : 'negative', text, +document.getElementById('vcPts').value || 0);
-        toast(`${cmd.kind === 'pos' ? '🌟' : '⚠️'} ملاحظة لـ ${nm} — أرسلها لولي الأمر من تقرير الطالب`, '📝');
-        break;
-      }
-      case 'cheer': celebrate(nm); break;
-    }
-    close();
+    } finally { window.toast = qt; }
+    done(describe(cmd), true);
   }
 
   /* ---------- الاحتفال: أصوات + أشكال ---------- */
@@ -13124,24 +13208,25 @@ updateReportSelects();
   function handle(alts) {
     let txt = alts[0];
     if (mode === 'wake') {
-      const hit = alts.find(a => /نجوم/.test(norm(a)));
+      const WW = wakeWords();
+      const hit = alts.find(a => WW.some(w => (' ' + norm(a) + ' ').includes(' ' + w + ' ') || norm(a).startsWith(w)));
       if (pending && !pending.err) {
         const ws = norm(alts[0]).split(' ');
         if (ws.some(w => /^(تاكيد|اكد|نفذ|نعم|تمام)$/.test(w))) return exec();
         if (ws.some(w => /^(الغاء|الغي|لا)$/.test(w))) return close();
       }
       if (!hit) return;
-      txt = norm(hit).split('نجوم').slice(1).join(' ').trim();
+      { const h = norm(hit); const w = WW.find(w => h.includes(w)); txt = h.slice(h.indexOf(w) + w.length).trim(); }
       if (!txt) return;
     }
     // اختيار البديل الذي يعطي أفضل مطابقة للاسم
     let best = null;
     for (const a of (mode === 'wake' ? [txt] : alts)) { const c = parse(a); if (!best || (!c.err && (best.err || (c.s && !best.s)))) best = c; }
-    showCard(best);
+    notify(best);
   }
-  function start() {
+  function start(auto) {
     if (!SR) return toast('المتصفح لا يدعم التعرف على الكلام — استخدم كروم أو Edge', '⚠️');
-    if (typeof onAttendancePage === 'function' && !onAttendancePage()) showPage('attendance', document.querySelector('.tab-btn'));
+    if (!auto && typeof onAttendancePage === 'function' && !onAttendancePage()) showPage('attendance', document.querySelector('.tab-btn'));
     if (listening) { stop(); return; }
     rec = new SR(); rec.lang = 'ar-AE'; rec.interimResults = true; rec.maxAlternatives = 5; rec.continuous = mode === 'wake';
     wantContinuous = mode === 'wake';
@@ -13150,17 +13235,17 @@ updateReportSelects();
       setHint(r[0].transcript);
       if (r.isFinal) handle([...r].map(x => x.transcript));
     };
-    rec.onerror = e => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { wantContinuous = false; toast('لم يُسمح باستخدام الميكروفون — اسمح به من أيقونة القفل بجانب الرابط', '🎤'); } };
+    rec.onerror = e => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { wantContinuous = false; if (auto) return; toast('لم يُسمح باستخدام الميكروفون — اسمح به من أيقونة القفل بجانب الرابط', '🎤'); } };
     rec.onend = () => { if (wantContinuous) { try { rec.start(); } catch (e) {} } else { listening = false; ui(); } };
     try { rec.start(); listening = true; ui(); } catch (e) { toast('تعذّر تشغيل الميكروفون', '⚠️'); }
   }
   function stop() { wantContinuous = false; listening = false; try { rec && rec.stop(); } catch (e) {} ui(); }
   function setHint(t) { const h = document.getElementById('vcHint'); if (h) { h.textContent = t; h.style.display = t ? '' : 'none'; clearTimeout(h._t); h._t = setTimeout(() => { h.style.display = 'none'; }, 4000); } }
-  function setMode(m) { mode = m; try { localStorage.setItem(LS_KEY, m); } catch (e) {} if (listening) { stop(); } ui(); toast(m === 'wake' ? 'استماع مستمر: ابدأ أمرك بكلمة «نجوم»' : 'ضغطة لكل أمر', '🎤'); }
+  function setMode(m) { mode = m; try { localStorage.setItem(LS_KEY, m); } catch (e) {} if (listening) { stop(); } ui(); toast(m === 'wake' ? 'استماع مستمر: ابدأ أمرك بـ «' + wakeWords().slice(-1)[0] + '» — اضغط 🎤 للتشغيل' : 'ضغطة لكل أمر', '🎤'); }
   function ui() {
     const b = document.getElementById('vcFab'); if (!b) return;
     b.classList.toggle('on', listening);
-    b.title = listening ? 'إيقاف الاستماع' : (mode === 'wake' ? 'تشغيل الاستماع المستمر (قل: نجوم …)' : 'اضغط وقل الأمر');
+    b.title = listening ? 'إيقاف الاستماع' : (mode === 'wake' ? 'تشغيل الاستماع المستمر (قل: ' + wakeWords().slice(-1)[0] + ' …)' : 'اضغط وقل الأمر');
     const m = document.getElementById('vcMode'); if (m) m.textContent = mode === 'wake' ? '👂 مستمر' : '👆 ضغطة';
   }
 
@@ -13172,17 +13257,25 @@ updateReportSelects();
 #vcFab{width:58px;height:58px;border-radius:50%;border:0;font-size:26px;cursor:pointer;background:var(--accent,#f7c948);color:#222;box-shadow:0 6px 20px rgba(0,0,0,.35)}
 #vcFab.on{background:#ff4d6d;color:#fff;animation:vcPulse 1.2s infinite}
 @keyframes vcPulse{0%{box-shadow:0 0 0 0 rgba(255,77,109,.6)}70%{box-shadow:0 0 0 16px rgba(255,77,109,0)}100%{box-shadow:0 0 0 0 rgba(255,77,109,0)}}
-#vcMode{border:0;border-radius:14px;padding:3px 10px;font-family:inherit;font-size:11px;cursor:pointer;background:rgba(0,0,0,.55);color:#fff}
+#vcMode,#vcMode2{border:0;border-radius:14px;padding:3px 10px;font-family:inherit;font-size:11px;cursor:pointer;background:rgba(0,0,0,.55);color:#fff}
 #vcHint{max-width:260px;background:rgba(0,0,0,.75);color:#fff;border-radius:10px;padding:5px 10px;font-size:13px}
-#vcCard{position:fixed;inset:0;z-index:9500;display:none;align-items:center;justify-content:center;background:rgba(5,8,25,.55);direction:rtl}
-#vcCard.show{display:flex}
-#vcCard .vc-box{background:var(--surface,#1e2236);color:var(--text,#fff);border:2px solid var(--accent,#f7c948);border-radius:18px;width:92%;max-width:430px;padding:16px 18px;box-shadow:0 20px 60px rgba(0,0,0,.5);display:flex;flex-direction:column;gap:8px}
-#vcCard .vc-t{font-size:19px;font-weight:900}
-#vcCard .vc-l{font-size:13px;display:flex;flex-direction:column;gap:3px}
-#vcCard .vc-h{font-size:12px;opacity:.75}
-#vcCard .vc-w{font-size:13px;color:#ffb347;font-weight:800}
-#vcCard .vc-alt{border:1px solid var(--accent,#f7c948);background:transparent;color:inherit;border-radius:8px;padding:2px 8px;cursor:pointer;font-family:inherit;font-size:12px;margin:2px}
-#vcCard .vc-btns{display:flex;gap:8px;margin-top:4px}
+#vcNote{position:fixed;left:50%;top:12px;transform:translate(-50%,-150%);z-index:9500;width:min(560px,94vw);background:var(--surface,#1e2236);color:var(--text,#fff);border:2px solid var(--accent,#f7c948);border-radius:16px;box-shadow:0 14px 40px rgba(0,0,0,.5);transition:transform .25s;direction:rtl;overflow:hidden}
+#vcNote.show{transform:translate(-50%,0)}
+#vcNote.ok{border-color:var(--present,#4ecdc4);background:#123b36}
+#vcNote.err{border-color:#ff6b6b}
+#vcNote .vn-row{display:flex;align-items:center;gap:10px;padding:10px 12px}
+#vcNote .vn-ic{font-size:26px}
+#vcNote .vn-tx{flex:1;font-size:15px;line-height:1.6}
+#vcNote .vn-h{font-size:11px;opacity:.65}
+#vcNote .vn-w{font-size:12.5px;color:#ffb347;font-weight:800}
+#vcNote .vn-b{display:flex;flex-direction:column;gap:4px}
+#vcNote button{font-family:inherit;font-size:13px;border:1px solid rgba(255,255,255,.25);background:transparent;color:inherit;border-radius:9px;padding:5px 10px;cursor:pointer;white-space:nowrap}
+#vcNote .vn-ok{background:var(--accent,#f7c948);color:#222;border:0;font-weight:900}
+#vcNote .vn-x{border:0;font-size:16px}
+#vcNote .vn-names{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+#vcNote .vn-names button{border-color:var(--accent,#f7c948);font-weight:800;font-size:14px;padding:6px 12px}
+#vcNote .vn-bar{height:4px;background:rgba(255,255,255,.1)}
+#vcNote .vn-bar i{display:block;height:100%;width:100%;background:var(--accent,#f7c948);transition:width 5s linear}
 #vcCele{position:fixed;inset:0;z-index:9800;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle,rgba(20,15,60,.75),rgba(5,5,20,.9));transition:opacity .4s;cursor:pointer}
 #vcCele.out{opacity:0}
 #vcCele canvas{position:absolute;inset:0}
@@ -13194,14 +13287,14 @@ updateReportSelects();
 @media print{#vcWrap{display:none}}`;
     document.head.appendChild(css);
     const w = document.createElement('div'); w.id = 'vcWrap';
-    w.innerHTML = `<div id="vcHint" style="display:none"></div><button id="vcFab" onclick="NJV.start()">🎤</button><button id="vcMode" onclick="NJV.setMode(NJV.mode()==='wake'?'press':'wake')" title="تبديل طريقة الاستماع"></button>`;
+    w.innerHTML = `<div id="vcHint" style="display:none"></div><button id="vcFab" onclick="NJV.start()">🎤</button><div style="display:flex;gap:4px"><button id="vcMode" onclick="NJV.setMode(NJV.mode()==='wake'?'press':'wake')" title="تبديل طريقة الاستماع"></button><button id="vcMode2" class="vcMini" onclick="NJV.editWake()" title="كلمات التنبيه">⚙️</button></div>`;
     document.body.appendChild(w); ui();
+    if (mode === 'wake' && SR) setTimeout(() => { if (!listening) try { start(true); } catch (e) {} }, 1500);   // محاولة تشغيل تلقائي (إن كان الإذن ممنوحاً)
     document.addEventListener('keydown', e => {
-      const c = document.getElementById('vcCard');
-      if (c && c.classList.contains('show')) { if (e.key === 'Escape') close(); if (e.key === 'Enter' && e.target.tagName !== 'INPUT') { e.preventDefault(); exec(); } }
+      if (pending && !pending.err) { if (e.key === 'Escape') close(); if (e.key === 'Enter' && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) { e.preventDefault(); exec(); } }
     });
   }
-  window.NJV = { start, stop, exec, close, pick, setMode, mode: () => mode, celebrate, parse, _match: matchStudent, _showCard: showCard };
+  window.NJV = { start, stop, exec, close, pick, edit, setMode, editWake, mode: () => mode, celebrate, parse, notify, _match: matchStudent };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount); else mount();
 })();
 
