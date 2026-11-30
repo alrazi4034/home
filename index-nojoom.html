@@ -963,6 +963,74 @@ table.rep-notes td { padding:7px 6px; border-bottom:1px solid var(--border-color
 .st2-lv-b i { display:flex; align-items:center; justify-content:center; font-style:normal; font-size:11.5px; font-weight:900; color:#1a1530; }
 .st2-lv-m { width:90px; text-align:left; }
 
+/* ===================== الجلوس: تصميم «التخطيط الصفي» المرسوم ===================== */
+.sx-step button.on{background:var(--accent);color:#1a1530}
+.sx-stage-wrap.sd-on{background:#e9e4d8;padding:16px}
+body:not(.light-mode) .sx-stage-wrap.sd-on{background:#2a2f45}
+.sx-stage-wrap.sd-on .sx-stage{display:block;width:100%;min-width:640px;direction:rtl}
+.sd-room{position:relative;z-index:0;margin:12px 12px 8px;padding:0 22px 14px;font-family:'Tajawal',sans-serif;color:#1E2A44;
+  box-shadow:0 0 0 7px #3B4256,0 0 0 9px #FBF8F1,0 0 0 10px #3B4256;background-color:#F3E9D8;
+  background-image:repeating-linear-gradient(0deg,rgba(140,105,60,.10) 0 1px,transparent 1px 26px),repeating-linear-gradient(90deg,rgba(140,105,60,.06) 0 1px,transparent 1px 90px)}
+.sd-front{direction:ltr;display:grid;grid-template-columns:1fr 2.4fr 1fr;gap:14px;align-items:start;margin-bottom:24px}
+.sd-board{direction:rtl;position:relative;padding:9px 8px 8px;border:7px solid #8B6B43;border-top:none;border-radius:0 0 3px 3px;text-align:center;font-weight:900;
+  background:radial-gradient(ellipse at 30% 30%,#3D5C49,#2B4636);color:#F4F1E6;font-size:16px;letter-spacing:2px;box-shadow:inset 0 0 16px rgba(0,0,0,.35)}
+.sd-board::after{content:'';position:absolute;left:-7px;right:-7px;bottom:-14px;height:7px;background:#A9865A;border-radius:0 0 3px 3px;box-shadow:0 2px 0 #7A5D39}
+.sd-tdesk{justify-self:end;direction:rtl;position:relative;margin-top:18px;width:110px;height:58px;border-radius:3px;border:1px solid #6E5233;color:#FBF3E2;font-weight:800;font-size:12.5px;
+  display:flex;align-items:center;justify-content:center;text-align:center;background:linear-gradient(135deg,#B98A55,#9C6F3F);box-shadow:0 3px 0 #6E5233,inset 0 1px 0 rgba(255,255,255,.25)}
+.sd-tdesk::before{content:'';position:absolute;top:-15px;left:50%;transform:translateX(-50%);width:40px;height:13px;background:#3B4256;border-radius:10px 10px 2px 2px;z-index:-1}
+.sd-door{position:absolute;left:-7px;top:8px;width:7px;height:60px;background:#F3E9D8}
+.sd-door svg{position:absolute;left:7px;top:0;width:60px;height:60px;overflow:visible}
+.sd-door span{position:absolute;left:16px;top:20px;white-space:nowrap;font-size:12px;font-weight:800;color:#6E5233}
+.sd-grid{display:grid;row-gap:26px;align-items:stretch}
+.sd-rowno{display:flex;align-items:center;justify-content:center;color:#B08D57;font-weight:800;font-size:12px}
+.sd-seat{position:relative;min-height:72px;display:flex;flex-direction:column;border:1px solid #A7834F;border-radius:3px;background:linear-gradient(160deg,#E6CFA2,#D3B07A);
+  box-shadow:0 2px 0 #9C7A48,inset 0 1px 0 rgba(255,255,255,.45);transition:box-shadow .15s,outline .15s}
+.sd-seat.pl{border-radius:0 3px 3px 0}.sd-seat.pr{border-radius:3px 0 0 3px;border-inline-start:1px dashed rgba(110,82,51,.45)}
+.sd-seat.mid{background:linear-gradient(160deg,#C79B68,#A97A49);border-color:#7C5530}
+.sd-seat.empty{opacity:.55;align-items:center;justify-content:center;cursor:pointer;background:linear-gradient(160deg,#EBDDC2,#E1CCA6)}
+.sd-seat.empty.can-drop{opacity:.95;outline:2px dashed #2563EB}
+.sd-free{color:#8C7B5E;font-size:20px;font-weight:900}
+.sd-chair{position:absolute;z-index:-1;bottom:-13px;left:50%;transform:translateX(-50%);width:44%;height:13px;background:#4A5268;border-radius:2px 2px 10px 10px;box-shadow:inset 0 -3px 0 rgba(0,0,0,.18)}
+.sd-card{position:relative;margin:6px 7px 3px;padding:3px 6px 2px;background:#FFFDF7;border:1px solid #E3D4B6;border-radius:2px;box-shadow:0 1px 2px rgba(60,40,10,.15);
+  display:flex;flex-direction:column;align-items:center;text-align:center;line-height:1.3;cursor:pointer;min-height:36px;justify-content:center}
+.sd-card .n1{font-weight:800;font-size:13.5px;color:#1E2A44}.sd-card .n2{font-size:12px;color:#7A6A50}
+.sd-pts{position:absolute;top:-8px;left:-6px;font-size:10px;font-weight:900;background:#1E2A44;color:#f7c948;border-radius:8px;padding:0 5px;line-height:16px}
+.sd-seat.present .sd-card{border-color:#2fb39a;box-shadow:0 0 0 2px rgba(47,179,154,.35)}
+.sd-seat.absent .sd-card{background:#f3dede;border-color:#d46a6a}.sd-seat.absent .n1{color:#a33;text-decoration:line-through;text-decoration-thickness:1px}
+.sd-seat.sel{outline:3px solid #2563EB;box-shadow:0 0 0 6px rgba(37,99,235,.25);z-index:2}
+.sd-tools{display:flex;justify-content:center;gap:3px;margin:0 6px 5px}
+.sd-tools button{flex:1;min-width:0;height:22px;border:1px solid rgba(110,82,51,.45);background:rgba(255,253,247,.85);border-radius:5px;font-size:11px;line-height:1;cursor:pointer;
+  padding:0 2px;display:flex;align-items:center;justify-content:center;gap:1px;color:#3b2a10;font-family:'Tajawal',sans-serif}
+.sd-tools button b{font-size:10px;font-weight:900}
+.sd-tools button:hover{background:#fff;border-color:#6E5233;transform:translateY(-1px)}
+.sd-tools .t-att.present{background:#d5f3ec;border-color:#2fb39a}.sd-tools .t-att.absent{background:#f8d7d7;border-color:#d46a6a}
+.sd-tools .t-part b{color:#6c5ce7}.sd-tools .t-ded b{color:#c0392b}.sd-tools .t-note.neg{border-color:#d46a6a}.sd-tools .t-note.pos{border-color:#2fb39a}
+.sd-back{text-align:center;margin-top:20px;color:#8C7B5E;font-size:12px;font-weight:700}
+.sd-legend{text-align:center;font-size:11.5px;color:#6E6250;margin-top:8px}.sd-legend i{display:inline-block;width:12px;height:12px;border-radius:3px;background:#B98A55;border:1px solid #7C5530;vertical-align:middle;margin-inline-end:4px}
+.sd-groups{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:22px}
+.sd-group{background:rgba(255,253,247,.5);border:1px dashed #B08D57;border-radius:12px;padding:8px 10px 18px}
+.sd-gt{font-weight:900;color:#1E2A44;margin-bottom:8px;font-size:13px}.sd-gt small{color:#7A6A50;font-weight:600}
+.sd-ggrid{display:grid;grid-template-columns:1fr 1fr;gap:20px 8px}
+
+/* ملء الشاشة */
+#sx-fsbar:empty{display:none}
+.sd-fsbar{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:6px;flex-wrap:wrap;background:#1E2A44;color:#fff;padding:8px 12px;border-radius:10px;margin-bottom:8px;box-shadow:0 4px 14px rgba(0,0,0,.3)}
+.sd-fsbar button{border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.1);color:#fff;border-radius:8px;padding:5px 10px;font-family:'Tajawal',sans-serif;font-weight:800;font-size:13px;cursor:pointer}
+.sd-fsbar button.on{background:#f7c948;color:#1a1530;border-color:#f7c948}.sd-fsbar button.x{background:#c0392b;border-color:#c0392b}
+.sd-fs-t{font-size:17px}.sd-fs-c{display:flex;gap:4px;flex-wrap:wrap}.sd-fs-s{font-size:12.5px;opacity:.85}
+body.sx-fs .header,body.sx-fs .site-footer,body.sx-fs #sx-controls,body.sx-fs #sx-pool,body.sx-fs #njTodayBar{display:none!important}
+body.sx-fs #sx-stage-wrap{position:fixed;inset:0;z-index:600;border-radius:0;margin:0;overflow:auto;padding:10px 14px 30px}
+body.sx-fs .sx-stage-wrap.sd-on .sx-stage{min-width:0}
+body.sx-fs .sd-card .n1{font-size:clamp(13px,1.15vw,18px)}body.sx-fs .sd-card .n2{font-size:clamp(11px,1vw,15px)}
+body.sx-fs .sd-tools button{height:26px;font-size:12.5px}
+@media print{
+  body.sx-printing .sd-tools,body.sx-printing .sd-pts,body.sx-printing #sx-fsbar{display:none!important}
+  body.sx-printing .sx-stage-wrap.sd-on{background:#fff!important;padding:0!important}
+  body.sx-printing .sx-stage-wrap.sd-on .sx-stage{zoom:.8!important;min-width:0}
+}
+body.sx-fs .sd-grid{row-gap:18px}body.sx-fs .sd-front{margin-bottom:16px}body.sx-fs .sd-tdesk{height:48px;margin-top:12px}
+body.sx-fs .sd-card{min-height:32px;margin:5px 6px 2px}body.sx-fs .sd-back{margin-top:12px}
+
 </style>
 </head>
 <body>
@@ -993,7 +1061,7 @@ table.rep-notes td { padding:7px 6px; border-bottom:1px solid var(--border-color
         <!-- السطر الأول: العنوان فقط -->
         <h1 style="font-size:28px;font-weight:900;background:linear-gradient(135deg,#ffd700 0%,#ffb347 40%,#ff8c00 100%);-webkit-background-clip:text;-webkit-text-fill-color:transparent;line-height:1.3;margin:0 0 1px 0;padding-bottom:3px;letter-spacing:1px;font-family:'Tajawal',sans-serif;overflow:visible;display:inline-block">نجوم مدرستي</h1>
         <!-- السطر الثاني: وصف مختصر -->
-        <p style="font-size:11px;color:#c9cfe3;margin:0 0 4px 0;letter-spacing:0.3px;font-weight:600">حضور · مشاركة · تقييم · تحفيز <span id="njVer" style="background:#f7c948;color:#222;border-radius:6px;padding:0 6px;font-size:10px">إصدار 30/11د</span></p>
+        <p style="font-size:11px;color:#c9cfe3;margin:0 0 4px 0;letter-spacing:0.3px;font-weight:600">حضور · مشاركة · تقييم · تحفيز <span id="njVer" style="background:#f7c948;color:#222;border-radius:6px;padding:0 6px;font-size:10px">إصدار 30/11هـ</span></p>
         <!-- السطر الثالث: المادة | المعلم | المدرسة بتنسيق مميز -->
         <div id="school-info-bar" style="display:flex;align-items:center;gap:0;flex-wrap:wrap;cursor:pointer" onclick="editSubjectInfo()" title="اضغط للتعديل">
           <span id="subject-title" style="display:none"></span>
@@ -1241,6 +1309,7 @@ table.rep-notes td { padding:7px 6px; border-bottom:1px solid var(--border-color
 <div id="page-seating" class="page">
   <div class="sx-panel" id="sx-controls"></div>
   <div class="sx-stage-wrap" id="sx-stage-wrap">
+    <div id="sx-fsbar"></div>
     <div class="sx-print-title" id="sx-print-title"></div>
     <div class="sx-stage" id="sx-stage"></div>
   </div>
@@ -5029,7 +5098,7 @@ function openStarsLists() {
       log: (s.pointsLog || []).map(e => ({ date: e.date, pts: e.pts || 0 }))
     }))),
     openFn: openModal, closeFn: closeModalForce, today: _today(),
-    allLabel: 'الأوائل في كل صفوفي', school: si.schoolName, extra: [si.subject, si.teacher].filter(Boolean).join(' — ')
+    allLabel: 'الأوائل في كل صفوفي', school: si.schoolName, subject: si.subject || '', teacher: si.teacher || ''
   });
 }
 
@@ -5681,23 +5750,88 @@ const STARS = (() => {
       </div>`).join('')}</div>`;
   }
 
-  function print(res, school, extra) {
+  /* ---------- الطباعة بتصميم جذاب ----------
+     opt: { school, title, subject, teacher, date, pages:'one'|'group', theme:'gold'|'blue'|'green'|'purple', logoR, logoL } */
+  const THEMES = {
+    gold:   { a: '#b8860b', b: '#f7c948', c: '#fff7dc', d: '#3b2a00', n: 'ذهبي' },
+    blue:   { a: '#1d4ed8', b: '#60a5fa', c: '#eaf2ff', d: '#0b1f4d', n: 'أزرق' },
+    green:  { a: '#047857', b: '#34d399', c: '#e7fbf2', d: '#053b2b', n: 'أخضر' },
+    purple: { a: '#6d28d9', b: '#a78bfa', c: '#f2edff', d: '#2a1160', n: 'بنفسجي' }
+  };
+  function printFancy(res, o) {
+    o = o || {};
+    const T = THEMES[o.theme] || THEMES.gold, groups = res.groups.filter(g => g.rows.length);
+    if (!groups.length) { alert('لا توجد نقاط مسجّلة في هذه الفترة'); return; }
+    const pages = o.pages === 'group' ? groups.map(g => [g]) : [groups];
+    const today = o.date || new Date().toLocaleDateString('ar-AE', { year: 'numeric', month: 'long', day: 'numeric' });
+    const meta = [o.subject ? `📘 المادة: <b>${esc(o.subject)}</b>` : '', o.teacher ? `🧑‍🏫 ${esc(o.teacher)}` : '', `📅 ${esc(today)}`].filter(Boolean).join('<span class="dot">•</span>');
+    const head = `<header class="ph">${o.logoR ? `<img class="lg" src="${o.logoR}">` : '<span class="lg"></span>'}
+        <div class="mid"><div class="sch">${esc(o.school || '')}</div><h1><span class="st">★</span> ${esc(o.title || res.title.replace(/^[^؀-ۿ]+/, ''))} <span class="st">★</span></h1>
+        <div class="sub">${esc(res.sub)}</div><div class="meta">${meta}</div></div>
+        ${o.logoL ? `<img class="lg" src="${o.logoL}">` : '<span class="lg"></span>'}</header>`;
+    const short = n => String(n || '').split(' ').slice(0, 3).join(' ');
+    const podium = rows => { const top = rows.filter(r => r.rank <= 3).slice(0, 3); const ord = [1, 0, 2].filter(i => top[i]);
+      return `<div class="pod">${ord.map(i => { const r = top[i]; return `<div class="pc p${r.rank}"><div class="md">${medal(r.rank)}</div><div class="av">${esc(r.name.charAt(0))}</div>
+        <div class="nm">${esc(short(r.name))}</div><div class="cl">${esc(r.cls)}</div><div class="pt">${r.pts} ⭐</div><div class="step">${r.rank}</div></div>`; }).join('')}</div>`; };
+    const rowsHTML = rows => rows.map(r => `<div class="r ${r.rank <= 3 ? 'top t' + r.rank : ''}"><span class="k">${r.rank <= 3 ? medal(r.rank) : r.rank}</span><span class="n">${esc(r.name)}</span><span class="c">${esc(r.cls)}</span><b>${r.pts} ⭐</b></div>`).join('');
+    const body = pg => {
+      if (pg.length === 1) { const g = pg[0], rest = g.rows.filter(r => r.rank > 3);
+        return `<h2 class="gt">${esc(g.title)}</h2>${podium(g.rows)}${rest.length ? `<div class="lst ${rest.length > 8 ? 'two' : ''}">${rowsHTML(rest)}</div>` : ''}`; }
+      const cols = pg.length <= 2 ? 2 : pg.length <= 6 ? 2 : 3;
+      return `<div class="grid c${cols} ${pg.length > 6 ? 'dense' : ''}">${pg.map(g => `<div class="g"><h3>${esc(g.title)}</h3>${rowsHTML(g.rows)}</div>`).join('')}</div>`;
+    };
+    const foot = `<footer class="pf"><div class="sig"><span>المعلم / المعلمة</span><i></i></div><div class="brand">🌟 منصة «نجوم مدرستي» — نفتخر بكم 🌟</div><div class="sig"><span>مدير/ة المدرسة</span><i></i></div></footer>`;
     const w = window.open('', '_blank');
     if (!w) { alert('اسمح بالنوافذ المنبثقة للطباعة'); return; }
-    w.document.write(`<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><title>${esc(res.title)}</title>
-      <style>@page{size:A4;margin:14mm}body{font-family:Tajawal,Tahoma,sans-serif;color:#1a1530;margin:0}
-      .hd{text-align:center;border-bottom:3px solid #f7c948;padding-bottom:10px;margin-bottom:14px}
-      .hd h1{margin:4px 0;font-size:28px}.hd .s{color:#555}
-      .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
-      .g{border:2px solid #f7c948;border-radius:14px;padding:10px 14px;break-inside:avoid}
-      .g h3{margin:0 0 6px;font-size:16px}.r{display:flex;gap:10px;padding:5px 0;border-bottom:1px dashed #ddd;font-size:15px}
-      .r:last-child{border:none}.r b{margin-inline-start:auto;color:#b45309}.k{min-width:28px;text-align:center;font-weight:900}.c{color:#777;font-size:12px}</style></head><body>
-      <div class="hd"><div class="s">${esc(school || '')}</div><h1>${esc(res.title)}</h1><div class="s">${esc(res.sub)}${extra ? ' — ' + esc(extra) : ''}</div></div>
-      <div class="grid">${res.groups.filter(g => g.rows.length).map(g => `<div class="g"><h3>${esc(g.title)}</h3>
-        ${g.rows.map(r => `<div class="r"><span class="k">${medal(r.rank)}</span><span>${esc(r.name)} <span class="c">${esc(r.cls)}</span></span><b>${r.pts} ⭐</b></div>`).join('')}</div>`).join('')}</div>
-      <script>setTimeout(()=>print(),400)<\/script></body></html>`);
+    w.document.write(`<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><title>${esc(o.title || res.title)}</title>
+<link href="https://fonts.googleapis.com/css2?family=El+Messiri:wght@600;700&family=Tajawal:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+@page{size:A4 portrait;margin:0}*{box-sizing:border-box}
+body{margin:0;font-family:Tajawal,Tahoma,sans-serif;color:${T.d};background:#e9e9ef;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.bar{position:sticky;top:0;z-index:9;display:flex;gap:8px;justify-content:center;padding:10px;background:#1e2a44}
+.bar button{font:700 14px Tajawal;padding:8px 16px;border-radius:9px;border:0;cursor:pointer;background:${T.b};color:${T.d}}.bar button.s{background:#fff}
+.pg{width:210mm;min-height:297mm;margin:12px auto;background:#fff;position:relative;padding:12mm 12mm 26mm;overflow:hidden;
+  background-image:radial-gradient(circle at 100% 0,${T.c} 0 38mm,transparent 38mm),radial-gradient(circle at 0 100%,${T.c} 0 30mm,transparent 30mm);box-shadow:0 4px 20px rgba(0,0,0,.15)}
+.pg::before{content:'';position:absolute;inset:5mm;border:2.2px solid ${T.a};border-radius:6mm;pointer-events:none}
+.pg::after{content:'';position:absolute;inset:7mm;border:1px dashed ${T.b};border-radius:5mm;pointer-events:none}
+.ph{display:grid;grid-template-columns:28mm 1fr 28mm;align-items:center;gap:4mm;text-align:center;padding-bottom:4mm;border-bottom:3px double ${T.b};margin-bottom:6mm}
+.lg{width:26mm;height:26mm;object-fit:contain}
+.sch{font-weight:900;font-size:14px;color:${T.a};letter-spacing:.5px}
+h1{font-family:'El Messiri',Tajawal;margin:2mm 0 1mm;font-size:34px;color:${T.d}}h1 .st{color:${T.b};text-shadow:0 0 1px ${T.a}}
+.sub{font-weight:700;font-size:14px;color:${T.a}}.meta{margin-top:2mm;font-size:13px;color:#444}.meta .dot{margin:0 8px;color:${T.b}}
+.gt{text-align:center;font-family:'El Messiri',Tajawal;font-size:22px;margin:0 0 4mm;color:${T.a}}
+.pod{display:flex;justify-content:center;align-items:flex-end;gap:5mm;margin:2mm 0 6mm}
+.pc{width:48mm;text-align:center;display:flex;flex-direction:column;align-items:center}
+.pc .md{font-size:30px;line-height:1}.p1 .md{font-size:40px}
+.pc .av{width:16mm;height:16mm;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:24px;color:#fff;background:linear-gradient(135deg,${T.b},${T.a});border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.2);margin:1mm 0}
+.p1 .av{width:20mm;height:20mm;font-size:30px}
+.pc .nm{font-weight:900;font-size:15px;line-height:1.3}.p1 .nm{font-size:17px}.pc .cl{font-size:11.5px;color:#777}.pc .pt{font-weight:900;color:${T.a};font-size:15px}
+.pc .step{width:100%;margin-top:2mm;border-radius:3mm 3mm 0 0;color:rgba(0,0,0,.55);font-weight:900;font-size:26px;padding-top:2mm}
+.p1 .step{height:30mm;background:linear-gradient(180deg,#ffe27a,#e0a800)}.p2 .step{height:22mm;background:linear-gradient(180deg,#eef0f5,#b3bbcb)}.p3 .step{height:16mm;background:linear-gradient(180deg,#f0b985,#c27a3b)}
+.lst{display:grid;grid-template-columns:1fr;gap:2mm}.lst.two{grid-template-columns:1fr 1fr}
+.r{display:flex;align-items:center;gap:3mm;padding:2.2mm 3mm;border-radius:2.5mm;background:${T.c};border:1px solid ${T.b}55;font-size:14px}
+.r .k{min-width:8mm;text-align:center;font-weight:900;color:${T.a}}.r .n{flex:1;font-weight:700}.r .c{font-size:11.5px;color:#777}.r b{color:${T.a};white-space:nowrap}
+.r.top{background:#fff;border:1.5px solid ${T.b}}.r.t1{background:#fff8dc}
+.grid{display:grid;gap:4mm}.grid.c2{grid-template-columns:1fr 1fr}.grid.c3{grid-template-columns:1fr 1fr 1fr}
+.g{border:1.5px solid ${T.b};border-radius:4mm;padding:3mm;background:#fff;break-inside:avoid}
+.g h3{margin:0 0 2mm;text-align:center;font-family:'El Messiri',Tajawal;font-size:16px;color:#fff;background:linear-gradient(90deg,${T.a},${T.b});border-radius:2.5mm;padding:1mm}
+.g .r{padding:1.4mm 2mm;font-size:12.5px;margin-bottom:1mm}.grid.dense .r{font-size:11px;padding:1mm 1.5mm}.grid.dense .r .c{display:none}
+.pf{position:absolute;left:12mm;right:12mm;bottom:10mm;display:grid;grid-template-columns:1fr 1.6fr 1fr;align-items:end;gap:4mm;font-size:12px;color:#555}
+.pf .brand{text-align:center;font-weight:700;color:${T.a}}.sig{text-align:center}.sig i{display:block;border-bottom:1px solid #999;height:9mm;margin:0 6mm}
+@media print{body{background:#fff}.bar{display:none}.pg{margin:0;box-shadow:none;page-break-after:always;height:297mm}}
+</style></head><body>
+<div class="bar"><button onclick="print()">🖨️ طباعة / حفظ PDF</button><button class="s" onclick="dl()">🖼️ تحميل صور PNG</button></div>
+${pages.map(pg => `<section class="pg">${head}${body(pg)}${foot}</section>`).join('')}
+<script>
+function h2c(){ return new Promise((ok,no)=>{ if(window.html2canvas) return ok(); const sc=document.createElement('script'); sc.src='https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js'; sc.onload=ok; sc.onerror=no; document.head.appendChild(sc); }); }
+async function dl(){ try{ await h2c(); }catch(e){ alert('تعذّر تحميل أداة الصور — تحقق من الإنترنت'); return; }
+  const ps=[...document.querySelectorAll('.pg')];
+  for(let i=0;i<ps.length;i++){ const c=await html2canvas(ps[i],{scale:2,backgroundColor:'#fff',useCORS:true});
+    const a=document.createElement('a'); a.href=c.toDataURL('image/png'); a.download=${JSON.stringify((o.title || res.title).replace(/[^؀-ۿ\w ]/g, '').trim())}+(ps.length>1?'-'+(i+1):'')+'.png'; a.click(); await new Promise(r=>setTimeout(r,400)); } }
+<\/script></body></html>`);
     w.document.close();
   }
+  function print(res, school, extra) { return printFancy(res, { school, teacher: extra }); }
 
   function excel(res, fileName) {
     if (typeof XLSX === 'undefined') { alert('مكتبة Excel غير محمّلة — تحقق من الاتصال بالإنترنت'); return; }
@@ -5722,14 +5856,57 @@ const STARS = (() => {
         <select id="st-scope" class="select input" style="width:auto" onchange="STARS.refresh()"><option value="all">${esc(o.allLabel || 'المدرسة')}</option><option value="grade">الأوائل في كل مرحلة</option><option value="class">الأوائل في كل شعبة</option></select>
         <select id="st-top" class="select input" style="width:auto" onchange="STARS.refresh()"><option value="3">أول 3</option><option value="5">أول 5</option><option value="10" selected>أول 10</option></select>
       </div>
+      <details id="st-design" style="margin-bottom:10px;border:1px solid rgba(247,201,72,.35);border-radius:10px;padding:6px 10px" open>
+        <summary style="cursor:pointer;font-weight:800;font-size:13px">🎨 تصميم الطباعة</summary>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;margin-top:8px;font-size:12.5px">
+          <label>العنوان<input id="sp-title" class="input" style="width:100%" placeholder="مثال: نجوم الأسبوع ⭐"></label>
+          <label>اسم المدرسة<input id="sp-school" class="input" style="width:100%"></label>
+          <label>المادة<input id="sp-subject" class="input" style="width:100%" placeholder="اختياري"></label>
+          <label>المعلم / الجهة<input id="sp-teacher" class="input" style="width:100%" placeholder="اختياري"></label>
+          <label>التاريخ<input id="sp-date" class="input" style="width:100%"></label>
+          <label>الصفحات<select id="sp-pages" class="select input" style="width:100%"><option value="one">الكل في صفحة واحدة</option><option value="group">كل مجموعة في صفحة (كل مرحلة / كل شعبة)</option></select></label>
+          <label>اللون<select id="sp-theme" class="select input" style="width:100%">${Object.entries(THEMES).map(([k, t]) => `<option value="${k}">${t.n}</option>`).join('')}</select></label>
+          <div>الشعارات / الصور
+            <div style="display:flex;gap:6px;margin-top:3px;align-items:center">
+              <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('sp-lr').click()">🖼️ يمين</button><img id="sp-lr-p" style="height:30px;display:none">
+              <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('sp-ll').click()">🖼️ يسار</button><img id="sp-ll-p" style="height:30px;display:none">
+              <button type="button" class="btn btn-ghost btn-sm" title="حذف الصور" onclick="STARS.clearLogos()">🗑️</button>
+              <input type="file" id="sp-lr" accept="image/*" style="display:none" onchange="STARS.logo(this,'logoR')"><input type="file" id="sp-ll" accept="image/*" style="display:none" onchange="STARS.logo(this,'logoL')">
+            </div></div>
+        </div></details>
       <div id="st-sub" style="font-size:12px;opacity:.75;margin-bottom:8px"></div>
       <div id="st-out" style="max-height:52vh;overflow-y:auto"></div>
       <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px;flex-wrap:wrap">
-        <button class="btn btn-primary primary" onclick="STARS.doPrint()">🖨️ طباعة</button>
+        <button class="btn btn-primary primary" onclick="STARS.doPrint()">🖨️ معاينة وطباعة / تحميل</button>
         <button class="btn btn-success success" onclick="STARS.doExcel()">📤 Excel</button>
         <button class="btn btn-ghost" onclick="STARS.close()">إغلاق</button>
       </div>`);
+    const P = prefs();
+    const set = (id, v) => { const e = document.getElementById(id); if (e && v != null) e.value = v; };
+    set('sp-school', P.school || o.school || ''); set('sp-subject', P.subject != null ? P.subject : (o.subject || '')); set('sp-teacher', P.teacher != null ? P.teacher : (o.teacher || o.extra || ''));
+    set('sp-pages', P.pages || 'one'); set('sp-theme', P.theme || 'gold'); set('sp-date', new Date().toLocaleDateString('ar-AE', { year: 'numeric', month: 'long', day: 'numeric' }));
+    showLogos();
     refresh();
+  }
+  const PK = 'nj_stars_print';
+  function prefs() { try { return JSON.parse(localStorage.getItem(PK)) || {}; } catch (e) { return {}; } }
+  function savePrefs(p) { try { localStorage.setItem(PK, JSON.stringify(Object.assign(prefs(), p))); } catch (e) { alert('الصورة كبيرة جداً للحفظ'); } }
+  function showLogos() { const P = prefs(); [['sp-lr-p', P.logoR], ['sp-ll-p', P.logoL]].forEach(([id, v]) => { const e = document.getElementById(id); if (e) { e.src = v || ''; e.style.display = v ? '' : 'none'; } }); }
+  function logo(inp, key) {
+    const f = inp.files && inp.files[0]; if (!f) return; inp.value = '';
+    const img = new Image(), rd = new FileReader();
+    rd.onload = () => { img.onload = () => { const m = 360, k = Math.min(1, m / Math.max(img.width, img.height)), c = document.createElement('canvas');
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      savePrefs({ [key]: c.toDataURL('image/png') }); showLogos(); }; img.src = rd.result; };
+    rd.readAsDataURL(f);
+  }
+  function clearLogos() { savePrefs({ logoR: '', logoL: '' }); showLogos(); }
+  function printOpts() {
+    const v = id => (document.getElementById(id) || {}).value || '';
+    const o = { school: v('sp-school'), subject: v('sp-subject'), teacher: v('sp-teacher'), date: v('sp-date'), pages: v('sp-pages'), theme: v('sp-theme'), title: v('sp-title') };
+    savePrefs({ school: o.school, subject: o.subject, teacher: o.teacher, pages: o.pages, theme: o.theme });
+    const P = prefs(); o.logoR = P.logoR; o.logoL = P.logoL;
+    return o;
   }
   let last = null;
   function refresh() {
@@ -5739,9 +5916,9 @@ const STARS = (() => {
     document.getElementById('st-out').innerHTML = html(last);
   }
   return {
-    compute, html, print, excel, open, refresh, range,
+    compute, html, print, printFancy, excel, open, refresh, range, logo, clearLogos,
     close: () => ctx && ctx.closeFn(),
-    doPrint: () => last && print(last, ctx.school, ctx.extra),
+    doPrint: () => last && printFancy(last, printOpts()),
     doExcel: () => last && excel(last, `${last.title.replace(/[^؀-ۿ\w ]/g, '').trim()}_${last.from || 'الفصل'}.xlsx`)
   };
 })();
@@ -13432,6 +13609,8 @@ function sxRenderAll(){
       <button class="sx-act red" onclick="sxClear()">🗑️ تفريغ</button>
       <button class="sx-act grn" onclick="sxSaveLayout()">💾 حفظ المخطط</button>
       <button class="sx-act" onclick="sxPrint()">🖨️ طباعة</button>
+      <button class="sx-act pri" onclick="sxFull(true)" title="عرض القاعة بملء الشاشة أثناء الحصة (Esc للخروج)">⛶ ملء الشاشة</button>
+      <span class="sx-step" title="تصميم القاعة"><button class="${SX.theme==='drawn'?'on':''}" onclick="sxSetTheme('drawn')" style="width:auto;padding:0 8px">✏️ مرسوم</button><button class="${SX.theme!=='drawn'?'on':''}" onclick="sxSetTheme('dark')" style="width:auto;padding:0 8px">🌙 داكن</button></span>
       <span class="sx-step"><button onclick="sxZoom(-0.1)" title="تصغير">−</button><b id="sx-zoomval" style="min-width:40px">${Math.round(SX.zoom[type]*100)}%</b><button onclick="sxZoom(0.1)" title="تكبير">＋</button></span>
     </div>
     <div class="sx-line">
@@ -13448,8 +13627,10 @@ function sxRenderAll(){
   } else if(cap===0){
     stage.innerHTML='<div class="empty-state"><div class="icon">🪑</div><p>لا يوجد طلاب موزَّعون — اختر طريقة التوزيع</p></div>';
   } else {
-    stage.innerHTML=sxStageHTML(cls,slot,type);
+    stage.innerHTML=(SX.theme==='drawn' && typeof sdStageHTML==='function') ? sdStageHTML(cls,slot) : sxStageHTML(cls,slot,type);
   }
+  const wrap=document.getElementById('sx-stage-wrap'); if(wrap) wrap.classList.toggle('sd-on', SX.theme==='drawn');
+  const fsb=document.getElementById('sx-fsbar'); if(fsb) fsb.innerHTML = document.body.classList.contains('sx-fs') && typeof sxFsBar==='function' ? sxFsBar(cls) : '';
   stage.classList.toggle('sx-swapmode',SX.swap);
   stage.style.zoom=SX.zoom[type];
 
@@ -13461,6 +13642,110 @@ function sxRenderAll(){
       : `<div class="sx-hint" style="margin-top:6px">جميع الطلاب موزَّعون ✅</div>`);
 }
 function sxInit(){ SX.sel=null; sxRenderAll(); }
+
+</script>
+<script>/* ===== nojoom/js/15b-seating-drawn.js ===== */
+/* 15b-seating-drawn.js — تصميم «التخطيط الصفي» (CLASSSEAT) لصفحة الجلوس في نجوم مدرستي
+   - قاعة مرسومة: جدران، سبورة خشبية، طاولة المعلم، الباب، طاولات خشبية مع بطاقة اسم وكرسي
+   - أزرار صغيرة على طاولة كل طالب: حضور · مشاركة · خصم · ملاحظة
+   - وضع ملء الشاشة للعرض أثناء الحصة */
+SX.theme = (() => { try { return localStorage.getItem('nj_sx_theme') || 'drawn'; } catch (e) { return 'drawn'; } })();
+function sxSetTheme(t) { SX.theme = t; try { localStorage.setItem('nj_sx_theme', t); } catch (e) {} sxRenderAll(); }
+
+/* الاسم المختصر: الأول + الثاني ، والأخير في سطر ثانٍ (مثل التخطيط الصفي) */
+function sxShortName(full) {
+  let t = String(full || '').replace(/\s*\([^()]*\)\s*$/, '').replace(/[ً-ْـ]/g, '').replace(/\s+/g, ' ').trim().split(' ');
+  let title = '';
+  if (t.length > 1 && t[0] === 'الشيخ') { title = 'الشيخ'; t = t.slice(1); }
+  t = t.filter(w => !['بن', 'بنت', 'ابن', 'إبن'].includes(w));
+  const out = [];
+  for (let i = 0; i < t.length; i++) {
+    let w = t[i];
+    if (['عبد', 'ابو', 'أبو', 'آل', 'ال'].includes(w) && i + 1 < t.length) w = w + ' ' + t[++i];
+    else if (['الله', 'الدين', 'الرحمن'].includes(w) && out.length) { out[out.length - 1] += ' ' + w; continue; }
+    out.push(w);
+  }
+  let first = out[0] || '', second = out.length > 2 ? out[1] : '', last = out.length > 1 ? out[out.length - 1] : '';
+  if (title) first = title + ' ' + first;
+  return { l1: (first + (second ? ' ' + second : '')).trim(), l2: last };
+}
+
+function sdSeat(i, ref, cls, side) {
+  if (!ref) return `<div class="sd-seat empty ${side} ${SX.sel ? 'can-drop' : ''}" onclick="sxPick(${i})" ondragover="event.preventDefault()" ondrop="sxDrop(event,${i})"><span class="sd-chair"></span><span class="sd-free">＋</span></div>`;
+  const s = cls.students.find(x => x.id === ref.id); if (!s) return `<div class="sd-seat empty ${side}"><span class="sd-chair"></span></div>`;
+  const att = s._todayAtt || 'unmarked', d = sxDay(s), n = sxShortName(s.name);
+  const notes = s.behaviorNotes || [], last = notes[notes.length - 1];
+  const noteCls = last ? (last.type === 'negative' ? 'neg' : 'pos') : '';
+  const sel = SX.sel && SX.sel.k === 'seat' && SX.sel.i === i;
+  const attIcon = att === 'present' ? '✅' : att === 'absent' ? '❌' : '○';
+  return `<div class="sd-seat ${att} ${side} ${sel ? 'sel' : ''}" draggable="true" ondragstart="sxDragStart(event,'seat',${i})" ondragover="event.preventDefault()" ondrop="sxDrop(event,${i})">
+    <span class="sd-chair"></span>
+    <div class="sd-card" onclick="sxPick(${i})" title="${sxEsc(s.name)} — اضغط للتبديل مع طالب آخر">
+      <span class="n1">${sxEsc(n.l1)}</span>${n.l2 ? `<span class="n2">${sxEsc(n.l2)}</span>` : ''}
+      <span class="sd-pts">⭐${s.points || 0}</span>
+    </div>
+    <div class="sd-tools">
+      <button class="t-att ${att}" onclick="sxAtt(${s.id})" title="الحضور — اضغط للتغيير">${attIcon}</button>
+      <button class="t-part" onclick="sxPart(${s.id})" title="مشاركة +1">✋${d.part ? `<b>${d.part}</b>` : ''}</button>
+      <button class="t-ded" onclick="sxDed(${s.id})" title="خصم نقطة">➖${d.ded ? `<b>${d.ded}</b>` : ''}</button>
+      <button class="t-note ${noteCls}" onclick="sxNote(${s.id})" title="${sxEsc(last ? last.text : 'إضافة ملاحظة')}">📝${notes.length ? `<b>${notes.length}</b>` : ''}</button>
+    </div>
+  </div>`;
+}
+
+function sdStageHTML(cls, slot) {
+  const seat = (i, side) => sdSeat(i, slot.seats[i], cls, side || '');
+  const room = inner => `<div class="sd-room">
+      <div class="sd-door"><svg viewBox="0 0 64 64" preserveAspectRatio="none"><line x1="0" y1="1" x2="62" y2="1" stroke="#6E5233" stroke-width="3" stroke-linecap="round"/><path d="M62 1 A61 61 0 0 1 1 62" fill="none" stroke="#8B6B43" stroke-width="1.2" stroke-dasharray="4 3"/></svg><span>🚪 الباب</span></div>
+      <div class="sd-front"><div></div><div class="sd-board">السبورة</div><div class="sd-tdesk">طاولة المعلم</div></div>
+      ${inner}
+      <div class="sd-back">مؤخرة الصف</div></div>`;
+  if (sxIsGroups(slot)) {
+    let off = 0;
+    const g = (slot.groupSizes || []).map((sz, k) => {
+      let seats = '', tot = 0, cnt = 0;
+      for (let j = 0; j < sz; j++) { const i = off + j, ref = slot.seats[i]; seats += seat(i, 'grp'); if (ref) { const s = cls.students.find(x => x.id === ref.id); if (s) { tot += s.points || 0; cnt++; } } }
+      off += sz;
+      return `<div class="sd-group"><div class="sd-gt">مجموعة ${k + 1} <small>· ${cnt} طلاب · متوسط ⭐${cnt ? Math.round(tot / cnt) : 0}</small></div><div class="sd-ggrid">${seats}</div></div>`;
+    }).join('');
+    return room(`<div class="sd-groups">${g}</div>`);
+  }
+  const L = sxLayoutOf(slot.n || 0), pairs = slot.layout === 'pairs', idx = {};
+  L.keys.forEach((k, i) => idx[k] = i);
+  const sk = (k, side) => idx[k] !== undefined ? seat(idx[k], side) : '<div></div>';
+  const cols = ['24px', '1fr', pairs ? '0px' : 'minmax(8px,14px)', '1fr', 'minmax(16px,36px)'];
+  if (L.mid) cols.push('1fr', 'minmax(16px,36px)');
+  cols.push('1fr', pairs ? '0px' : 'minmax(8px,14px)', '1fr');
+  let html = '';
+  for (let r = 0; r < L.rows; r++) {
+    html += `<div class="sd-rowno">${r + 1}</div>` + sk(r + '-0', pairs ? 'pl' : '') + '<div></div>' + sk(r + '-1', pairs ? 'pr' : '') + '<div></div>';
+    if (L.mid) html += (r < L.mid ? sk(r + '-m', 'mid') : '<div></div>') + '<div></div>';
+    html += sk(r + '-2', pairs ? 'pl' : '') + '<div></div>' + sk(r + '-3', pairs ? 'pr' : '');
+  }
+  return room(`<div class="sd-grid ${pairs ? 'pairs' : 'single'}" style="grid-template-columns:${cols.join(' ')}">${html}</div>`) +
+    (L.mid ? '<div class="sd-legend"><i></i> مقاعد فردية إضافية في العمود الأوسط</div>' : '');
+}
+
+/* ---------- ملء الشاشة ---------- */
+function sxFull(on) {
+  if (on === undefined) on = !document.body.classList.contains('sx-fs');
+  document.body.classList.toggle('sx-fs', on);
+  try {
+    if (on && !document.fullscreenElement && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
+    if (!on && document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+  } catch (e) {}
+  sxRenderAll();
+}
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && document.body.classList.contains('sx-fs')) { document.body.classList.remove('sx-fs'); sxRenderAll(); } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('sx-fs')) sxFull(false); });
+function sxFsBar(cls) {
+  const present = cls.students.filter(s => s._todayAtt === 'present').length, absent = cls.students.filter(s => s._todayAtt === 'absent').length;
+  const tabs = state.classes.map(c => `<button class="${c.id === cls.id ? 'on' : ''}" onclick="sxSetClass(${c.id})">${sxEsc(c.name)}</button>`).join('');
+  return `<div class="sd-fsbar"><b class="sd-fs-t">🪑 ${sxEsc(cls.name)}</b><span class="sd-fs-c">${tabs}</span>
+    <span class="sd-fs-s">📅 ${sxEsc(sessionDate)} · ✅ ${present} · ❌ ${absent}</span><span style="flex:1"></span>
+    <button onclick="sxAllPresent()">✅ حضور الكل</button><button onclick="sxSaveSession()">💾 حفظ الحصة</button>
+    <button onclick="sxZoom(-0.1)">−</button><button onclick="sxZoom(0.1)">＋</button><button class="x" onclick="sxFull(false)">✕ خروج</button></div>`;
+}
 
 </script>
 <script>/* ===== nojoom/js/16-qr-zoom.js ===== */
@@ -13691,6 +13976,19 @@ window.NJ_CLAP='data:audio/mpeg;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYwLjE2L
     text = toWestern(String(text || ''));
     const t = norm(text);
     const base = { heard: text, cls };
+    { // التنقل بين التبويبات: «افتح الإحصائيات» ، «اذهب لسجل الغياب» ، أو اسم الصفحة وحده
+      const TABS = [['report', 'التقارير', /(التقارير|صفحه التقارير)/], ['daily', 'تقرير اليوم', /(تقرير اليوم|تقرير يومي|التقرير اليومي)/],
+        ['absence', 'سجل الغياب', /(سجل الغياب|الغيابات|سجل الغيابات)/], ['stats', 'الإحصائيات', /(الاحصاييات|الاحصاءات|الاحصايات|احصاييات|الاحصاء)/],
+        ['seating', 'الجلوس', /(الجلوس|المقاعد|خريطه الجلوس|خريطه الصف)/], ['grades', 'التقييمات', /(التقييمات|الدرجات|صفحه التقييم)/],
+        ['classes', 'صفوفي', /(صفوفي|صفحه الصفوف|ادارة الصفوف|اداره الصفوف)/], ['teacher', 'لوحة التحكم', /(لوحه التحكم|لوحه المعلم)/],
+        ['attendance', 'الحضور', /(صفحه الحضور|صفحه التحضير|^الحضور$|^التحضير$|^(افتح|اذهب|روح|انتقل|ارجع|رجعني|خذني|ودني|وديني) (ال)?(حضور|تحضير)$)/], ['leaderboard', 'المتصدرون', /(المتصدرين|المتصدرون|لوحه النجوم|لوحه المتصدرين)/]];
+      const nav = /(^| )(افتح|اذهب|روح|انتقل|خذني|ودني|وديني|اعرض|ارجع|رجعني|ورني|وريني|عرض|صفحه|تبويب)( |$)/.test(t) || /^(اذهب|روح|انتقل|ارجع)? ?(ل|لل|الى )/.test(t);
+      const nToks = t.split(' ').length;
+      for (const [pg, lbl, re] of TABS) {
+        const tt = t.replace(/(^| )لل/g, '$1ال').replace(/(^| )[لب](?=(ال|سجل|تقرير|لوحه|خريطه|صفحه|صفوفي))/g, '$1');
+        if (re.test(tt) && (nav || nToks <= 3) && !(pg === 'attendance' && /(سجل|احفظ|حفظ)/.test(t))) return { ...base, kind: 'tab', page: pg, label: lbl };
+      }
+    }
     if (/^(تراجع|ارجع|رجع|رجوع)( |$)/.test(t) || /(تراجع عن|(الغ|الغي|الغاء|امسح|احذف|شيل) (اخر|الاخير|اخر خطوه|اخر امر|اخر عمليه))/.test(t)) return { ...base, kind: 'undo' };
     if (/^(توقف|وقف|اوقف|ايقاف|اسكت|بس)( (الاستماع|الميكروفون|المايك))?$/.test(t) || /(اوقف|ايقاف|وقف|اقفل|سكر) (الاستماع|الميكروفون|المايك)/.test(t)) return { ...base, kind: 'stopListen' };
     if (/(مساعده|الاوامر|اوامر الصوت|شو اقول|ماذا اقول|ايش اقول)/.test(t)) return { ...base, kind: 'help' };
@@ -13802,9 +14100,9 @@ window.NJ_CLAP='data:audio/mpeg;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYwLjE2L
     pos: ['🌟', 'ملاحظة إيجابية'], neg: ['⚠️', 'ملاحظة سلبية'], note: ['📝', 'ملاحظة'], deduct: ['📉', 'حسم'], cheer: ['👏', 'تصفيق'],
     report: ['📄', 'تقرير الطالب'], contact: ['📱', 'تواصل مع ولي الأمر'], allPresent: ['✅', 'تحضير الكل'], allPart: ['✋', 'مشاركة للجميع'],
     undo: ['↩️', 'تراجع'], goto: ['🏫', 'انتقال'], allAbsent: ['🚫', 'غياب الكل'], cheerAll: ['👏', 'تصفيق للجميع'], cert: ['🏅', 'شهادة تقدير'],
-    save: ['💾', 'حفظ الحصة'], help: ['❓', 'الأوامر الصوتية'], now: ['⚡', 'حصتي الآن'], random: ['🎲', 'اختيار عشوائي'], board: ['🏆', 'لوحة المتصدرين'], summary: ['📊', 'ملخص الحصة'], stopListen: ['🔇', 'إيقاف الاستماع']
+    save: ['💾', 'حفظ الحصة'], help: ['❓', 'الأوامر الصوتية'], now: ['⚡', 'حصتي الآن'], random: ['🎲', 'اختيار عشوائي'], board: ['🏆', 'لوحة المتصدرين'], summary: ['📊', 'ملخص الحصة'], stopListen: ['🔇', 'إيقاف الاستماع'], tab: ['🧭', 'فتح صفحة']
   };
-  const DIRECT = new Set(['help', 'undo', 'goto', 'report', 'contact', 'note', 'cheer', 'cheerAll', 'cert', 'now', 'random', 'board', 'summary', 'stopListen']);   // لا تحتاج انتظاراً
+  const DIRECT = new Set(['help', 'undo', 'goto', 'report', 'contact', 'note', 'cheer', 'cheerAll', 'cert', 'now', 'random', 'board', 'summary', 'stopListen', 'tab']);   // لا تحتاج انتظاراً
   const esc = s => String(s || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const short = n => String(n).split('(')[0].trim();
   let timer = null;
@@ -13819,6 +14117,7 @@ window.NJ_CLAP='data:audio/mpeg;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYwLjE2L
       case 'allPart': return `مشاركة +1 لجميع الحاضرين في <b>${esc(c.cls.name)}</b>`;
       case 'allAbsent': return `تسجيل غياب جميع طلاب <b>${esc(c.cls.name)}</b>`;
       case 'save': return `حفظ حصة <b>${esc(c.cls.name)}</b>${c.period ? ' — الحصة ' + c.period : ''}`;
+      case 'tab': return `فتح صفحة <b>${esc(c.label)}</b>`;
       default: return `${KIND[c.kind][1]}: <b>${esc(nm)}</b>`;
     }
   }
@@ -13877,8 +14176,10 @@ window.NJ_CLAP='data:audio/mpeg;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYwLjE2L
   function execB() {
     clearTimeout(timer);
     const L = (batch || []).filter(c => !c.err && (c.s || !PERSON.test(c.kind)));
+    const rest = (batch || []).filter(c => !c.err && !c.s && PERSON.test(c.kind) && c.alts && c.alts.length);   // أسماء متشابهة لم تُحدَّد ← تبقى للاختيار ولا تُهمل
     batch = null; pending = null;
-    if (!L.length) return close();
+    if (!L.length) { if (rest.length) { batch = rest; pending = { batch: true }; renderBatch(); } else close(); return; }
+    if (rest.length) setTimeout(() => { batch = rest; pending = { batch: true }; renderBatch(); setHint('👆 بقي تحديد: ' + rest.map(c => KIND[c.kind][1]).join('، ')); }, 1600);
     moodFor(L);
     const qt = typeof toast === 'function' ? toast : () => {};
     const data = [], later = [];
@@ -13927,7 +14228,9 @@ window.NJ_CLAP='data:audio/mpeg;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYwLjE2L
       ['📱 ولي الأمر', 'تواصل مع ولي أمر فارس · كلّم أهل فارس · ارسل لولي أمر مروان'],
       ['📄 التقرير / 🏅 شهادة', 'تقرير مروان · اذهب لتقرير مروان · وريني تقرير مروان · ملف مروان · شهادة تقدير لمروان · اطبع شهادة لمروان'],
       ['👏 احتفال', 'صفّقوا لمروان · شجّعوا · برافو · كفو · عاش · يا سلام'],
-      ['🏫 التنقل', 'انتقل للخامس 2 · اذهب للثامن 3 · خذني للسادس 1 · اذهب للمتصدرين · حصتي الآن'],
+      ['🏫 التنقل بين الشعب', 'انتقل للخامس 2 · اذهب للثامن 3 · خذني للسادس 1 · حصتي الآن'],
+      ['🧭 التنقل بين الصفحات', 'افتح الحضور · اذهب للمتصدرين · افتح صفوفي · افتح التقارير · تقرير اليوم · روح للتقييمات · سجل الغياب · الإحصائيات · الجلوس · لوحة التحكم'],
+      ['👥 أسماء متشابهة', 'إذا قلت «حمدان» وفي الشعبة أكثر من حمدان: يُنفَّذ الباقي ويبقى حمدان بانتظار اختيارك — اضغط الاسم أو قله بالصوت «حمدان أحمد»'],
       ['💾 الحفظ', 'احفظ الحصة · احفظ الحصة الثالثة'],
       ['🎲 📊', 'اختر طالب عشوائي · قرعة · ملخص الحصة · كم الغائبين'],
       ['↩️ تراجع / 🔇', 'تراجع · امسح آخر أمر — وقف الاستماع'],
@@ -13993,7 +14296,7 @@ window.NJ_CLAP='data:audio/mpeg;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYwLjE2L
     const cmd = pending; if (!cmd || cmd.err) return close();
     if (!/^(help|undo|stopListen|summary|note|contact|report)$/.test(cmd.kind)) moodFor([cmd]);
     const cls = cmd.cls, s = cmd.s, nm = s ? short(s.name) : '';
-    if (!s && !/^(help|undo|goto|allPresent|allPart|allAbsent|cheerAll|save|now|random|board|summary|stopListen)$/.test(cmd.kind)) return;
+    if (!s && !/^(help|undo|goto|allPresent|allPart|allAbsent|cheerAll|save|now|random|board|summary|stopListen|tab)$/.test(cmd.kind)) return;
     const qt = typeof toast === 'function' ? toast : () => {};
     window.toast = () => {};                                   // الشريط الموحّد بدل رسائل الدوال الداخلية
     try {
@@ -14008,6 +14311,9 @@ window.NJ_CLAP='data:audio/mpeg;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYwLjE2L
         case 'cert': window.toast = qt; close(); { const b = document.createElement('button'); b.dataset.sid = s.id; b.dataset.rank = 0; return showCertificate(b); }
         case 'now': window.toast = qt; close(); return typeof quickEnterNow === 'function' && quickEnterNow();
         case 'random': window.toast = qt; close(); return typeof openRandomPicker === 'function' && openRandomPicker();
+        case 'tab': window.toast = qt; close();
+          if (cmd.page === 'daily') { showPage('report', document.querySelector('.tab-btn[onclick*="\'report\'"]')); return typeof openDailyReport === 'function' && setTimeout(openDailyReport, 300); }
+          return showPage(cmd.page, document.querySelector(`.tab-btn[onclick*="'${cmd.page}'"]`));
         case 'board': window.toast = qt; close(); return showPage('leaderboard', document.querySelector('.tab-btn[onclick*="\'leaderboard\'"]'));
         case 'stopListen': window.toast = qt; close(); stopCont(); return;
         case 'summary': {
@@ -14110,6 +14416,11 @@ window.NJ_CLAP='data:audio/mpeg;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYwLjE2L
     ui();
     if (!text) return;
     setHint('⚙️ ' + text);
+    if (batch && batch.some(c => !c.err && !c.s && c.alts && c.alts.length) && text.split(' ').length <= 6) {   // اختيار اسم متشابه بالصوت
+      const i = batch.findIndex(c => !c.err && !c.s && c.alts && c.alts.length), c = batch[i];
+      const m = matchStudent(text, { ...c.cls, students: c.alts.map(a => a.s) });
+      if (m.s) return pickB(i, m.s.id);
+    }
     notifyAny(parseMulti(text));
   }
   function feed(text) {   // إضافة جملة نهائية للمجمّع
@@ -14125,6 +14436,10 @@ window.NJ_CLAP='data:audio/mpeg;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYwLjE2L
     if (!viaWake) return feed(alts[0]);
     const n0 = norm(alts[0]), ws = n0.split(' ');
     if (collecting) return feed(alts[0]);
+    if (batch && ws.length <= 6 && !ws.some(w => /^(تاكيد|اكد|نفذ|نعم|تمام|اوكي|موافق|الغاء|الغي|لا|كنسل)$/.test(w))) {   // اختيار الاسم بالصوت: «حمدان أحمد»
+      const i = batch.findIndex(c => !c.err && !c.s && c.alts && c.alts.length);
+      if (i >= 0) { const c = batch[i], m = matchStudent(alts[0], { ...c.cls, students: c.alts.map(a => a.s) }); if (m.s) return pickB(i, m.s.id); }
+    }
     if (pending && !pending.err && ws.length <= 3) {       // تأكيد/إلغاء صوتي للإشعار المفتوح
       if (ws.some(w => /^(تاكيد|اكد|نفذ|نعم|تمام|اوكي|موافق)$/.test(w))) return pending.batch ? execB() : exec();
       if (ws.some(w => /^(الغاء|الغي|لا|كنسل|خطا|غلط)$/.test(w))) return close();
@@ -14146,7 +14461,6 @@ window.NJ_CLAP='data:audio/mpeg;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYwLjE2L
   // ----- أمر واحد بالضغط -----
   function start() {
     if (!SR) return toast('المتصفح لا يدعم التعرف على الكلام — استخدم كروم أو Edge', '⚠️');
-    if (typeof onAttendancePage === 'function' && !onAttendancePage()) showPage('attendance', document.querySelector('.tab-btn'));
     if (contOn) { oneShot = true; ui(); setHint('🎤 قل الأمر الآن (بدون كلمة تنبيه)'); return; }
     if (listening) { stopOne(); if (buf.length) flush(); return; }
     rec = makeRec(true);

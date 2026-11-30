@@ -150,6 +150,61 @@ td.num, th.num { text-align: center; }
 .tb-pod-2 .tb-step{height:74px;background:linear-gradient(180deg,#e3e7ef,#a9b1c3)}
 .tb-pod-3 .tb-step{height:54px;background:linear-gradient(180deg,#e8ab72,#b5651d)}
 
+/* ===================== الهيكلة الجديدة (30/11) — وضوح أعلى ===================== */
+:root { --bg:#0e1220; --surface:#181d31; --surface2:#232a45; --text:#f2f4fa; --muted:#b4bcd6; --border:rgba(255,255,255,0.15); }
+body { font-size:15px; }
+.tabs { padding:0 20px; gap:4px; background:var(--surface); }
+.tab { font-size:15px; padding:12px 16px; color:var(--muted); }
+.tab.active { color:var(--accent); }
+.tab-link { margin-inline-start:auto; text-decoration:none; }
+.subnav { display:flex; gap:6px; padding:10px 20px 0; flex-wrap:wrap; }
+.subnav:empty { display:none; }
+.subnav .sub { border:1px solid var(--border); background:var(--surface); color:var(--text); border-radius:999px; padding:7px 16px; font-weight:800; font-size:13.5px; cursor:pointer; }
+.subnav .sub.on { background:var(--accent); color:#1a1530; border-color:var(--accent); }
+.filters { background:var(--surface2); margin:12px 20px 0; border-radius:14px; border:1px solid var(--border); }
+.chip { font-size:13px; padding:6px 13px; }
+#srcPill { font-weight:800; }
+.modal.wide { max-width:1000px; width:96vw; }
+
+.hm-head { display:flex; justify-content:space-between; align-items:flex-end; gap:10px; flex-wrap:wrap; margin:4px 0 14px; }
+.hm-title { font-size:22px; font-weight:900; } .hm-sub { font-size:13.5px; color:var(--muted); margin-top:2px; }
+.hm-kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px; margin-bottom:16px; }
+.hm-k { background:var(--surface); border:1px solid var(--border); border-top:4px solid var(--c); border-radius:16px; padding:16px 12px; text-align:center; }
+.hm-k-ic { font-size:24px; } .hm-k-v { font-size:36px; font-weight:900; color:var(--c); line-height:1.15; margin-top:4px; }
+.hm-k-l { font-size:14.5px; font-weight:800; margin-top:4px; } .hm-k-s { font-size:12px; color:var(--muted); margin-top:3px; }
+.hm-grid2 { display:grid; grid-template-columns:repeat(auto-fit,minmax(340px,1fr)); gap:14px; margin-bottom:14px; }
+.hm-card h3 { display:flex; align-items:center; gap:8px; font-size:16.5px; margin:0 0 10px; }
+.hm-row { display:flex; align-items:center; gap:12px; padding:10px 4px; border-bottom:1px solid var(--border); }
+.hm-row:last-of-type { border-bottom:0; }
+.hm-med { font-size:28px; width:36px; text-align:center; }
+.hm-nm { flex:1; min-width:0; display:flex; flex-direction:column; gap:3px; } .hm-nm b { font-size:15.5px; } .hm-nm small { color:var(--muted); font-size:12.5px; }
+.hm-nm .bar { max-width:260px; }
+.hm-val { font-weight:900; font-size:19px; white-space:nowrap; }
+.hm-foot { font-size:12px; color:var(--muted); margin-top:10px; display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; }
+.hm-top10 { display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:8px; }
+.hm-st { display:flex; align-items:center; gap:10px; padding:9px 12px; border-radius:12px; background:var(--surface2); border:1px solid var(--border); }
+.hm-st.top { border-color:color-mix(in srgb, var(--star) 55%, transparent); background:color-mix(in srgb, var(--star) 9%, var(--surface2)); }
+.hm-rk { width:30px; text-align:center; font-weight:900; font-size:18px; color:var(--muted); } .hm-st.top .hm-rk { font-size:24px; }
+.hm-st .hm-val { color:var(--star); font-size:17px; }
+.hm-fq { padding:8px 2px; } .hm-fq-t { display:flex; justify-content:space-between; gap:10px; margin-bottom:5px; font-size:15px; font-weight:700; }
+.hm-fq-t b { font-size:17px; } b.ok { color:var(--ok); } b.bad { color:var(--bad); }
+.bar.ok span { background:var(--ok); } .bar.bad span { background:var(--bad); }
+table.hm-ct { width:100%; border-collapse:collapse; font-size:14px; }
+.hm-ct th { text-align:center; font-size:12.5px; color:var(--muted); padding:9px 8px; border-bottom:2px solid var(--border); }
+.hm-ct td { padding:9px 8px; border-bottom:1px solid var(--border); text-align:center; }
+.hm-ct td:first-child { text-align:right; }
+.hm-cls td b { display:block; font-size:17px; } .hm-cls td.hi { background:color-mix(in srgb, var(--ok) 13%, transparent); } .hm-cls td.lo { background:color-mix(in srgb, var(--bad) 11%, transparent); }
+.hm-cn { font-weight:900; font-size:16px; } .hm-cn small { display:block; color:var(--muted); font-size:11.5px; font-weight:600; }
+.hm-d { font-size:12px; font-weight:800; margin-inline-start:4px; white-space:nowrap; } .hm-d.up { color:var(--ok); } .hm-d.down { color:var(--bad); } .hm-d.same { color:var(--muted); }
+.hm-v { font-weight:900; padding:4px 11px; border-radius:20px; white-space:nowrap; font-size:13px; }
+.hm-v.up { background:color-mix(in srgb, var(--ok) 18%, transparent); color:var(--ok); } .hm-v.down { background:color-mix(in srgb, var(--bad) 16%, transparent); color:var(--bad); } .hm-v.same { background:var(--surface2); color:var(--muted); }
+.hm-ent { display:flex; align-items:center; gap:7px; } .hm-ent .bar { flex:1; min-width:70px; } .hm-ent small { color:var(--muted); }
+@media (max-width:640px) { .hm-k-v { font-size:28px; } .hm-grid2 { grid-template-columns:1fr; } .tab { padding:10px 10px; font-size:13.5px; } }
+.filters { margin:12px 20px 0; }
+.subnav + .filters { margin-top:10px; }
+#page-classes .tbl-wrap, #page-tsum .tbl-wrap { max-height:none; }
+@media (max-width:640px) { .topbar .sub { display:none; } .topbar { padding:10px 12px; gap:8px; } .topbar h1 { font-size:18px; } .filters { margin:10px 10px 0; padding:10px; } main { padding:12px 10px 60px; } .subnav { padding:8px 10px 0; } }
+
 </style>
 </head>
 <body>
@@ -163,14 +218,13 @@ td.num, th.num { text-align: center; }
   <div class="top-actions">
     <button class="btn ghost" onclick="toggleTheme()" title="الوضع الفاتح/الداكن">🌓</button>
     <button class="btn ghost" onclick="window.print()" title="طباعة">🖨️</button>
-    <button class="btn" onclick="openMarsadExport()" title="تحويل الملاحظات السلوكية إلى ملفات برنامج مرصاد">🧭 مرصاد</button>
-    <button class="btn success" onclick="exportExcel()" title="تصدير التقارير إلى Excel">📤 Excel</button>
+    <button class="btn ghost" id="srcPill" onclick="showTab('data')">المصادر</button>
     <button class="btn primary" onclick="refreshAll(true)" title="إعادة قراءة كل المصادر">🔄 تحديث</button>
   </div>
 </header>
 
 <!-- مصادر البيانات -->
-<section class="sources" id="sources">
+<section class="sources" id="sources" style="display:none">
   <div class="src-card" id="src-central">
     <div class="src-icon">🏫</div>
     <div class="src-body">
@@ -201,33 +255,45 @@ td.num, th.num { text-align: center; }
   <input type="file" id="fb-folder" webkitdirectory directory multiple hidden onchange="fallbackPicked('folder', this)">
 </section>
 
+
+
+<nav class="tabs" id="tabs">
+  <button class="tab active" data-tab="home" onclick="showTab('home')">🏠 الرئيسية</button>
+  <button class="tab" data-tab="teachers" onclick="showTab('tsum')">👩‍🏫 المعلمون</button>
+  <button class="tab" data-tab="classes" onclick="showTab('classes')">🏫 الصفوف</button>
+  <button class="tab" data-tab="students" onclick="showTab('students')">👨‍🎓 الطلاب</button>
+  <button class="tab" data-tab="data" onclick="showTab('data')">⚙️ البيانات <span class="badge" id="qBadge"></span></button>
+  <a class="tab tab-link" href="attendance.html" title="متابعة الغياب ونواقص الإدخال">📋 متابعة الغياب ↗</a>
+</nav>
+<nav class="subnav" id="subnav"></nav>
 <!-- الفلاتر -->
 <section class="filters" id="filters">
   <label>من <input type="date" id="f-from" onchange="onFilterChange()"></label>
   <label>إلى <input type="date" id="f-to" onchange="onFilterChange()"></label>
   <span class="chips" id="termChips"></span>
   <label>الصف <select id="f-class" onchange="onFilterChange()"><option value="">كل الصفوف</option></select></label>
-  <button class="btn ghost sm" onclick="openSettings()">⚙️ الإعدادات</button>
 </section>
-
-<nav class="tabs" id="tabs">
-  <button class="tab active" data-tab="teachers" onclick="showTab('teachers')">👩‍🏫 المعلمون</button>
-  <button class="tab" data-tab="sessions" onclick="showTab('sessions')">🗓️ الحصص والإدخالات</button>
-  <button class="tab" data-tab="students" onclick="showTab('students')">👨‍🎓 الطلاب</button>
-  <button class="tab" data-tab="stars" onclick="showTab('stars')">⭐ نجوم مدرستي</button>
-  <button class="tab" data-tab="tboard" onclick="showTab('tboard')">🏅 متصدرو المعلمين</button>
-  <button class="tab" data-tab="quality" onclick="showTab('quality')">🧹 جودة البيانات <span class="badge" id="qBadge"></span></button>
-  <a class="tab tab-link" href="attendance.html" title="متابعة الغياب ونواقص الإدخال — يقرأ الفورم وملفات نجوم مدرستي وسجل الغياب">📋 برنامج متابعة الغياب ↗</a>
-</nav>
 
 <main>
   <section class="page" id="page-missing" hidden></section>
-  <section class="page" id="page-absence" hidden></section>
-  <section class="page active" id="page-teachers"></section>
+  <section class="page active" id="page-home"></section>
+  <section class="page" id="page-tsum"></section>
   <section class="page" id="page-sessions"></section>
+  <section class="page" id="page-tboard"></section>
+  <section class="page" id="page-teachers"></section>
+  <section class="page" id="page-classes"></section>
   <section class="page" id="page-students"></section>
   <section class="page" id="page-stars"></section>
-  <section class="page" id="page-tboard"></section>
+  <section class="page" id="page-absence"></section>
+  <section class="page" id="page-data">
+    <div class="hm-head"><div><div class="hm-title">⚙️ البيانات والإعدادات</div><div class="hm-sub">ربط المصادر مرة واحدة — وتبقى مربوطة في كل البرامج</div></div></div>
+    <div id="data-sources"></div>
+    <div class="card" style="margin-top:14px"><h3>🧰 أدوات</h3><div class="row" style="gap:8px;flex-wrap:wrap">
+      <button class="btn" onclick="openSettings()">⚙️ الإعدادات (الحصص، العطل، الغياب المتكرر)</button>
+      <button class="btn" onclick="openMarsadExport()">🧭 تصدير إلى مرصاد</button>
+      <button class="btn success" onclick="exportExcel()">📤 تصدير التقارير Excel</button>
+      <a class="btn" href="attendance.html">📋 برنامج متابعة الغياب</a></div></div>
+  </section>
   <section class="page" id="page-quality"></section>
   <div class="empty" id="emptyState">
     <div style="font-size:42px">🔗</div>
@@ -2855,23 +2921,88 @@ const STARS = (() => {
       </div>`).join('')}</div>`;
   }
 
-  function print(res, school, extra) {
+  /* ---------- الطباعة بتصميم جذاب ----------
+     opt: { school, title, subject, teacher, date, pages:'one'|'group', theme:'gold'|'blue'|'green'|'purple', logoR, logoL } */
+  const THEMES = {
+    gold:   { a: '#b8860b', b: '#f7c948', c: '#fff7dc', d: '#3b2a00', n: 'ذهبي' },
+    blue:   { a: '#1d4ed8', b: '#60a5fa', c: '#eaf2ff', d: '#0b1f4d', n: 'أزرق' },
+    green:  { a: '#047857', b: '#34d399', c: '#e7fbf2', d: '#053b2b', n: 'أخضر' },
+    purple: { a: '#6d28d9', b: '#a78bfa', c: '#f2edff', d: '#2a1160', n: 'بنفسجي' }
+  };
+  function printFancy(res, o) {
+    o = o || {};
+    const T = THEMES[o.theme] || THEMES.gold, groups = res.groups.filter(g => g.rows.length);
+    if (!groups.length) { alert('لا توجد نقاط مسجّلة في هذه الفترة'); return; }
+    const pages = o.pages === 'group' ? groups.map(g => [g]) : [groups];
+    const today = o.date || new Date().toLocaleDateString('ar-AE', { year: 'numeric', month: 'long', day: 'numeric' });
+    const meta = [o.subject ? `📘 المادة: <b>${esc(o.subject)}</b>` : '', o.teacher ? `🧑‍🏫 ${esc(o.teacher)}` : '', `📅 ${esc(today)}`].filter(Boolean).join('<span class="dot">•</span>');
+    const head = `<header class="ph">${o.logoR ? `<img class="lg" src="${o.logoR}">` : '<span class="lg"></span>'}
+        <div class="mid"><div class="sch">${esc(o.school || '')}</div><h1><span class="st">★</span> ${esc(o.title || res.title.replace(/^[^؀-ۿ]+/, ''))} <span class="st">★</span></h1>
+        <div class="sub">${esc(res.sub)}</div><div class="meta">${meta}</div></div>
+        ${o.logoL ? `<img class="lg" src="${o.logoL}">` : '<span class="lg"></span>'}</header>`;
+    const short = n => String(n || '').split(' ').slice(0, 3).join(' ');
+    const podium = rows => { const top = rows.filter(r => r.rank <= 3).slice(0, 3); const ord = [1, 0, 2].filter(i => top[i]);
+      return `<div class="pod">${ord.map(i => { const r = top[i]; return `<div class="pc p${r.rank}"><div class="md">${medal(r.rank)}</div><div class="av">${esc(r.name.charAt(0))}</div>
+        <div class="nm">${esc(short(r.name))}</div><div class="cl">${esc(r.cls)}</div><div class="pt">${r.pts} ⭐</div><div class="step">${r.rank}</div></div>`; }).join('')}</div>`; };
+    const rowsHTML = rows => rows.map(r => `<div class="r ${r.rank <= 3 ? 'top t' + r.rank : ''}"><span class="k">${r.rank <= 3 ? medal(r.rank) : r.rank}</span><span class="n">${esc(r.name)}</span><span class="c">${esc(r.cls)}</span><b>${r.pts} ⭐</b></div>`).join('');
+    const body = pg => {
+      if (pg.length === 1) { const g = pg[0], rest = g.rows.filter(r => r.rank > 3);
+        return `<h2 class="gt">${esc(g.title)}</h2>${podium(g.rows)}${rest.length ? `<div class="lst ${rest.length > 8 ? 'two' : ''}">${rowsHTML(rest)}</div>` : ''}`; }
+      const cols = pg.length <= 2 ? 2 : pg.length <= 6 ? 2 : 3;
+      return `<div class="grid c${cols} ${pg.length > 6 ? 'dense' : ''}">${pg.map(g => `<div class="g"><h3>${esc(g.title)}</h3>${rowsHTML(g.rows)}</div>`).join('')}</div>`;
+    };
+    const foot = `<footer class="pf"><div class="sig"><span>المعلم / المعلمة</span><i></i></div><div class="brand">🌟 منصة «نجوم مدرستي» — نفتخر بكم 🌟</div><div class="sig"><span>مدير/ة المدرسة</span><i></i></div></footer>`;
     const w = window.open('', '_blank');
     if (!w) { alert('اسمح بالنوافذ المنبثقة للطباعة'); return; }
-    w.document.write(`<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><title>${esc(res.title)}</title>
-      <style>@page{size:A4;margin:14mm}body{font-family:Tajawal,Tahoma,sans-serif;color:#1a1530;margin:0}
-      .hd{text-align:center;border-bottom:3px solid #f7c948;padding-bottom:10px;margin-bottom:14px}
-      .hd h1{margin:4px 0;font-size:28px}.hd .s{color:#555}
-      .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
-      .g{border:2px solid #f7c948;border-radius:14px;padding:10px 14px;break-inside:avoid}
-      .g h3{margin:0 0 6px;font-size:16px}.r{display:flex;gap:10px;padding:5px 0;border-bottom:1px dashed #ddd;font-size:15px}
-      .r:last-child{border:none}.r b{margin-inline-start:auto;color:#b45309}.k{min-width:28px;text-align:center;font-weight:900}.c{color:#777;font-size:12px}</style></head><body>
-      <div class="hd"><div class="s">${esc(school || '')}</div><h1>${esc(res.title)}</h1><div class="s">${esc(res.sub)}${extra ? ' — ' + esc(extra) : ''}</div></div>
-      <div class="grid">${res.groups.filter(g => g.rows.length).map(g => `<div class="g"><h3>${esc(g.title)}</h3>
-        ${g.rows.map(r => `<div class="r"><span class="k">${medal(r.rank)}</span><span>${esc(r.name)} <span class="c">${esc(r.cls)}</span></span><b>${r.pts} ⭐</b></div>`).join('')}</div>`).join('')}</div>
-      <script>setTimeout(()=>print(),400)<\/script></body></html>`);
+    w.document.write(`<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><title>${esc(o.title || res.title)}</title>
+<link href="https://fonts.googleapis.com/css2?family=El+Messiri:wght@600;700&family=Tajawal:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+@page{size:A4 portrait;margin:0}*{box-sizing:border-box}
+body{margin:0;font-family:Tajawal,Tahoma,sans-serif;color:${T.d};background:#e9e9ef;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.bar{position:sticky;top:0;z-index:9;display:flex;gap:8px;justify-content:center;padding:10px;background:#1e2a44}
+.bar button{font:700 14px Tajawal;padding:8px 16px;border-radius:9px;border:0;cursor:pointer;background:${T.b};color:${T.d}}.bar button.s{background:#fff}
+.pg{width:210mm;min-height:297mm;margin:12px auto;background:#fff;position:relative;padding:12mm 12mm 26mm;overflow:hidden;
+  background-image:radial-gradient(circle at 100% 0,${T.c} 0 38mm,transparent 38mm),radial-gradient(circle at 0 100%,${T.c} 0 30mm,transparent 30mm);box-shadow:0 4px 20px rgba(0,0,0,.15)}
+.pg::before{content:'';position:absolute;inset:5mm;border:2.2px solid ${T.a};border-radius:6mm;pointer-events:none}
+.pg::after{content:'';position:absolute;inset:7mm;border:1px dashed ${T.b};border-radius:5mm;pointer-events:none}
+.ph{display:grid;grid-template-columns:28mm 1fr 28mm;align-items:center;gap:4mm;text-align:center;padding-bottom:4mm;border-bottom:3px double ${T.b};margin-bottom:6mm}
+.lg{width:26mm;height:26mm;object-fit:contain}
+.sch{font-weight:900;font-size:14px;color:${T.a};letter-spacing:.5px}
+h1{font-family:'El Messiri',Tajawal;margin:2mm 0 1mm;font-size:34px;color:${T.d}}h1 .st{color:${T.b};text-shadow:0 0 1px ${T.a}}
+.sub{font-weight:700;font-size:14px;color:${T.a}}.meta{margin-top:2mm;font-size:13px;color:#444}.meta .dot{margin:0 8px;color:${T.b}}
+.gt{text-align:center;font-family:'El Messiri',Tajawal;font-size:22px;margin:0 0 4mm;color:${T.a}}
+.pod{display:flex;justify-content:center;align-items:flex-end;gap:5mm;margin:2mm 0 6mm}
+.pc{width:48mm;text-align:center;display:flex;flex-direction:column;align-items:center}
+.pc .md{font-size:30px;line-height:1}.p1 .md{font-size:40px}
+.pc .av{width:16mm;height:16mm;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:24px;color:#fff;background:linear-gradient(135deg,${T.b},${T.a});border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.2);margin:1mm 0}
+.p1 .av{width:20mm;height:20mm;font-size:30px}
+.pc .nm{font-weight:900;font-size:15px;line-height:1.3}.p1 .nm{font-size:17px}.pc .cl{font-size:11.5px;color:#777}.pc .pt{font-weight:900;color:${T.a};font-size:15px}
+.pc .step{width:100%;margin-top:2mm;border-radius:3mm 3mm 0 0;color:rgba(0,0,0,.55);font-weight:900;font-size:26px;padding-top:2mm}
+.p1 .step{height:30mm;background:linear-gradient(180deg,#ffe27a,#e0a800)}.p2 .step{height:22mm;background:linear-gradient(180deg,#eef0f5,#b3bbcb)}.p3 .step{height:16mm;background:linear-gradient(180deg,#f0b985,#c27a3b)}
+.lst{display:grid;grid-template-columns:1fr;gap:2mm}.lst.two{grid-template-columns:1fr 1fr}
+.r{display:flex;align-items:center;gap:3mm;padding:2.2mm 3mm;border-radius:2.5mm;background:${T.c};border:1px solid ${T.b}55;font-size:14px}
+.r .k{min-width:8mm;text-align:center;font-weight:900;color:${T.a}}.r .n{flex:1;font-weight:700}.r .c{font-size:11.5px;color:#777}.r b{color:${T.a};white-space:nowrap}
+.r.top{background:#fff;border:1.5px solid ${T.b}}.r.t1{background:#fff8dc}
+.grid{display:grid;gap:4mm}.grid.c2{grid-template-columns:1fr 1fr}.grid.c3{grid-template-columns:1fr 1fr 1fr}
+.g{border:1.5px solid ${T.b};border-radius:4mm;padding:3mm;background:#fff;break-inside:avoid}
+.g h3{margin:0 0 2mm;text-align:center;font-family:'El Messiri',Tajawal;font-size:16px;color:#fff;background:linear-gradient(90deg,${T.a},${T.b});border-radius:2.5mm;padding:1mm}
+.g .r{padding:1.4mm 2mm;font-size:12.5px;margin-bottom:1mm}.grid.dense .r{font-size:11px;padding:1mm 1.5mm}.grid.dense .r .c{display:none}
+.pf{position:absolute;left:12mm;right:12mm;bottom:10mm;display:grid;grid-template-columns:1fr 1.6fr 1fr;align-items:end;gap:4mm;font-size:12px;color:#555}
+.pf .brand{text-align:center;font-weight:700;color:${T.a}}.sig{text-align:center}.sig i{display:block;border-bottom:1px solid #999;height:9mm;margin:0 6mm}
+@media print{body{background:#fff}.bar{display:none}.pg{margin:0;box-shadow:none;page-break-after:always;height:297mm}}
+</style></head><body>
+<div class="bar"><button onclick="print()">🖨️ طباعة / حفظ PDF</button><button class="s" onclick="dl()">🖼️ تحميل صور PNG</button></div>
+${pages.map(pg => `<section class="pg">${head}${body(pg)}${foot}</section>`).join('')}
+<script>
+function h2c(){ return new Promise((ok,no)=>{ if(window.html2canvas) return ok(); const sc=document.createElement('script'); sc.src='https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js'; sc.onload=ok; sc.onerror=no; document.head.appendChild(sc); }); }
+async function dl(){ try{ await h2c(); }catch(e){ alert('تعذّر تحميل أداة الصور — تحقق من الإنترنت'); return; }
+  const ps=[...document.querySelectorAll('.pg')];
+  for(let i=0;i<ps.length;i++){ const c=await html2canvas(ps[i],{scale:2,backgroundColor:'#fff',useCORS:true});
+    const a=document.createElement('a'); a.href=c.toDataURL('image/png'); a.download=${JSON.stringify((o.title || res.title).replace(/[^؀-ۿ\w ]/g, '').trim())}+(ps.length>1?'-'+(i+1):'')+'.png'; a.click(); await new Promise(r=>setTimeout(r,400)); } }
+<\/script></body></html>`);
     w.document.close();
   }
+  function print(res, school, extra) { return printFancy(res, { school, teacher: extra }); }
 
   function excel(res, fileName) {
     if (typeof XLSX === 'undefined') { alert('مكتبة Excel غير محمّلة — تحقق من الاتصال بالإنترنت'); return; }
@@ -2896,14 +3027,57 @@ const STARS = (() => {
         <select id="st-scope" class="select input" style="width:auto" onchange="STARS.refresh()"><option value="all">${esc(o.allLabel || 'المدرسة')}</option><option value="grade">الأوائل في كل مرحلة</option><option value="class">الأوائل في كل شعبة</option></select>
         <select id="st-top" class="select input" style="width:auto" onchange="STARS.refresh()"><option value="3">أول 3</option><option value="5">أول 5</option><option value="10" selected>أول 10</option></select>
       </div>
+      <details id="st-design" style="margin-bottom:10px;border:1px solid rgba(247,201,72,.35);border-radius:10px;padding:6px 10px" open>
+        <summary style="cursor:pointer;font-weight:800;font-size:13px">🎨 تصميم الطباعة</summary>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;margin-top:8px;font-size:12.5px">
+          <label>العنوان<input id="sp-title" class="input" style="width:100%" placeholder="مثال: نجوم الأسبوع ⭐"></label>
+          <label>اسم المدرسة<input id="sp-school" class="input" style="width:100%"></label>
+          <label>المادة<input id="sp-subject" class="input" style="width:100%" placeholder="اختياري"></label>
+          <label>المعلم / الجهة<input id="sp-teacher" class="input" style="width:100%" placeholder="اختياري"></label>
+          <label>التاريخ<input id="sp-date" class="input" style="width:100%"></label>
+          <label>الصفحات<select id="sp-pages" class="select input" style="width:100%"><option value="one">الكل في صفحة واحدة</option><option value="group">كل مجموعة في صفحة (كل مرحلة / كل شعبة)</option></select></label>
+          <label>اللون<select id="sp-theme" class="select input" style="width:100%">${Object.entries(THEMES).map(([k, t]) => `<option value="${k}">${t.n}</option>`).join('')}</select></label>
+          <div>الشعارات / الصور
+            <div style="display:flex;gap:6px;margin-top:3px;align-items:center">
+              <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('sp-lr').click()">🖼️ يمين</button><img id="sp-lr-p" style="height:30px;display:none">
+              <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('sp-ll').click()">🖼️ يسار</button><img id="sp-ll-p" style="height:30px;display:none">
+              <button type="button" class="btn btn-ghost btn-sm" title="حذف الصور" onclick="STARS.clearLogos()">🗑️</button>
+              <input type="file" id="sp-lr" accept="image/*" style="display:none" onchange="STARS.logo(this,'logoR')"><input type="file" id="sp-ll" accept="image/*" style="display:none" onchange="STARS.logo(this,'logoL')">
+            </div></div>
+        </div></details>
       <div id="st-sub" style="font-size:12px;opacity:.75;margin-bottom:8px"></div>
       <div id="st-out" style="max-height:52vh;overflow-y:auto"></div>
       <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px;flex-wrap:wrap">
-        <button class="btn btn-primary primary" onclick="STARS.doPrint()">🖨️ طباعة</button>
+        <button class="btn btn-primary primary" onclick="STARS.doPrint()">🖨️ معاينة وطباعة / تحميل</button>
         <button class="btn btn-success success" onclick="STARS.doExcel()">📤 Excel</button>
         <button class="btn btn-ghost" onclick="STARS.close()">إغلاق</button>
       </div>`);
+    const P = prefs();
+    const set = (id, v) => { const e = document.getElementById(id); if (e && v != null) e.value = v; };
+    set('sp-school', P.school || o.school || ''); set('sp-subject', P.subject != null ? P.subject : (o.subject || '')); set('sp-teacher', P.teacher != null ? P.teacher : (o.teacher || o.extra || ''));
+    set('sp-pages', P.pages || 'one'); set('sp-theme', P.theme || 'gold'); set('sp-date', new Date().toLocaleDateString('ar-AE', { year: 'numeric', month: 'long', day: 'numeric' }));
+    showLogos();
     refresh();
+  }
+  const PK = 'nj_stars_print';
+  function prefs() { try { return JSON.parse(localStorage.getItem(PK)) || {}; } catch (e) { return {}; } }
+  function savePrefs(p) { try { localStorage.setItem(PK, JSON.stringify(Object.assign(prefs(), p))); } catch (e) { alert('الصورة كبيرة جداً للحفظ'); } }
+  function showLogos() { const P = prefs(); [['sp-lr-p', P.logoR], ['sp-ll-p', P.logoL]].forEach(([id, v]) => { const e = document.getElementById(id); if (e) { e.src = v || ''; e.style.display = v ? '' : 'none'; } }); }
+  function logo(inp, key) {
+    const f = inp.files && inp.files[0]; if (!f) return; inp.value = '';
+    const img = new Image(), rd = new FileReader();
+    rd.onload = () => { img.onload = () => { const m = 360, k = Math.min(1, m / Math.max(img.width, img.height)), c = document.createElement('canvas');
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      savePrefs({ [key]: c.toDataURL('image/png') }); showLogos(); }; img.src = rd.result; };
+    rd.readAsDataURL(f);
+  }
+  function clearLogos() { savePrefs({ logoR: '', logoL: '' }); showLogos(); }
+  function printOpts() {
+    const v = id => (document.getElementById(id) || {}).value || '';
+    const o = { school: v('sp-school'), subject: v('sp-subject'), teacher: v('sp-teacher'), date: v('sp-date'), pages: v('sp-pages'), theme: v('sp-theme'), title: v('sp-title') };
+    savePrefs({ school: o.school, subject: o.subject, teacher: o.teacher, pages: o.pages, theme: o.theme });
+    const P = prefs(); o.logoR = P.logoR; o.logoL = P.logoL;
+    return o;
   }
   let last = null;
   function refresh() {
@@ -2913,9 +3087,9 @@ const STARS = (() => {
     document.getElementById('st-out').innerHTML = html(last);
   }
   return {
-    compute, html, print, excel, open, refresh, range,
+    compute, html, print, printFancy, excel, open, refresh, range, logo, clearLogos,
     close: () => ctx && ctx.closeFn(),
-    doPrint: () => last && print(last, ctx.school, ctx.extra),
+    doPrint: () => last && printFancy(last, printOpts()),
     doExcel: () => last && excel(last, `${last.title.replace(/[^؀-ۿ\w ]/g, '').trim()}_${last.from || 'الفصل'}.xlsx`)
   };
 })();
@@ -3063,11 +3237,283 @@ function tbCert(i) { const r = tbRows()[i]; if (r) tbOpenCerts([[r, i]]); }
 function tbCertAll() { tbOpenCerts(tbRows().slice(0, 3).map((r, i) => [r, i])); }
 
 </script>
+<script>/* ===== nojoom/dashboard/js/11-home.js ===== */
+/* 11-home.js — لوحة الإدارة (الهيكلة الجديدة)
+   🏠 الرئيسية: 6 أرقام + أعلى المعلمين نقاطاً + الأكثر التزاماً بإدخال الحضور (نسبة من نصابه) + أعلى 10 طلاب + أكثر الملاحظات تكراراً
+   ⚖️ مقارنة فترات: أسابيع محددة مقابل أسابيع محددة
+   👩‍🏫 ملخص المعلمين · 🏫 الصفوف: تحسّن أم تراجع
+   الفترة: أسابيع الفصل (اختيار متعدد) أو تواريخ مخصصة */
+
+/* ---------- الفترة ---------- */
+let HM_WEEKS = new Set();          // أرقام أسابيع الفصل المختارة (فارغة = التواريخ المخصصة من/إلى)
+function hmTermWeeks() {
+  const term = typeof currentTerm === 'function' ? currentTerm() : null, today = todayISO();
+  if (term && term.weeks && term.weeks.length) return term.weeks.map((st, i) => ({ n: i + 1, from: st, to: addDays(st, 4) })).filter(w => w.from <= today);
+  const d = new Date(today + 'T00:00:00Z'), mon = addDays(today, -((d.getUTCDay() + 6) % 7));
+  return Array.from({ length: 10 }, (_, k) => ({ n: k + 1, from: addDays(mon, -7 * (9 - k)), to: addDays(mon, -7 * (9 - k) + 4) }));
+}
+function hmRanges(weeks) {   // [[from,to],...]
+  const W = hmTermWeeks();
+  if (weeks && weeks.size) return W.filter(w => weeks.has(w.n)).map(w => [w.from, w.to]);
+  return [[document.getElementById('f-from').value, document.getElementById('f-to').value]];
+}
+function hmLabel(weeks) {
+  if (weeks && weeks.size) { const a = [...weeks].sort((x, y) => x - y); return a.length === 1 ? `الأسبوع ${a[0]}` : `الأسابيع ${a.join('، ')}`; }
+  return `${document.getElementById('f-from').value} ← ${document.getElementById('f-to').value}`;
+}
+function hmPrevWeeks(weeks) {  // نفس عدد الأسابيع قبل أول أسبوع مختار
+  if (!weeks || !weeks.size) return null;
+  const a = [...weeks].sort((x, y) => x - y), k = a.length, first = a[0];
+  const p = new Set(); for (let i = 1; i <= k; i++) if (first - i >= 1) p.add(first - i);
+  return p.size ? p : null;
+}
+function renderWeekChips() {
+  const box = document.getElementById('termChips'); if (!box) return;
+  const W = hmTermWeeks();
+  box.innerHTML = `<button class="chip ${!HM_WEEKS.size ? 'on' : ''}" onclick="hmTerm()" title="من بداية الفصل حتى اليوم">الفصل كاملاً</button>` +
+    W.map(w => `<button class="chip ${HM_WEEKS.has(w.n) ? 'on' : ''}" onclick="hmToggleWeek(${w.n},event)" title="${w.from} ← ${w.to} — اضغط مع Ctrl لاختيار أكثر من أسبوع">أ${w.n}</button>`).join('') +
+    `<button class="btn sm primary" style="margin-inline-start:6px" onclick="hmCompareOpen()">⚖️ مقارنة فترات</button>`;
+}
+function hmApplyWeeks() {
+  if (HM_WEEKS.size) { const W = hmTermWeeks().filter(w => HM_WEEKS.has(w.n)); setRange(W[0].from, W[W.length - 1].to); }
+  RANGE_TOUCHED = true; renderWeekChips(); if (MODEL) render();
+}
+function hmToggleWeek(n, ev) {
+  const multi = HM_MULTI || (ev && (ev.ctrlKey || ev.metaKey || ev.shiftKey));
+  if (multi) { if (HM_WEEKS.has(n)) HM_WEEKS.delete(n); else HM_WEEKS.add(n); }
+  else HM_WEEKS = HM_WEEKS.size === 1 && HM_WEEKS.has(n) ? new Set() : new Set([n]);
+  if (!HM_WEEKS.size) return hmTerm();
+  hmApplyWeeks();
+}
+let HM_MULTI = false;
+function hmTerm() { HM_WEEKS = new Set(); const [f, t] = defaultRange(); setRange(f, t); RANGE_TOUCHED = true; renderWeekChips(); if (MODEL) render(); }
+
+/* ---------- ملفات المعلمين (أحدث ملف لكل معلم) ---------- */
+function hmFiles() {
+  const m = new Map();
+  (MODEL.files.teachers || []).forEach(f => { const o = m.get(f.key); if (!o || (f.modified || 0) > (o.modified || 0)) m.set(f.key, f); });
+  return [...m.values()];
+}
+const hmIn = (d, R) => !!d && R.some(([a, b]) => d >= a && d <= b);
+
+/* ---------- حساب مؤشرات فترة ---------- */
+function hmMetrics(R) {
+  const H = MODEL.central.holidays || [], files = hmFiles();
+  // 1) الإدخال من النصاب (جدول الحصص)
+  const ent = [];
+  MODEL.teachers.forEach(t => {
+    const tt = t.hasTimetable && t.timetable && Object.keys(t.timetable).length ? t.timetable : null; if (!tt) return;
+    const f = files.find(x => x.key === t.key), raw = f ? f.raw : { classes: [] };
+    let sch = 0, miss = 0;
+    R.forEach(([a, b]) => { const r = TS.compute(raw, tt, a, b, H); sch += r.tot.scheduled; miss += r.tot.missing; });
+    if (sch) ent.push({ t, sch, done: sch - miss, pct: (sch - miss) / sch });
+  });
+  const sch = ent.reduce((n, x) => n + x.sch, 0), done = ent.reduce((n, x) => n + x.done, 0);
+  // 2) من ملفات نجوم مدرستي
+  let slots = 0, absent = 0, parts = 0, pos = 0, neg = 0;
+  const tp = [], stu = new Map(), posT = {}, negT = {}, byCls = {};
+  const C = c => (byCls[c] = byCls[c] || { cls: c, slots: 0, absent: 0, parts: 0, pos: 0, neg: 0, pts: 0, keys: new Set() });
+  files.forEach(f => {
+    let s = { sessions: 0, notes: 0, parts: 0, grades: 0, points: 0, posNotes: 0, negNotes: 0 };
+    R.forEach(([a, b]) => { const x = teacherScore(f.raw, a, b); ['sessions', 'notes', 'parts', 'grades', 'points', 'posNotes', 'negNotes'].forEach(k => s[k] += x[k]); });
+    parts += s.parts; pos += s.posNotes; neg += s.negNotes;
+    tp.push({ f, s, name: f.name });
+    f.classes.forEach(c => {
+      const days = (c.savedDates || []).map(toISO).filter(d => hmIn(d, R)), cc = C(c.name);
+      const n = c.students.length; slots += days.length * n; cc.slots += days.length * n;
+      c.students.forEach(st => {
+        const ab = st.absenceDates.map(toISO).filter(d => days.includes(d)).length; absent += ab; cc.absent += ab;
+        const p = st.log.reduce((n2, e) => n2 + (hmIn(e.date, R) ? (e.pts || 0) : 0), 0);
+        const k = st.sid || ('n:' + normName(st.name) + '|' + c.name);
+        const o = stu.get(k) || stu.set(k, { name: st.sid ? studentInfo(st.sid, st.name).name : st.name, cls: (st.sid && studentInfo(st.sid).cls) || c.name, pts: 0 }).get(k);
+        o.pts += p; cc.pts += p; cc.keys.add(k);
+        st.noteList.forEach(nt => { if (!hmIn(nt.date, R)) return; const T = (nt.text || '').trim() || '—', pos2 = nt.type === 'positive';
+          (pos2 ? posT : negT)[T] = ((pos2 ? posT : negT)[T] || 0) + 1; if (pos2) cc.pos++; else cc.neg++; });
+      });
+    });
+    // المشاركات حسب الصف
+    (f.raw.classes || []).forEach(c => { const cc = C(c.name); (c.students || []).forEach(st => {
+      (st.pointsLog || []).forEach(e => { if (e.type === 'participation' && +e.pts > 0 && hmIn(toISO(e.date), R)) cc.parts += +e.pts; });
+      Object.entries(st._dailyPart || {}).forEach(([d, k]) => { if (+k > 0 && hmIn(d, R)) cc.parts += +k; });
+    }); });
+  });
+  const nStu = MODEL.central.students.size || stu.size || 1;
+  const ptsSum = [...stu.values()].reduce((n, x) => n + x.pts, 0);
+  Object.values(byCls).forEach(c => { c.att = c.slots ? (c.slots - c.absent) / c.slots : null; c.n = c.keys.size; c.ptsAvg = c.n ? c.pts / c.n : null; });
+  return {
+    entry: sch ? done / sch : null, sch, done, att: slots ? (slots - absent) / slots : null, pos, neg, parts, ptsAvg: ptsSum / nStu,
+    ent: ent.sort((a, b) => b.pct - a.pct || b.sch - a.sch), tp: tp.sort((a, b) => b.s.points - a.s.points),
+    students: [...stu.values()].filter(x => x.pts > 0).sort((a, b) => b.pts - a.pts),
+    posT: Object.entries(posT).sort((a, b) => b[1] - a[1]), negT: Object.entries(negT).sort((a, b) => b[1] - a[1]), byCls
+  };
+}
+
+/* ---------- عناصر العرض ---------- */
+const hmN = v => v == null || isNaN(v) ? '—' : (Math.round(v * 10) / 10).toLocaleString('en');
+const hmP = v => v == null || isNaN(v) ? '—' : Math.round(v * 100) + '%';
+function hmTile(ic, v, l, color, sub) { return `<div class="hm-k" style="--c:${color}"><div class="hm-k-ic">${ic}</div><div class="hm-k-v">${v}</div><div class="hm-k-l">${l}</div>${sub ? `<div class="hm-k-s">${sub}</div>` : ''}</div>`; }
+const HM_MED = ['🥇', '🥈', '🥉'];
+
+function renderHome() {
+  const box = document.getElementById('page-home'); if (!box || !MODEL) return;
+  const R = hmRanges(HM_WEEKS), M = hmMetrics(R);
+  const top3t = M.tp.filter(x => x.s.points > 0).slice(0, 3), top3e = M.ent.slice(0, 3), top10 = M.students.slice(0, 10);
+  box.innerHTML = `
+    <div class="hm-head"><div><div class="hm-title">🏠 نظرة على المدرسة</div><div class="hm-sub">${esc(hmLabel(HM_WEEKS))} · كل الصفوف</div></div>
+      <button class="btn primary" onclick="hmCompareOpen()">⚖️ مقارنة فترات</button></div>
+    <div class="hm-kpis">
+      ${hmTile('🗓️', hmP(M.entry), 'نسبة تسجيل الحصص', 'var(--info)', M.sch ? `${M.done.toLocaleString('en')} من ${M.sch.toLocaleString('en')} حصة` : 'لا يوجد جدول حصص')}
+      ${hmTile('✅', hmP(M.att), 'نسبة الحضور', 'var(--ok)')}
+      ${hmTile('✋', M.parts.toLocaleString('en'), 'المشاركات', '#a29bfe')}
+      ${hmTile('🌟', M.pos.toLocaleString('en'), 'ملاحظات إيجابية', 'var(--star)')}
+      ${hmTile('⚠️', M.neg.toLocaleString('en'), 'ملاحظات سلبية', 'var(--bad)')}
+      ${hmTile('⭐', hmN(M.ptsAvg), 'متوسط نقاط الطالب', 'var(--warn)')}
+    </div>
+    <div class="hm-grid2">
+      <div class="card hm-card"><h3>🏅 أعلى 3 معلمين نقاطاً</h3>
+        ${top3t.length ? top3t.map((x, i) => `<div class="hm-row"><span class="hm-med">${HM_MED[i]}</span><div class="hm-nm"><b>${esc(x.name)}</b><small>${x.s.sessions} حصة · ${x.s.notes} ملاحظة · ${x.s.parts} مشاركة · ${x.s.grades} درجة</small></div><span class="hm-val" style="color:var(--star)">⭐ ${x.s.points.toLocaleString('en')}</span></div>`).join('') : '<div class="muted">لا توجد بيانات</div>'}
+        <div class="hm-foot">حصة = 10 · ملاحظة = 3 · مشاركة = 1 · درجة = 1 <span class="link" onclick="showTab('tboard')">كل المعلمين والشهادات ←</span></div></div>
+      <div class="card hm-card"><h3>📝 الأكثر التزاماً بإدخال الحضور</h3>
+        ${top3e.length ? top3e.map((x, i) => `<div class="hm-row"><span class="hm-med">${HM_MED[i]}</span><div class="hm-nm"><b>${esc(x.t.name)}</b><small>أدخل ${x.done} من نصابه ${x.sch} حصة</small>${bar(x.pct, pctClass(x.pct))}</div><span class="hm-val" style="color:var(--ok)">${hmP(x.pct)}</span></div>`).join('') : '<div class="muted">لا يوجد جدول حصص للمعلمين في الملف المركزي</div>'}
+        <div class="hm-foot">النسبة من نصاب المعلم في الجدول — المعلم الذي أدخل 10 من 12 يتقدّم على من أدخل 14 من 25 <span class="link" onclick="showTab('sessions')">التفاصيل ←</span></div></div>
+    </div>
+    <div class="card hm-card"><h3>⭐ أعلى 10 طلاب نقاطاً على مستوى المدرسة <span class="link" style="margin-inline-start:auto;font-size:12.5px" onclick="openStarsDash()">🖨️ قوائم النجوم للطباعة</span></h3>
+      ${top10.length ? `<div class="hm-top10">${top10.map((s, i) => `<div class="hm-st ${i < 3 ? 'top' : ''}"><span class="hm-rk">${i < 3 ? HM_MED[i] : i + 1}</span><div class="hm-nm"><b>${esc(s.name)}</b><small>${esc(s.cls)}</small></div><span class="hm-val">⭐ ${s.pts.toLocaleString('en')}</span></div>`).join('')}</div>` : '<div class="muted">لا توجد نقاط في هذه الفترة</div>'}</div>
+    <div class="hm-grid2">
+      <div class="card hm-card"><h3>🌟 أكثر 3 ملاحظات إيجابية تكراراً</h3>${hmFreq(M.posT, 'ok')}</div>
+      <div class="card hm-card"><h3>⚠️ أكثر 3 ملاحظات سلبية تكراراً</h3>${hmFreq(M.negT, 'bad')}</div>
+    </div>`;
+}
+function hmFreq(list, cls) {
+  if (!list.length) return '<div class="muted">لا توجد ملاحظات في هذه الفترة</div>';
+  const max = list[0][1];
+  return list.slice(0, 3).map(([t, n], i) => `<div class="hm-fq"><div class="hm-fq-t"><span>${i + 1}. ${esc(t)}</span><b class="${cls}">${n}</b></div><div class="bar ${cls}"><span style="width:${Math.round(n / max * 100)}%"></span></div></div>`).join('');
+}
+
+/* ---------- ⚖️ مقارنة فترات ---------- */
+let HM_CA = new Set(), HM_CB = new Set();
+function hmCompareOpen() {
+  if (!MODEL) return;
+  const W = hmTermWeeks();
+  if (!HM_CA.size && !HM_CB.size && W.length >= 2) { HM_CA = new Set([W[W.length - 2].n]); HM_CB = new Set([W[W.length - 1].n]); }
+  const chips = (S, k) => W.map(w => `<button class="chip ${S.has(w.n) ? 'on' : ''}" onclick="hmCmpToggle('${k}',${w.n})" title="${w.from} ← ${w.to}">أ${w.n}</button>`).join('');
+  openModal(`<h2>⚖️ مقارنة فترات</h2>
+    <div class="muted" style="margin-bottom:10px">اختر أسبوعاً أو أكثر لكل فترة (مثلاً الأسابيع 1–4 مقابل 9–12).</div>
+    <div class="card"><h3>🅰️ الفترة الأولى</h3><div class="chips">${chips(HM_CA, 'A')}</div></div>
+    <div class="card"><h3>🅱️ الفترة الثانية</h3><div class="chips">${chips(HM_CB, 'B')}</div></div>
+    <div class="actions"><button class="btn primary" onclick="hmCompareRun()" ${HM_CA.size && HM_CB.size ? '' : 'disabled'}>📊 عرض المقارنة</button><button class="btn" onclick="closeModal()">إغلاق</button></div>`);
+}
+function hmCmpToggle(k, n) { const S = k === 'A' ? HM_CA : HM_CB; if (S.has(n)) S.delete(n); else S.add(n); hmCompareOpen(); }
+function hmCompareRun() {
+  const A = hmMetrics(hmRanges(HM_CA)), B = hmMetrics(hmRanges(HM_CB)), la = hmLabel(HM_CA), lb = hmLabel(HM_CB);
+  const ka = HM_CA.size, kb = HM_CB.size;   // أعداد الأسابيع (للمقارنة العادلة للأعداد)
+  const row = (l, a, b, fmt, hb, perWeek) => {
+    let av = a, bv = b; const pw = perWeek && ka !== kb; if (pw && a != null && b != null) { av = a / ka; bv = b / kb; }
+    const d = av == null || bv == null ? null : bv - av, good = d == null ? null : (d > 0) === hb, same = d != null && Math.abs(d) < (fmt === hmP ? 0.005 : 0.05);
+    return `<tr><td><b>${l}</b>${pw ? '<small class="muted"> (متوسط لكل أسبوع)</small>' : ''}</td><td class="num">${fmt(av)}</td><td class="num">${fmt(bv)}</td>
+      <td class="num">${d == null ? '—' : same ? '<span class="muted">= ثابت</span>' : `<b style="color:${good ? 'var(--ok)' : 'var(--bad)'}">${d > 0 ? '▲' : '▼'} ${fmt === hmP ? Math.abs(Math.round(d * 100)) + '%' : hmN(Math.abs(d))} ${good ? 'تحسّن' : 'تراجع'}</b>`}</td></tr>`;
+  };
+  const tmap = new Map(A.ent.map(x => [x.t.key, { name: x.t.name, a: x.pct }]));
+  B.ent.forEach(x => { const o = tmap.get(x.t.key) || tmap.set(x.t.key, { name: x.t.name }).get(x.t.key); o.b = x.pct; });
+  const trows = [...tmap.values()].filter(x => x.a != null && x.b != null).sort((x, y) => (y.b - y.a) - (x.b - x.a));
+  const cls = [...new Set(Object.keys(A.byCls).concat(Object.keys(B.byCls)))].sort((a, b) => a.localeCompare(b, 'ar', { numeric: true }));
+  const arrow = (a, b) => a == null || b == null ? '—' : Math.abs(b - a) < 0.005 ? '<span class="muted">=</span>' : `<b style="color:${b > a ? 'var(--ok)' : 'var(--bad)'}">${b > a ? '▲' : '▼'} ${Math.abs(Math.round((b - a) * 100))}%</b>`;
+  openModal(`<h2>⚖️ ${esc(la)} ← مقابل → ${esc(lb)}</h2>
+    <div class="card"><h3>📊 المؤشرات</h3><div class="tbl-wrap"><table class="hm-ct"><thead><tr><th>المؤشر</th><th>🅰️ ${esc(la)}</th><th>🅱️ ${esc(lb)}</th><th>التغيّر</th></tr></thead><tbody>
+      ${row('🗓️ نسبة تسجيل الحصص', A.entry, B.entry, hmP, true)}${row('✅ نسبة الحضور', A.att, B.att, hmP, true)}
+      ${row('✋ المشاركات', A.parts, B.parts, hmN, true, true)}${row('🌟 ملاحظات إيجابية', A.pos, B.pos, hmN, true, true)}
+      ${row('⚠️ ملاحظات سلبية', A.neg, B.neg, hmN, false, true)}${row('⭐ متوسط نقاط الطالب', A.ptsAvg, B.ptsAvg, hmN, true, true)}
+    </tbody></table></div></div>
+    <div class="hm-grid2">
+      <div class="card"><h3>👩‍🏫 نسبة إدخال الحضور لكل معلم</h3><div class="tbl-wrap" style="max-height:320px;overflow:auto"><table class="hm-ct"><thead><tr><th>المعلم</th><th>🅰️</th><th>🅱️</th><th>التغيّر</th></tr></thead><tbody>
+        ${trows.map(x => `<tr><td>${esc(x.name)}</td><td class="num">${hmP(x.a)}</td><td class="num">${hmP(x.b)}</td><td class="num">${arrow(x.a, x.b)}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">لا توجد بيانات</td></tr>'}</tbody></table></div></div>
+      <div class="card"><h3>🏫 نسبة الحضور لكل صف</h3><div class="tbl-wrap" style="max-height:320px;overflow:auto"><table class="hm-ct"><thead><tr><th>الصف</th><th>🅰️</th><th>🅱️</th><th>التغيّر</th></tr></thead><tbody>
+        ${cls.map(c => { const a = A.byCls[c] && A.byCls[c].att, b = B.byCls[c] && B.byCls[c].att; return `<tr><td><b>${esc(c)}</b></td><td class="num">${hmP(a)}</td><td class="num">${hmP(b)}</td><td class="num">${arrow(a, b)}</td></tr>`; }).join('')}</tbody></table></div></div>
+    </div>
+    <div class="actions"><button class="btn" onclick="hmCompareOpen()">↩️ تغيير الفترات</button><button class="btn" onclick="closeModal()">إغلاق</button></div>`);
+  const m = document.getElementById('modal'); if (m) m.classList.add('wide');
+}
+
+/* ---------- 👩‍🏫 ملخص المعلمين ---------- */
+function hmVerdict(sc) { return sc >= 2 ? ['📈', 'تحسّن', 'up'] : sc <= -2 ? ['📉', 'تراجع', 'down'] : sc === 1 ? ['↗️', 'تحسّن طفيف', 'up'] : sc === -1 ? ['↘️', 'تراجع طفيف', 'down'] : ['➖', 'ثابت', 'same']; }
+function hmPrevRanges() {
+  const pw = hmPrevWeeks(HM_WEEKS); if (pw) return hmRanges(pw);
+  if (HM_WEEKS.size) return null;
+  const f = document.getElementById('f-from').value, t = document.getElementById('f-to').value;
+  const len = Math.round((new Date(t) - new Date(f)) / 864e5) + 1;
+  return [[addDays(f, -len), addDays(f, -1)]];
+}
+function hmDelta(a, b, hb, th, pct) {
+  if (a == null || b == null) return { s: 0, h: '' };
+  const d = a - b; if (Math.abs(d) < th) return { s: 0, h: '<span class="hm-d same">=</span>' };
+  const g = (d > 0) === hb; return { s: g ? 1 : -1, h: `<span class="hm-d ${g ? 'up' : 'down'}">${d > 0 ? '▲' : '▼'}${pct ? Math.round(Math.abs(d) * 100) + '%' : hmN(Math.abs(d))}</span>` };
+}
+function renderTeacherSummary() {
+  const box = document.getElementById('page-tsum'); if (!box || !MODEL) return;
+  const R = hmRanges(HM_WEEKS), PR = hmPrevRanges(), M = hmMetrics(R), P = PR ? hmMetrics(PR) : null;
+  const last = {}; (MODEL.files.records || []).concat(MODEL.form.records || []).forEach(r => { if (r.teacherKey && (!last[r.teacherKey] || r.date > last[r.teacherKey])) last[r.teacherKey] = r.date; });
+  const keys = new Set(M.ent.map(x => x.t.key).concat(M.tp.map(x => x.f.key)));
+  const rows = [...keys].map(k => {
+    const e = M.ent.find(x => x.t.key === k), p = M.tp.find(x => x.f.key === k), t = MODEL.teachers.get(k) || { name: p ? p.name : k, subjects: [] };
+    const pe = P && P.ent.find(x => x.t.key === k), pp = P && P.tp.find(x => x.f.key === k);
+    const d1 = hmDelta(e && e.pct, pe && pe.pct, true, 0.03, true), d2 = hmDelta(p && p.s.points, pp && pp.s.points, true, 5);
+    return { t, e, p, d1, d2, v: P ? hmVerdict(d1.s * 2 + d2.s >= 2 ? 2 : d1.s * 2 + d2.s <= -2 ? -2 : d1.s + d2.s) : null, last: last[k] || '' };
+  }).sort((a, b) => ((b.e ? b.e.pct : -1) - (a.e ? a.e.pct : -1)) || ((b.p ? b.p.s.points : 0) - (a.p ? a.p.s.points : 0)));
+  box.innerHTML = `<div class="hm-head"><div><div class="hm-title">👩‍🏫 ملخص المعلمين</div><div class="hm-sub">${esc(hmLabel(HM_WEEKS))}${PR ? ' · المقارنة بالفترة السابقة بنفس الطول' : ''}</div></div></div>
+    <div class="card">${sortableTable('tsumT', [{ t: 'المعلم' }, { t: 'المادة' }, { t: 'إدخال الحضور من النصاب' }, { t: 'آخر إدخال' }, { t: 'ملاحظات', num: 1 }, { t: 'مشاركات', num: 1 }, { t: 'نقاط المعلم', num: 1 }, { t: 'الحكم' }],
+      rows.map(r => `<tr><td><b>${esc(r.t.name)}</b></td><td>${esc((r.t.subjects || []).join('، ') || (r.p && r.p.f.subject) || '')}</td>
+        <td data-v="${r.e ? r.e.pct : -1}">${r.e ? `<div class="hm-ent">${bar(r.e.pct, pctClass(r.e.pct))}<b>${hmP(r.e.pct)}</b><small>${r.e.done}/${r.e.sch}</small>${r.d1.h}</div>` : '<span class="muted">لا جدول</span>'}</td>
+        <td>${r.last ? esc(r.last) : '<span class="muted">—</span>'}</td><td class="num">${r.p ? r.p.s.notes : '—'}</td><td class="num">${r.p ? r.p.s.parts : '—'}</td>
+        <td class="num" data-v="${r.p ? r.p.s.points : -1}"><b style="color:var(--star)">${r.p ? r.p.s.points.toLocaleString('en') : '—'}</b> ${r.d2.h}</td>
+        <td>${r.v ? `<span class="hm-v ${r.v[2]}">${r.v[0]} ${r.v[1]}</span>` : '<span class="muted">—</span>'}</td></tr>`))}
+    <div class="hm-foot">الحكم يجمع تغيّر نسبة الإدخال (وزن مضاعف) وتغيّر نقاط المعلم مقارنة بالفترة السابقة.</div></div>`;
+}
+
+/* ---------- 🏫 الصفوف: تحسّن أم تراجع ---------- */
+function renderClassesPage() {
+  const box = document.getElementById('page-classes'); if (!box || !MODEL) return;
+  const R = hmRanges(HM_WEEKS), PR = hmPrevRanges(), M = hmMetrics(R), P = PR ? hmMetrics(PR) : null;
+  const list = Object.values(M.byCls).filter(c => c.slots || c.pts || c.parts).sort((a, b) => a.cls.localeCompare(b.cls, 'ar', { numeric: true }));
+  const COLS = [['att', 'الحضور', true, 0.01, true], ['parts', 'المشاركات', true, 1], ['pos', 'إيجابية', true, 1], ['neg', 'سلبية', false, 1], ['ptsAvg', 'متوسط نقاط الطالب', true, 0.5]];
+  const best = {}; COLS.forEach(([k, , hb]) => { const v = list.map(c => c[k]).filter(x => x != null); if (v.length > 1) best[k] = { hi: hb ? Math.max(...v) : Math.min(...v), lo: hb ? Math.min(...v) : Math.max(...v) }; });
+  box.innerHTML = `<div class="hm-head"><div><div class="hm-title">🏫 الصفوف: تحسّن أم تراجع؟</div><div class="hm-sub">${esc(hmLabel(HM_WEEKS))}${PR ? ' · مقارنة بالفترة السابقة بنفس الطول' : ''}</div></div></div>
+    ${list.length ? '' : '<div class="card muted" style="text-align:center;padding:30px">لا توجد بيانات مسجّلة في هذه الفترة — اختر أسبوعاً آخر أو «الفصل كاملاً»</div>'}
+    <div class="card" ${list.length ? '' : 'hidden'}><div class="tbl-wrap"><table class="hm-ct hm-cls"><thead><tr><th>الصف</th>${COLS.map(c => `<th>${c[1]}</th>`).join('')}<th>الحكم</th></tr></thead><tbody>
+    ${list.map(c => { const pc = P && P.byCls[c.cls]; let sc = 0;
+      const cells = COLS.map(([k, , hb, th, pct]) => { const d = hmDelta(c[k], pc && pc[k], hb, th, pct); sc += d.s;
+        const cl = best[k] && c[k] === best[k].hi ? 'hi' : best[k] && c[k] === best[k].lo ? 'lo' : '';
+        return `<td class="${cl}"><b>${pct ? hmP(c[k]) : hmN(c[k])}</b>${d.h}</td>`; }).join('');
+      const v = pc ? hmVerdict(sc) : null;
+      return `<tr><td class="hm-cn">${esc(c.cls)}<small>${c.n} طالب</small></td>${cells}<td>${v ? `<span class="hm-v ${v[2]}">${v[0]} ${v[1]}</span>` : '<span class="muted">—</span>'}</td></tr>`; }).join('')}
+    </tbody></table></div><div class="hm-foot">🟩 الأفضل في العمود · 🟥 الأضعف. الحكم = عدد المؤشرات التي تحسّنت ناقص التي تراجعت.</div></div>`;
+}
+
+/* ---------- التنقل: تبويبات رئيسية + فرعية ---------- */
+const HM_GROUPS = {
+  home: [['home', '🏠 الرئيسية']],
+  teachers: [['tsum', '📋 الملخص'], ['sessions', '🗓️ الحصص والإدخالات'], ['tboard', '🏅 المتصدرون والشهادات'], ['teachers', '📁 الملفات والنشاط']],
+  classes: [['classes', '🏫 الصفوف']],
+  students: [['students', '🔎 تقارير الطلاب'], ['stars', '⭐ نجوم المدرسة'], ['absence', '🚨 الغياب']],
+  data: [['data', '🔗 المصادر والإعدادات'], ['quality', '🧹 جودة البيانات']]
+};
+function hmGroupOf(tab) { return Object.keys(HM_GROUPS).find(g => HM_GROUPS[g].some(x => x[0] === tab)) || 'home'; }
+function hmSubnav(tab) {
+  const g = hmGroupOf(tab), el = document.getElementById('subnav'); if (!el) return;
+  el.innerHTML = HM_GROUPS[g].length > 1 ? HM_GROUPS[g].map(([k, l]) => `<button class="sub ${k === tab ? 'on' : ''}" onclick="showTab('${k}')">${l}</button>`).join('') : '';
+  document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b.dataset.tab === g));
+}
+function hmSourcesPill() {
+  const el = document.getElementById('srcPill'); if (!el) return;
+  const ok = ['src-central', 'src-form', 'src-folder'].filter(id => { const c = document.getElementById(id); return c && c.classList.contains('ok'); }).length;
+  el.innerHTML = `${ok === 3 ? '🟢' : ok ? '🟡' : '🔴'} المصادر ${ok}/3`; el.title = 'إدارة المصادر المرتبطة';
+}
+
+</script>
 <script>/* ===== nojoom/dashboard/js/05-main.js ===== */
 /* 05-main.js — تشغيل لوحة التحكم: الفلاتر، التبويبات، الإعدادات، التصدير */
 
 let LAST = { miss: null, abs: null, teachers: null, stars: null, quality: [] };
-let ACTIVE_TAB = 'teachers';
+let ACTIVE_TAB = 'home';
 let RANGE_TOUCHED = false;   // المستخدم غيّر المدى بنفسه
 
 function toast(msg) {
@@ -3084,8 +3530,10 @@ function toggleTheme() {
 
 function showTab(tab) {
   ACTIVE_TAB = tab;
-  document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
   document.querySelectorAll('.page').forEach(p => p.classList.toggle('active', p.id === 'page-' + tab));
+  if (typeof hmSubnav === 'function') hmSubnav(tab);
+  const f = document.getElementById('filters'); if (f) f.style.display = /^(data|quality)$/.test(tab) ? 'none' : '';
+  window.scrollTo(0, 0);
 }
 
 /* ---------- المدى الزمني ---------- */
@@ -3126,11 +3574,12 @@ async function refreshAll(interactive) {
   buildModel();
   const has = MODEL.form.records.length || MODEL.files.records.length;
   document.getElementById('emptyState').style.display = has ? 'none' : 'block';
-  document.querySelectorAll('.page').forEach(p => p.style.display = has ? '' : 'none');
+  document.querySelectorAll('.page').forEach(p => p.style.display = has || p.id === 'page-data' ? '' : 'none');
+  if (!has && ACTIVE_TAB !== 'data') showTab('data');
   const s = MODEL.central.school;
   document.getElementById('schoolLine').textContent = (s.name ? s.name + ' — ' : '') + 'نجوم مدرستي + نماذج الغياب — للقراءة فقط';
   renderClassFilter();
-  renderTermChips();
+  if (typeof renderWeekChips === 'function') renderWeekChips(); else renderTermChips();
   if (!RANGE_TOUCHED) { const [f, t] = defaultRange(); setRange(f, t); }
   if (has) render();
   if (interactive) toast('تم التحديث ✅');
@@ -3157,6 +3606,8 @@ function render() {
   if (typeof renderSessions === 'function') renderSessions(from, to, cls);
   if (typeof renderStudents === 'function') renderStudents(from, to, cls);
   if (typeof renderTeacherBoard === 'function') renderTeacherBoard();
+  try { renderHome(); renderTeacherSummary(); renderClassesPage(); } catch (e) { console.warn('home', e); }
+  if (typeof hmSourcesPill === 'function') hmSourcesPill();
 }
 
 /* ---------- الإعدادات ---------- */
@@ -3236,8 +3687,12 @@ function exportExcel() {
 (async function init() {
   try { if (localStorage.getItem('nojoomDashTheme') === 'light') document.body.classList.add('light'); } catch (e) {}
   document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+  const ds = document.getElementById('data-sources'), src = document.getElementById('sources');
+  if (ds && src) { ds.appendChild(src); src.style.display = ''; }
   await loadHandles();
   await refreshAll(false);
+  showTab(ACTIVE_TAB);
+  if (typeof hmSourcesPill === 'function') hmSourcesPill();
 })();
 
 </script>
