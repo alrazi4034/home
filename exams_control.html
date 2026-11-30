@@ -80,6 +80,9 @@ table.t input,table.t select{width:100%}
 .rp-cards small{display:block;font-size:10.5px;font-weight:700;color:#333}
 .rp-cards b{display:block;font-size:20px;line-height:1.3}
 .rp-cards i{display:block;font-style:normal;font-size:9.5px;color:#555;min-height:12px}
+.mk-sign{margin-top:auto;display:flex;justify-content:space-between;padding:8mm 4mm 0;font-weight:700;font-size:13px}
+table.sh tr.snr td{background:#E7EFF9}
+.snm{font-size:11px}
 .env-t{text-align:center;font-family:'El Messiri',sans-serif;font-size:24px;font-weight:700;margin:5mm 0 1mm}
 .env-hero{display:grid;grid-template-columns:1fr 1.4fr;gap:4mm;margin:3mm 0 4mm}
 .env-hero>div{border:.6mm solid #000;border-radius:3mm;padding:2mm 4mm;text-align:center;overflow:hidden}
@@ -165,6 +168,7 @@ textarea.mt{min-height:120px}
   <button class="tab" data-v="lists">📄 كشوف اللجان</button>
   <button class="tab" data-v="sign">✍️ كشوف التوقيع</button>
   <button class="tab" data-v="env">✉️ أغلفة الأظرف</button>
+  <button class="tab" data-v="marks">📝 قوائم الرصد</button>
   <button class="tab" data-v="exams">📅 جدول الاختبارات</button>
   <button class="tab" data-v="obs">👁 جدول الملاحظة</button>
   <button class="tab" data-v="abs">🚫 تقرير الغياب</button>
@@ -184,12 +188,12 @@ const LS='raziExamsControl_v1';
 const GR={1:'الأول',2:'الثاني',3:'الثالث',4:'الرابع',5:'الخامس',6:'السادس',7:'السابع',8:'الثامن',9:'التاسع',10:'العاشر',11:'الحادي عشر',12:'الثاني عشر'};
 const SUBJ=['التربية الإسلامية','اللغة العربية','اللغة الإنجليزية','الرياضيات','العلوم','الدراسات الاجتماعية'];
 const D={cfg:{school:'',year:'',term:'الفصل الدراسي الأول',exam:'اختبار نهاية الفصل',cap:30},
- custom:[],ren:{},assign:{},order:[],manual:[],removed:{},exams:[],staff:[],obsDay:{},obsSub:{},obsSel:'',abs:{},sign:{subject:'',date:'',time:''},hl:{},sen:[],senEx:{mode:'none',ids:[]},pw:{},pwSel:'',rep:{},sent:{},tpl:{},supDay:{},stk:{},pwShort:{}};
+ custom:[],ren:{},assign:{},order:[],manual:[],removed:{},exams:[],staff:[],obsDay:{},obsSub:{},obsSel:'',abs:{},sign:{subject:'',date:'',time:''},hl:{},marks:{},sen:[],senEx:{mode:'none',ids:[]},pw:{},pwSel:'',rep:{},sent:{},tpl:{},supDay:{},stk:{},pwShort:{}};
 let lsFail=false,HIST=[],sessionBase=null,sessionSnap=false,fsPend=false,base=[],students=[],view='dash',pick={},checked={},openC={},absView='all',staffQ='';
 try{Object.assign(D,JSON.parse(localStorage.getItem(LS)||'{}'))}catch(e){}
 try{HIST=JSON.parse(localStorage.getItem(LS+'_hist')||'[]')}catch(e){}
 let lastSnap=HIST.length?+new Date(HIST[0].t):0;
-const SNAPK=['cfg','custom','ren','assign','order','manual','removed','exams','staff','obsDay','supDay','obsSub','obsSel','abs','sent','tpl','sign','stk','hl','env','sen','senEx'];
+const SNAPK=['cfg','custom','ren','assign','order','manual','removed','exams','staff','obsDay','supDay','obsSub','obsSel','abs','sent','tpl','sign','stk','hl','env','sen','senEx','marks'];
 const slim=()=>{const o={};SNAPK.forEach(k=>o[k]=JSON.parse(JSON.stringify(D[k]===undefined?null:D[k])));return o};
 function snapObj(o,label){if(HIST.length&&JSON.stringify(HIST[0].d)===JSON.stringify(o))return false;HIST.unshift({t:new Date().toISOString(),label,d:o});HIST=HIST.slice(0,10);try{localStorage.setItem(LS+'_hist',JSON.stringify(HIST))}catch(e){}return true}
 function autoSnap(){
@@ -213,7 +217,8 @@ const rebuild=()=>{students=base.filter(s=>!D.removed[s.id]).concat(D.manual)};
 function loadBuf(buf,name){
   const wb=XLSX.read(buf,{type:'array'});
   const ws=wb.Sheets['جميع الطلاب'];if(!ws){alert('لم أجد ورقة "جميع الطلاب"');return;}
-  base=XLSX.utils.sheet_to_json(ws,{defval:''}).map(r=>({id:nid(r['رقم الطالب']),
+  const rws=XLSX.utils.sheet_to_json(ws,{defval:''}),ek=rws.length?Object.keys(rws[0]).find(k=>/english|انجليزي|إنجليزي|انكليزي|إنكليزي/i.test(k)):null;
+  base=rws.map(r=>({id:nid(r['رقم الطالب']),en:(ek?String(r[ek]||'').trim():'')||(/[A-Za-z]/.test(r['اسم الطالب'])&&!/[\u0600-\u06FF]/.test(r['اسم الطالب'])?String(r['اسم الطالب']).replace(/\(\s*\d+\s*\)\s*$/,'').trim():''),
     name:String(r['NAME IN ARABIC']||'').trim()||String(r['اسم الطالب']||'').replace(/\(\s*\d+\s*\)\s*$/,'').trim(),
     cls:String(r['الصف']||'').trim(),tel:String(r['رقم التواصل']||'').trim()})).filter(s=>s.id&&s.name&&s.cls);
   const info=wb.Sheets['التقويم المدرسي'];
@@ -283,6 +288,7 @@ const toks=s=>String(s||'').replace(/[\u064B-\u0652]/g,'').replace(/[أإآ]/g,'
 const subjMatch=(a,b)=>{const x=toks(a),y=toks(b);return x.some(w=>y.includes(w))};
 
 const nid=s=>String(s??'').trim().toUpperCase().replace(/\s+/g,'');
+const enPart=s=>String(s||'').split(/\s+/).filter(x=>/[A-Za-z]/.test(x)&&!/[\u0600-\u06FF]/.test(x)).join(' ').trim();
 const arName=s=>{const w=String(s||'').split(/\s+/).filter(x=>/[\u0600-\u06FF]/.test(x));return w.length?w.join(' '):String(s||'').trim()};
 const OK=['o1','o2','o3'];
 const obsN=()=>Math.min(3,Math.max(1,+D.cfg.obsN||2));
@@ -406,7 +412,7 @@ function render(){
   const m=$('main');renderWarn();badge();
   if(!students.length&&view!=='exams'&&view!=='rep'&&view!=='dash'){m.innerHTML='<div class="box msg">لا توجد بيانات طلاب. افتح البرنامج بعد ربط ملف بيانات المدرسة من الصفحة الرئيسية، أو ارفع الملف من الزر بالأعلى.</div>';return;}
   const L=committees();
-  ({dash:renderDash,setup:renderSetup,lists:renderPrint,sign:renderPrint,env:renderEnv,exams:renderExams,obs:renderObs,abs:renderAbs,pw:renderPw,stk:renderStk,rep:renderRep,msg:renderMsg}[view])(m,L);
+  ({dash:renderDash,setup:renderSetup,lists:renderPrint,sign:renderPrint,env:renderEnv,marks:renderMarks,exams:renderExams,obs:renderObs,abs:renderAbs,pw:renderPw,stk:renderStk,rep:renderRep,msg:renderMsg}[view])(m,L);
 }
 function renderSetup(m,L){
   const c=D.cfg,cap=+c.cap||30,V=visible(L);
@@ -556,6 +562,47 @@ function envSheet(c,d,L,all){
    <div class="env-h">أسماء الطلبة المتغيبين</div>${abH}
    <div class="env-foot"><div class="env-h">إجراءات التصحيح والرصد</div>
    <div style="--rh:16mm">${tbl(W.map(()=>'<col>').join(''),W,`<tr>${W.map(()=>'<td></td>').join('')}</tr>`)}</div></div></div>`;
+}
+
+/* ---------- قوائم الرصد (لكل شعبة) ---------- */
+let mkPick={};
+const mkS=()=>D.marks=Object.assign({date:'',subject:'',only:true,cols:'الدرجة، ملاحظات',sen:false,en:false,sign:true},D.marks||{});
+const enMap=()=>{const m={};Object.values(D.pw).forEach(a=>a.forEach(r=>{if(r.en&&!m[r.u])m[r.u]=r.en}));Object.values(D.rep).forEach(o=>o.rows.forEach(r=>{if(r.en&&!m[r.u])m[r.u]=r.en}));return m};
+function renderMarks(m){
+  const e=mkS(),cl=classes(),tg=e.date?testedGrades(e.date):null,shown=cl.filter(c=>envOk(c,e.date,e.only)),EM=enMap();
+  cl.forEach(c=>{if(mkPick[c]===undefined)mkPick[c]=true});
+  const miss=students.filter(s=>!(s.en||EM[s.id])).length;
+  m.innerHTML=`<div class="box"><h3>📝 قوائم الرصد (قائمة لكل شعبة)</h3>
+   <div class="grid">
+    <label class="f">من جدول الاختبارات<select onchange="if(this.value){D.marks.date=this.value;D.marks.subject='';save();render()}"><option value="">— اختر —</option>${examDates().map(d=>`<option value="${d}" ${d===e.date?'selected':''}>${dayName(d)} ${fd(d)} — ${esc(subjOf(d))}</option>`).join('')}</select></label>
+    <label class="f">تاريخ الاختبار<input type="date" value="${e.date}" onchange="D.marks.date=this.value;save();render()"></label>
+    <label class="f">المادة ${tg?'(اتركها فارغة لتُؤخذ من الجدول لكل شعبة)':''}<input value="${esc(e.subject)}" placeholder="${esc(e.date?subjOf(e.date):'')}" oninput="D.marks.subject=this.value;save()"></label>
+    <label class="f">أعمدة الرصد (افصل بينها بفاصلة)<input value="${esc(e.cols)}" placeholder="الدرجة، ملاحظات" oninput="D.marks.cols=this.value;save()"></label></div>
+   <div class="bar" style="margin-top:6px">
+    <label class="chip"><input type="checkbox" ${e.sen?'checked':''} onchange="D.marks.sen=this.checked;save()"> ♿ تمييز أصحاب الهمم${(D.sen||[]).length?' ('+D.sen.length+')':' — حدّد قائمتهم من تاب تقرير الغياب'}</label>
+    <label class="chip" style="background:#EEF3FF"><input type="checkbox" ${e.en?'checked':''} onchange="D.marks.en=this.checked;save();render()"> 🔤 الأسماء بالإنجليزي</label>
+    <label class="chip"><input type="checkbox" ${e.sign?'checked':''} onchange="D.marks.sign=this.checked;save()"> سطر اسم المعلم وتوقيعه</label></div>
+   ${e.en?`<p class="note">${miss?`⚠️ <b>${miss}</b> طالب بلا اسم إنجليزي، سيظهر اسمه بالعربي مع علامة *. `:'✓ كل الطلاب لهم أسماء إنجليزية. '}مصدر الأسماء الإنجليزية: عمود الاسم الإنجليزي في ملف بيانات المدرسة إن وُجد، وإلا عمود Full Name في ملفات كلمات المرور أو تقارير الاختبار المستوردة (أعد استيرادها إن كانت قديمة). ترتيب الطلاب يبقى نفس ترتيب القائمة العربية.</p>`:''}
+   <div class="bar" style="margin-top:6px">${tg?`<label class="chip"><input type="checkbox" ${e.only?'checked':''} onchange="D.marks.only=this.checked;save();render()"> الشعب المختبَرة في هذا اليوم فقط</label>`:''}
+    <button class="btn s" onclick="document.querySelectorAll('.mp').forEach(k=>{k.checked=true;mkPick[k.dataset.c]=true})">الكل</button><button class="btn s" onclick="document.querySelectorAll('.mp').forEach(k=>{k.checked=false;mkPick[k.dataset.c]=false})">لا أحد</button></div>
+   <div class="chips">${shown.map(c=>`<label class="chip"><input type="checkbox" class="mp" data-c="${c}" ${mkPick[c]?'checked':''} onchange="mkPick['${c}']=this.checked"> ${clsName(c)} (${students.filter(s=>s.cls===c).length})</label>`).join('')||'<span class="note">لا توجد شعب</span>'}</div>
+   <div class="bar" style="margin-top:12px"><button class="btn p" onclick="buildMarks(true)">🖨️ طباعة</button><button class="btn" onclick="buildMarks(false)">👁 معاينة</button></div></div>`;
+}
+function buildMarks(p){
+  const e=mkS(),EM=enMap(),C=String(e.cols||'').split(/[,،]/).map(x=>x.trim()).filter(Boolean);let out='';
+  classes().filter(c=>mkPick[c]!==false&&envOk(c,e.date,e.only)).forEach(c=>{
+    const st=students.filter(s=>s.cls===c).sort((a,b)=>a.name.localeCompare(b.name,'ar')),n=st.length;
+    const subj=e.subject||(e.date?envSubj(c,e.date).s||subjOf(e.date):'');
+    const rh=n<=25?'7.6mm':Math.max(5,Math.min(7.6,200/(n+1))).toFixed(2)+'mm';
+    const tr=st.map((s,i)=>{const en=e.en?(s.en||EM[s.id]):'',sn=e.sen&&(D.sen||[]).includes(s.id);
+      return `<tr${sn?' class="snr"':''}><td>${i+1}</td><td>${s.id}</td><td class="nm"${e.en?' dir="ltr" style="text-align:left"':''}>${e.en?(en?esc(en):esc(s.name)+' *'):esc(s.name)}${sn?' <span class="snm">♿</span>':''}</td>${C.map(()=>'<td></td>').join('')}</tr>`}).join('');
+    const cw=C.map(h=>/ملاحظ/.test(h)?'<col width="140">':'<col width="80">').join('');
+    const meta=`<span>المادة: ${esc(subj)||'....................'}</span><span>تاريخ الاختبار: ${e.date?dayName(e.date)+' '+fd(e.date):'..../..../........'}</span><span>عدد الطلاب: ${n}</span>`;
+    const leg=e.sen&&st.some(s=>(D.sen||[]).includes(s.id))?'<div style="font-size:10px;margin-top:2px">♿ = من أصحاب الهمم</div>':'';
+    const foot=e.sign?`<div class="mk-sign"><span>اسم المعلم: ..............................................</span><span>التوقيع: ....................</span></div>`:'';
+    out+=sheet('رصد درجات — '+clsName(c),meta,tbl('<col width="28"><col width="92"><col>'+cw,['م','رقم الطالب',e.en?'Student Name':'اسم الطالب'].concat(C.map(esc)),tr)+leg,foot,rh,true);
+  });
+  if(!out){alert('لا توجد شعب محددة');return}show(out,p);
 }
 
 /* ---------- جدول الاختبارات ---------- */
@@ -772,7 +819,7 @@ function pwRows(objs,fname){const g={};
   objs.forEach(o=>{const ix={};Object.keys(o).forEach(k=>ix[hn(k)]=o[k]);
     const v=f=>{for(const c of PWC[f]){const x=ix[hn(c)];if(x!==undefined&&x!==null&&String(x).trim()!=='')return String(x).trim()}return ''};
     const u=nid(v('u'));if(!u)return;const ex=v('ex')||fname.replace(/\.(csv|xlsx?)$/i,'');
-    (g[ex]=g[ex]||[]).push({u,n:arName(v('n')),k:v('k'),p:v('p'),url:v('url').replace(/^https?:\/\//i,'').replace(/\/+$/,''),tr:v('tr'),sub:v('sub'),sec:v('sec'),grp:v('grp'),dt:v('dt')})});
+    (g[ex]=g[ex]||[]).push({u,n:arName(v('n')),en:enPart(v('n')),k:v('k'),p:v('p'),url:v('url').replace(/^https?:\/\//i,'').replace(/\/+$/,''),tr:v('tr'),sub:v('sub'),sec:v('sec'),grp:v('grp'),dt:v('dt')})});
   return g}
 function importPw(fs){
   const all={},bad=[];let k=fs.length;if(!k)return;
@@ -892,7 +939,7 @@ const repName=f=>f.replace(/\.xlsx?$/i,'').replace(/^ACUExam_/,'').replace(/_/g,
 function importRep(fs){
   const got=[];let k=fs.length;if(!k)return;[...fs].forEach(f=>{const r=new FileReader();r.onload=e=>{
     try{const wb=XLSX.read(e.target.result,{type:'array'}),a=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:''});
-      const rows=a.map(x=>({u:nid(x['Username']),n:arName(x['Full Name']),login:String(x['Login']||''),start:String(x['Start']||''),secs:secOf(x['Time Elapsed']),status:String(x['Status']||'')})).filter(x=>x.u);
+      const rows=a.map(x=>({u:nid(x['Username']),n:arName(x['Full Name']),en:enPart(x['Full Name']),login:String(x['Login']||''),start:String(x['Start']||''),secs:secOf(x['Time Elapsed']),status:String(x['Status']||'')})).filter(x=>x.u);
       if(!rows.length)throw 0;got.push({nm:repName(f.name),rows})}catch(x){alert('تعذر قراءة التقرير '+f.name)}
     if(--k===0)repMerge(got)};r.readAsArrayBuffer(f)});
 }
