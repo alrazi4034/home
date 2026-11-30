@@ -693,7 +693,7 @@ body.light-mode .sx-chip{background:#e2e8f0;border-color:#94a3b8;color:#0f172a}
   body.sx-printing{background:#fff!important}
   body.sx-printing .container{padding:0!important;max-width:none!important}
   body.sx-printing .sx-stage-wrap{background:#fff!important;box-shadow:none!important;border:none!important;overflow:visible!important}
-  body.sx-printing .sx-stage{zoom:.62!important}
+  body.sx-printing .sx-stage-wrap:not(.sd-on) .sx-stage{zoom:.62!important}
   body.sx-printing .sx-print-title{display:block;text-align:center;font-size:18px;font-weight:900;color:#000;margin-bottom:8px}
   body.sx-printing .sx-seat{background:#fff!important;color:#000!important}
   body.sx-printing .sx-name,body.sx-printing .sx-pts{color:#000!important}
@@ -1030,6 +1030,71 @@ body.sx-fs .sd-tools button{height:26px;font-size:12.5px}
 }
 body.sx-fs .sd-grid{row-gap:18px}body.sx-fs .sd-front{margin-bottom:16px}body.sx-fs .sd-tdesk{height:48px;margin-top:12px}
 body.sx-fs .sd-card{min-height:32px;margin:5px 6px 2px}body.sx-fs .sd-back{margin-top:12px}
+/* ===== لوحة التحكم (الإحصائيات + حصصي) ===== */
+.tv-head{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.tv-seg{display:flex;background:rgba(255,255,255,0.07);border:1px solid rgba(255,255,255,0.18);border-radius:14px;padding:4px;gap:4px}
+.tv-seg button{border:0;background:transparent;color:var(--text);font-family:inherit;font-weight:800;font-size:14px;padding:8px 16px;border-radius:10px;cursor:pointer}
+.tv-seg button.on{background:var(--accent);color:#1a1530}
+body.light-mode .tv-seg{background:#eef2f8;border-color:#cbd5e1}
+/* الإحصائيات: ألوان أغمق + التوصيات */
+.st2-t td.hi { background:rgba(22,160,133,0.30) !important; } .st2-t td.lo { background:rgba(192,57,43,0.30) !important; }
+body.light-mode .st2-t td.hi { background:rgba(22,160,133,0.22) !important; } body.light-mode .st2-t td.lo { background:rgba(192,57,43,0.20) !important; }
+.st2-v.up { background:rgba(22,160,133,0.32); color:#7ff0d6; } .st2-v.down { background:rgba(192,57,43,0.34); color:#ffb3a8; }
+body.light-mode .st2-v.up { color:#0e7a63; } body.light-mode .st2-v.down { color:#a5281b; }
+.st2-tg { display:inline-flex; align-items:center; gap:6px; font-size:12.5px; font-weight:700; cursor:pointer; } .st2-tg.dis { opacity:.5; cursor:default; }
+.st2-recs { display:grid; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); gap:10px; }
+.st2-rec { display:flex; gap:12px; align-items:flex-start; background:var(--surface2); border:1px solid var(--border-color); border-inline-start:4px solid #ff9f43; border-radius:12px; padding:12px 14px; font-size:13.5px; line-height:1.7; }
+.st2-rec.good { border-inline-start-color:var(--present); }
+.st2-rec b { font-size:14.5px; display:block; margin-bottom:2px; } .st2-rec-ic { font-size:24px; }
+#tour-ov .tour-dim { position:fixed; inset:0; background:rgba(0,0,0,.72); }
+#tour-ov .tour-box.tour-center { top:50%; left:50%; transform:translate(-50%,-50%); width:min(520px,92vw); padding:20px 22px; }
+.tour-pts { display:grid; grid-template-columns:1fr auto; gap:6px 14px; background:rgba(255,255,255,0.05); border-radius:10px; padding:10px 14px; }
+.tour-pts b { color:var(--accent); text-align:left; }
+.att-pick-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.att-pick{border:1.5px dashed rgba(162,155,254,0.7)!important;color:#c8c3ff!important;font-weight:800;background:rgba(162,155,254,0.10)!important}
+.att-pick small{font-weight:600;opacity:.8;font-size:11px}
+body.light-mode .att-pick{color:#5b4bd6!important}
+.gr-pick,.gr-cls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.gr-pick>span:first-child,.gr-cls>span:first-child{font-weight:800;font-size:13px;color:var(--text-muted)}
+
+/* تقرير اليوم/الأسبوع: حجم مناسب مع تمرير */
+.modal.dr-modal{max-width:960px;width:96vw;max-height:92vh;display:flex;flex-direction:column;overflow:hidden}
+.modal.dr-modal .dr-scroll,.modal.dr-modal>div[style*="max-height:70vh"]{flex:1;min-height:0;overflow-y:auto;padding-inline-end:4px}
+.dr-mode{display:flex;background:rgba(255,255,255,0.07);border:1px solid var(--border-color);border-radius:10px;padding:3px;gap:3px}
+.dr-mode button{border:0;background:transparent;color:var(--text);font-family:inherit;font-weight:800;font-size:13px;padding:6px 12px;border-radius:8px;cursor:pointer}
+.dr-mode button.on{background:var(--accent);color:#1a1530}
+.dr-k{--c:#999;border-color:var(--c)!important}.dr-k b{color:var(--c)}
+.dr-sec.wide{grid-column:1/-1}
+.dr-t{width:100%;border-collapse:collapse;font-size:13px}.dr-t th,.dr-t td{padding:6px;border-bottom:1px solid var(--border-color);text-align:center}.dr-t td:first-child{text-align:right}.dr-t th{color:var(--text-muted);font-size:12px}
+
+/* ===== طباعة الجلوس A4: الصف يملأ الورقة مع إطار أنيق ===== */
+@media print{
+  @page{size:A4 landscape;margin:7mm}
+  body.sx-printing .page:not(#page-seating),body.sx-printing #sx-fsbar,body.sx-printing .sd-legend,body.sx-printing #vcWrap,body.sx-printing #vcNote{display:none!important}
+  body.sx-printing #page-seating{display:block!important}
+  body.sx-printing .sx-stage-wrap.sd-on{position:relative;padding:4mm 5mm!important;border:2.2px solid #8B6B43!important;outline:1px solid #B08D57;outline-offset:-3.5mm;border-radius:3mm!important;background:#FBF8F1!important;min-height:194mm}
+  body.sx-printing .sx-print-title{display:grid!important;grid-template-columns:18mm 1fr 18mm;align-items:center;gap:4mm;color:#1E2A44;border-bottom:1.5px solid #B08D57;padding-bottom:2mm;margin-bottom:2mm}
+  body.sx-printing .sx-print-title img{width:17mm;height:17mm;object-fit:contain}
+  body.sx-printing .pt-s{font-size:11pt;color:#7A5C00;font-weight:700}.pt-t{font-size:17pt;font-weight:900}.pt-m{font-size:9.5pt;color:#555}
+  body.sx-printing .sx-stage-wrap.sd-on .sx-stage{min-width:0!important;display:flex!important;justify-content:center}
+  body.sx-printing .sd-room{width:100%}
+}
+/* أدوات الجلوس */
+.sx-main{gap:6px}.sx-sep{width:1px;height:24px;background:var(--border-color);margin:0 4px}
+.sx-dd{display:inline-flex;align-items:center;gap:0;border-radius:10px}
+.sx-dd select{font-family:inherit;font-size:13px;font-weight:700;padding:5px 8px;border-radius:9px;border:1px solid var(--border-color);background:var(--surface2);color:var(--text);margin-inline-start:4px}
+.sx-more{margin:4px 0;border:1px dashed var(--border-color);border-radius:10px;padding:4px 10px}
+.sx-more summary{cursor:pointer;font-weight:800;font-size:13px;color:var(--text-muted);padding:3px 0}
+.sx-more[open] summary{margin-bottom:4px}
+.sx-bottom{border-top:1px solid var(--border-color);padding-top:8px;margin-top:4px}
+
+/* ===== جداول أوضح في الوضع الداكن ===== */
+body:not(.light-mode) table { border-collapse:collapse; }
+body:not(.light-mode) table th { background:#232a45 !important; color:#e6e9f4 !important; font-weight:800; font-size:13px; border-bottom:2px solid rgba(255,255,255,0.18) !important; }
+body:not(.light-mode) table td { color:#eef1f8; border-bottom:1px solid rgba(255,255,255,0.09) !important; font-size:13.5px; }
+body:not(.light-mode) table tbody tr:nth-child(even) td { background:rgba(255,255,255,0.035); }
+body:not(.light-mode) table tbody tr:hover td { background:rgba(247,201,72,0.08); }
+body:not(.light-mode) .st2-t td.hi { background:rgba(22,160,133,0.30) !important; } body:not(.light-mode) .st2-t td.lo { background:rgba(192,57,43,0.30) !important; }
 
 </style>
 </head>
@@ -1061,7 +1126,7 @@ body.sx-fs .sd-card{min-height:32px;margin:5px 6px 2px}body.sx-fs .sd-back{margi
         <!-- السطر الأول: العنوان فقط -->
         <h1 style="font-size:28px;font-weight:900;background:linear-gradient(135deg,#ffd700 0%,#ffb347 40%,#ff8c00 100%);-webkit-background-clip:text;-webkit-text-fill-color:transparent;line-height:1.3;margin:0 0 1px 0;padding-bottom:3px;letter-spacing:1px;font-family:'Tajawal',sans-serif;overflow:visible;display:inline-block">نجوم مدرستي</h1>
         <!-- السطر الثاني: وصف مختصر -->
-        <p style="font-size:11px;color:#c9cfe3;margin:0 0 4px 0;letter-spacing:0.3px;font-weight:600">حضور · مشاركة · تقييم · تحفيز <span id="njVer" style="background:#f7c948;color:#222;border-radius:6px;padding:0 6px;font-size:10px">إصدار 30/11هـ</span></p>
+        <p style="font-size:11px;color:#c9cfe3;margin:0 0 4px 0;letter-spacing:0.3px;font-weight:600">حضور · مشاركة · تقييم · تحفيز <span id="njVer" style="background:#f7c948;color:#222;border-radius:6px;padding:0 6px;font-size:10px">إصدار 1/12 <small style="font-size:8px;opacity:.75">2026</small></span></p>
         <!-- السطر الثالث: المادة | المعلم | المدرسة بتنسيق مميز -->
         <div id="school-info-bar" style="display:flex;align-items:center;gap:0;flex-wrap:wrap;cursor:pointer" onclick="editSubjectInfo()" title="اضغط للتعديل">
           <span id="subject-title" style="display:none"></span>
@@ -1092,7 +1157,6 @@ body.sx-fs .sd-card{min-height:32px;margin:5px 6px 2px}body.sx-fs .sd-back{margi
         <button class="tab-btn" onclick="showPage('report',this)" data-i18n="nav_report">📊 التقارير</button>
         <button class="tab-btn" onclick="showPage('grades',this)">📝 التقييمات</button>
         <button class="tab-btn" onclick="showPage('absence',this)" data-i18n="nav_absence">📅 سجل الغياب</button>
-        <button class="tab-btn" onclick="showPage('stats',this)">📈 الإحصائيات</button>
         <button class="tab-btn" onclick="showPage('seating',this)">🪑 الجلوس</button>
         <button class="tab-btn" onclick="showPage('teacher',this)">📊 لوحة التحكم</button>
       </div>
@@ -1121,14 +1185,16 @@ body.sx-fs .sd-card{min-height:32px;margin:5px 6px 2px}body.sx-fs .sd-back{margi
     <div class="flex gap-2" style="flex-wrap:wrap">
       <button class="btn btn-chip btn-ghost" onclick="markAllPresent()">✅ حضور الكل</button>
       <button class="btn btn-chip btn-ghost" onclick="markAllAbsent()" style="color:var(--absent);border-color:rgba(255,107,107,0.4)">❌ غياب الكل</button>
-      <button class="btn btn-chip btn-ghost" id="btnRandom" onclick="openRandomPicker()" title="اختيار طالب عشوائي">🎲 عشوائي</button>
       <button class="btn btn-primary btn-chip" id="btnSaveSession" onclick="saveSession()">💾 حفظ الحصة</button>
     </div>
   </div>
   <div id="today-bar" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:10px"></div>
   <div id="class-tabs-container" class="class-tabs"></div>
   <div id="period-chips" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:10px;padding:2px"></div>
-  <div id="student-letter-filter" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;align-items:center"></div>
+  <div class="att-pick-row">
+    <button class="btn btn-ghost att-pick" id="btnRandom" onclick="openRandomPicker()" title="يختار طالباً حاضراً ليجيب عن السؤال — ويفضّل من شارك أقل">🎲 اختر طالباً للإجابة <small>(قرعة عشوائية)</small></button>
+    <div id="student-letter-filter" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;flex:1"></div>
+  </div>
   <div id="student-list-container"></div>
 </div>
 
@@ -1197,7 +1263,7 @@ body.sx-fs .sd-card{min-height:32px;margin:5px 6px 2px}body.sx-fs .sd-back{margi
     <div class="card-header">
       <div class="card-title">📊 تقارير الطلاب</div>
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-        <button class="btn btn-primary btn-sm" onclick="openDailyReport()" title="أهم ما أنجزته في المنصة اليوم: الحصص، الغياب، المشاركات، الملاحظات، الدرجات ونقاطك">📅 تقرير اليوم</button>
+        <button class="btn btn-primary btn-sm" onclick="openDailyReport()" title="أهم ما أنجزته في المنصة اليوم: الحصص، الغياب، المشاركات، الملاحظات، الدرجات ونقاطك">📅 تقرير اليوم / الأسبوع</button>
         <div id="report-class-filter" style="display:flex;gap:7px;flex-wrap:wrap"></div>
 
       </div>
@@ -1273,37 +1339,7 @@ body.sx-fs .sd-card{min-height:32px;margin:5px 6px 2px}body.sx-fs .sd-back{margi
   <div id="absence-page-content"></div>
 </div><!-- end page-absence -->
 
-<!-- ========== STATS PAGE ========== -->
-<div id="page-stats" class="page">
-  <div style="margin-bottom:16px;display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:12px">
-    <div>
-      <div class="card-title" style="font-size:20px;margin-bottom:4px">📈 لوحة الإحصائيات العامة</div>
-      <div style="font-size:13px;color:var(--text-muted)">أرقام الأسبوع المختار مقارنة بالأسبوع الذي قبله — لكل صف: تحسّن أم تراجع</div>
-    </div>
-  </div>
-  <!-- فلاتر الإحصائيات -->
-  <div class="card mb-4" style="padding:14px 16px">
-    <div style="display:flex;flex-direction:column;gap:14px">
-      <!-- فلتر الصفوف -->
-      <div>
-        <div style="font-size:11px;font-weight:700;color:var(--text-muted);margin-bottom:6px">🏫 الصفوف</div>
-        <div id="stats-class-filter" style="display:flex;flex-wrap:wrap;gap:5px"></div>
-      </div>
-      <!-- فلتر الأسابيع -->
-      <div>
-        <div style="font-size:11px;font-weight:700;color:var(--text-muted);margin-bottom:6px">📅 الأسبوع المعروض (يُقارن بالأسبوع السابق)</div>
-        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-          <div id="stats-week-buttons" style="display:flex;gap:6px;flex-wrap:wrap;flex:1"></div>
-          <button id="stats-multi-btn" onclick="toggleStatsMultiWeek()"
-            style="font-size:11px;padding:3px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.15);background:rgba(255,255,255,0.06);color:var(--text-muted);cursor:pointer;font-family:Tajawal,sans-serif;font-weight:700;flex-shrink:0">
-            تحديد متعدد
-          </button>
-        </div>
-      </div>
-    </div>
-  </div>
-  <div id="stats-dashboard"></div>
-</div>
+
 
 <!-- ========== SEATING PAGE ========== -->
 <div id="page-seating" class="page">
@@ -1318,7 +1354,39 @@ body.sx-fs .sd-card{min-height:32px;margin:5px 6px 2px}body.sx-fs .sd-back{margi
 
 <!-- ========== TEACHER PAGE ========== -->
 <div id="page-teacher" class="page">
-  <div id="tv-content"></div>
+  <div class="tv-head">
+    <div><div class="card-title" style="font-size:20px;margin-bottom:2px">📊 لوحة التحكم</div>
+      <div style="font-size:13px;color:var(--text-muted)">الإحصائيات وحصصي وجدول الإدخالات في مكان واحد</div></div>
+    <div class="tv-seg" id="tv-seg">
+      <button data-s="stats" onclick="tvSub('stats')">📈 الإحصائيات</button>
+      <button data-s="mine" onclick="tvSub('mine')">🗓️ حصصي والإدخالات</button>
+    </div>
+  </div>
+  <div id="tv-stats">
+  <!-- فلاتر الإحصائيات -->
+  <div class="card mb-4" style="padding:14px 16px">
+    <div style="display:flex;flex-direction:column;gap:14px">
+      <!-- فلتر الصفوف -->
+      <div>
+        <div style="font-size:11px;font-weight:700;color:var(--text-muted);margin-bottom:6px">🏫 الصفوف</div>
+        <div id="stats-class-filter" style="display:flex;flex-wrap:wrap;gap:5px"></div>
+      </div>
+      <!-- فلتر الأسابيع -->
+      <div>
+        <div style="font-size:11px;font-weight:700;color:var(--text-muted);margin-bottom:6px">📅 الفترة</div>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <div id="stats-week-buttons" style="display:flex;gap:6px;flex-wrap:wrap;flex:1"></div>
+          <button id="stats-multi-btn" onclick="toggleStatsMultiWeek()"
+            style="font-size:11px;padding:3px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.15);background:rgba(255,255,255,0.06);color:var(--text-muted);cursor:pointer;font-family:Tajawal,sans-serif;font-weight:700;flex-shrink:0">
+            تحديد متعدد
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div id="stats-dashboard"></div>
+  </div>
+  <div id="tv-content" style="display:none"></div>
 </div>
 
 </div><!-- end container -->
@@ -2122,6 +2190,7 @@ function syncActiveClassToPages() {
   if (typeof absenceClassId !== 'undefined') absenceClassId = id;
 }
 function showPage(page, btn) {
+  if (page === 'stats') { page = 'teacher'; window.TV_SUB = 'stats'; btn = document.querySelector('.tab-btn[onclick*="\'teacher\'"]'); }   // الإحصائيات صارت داخل «لوحة التحكم»
   document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
   document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
   document.getElementById('page-' + page).classList.add('active');
@@ -2133,7 +2202,6 @@ function showPage(page, btn) {
   if (page === 'report') initReportPage();
   if (page === 'absence') initAbsencePage();
   if (page === 'grades') initGradesPage();
-  if (page === 'stats') initStatsPage();
   if (page === 'seating') sxInit();
   if (page === 'teacher' && typeof tvInit === 'function') tvInit();
 }
@@ -5095,8 +5163,11 @@ function openStarsLists() {
   STARS.open({
     getStudents: () => state.classes.flatMap(c => c.students.map(s => ({
       name: s.name, sid: s.sid || '', cls: c.name, total: s.points,
-      log: (s.pointsLog || []).map(e => ({ date: e.date, pts: e.pts || 0 }))
+      log: datedPoints(s, c).map(e => ({ date: e.date, pts: e.pts || 0 }))
     }))),
+    weeks: (() => { if (!si.termStart) return []; const out = [], today = _today(); let d = new Date(si.termStart + 'T12:00:00');   // نفس حساب getTermWeek
+      for (let n = 1; n < 30; n++) { const f = _localDateStr(d); if (f > today) break; const t = new Date(d); t.setDate(t.getDate() + 6); out.push({ n, from: f, to: _localDateStr(t) }); d.setDate(d.getDate() + 7); } return out; })(),
+    terms: si.termStart ? [{ name: si.term || 'الفصل الحالي', from: si.termStart, to: si.termEnd || _today() }] : [],
     openFn: openModal, closeFn: closeModalForce, today: _today(),
     allLabel: 'الأوائل في كل صفوفي', school: si.schoolName, subject: si.subject || '', teacher: si.teacher || ''
   });
@@ -5420,64 +5491,133 @@ function dailyReportData(D) {
   return r;
 }
 
-let DR_DATE = null;
-function openDailyReport(d) {
+let DR_DATE = null, DR_MODE = 'day';   // day | week
+const _drWeek = d => { const w = typeof getTermWeek === 'function' ? getTermWeek(d) : null; return w ? ` (الأسبوع ${w})` : ''; };
+const _drDay = (d, o) => new Date(d + 'T12:00:00').toLocaleDateString('ar-EG', Object.assign({ weekday: 'long', day: 'numeric', month: 'long', numberingSystem: 'latn' }, o || {}));
+function _drMonday(d) { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return _localDateStr(x); }
+function _drAdd(d, n) { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + n); return _localDateStr(x); }
+
+/* بيانات الأسبوع: تجميع أيام الاثنين–الجمعة */
+function weeklyReportData(D) {
+  const mon = _drMonday(D), today = typeof todayISO === 'function' ? todayISO() : D;
+  const days = [0, 1, 2, 3, 4].map(i => _drAdd(mon, i)).filter(d => d <= today);
+  const per = days.map(d => dailyReportData(d));
+  const W = { from: mon, to: _drAdd(mon, 4), days: per, absent: {}, parts: {}, notes: [], deducts: {}, grades: {}, periods: { done: 0, plan: 0, missing: [] } };
+  per.forEach(r => {
+    r.periods.forEach(x => { if (!x.extra) W.periods.plan++; if (x.done) W.periods.done++; else W.periods.missing.push({ d: r.date, p: x.p, cls: x.cls }); });
+    r.absent.forEach(x => { const k = x.cls + '|' + x.name; (W.absent[k] = W.absent[k] || { ...x, n: 0, days: [] }).n++; W.absent[k].days.push(r.date); });
+    r.parts.forEach(x => { const k = x.cls + '|' + x.name; (W.parts[k] = W.parts[k] || { ...x, n: 0 }).n += x.n; });
+    r.deducts.forEach(x => { const k = x.cls + '|' + x.name; (W.deducts[k] = W.deducts[k] || { ...x, n: 0 }).n += x.n; });
+    r.notes.forEach(x => W.notes.push({ ...x, d: r.date }));
+    r.grades.forEach(g => { W.grades[g.name] = (W.grades[g.name] || 0) + g.n; });
+  });
+  W.score = typeof teacherScore === 'function' ? teacherScore(state, mon, W.to) : null;
+  return W;
+}
+
+function _drSec(t, body, wide) { return `<div class="dr-sec${wide ? ' wide' : ''}"><h4>${t}</h4>${body}</div>`; }
+function _drList(arr, f, empty) { return arr.length ? `<ul class="dr-ul">${arr.map(f).join('')}</ul>` : `<div class="dr-empty">${empty}</div>`; }
+function _drK(v, l, c) { return `<div class="dr-k" style="--c:${c}"><b>${v}</b><span>${l}</span></div>`; }
+
+function _drDayBody(r) {
+  const done = r.periods.filter(x => x.done).length, plan = r.periods.filter(x => !x.extra).length, missing = r.periods.filter(x => !x.done);
+  const totalParts = r.parts.reduce((n, x) => n + x.n, 0), posN = r.notes.filter(n => !n.neg).length, negN = r.notes.length - posN;
+  const H = [];
+  if (done) H.push(`✅ سجّلت ${done} حصة${plan ? ' من ' + plan + ' في جدولك' : ''}`);
+  if (missing.length) H.push(`⚠️ لم تُحفظ: ${missing.map(x => 'الحصة ' + x.p + ' (' + x.cls + ')').join('، ')}`);
+  if (r.unsaved.length) H.push(`💾 بيانات غير محفوظة في: ${r.unsaved.join('، ')}`);
+  if (r.parts[0]) H.push(`🌟 الأكثر مشاركة: ${r.parts.slice(0, 3).map(x => _drShort(x.name) + ' (' + x.n + ')').join('، ')}`);
+  if (negN >= 2) H.push(`🔎 ${negN} ملاحظات سلبية — راجعها قبل نهاية الدوام`);
+  if (!H.length) H.push('لا يوجد نشاط مسجّل في هذا اليوم.');
+  return `<div class="dr-ks">${_drK(done + (plan ? '/' + plan : ''), 'حصص محفوظة', '#2bb3a3')}${_drK(r.absent.length, 'غياب', '#e05555')}${_drK(totalParts, 'مشاركات', '#d9a400')}
+      ${_drK(r.notes.length, `ملاحظات (${posN}+ / ${negN}−)`, '#7b6cf6')}${_drK(r.grades.reduce((n, g) => n + g.n, 0), 'درجات أُدخلت', '#1f9ec9')}
+      ${r.score ? _drK('⭐ ' + r.score.points, 'نقاطك اليوم', '#e08a00') : ''}${r.week ? _drK('⭐ ' + r.week.points, 'نقاطك هذا الأسبوع', '#e08a00') : ''}</div>
+    ${_drSec('💡 أهم ما في اليوم', `<ul class="dr-ul">${H.map(h => `<li>${_drEsc(h)}</li>`).join('')}</ul>`, 1)}
+    <div class="dr-grid">
+      ${_drSec('🗓️ الحصص', _drList(r.periods, x => `<li>${x.done ? '🟢' : '🔴'} الحصة ${_drEsc(x.p)} — ${_drEsc(x.cls)}${x.extra ? ' <small>(خارج الجدول)</small>' : ''}</li>`, 'لا حصص في الجدول لهذا اليوم'))}
+      ${_drSec(`🚫 الغائبون (${r.absent.length})${r.late.length ? ` · ⏰ المتأخرون (${r.late.length})` : ''}`, _drList(r.absent.concat(r.late.map(x => ({ ...x, late: 1 }))), x => `<li>${x.late ? '⏰' : '🚫'} ${_drEsc(x.name)} <small>${_drEsc(x.cls)}</small></li>`, 'لا غياب 🎉'))}
+      ${_drSec('✋ المشاركات', _drList(r.parts.slice(0, 12), x => `<li>${_drEsc(x.name)} <small>${_drEsc(x.cls)}</small> <b>+${x.n}</b></li>`, 'لا مشاركات مسجّلة'))}
+      ${_drSec('📝 الملاحظات', _drList(r.notes, x => `<li>${x.neg ? '⚠️' : '🌟'} ${_drEsc(_drShort(x.name))} <small>${_drEsc(x.cls)}</small>: ${_drEsc(x.text)}${x.pts ? ` <b>${x.pts > 0 ? '+' : ''}${x.pts}</b>` : ''}</li>`, 'لا ملاحظات'))}
+      ${r.deducts.length ? _drSec('📉 الحسم', _drList(r.deducts, x => `<li>${_drEsc(x.name)} <small>${_drEsc(x.cls)}</small> <b>−${x.n}</b></li>`, '')) : ''}
+      ${r.grades.length ? _drSec('📊 التقييمات', _drList(r.grades, g => `<li>${_drEsc(g.name)}: ${g.n} درجة</li>`, '')) : ''}
+    </div>`;
+}
+function _drWeekBody(W) {
+  const sum = (o) => Object.values(o).reduce((n, x) => n + x.n, 0);
+  const posN = W.notes.filter(n => !n.neg).length, negN = W.notes.length - posN;
+  const abs = Object.values(W.absent).sort((a, b) => b.n - a.n), parts = Object.values(W.parts).sort((a, b) => b.n - a.n);
+  const sd = d => _drDay(d, { weekday: 'short', month: 'numeric' });
+  const H = [];
+  H.push(`✅ ${W.periods.done} حصة محفوظة${W.periods.plan ? ' من ' + W.periods.plan + ' في جدولك (' + Math.round(W.periods.done / W.periods.plan * 100) + '%)' : ''}`);
+  if (W.periods.missing.length) H.push(`⚠️ ${W.periods.missing.length} حصة لم تُحفظ`);
+  const rep = abs.filter(x => x.n >= 2); if (rep.length) H.push(`🚫 غياب متكرر: ${rep.slice(0, 4).map(x => _drShort(x.name) + ' (' + x.n + ')').join('، ')}`);
+  if (parts[0]) H.push(`🌟 نجوم الأسبوع: ${parts.slice(0, 3).map(x => _drShort(x.name) + ' (' + x.n + ')').join('، ')}`);
+  if (negN > posN && negN >= 3) H.push(`⚖️ الملاحظات السلبية (${negN}) أكثر من الإيجابية (${posN})`);
+  return `<div class="dr-ks">${_drK(W.periods.done + (W.periods.plan ? '/' + W.periods.plan : ''), 'حصص محفوظة', '#2bb3a3')}${_drK(sum(W.absent), 'حالات غياب', '#e05555')}${_drK(sum(W.parts), 'مشاركات', '#d9a400')}
+      ${_drK(W.notes.length, `ملاحظات (${posN}+ / ${negN}−)`, '#7b6cf6')}${_drK(Object.values(W.grades).reduce((n, x) => n + x, 0), 'درجات أُدخلت', '#1f9ec9')}${W.score ? _drK('⭐ ' + W.score.points, 'نقاطك هذا الأسبوع', '#e08a00') : ''}</div>
+    ${_drSec('💡 أهم ما في الأسبوع', `<ul class="dr-ul">${H.map(h => `<li>${_drEsc(h)}</li>`).join('')}</ul>`, 1)}
+    ${_drSec('📆 الأيام', `<table class="dr-t"><thead><tr><th>اليوم</th><th>الحصص</th><th>غياب</th><th>مشاركات</th><th>ملاحظات</th></tr></thead><tbody>${W.days.map(r => {
+      const dn = r.periods.filter(x => x.done).length, pl = r.periods.filter(x => !x.extra).length;
+      return `<tr><td><b>${_drEsc(_drDay(r.date))}</b></td><td>${dn}${pl ? '/' + pl : ''} ${pl && dn < pl ? '🔴' : dn ? '🟢' : ''}</td><td>${r.absent.length}</td><td>${r.parts.reduce((n, x) => n + x.n, 0)}</td><td>${r.notes.length}</td></tr>`; }).join('')}</tbody></table>`, 1)}
+    <div class="dr-grid">
+      ${_drSec(`🚫 الغائبون (${abs.length} طالب)`, _drList(abs, x => `<li>${_drEsc(x.name)} <small>${_drEsc(x.cls)}</small> <b>${x.n}</b> <small>${x.days.map(sd).join('، ')}</small></li>`, 'لا غياب 🎉'))}
+      ${_drSec('✋ الأكثر مشاركة', _drList(parts.slice(0, 12), x => `<li>${_drEsc(x.name)} <small>${_drEsc(x.cls)}</small> <b>+${x.n}</b></li>`, 'لا مشاركات'))}
+      ${_drSec('📝 الملاحظات', _drList(W.notes, x => `<li>${x.neg ? '⚠️' : '🌟'} ${_drEsc(_drShort(x.name))} <small>${_drEsc(x.cls)} · ${_drEsc(sd(x.d))}</small>: ${_drEsc(x.text)}</li>`, 'لا ملاحظات'))}
+      ${W.periods.missing.length ? _drSec('🔴 حصص لم تُحفظ', _drList(W.periods.missing, x => `<li>${_drEsc(sd(x.d))} — الحصة ${_drEsc(x.p)} — ${_drEsc(x.cls)}</li>`, '')) : ''}
+      ${Object.keys(W.deducts).length ? _drSec('📉 الحسم', _drList(Object.values(W.deducts), x => `<li>${_drEsc(x.name)} <small>${_drEsc(x.cls)}</small> <b>−${x.n}</b></li>`, '')) : ''}
+      ${Object.keys(W.grades).length ? _drSec('📊 التقييمات', _drList(Object.entries(W.grades), ([n, k]) => `<li>${_drEsc(n)}: ${k} درجة</li>`, '')) : ''}
+    </div>`;
+}
+function _drTitle() {
+  if (DR_MODE === 'week') { const m = _drMonday(DR_DATE); return `📆 تقرير الأسبوع${_drWeek(DR_DATE)} — ${_drDay(m, { weekday: undefined })} إلى ${_drDay(_drAdd(m, 4), { weekday: undefined })}`; }
+  return `📅 تقرير اليوم — ${_drDay(DR_DATE)}${_drWeek(DR_DATE)}`;
+}
+function openDailyReport(d, mode) {
+  if (mode) DR_MODE = mode;
   DR_DATE = d || DR_DATE || (typeof todayISO === 'function' ? todayISO() : sessionDate);
-  const r = dailyReportData(DR_DATE);
-  const done = r.periods.filter(x => x.done).length, plan = r.periods.filter(x => !x.extra).length;
-  const missing = r.periods.filter(x => !x.done);
-  const dayName = new Date(DR_DATE + 'T12:00:00').toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'long', numberingSystem: 'latn' });
-  const K = (v, l, c) => `<div class="dr-k" style="border-color:${c}"><b style="color:${c}">${v}</b><span>${l}</span></div>`;
-  const list = (arr, f, empty) => arr.length ? `<ul class="dr-ul">${arr.map(f).join('')}</ul>` : `<div class="dr-empty">${empty}</div>`;
-  const totalParts = r.parts.reduce((n, x) => n + x.n, 0);
-  const posN = r.notes.filter(n => !n.neg).length, negN = r.notes.length - posN;
-  const highlights = [];
-  if (done) highlights.push(`✅ سجّلت ${done} حصة${plan ? ' من ' + plan + ' في جدولك' : ''}`);
-  if (missing.length) highlights.push(`⚠️ لم تُحفظ: ${missing.map(x => 'الحصة ' + x.p + ' (' + x.cls + ')').join('، ')}`);
-  if (r.unsaved.length) highlights.push(`💾 بيانات غير محفوظة في: ${r.unsaved.join('، ')}`);
-  if (r.parts[0]) highlights.push(`🌟 الأكثر مشاركة: ${r.parts.slice(0, 3).map(x => _drShort(x.name) + ' (' + x.n + ')').join('، ')}`);
-  if (negN >= 2) highlights.push(`🔎 ${negN} ملاحظات سلبية اليوم — راجعها قبل نهاية الدوام`);
-  if (!highlights.length) highlights.push('لا يوجد نشاط مسجّل في هذا اليوم.');
-  openModal(`<div class="modal-title">📅 تقرير اليوم — ${_drEsc(dayName)}</div>
-    <div class="dr-bar"><button class="btn btn-ghost btn-sm" onclick="drShift(-1)">→ اليوم السابق</button>
-      <input type="date" class="input" value="${DR_DATE}" onchange="openDailyReport(this.value)" style="max-width:170px">
-      <button class="btn btn-ghost btn-sm" onclick="drShift(1)">اليوم التالي ←</button>
-      <button class="btn btn-primary btn-sm" style="margin-inline-start:auto" onclick="printDailyReport()">🖨️ طباعة</button></div>
-    <div id="dr-body">
-      <div class="dr-ks">
-        ${K(done + (plan ? '/' + plan : ''), 'حصص محفوظة', '#4ecdc4')}${K(r.absent.length, 'غياب', '#ff7a7a')}${K(totalParts, 'مشاركات', '#f7c948')}
-        ${K(r.notes.length, `ملاحظات (${posN}+ / ${negN}−)`, '#a29bfe')}${K(r.grades.reduce((n, g) => n + g.n, 0), 'درجات أُدخلت', '#55efc4')}
-        ${r.score ? K('⭐ ' + r.score.points, 'نقاطك اليوم', '#ffb347') : ''}${r.week ? K('⭐ ' + r.week.points, 'نقاطك هذا الأسبوع', '#ffb347') : ''}
-      </div>
-      <div class="dr-sec"><h4>💡 أهم ما في اليوم</h4><ul class="dr-ul">${highlights.map(h => `<li>${_drEsc(h)}</li>`).join('')}</ul></div>
-      <div class="dr-grid">
-        <div class="dr-sec"><h4>🗓️ الحصص</h4>${list(r.periods, x => `<li>${x.done ? '🟢' : '🔴'} الحصة ${_drEsc(x.p)} — ${_drEsc(x.cls)}${x.extra ? ' <small>(خارج الجدول)</small>' : ''}</li>`, 'لا حصص في الجدول لهذا اليوم')}</div>
-        <div class="dr-sec"><h4>🚫 الغائبون (${r.absent.length})${r.late.length ? ` · ⏰ المتأخرون (${r.late.length})` : ''}</h4>${list(r.absent.concat(r.late.map(x => ({ ...x, late: 1 }))), x => `<li>${x.late ? '⏰' : '🚫'} ${_drEsc(x.name)} <small>${_drEsc(x.cls)}</small></li>`, 'لا غياب 🎉')}</div>
-        <div class="dr-sec"><h4>✋ المشاركات</h4>${list(r.parts.slice(0, 10), x => `<li>${_drEsc(x.name)} <small>${_drEsc(x.cls)}</small> <b>+${x.n}</b></li>`, 'لا مشاركات مسجّلة')}</div>
-        <div class="dr-sec"><h4>📝 الملاحظات</h4>${list(r.notes, x => `<li>${x.neg ? '⚠️' : '🌟'} ${_drEsc(_drShort(x.name))} <small>${_drEsc(x.cls)}</small>: ${_drEsc(x.text)}${x.pts ? ` <b>${x.pts > 0 ? '+' : ''}${x.pts}</b>` : ''}</li>`, 'لا ملاحظات')}</div>
-        ${r.deducts.length ? `<div class="dr-sec"><h4>📉 الحسم</h4>${list(r.deducts, x => `<li>${_drEsc(x.name)} <small>${_drEsc(x.cls)}</small> <b>−${x.n}</b></li>`, '')}</div>` : ''}
-        ${r.grades.length ? `<div class="dr-sec"><h4>📊 التقييمات</h4>${list(r.grades, g => `<li>${_drEsc(g.name)}: ${g.n} درجة</li>`, '')}</div>` : ''}
-      </div>
-      ${r.score ? `<div class="dr-note">نقاط المعلم: حصة محفوظة = 10 · ملاحظة = 3 · مشاركة = 1 · درجة تقييم = 1 — تظهر للإدارة في «متصدرو المعلمين».</div>` : ''}
-    </div>
+  const body = DR_MODE === 'week' ? _drWeekBody(weeklyReportData(DR_DATE)) : _drDayBody(dailyReportData(DR_DATE));
+  openModal(`<div class="modal-title">${_drEsc(_drTitle())}</div>
+    <div class="dr-bar">
+      <div class="dr-mode"><button class="${DR_MODE === 'day' ? 'on' : ''}" onclick="openDailyReport(null,'day')">📅 تقرير يوم</button><button class="${DR_MODE === 'week' ? 'on' : ''}" onclick="openDailyReport(null,'week')">📆 تقرير أسبوع</button></div>
+      <button class="btn btn-ghost btn-sm" onclick="drShift(-1)">→ ${DR_MODE === 'week' ? 'الأسبوع' : 'اليوم'} السابق</button>
+      <input type="date" class="input" value="${DR_DATE}" onchange="openDailyReport(this.value)" style="max-width:160px">
+      <button class="btn btn-ghost btn-sm" onclick="drShift(1)">${DR_MODE === 'week' ? 'الأسبوع' : 'اليوم'} التالي ←</button>
+      <button class="btn btn-primary btn-sm" style="margin-inline-start:auto" onclick="printDailyReport()">🖨️ طباعة A4</button></div>
+    <div id="dr-body" class="dr-scroll">${body}
+      <div class="dr-note">نقاط المعلم: حصة محفوظة = 10 · ملاحظة = 3 · مشاركة = 1 · درجة تقييم = 1 — تظهر للإدارة في «متصدرو المعلمين».</div></div>
     <div class="modal-actions"><button class="btn btn-ghost" style="flex:1" onclick="closeModalForce()">إغلاق</button></div>`);
   const m = document.querySelector('.modal'); if (m) m.classList.add('dr-modal');
 }
 function drShift(n) {
   const d = new Date(DR_DATE + 'T12:00:00');
-  do { d.setDate(d.getDate() + n); } while (d.getDay() === 0 || d.getDay() === 6);
+  if (DR_MODE === 'week') d.setDate(d.getDate() + 7 * n);
+  else do { d.setDate(d.getDate() + n); } while (d.getDay() === 0 || d.getDay() === 6);
   openDailyReport(_localDateStr(d));
 }
 function printDailyReport() {
   const b = document.getElementById('dr-body'); if (!b) return;
-  const t = document.querySelector('.modal-title')?.textContent || 'تقرير اليوم';
+  const si = getSchoolInfo(), t = _drTitle();
   const w = window.open('', '_blank'); if (!w) return toast('اسمح بالنوافذ المنبثقة للطباعة', '⚠️');
-  w.document.write(`<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>${_drEsc(t)}</title><style>
-    body{font-family:Tajawal,Arial,sans-serif;padding:18px;color:#1d2440}h2{margin:0 0 10px}
-    .dr-ks{display:flex;flex-wrap:wrap;gap:8px}.dr-k{border:2px solid;border-radius:10px;padding:6px 12px;display:flex;flex-direction:column;align-items:center;min-width:90px}.dr-k b{font-size:20px}
-    .dr-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.dr-sec{border:1px solid #ddd;border-radius:10px;padding:8px 12px;margin-top:10px}.dr-sec h4{margin:0 0 6px}
-    .dr-ul{margin:0;padding-right:18px;line-height:1.8}small{color:#777}.dr-note{font-size:12px;color:#666;margin-top:10px}</style></head>
-    <body><h2>${_drEsc(t)}</h2><div>${_drEsc((getSchoolInfo().teacher || '') + ' — ' + (getSchoolInfo().schoolName || ''))}</div>${b.innerHTML}<script>setTimeout(()=>print(),300)<\/script></body></html>`);
+  w.document.write(`<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>${_drEsc(t)}</title>
+  <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;700;900&display=swap" rel="stylesheet"><style>
+  @page{size:A4 portrait;margin:10mm}*{box-sizing:border-box}
+  body{font-family:Tajawal,Tahoma,sans-serif;color:#1d2440;margin:0;font-size:12.5px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .ph{display:grid;grid-template-columns:22mm 1fr 22mm;align-items:center;gap:4mm;border-bottom:2.5px solid #1d2440;padding-bottom:3mm;margin-bottom:4mm;text-align:center}
+  .ph img{width:20mm;height:20mm;object-fit:contain}.ph h1{margin:0;font-size:19px}.ph .m{font-size:12px;color:#555;margin-top:1mm}
+  .dr-ks{display:grid;grid-template-columns:repeat(4,1fr);gap:2.5mm;margin-bottom:3mm}
+  .dr-k{border:1.5px solid var(--c);border-top-width:4px;border-radius:3mm;padding:2mm;text-align:center}.dr-k b{display:block;font-size:18px;color:var(--c)}.dr-k span{font-size:11px;color:#555}
+  .dr-grid{display:grid;grid-template-columns:1fr 1fr;gap:3mm}
+  .dr-sec{border:1px solid #ccd;border-radius:3mm;padding:2.5mm 3mm;margin-bottom:3mm;break-inside:avoid}.dr-sec h4{margin:0 0 1.5mm;font-size:13.5px}
+  .dr-ul{margin:0;padding-right:5mm;line-height:1.75}.dr-ul small{color:#777}.dr-empty{color:#888}
+  .dr-t{width:100%;border-collapse:collapse}.dr-t th,.dr-t td{border:1px solid #dde;padding:1.5mm;text-align:center}.dr-t th{background:#f0f2f8}.dr-t td:first-child{text-align:right}
+  .dr-note{font-size:10.5px;color:#777;margin-top:2mm}.pf{margin-top:6mm;display:flex;justify-content:space-between;font-size:11.5px;color:#555}
+  .pf span{border-top:1px solid #999;padding-top:1mm;min-width:45mm;text-align:center}
+  </style></head><body>
+  <div class="ph"><img src="school_logo.png" onerror="this.style.visibility='hidden'"><div><h1>${_drEsc(t)}</h1>
+    <div class="m">${_drEsc([si.teacher, si.subject, si.schoolName].filter(Boolean).join(' — '))}</div></div><img src="moe_logo.png" onerror="this.style.visibility='hidden'"></div>
+  ${b.innerHTML}
+  <div class="pf"><span>توقيع المعلم</span><span>تاريخ الطباعة: ${new Date().toLocaleDateString('ar-AE')}</span></div>
+  <script>setTimeout(()=>print(),500)<\/script></body></html>`);
   w.document.close();
 }
 
@@ -5710,8 +5850,11 @@ const STARS = (() => {
   // scope: 'all' | 'grade' | 'class'
   function compute(students, opt) {
     const r = range(opt.mode, opt.ref);
+    if (opt.from || opt.to) { r.from = opt.from || ''; r.to = opt.to || '9999'; if (opt.sub) r.sub = opt.sub; }
+    if (opt.title) r.title = opt.title;
+    const useRange = opt.mode !== 'term' || !!(opt.from || opt.to);
     const scored = students.map(s => {
-      const pts = opt.mode === 'term' ? (s.total != null ? s.total : (s.log || []).reduce((n, e) => n + (e.pts || 0), 0))
+      const pts = !useRange ? (s.total != null ? s.total : (s.log || []).reduce((n, e) => n + (e.pts || 0), 0))
         : (s.log || []).reduce((n, e) => n + (e.date >= r.from && e.date <= r.to ? (e.pts || 0) : 0), 0);
       return { name: s.name, sid: s.sid || '', cls: s.cls || '', grade: String(s.cls || '').split('/')[0], pts };
     }).filter(s => s.pts > 0);
@@ -5721,7 +5864,7 @@ const STARS = (() => {
       const out = [];
       for (let i = 0; i < list.length; i++) {
         if (list[i].pts !== last) { rk = i + 1; last = list[i].pts; }
-        if (rk > opt.top) break;                                  // المتساوون في آخر مركز يدخلون جميعاً
+        if (opt.ties === 'exact' ? out.length >= opt.top : rk > opt.top) break;   // «مع المكرر»: المتساوون في آخر مركز يدخلون جميعاً
         out.push(Object.assign({ rank: rk }, list[i]));
       }
       return out;
@@ -5765,10 +5908,10 @@ const STARS = (() => {
     const pages = o.pages === 'group' ? groups.map(g => [g]) : [groups];
     const today = o.date || new Date().toLocaleDateString('ar-AE', { year: 'numeric', month: 'long', day: 'numeric' });
     const meta = [o.subject ? `📘 المادة: <b>${esc(o.subject)}</b>` : '', o.teacher ? `🧑‍🏫 ${esc(o.teacher)}` : '', `📅 ${esc(today)}`].filter(Boolean).join('<span class="dot">•</span>');
-    const head = `<header class="ph">${o.logoR ? `<img class="lg" src="${o.logoR}">` : '<span class="lg"></span>'}
+    const head = `<header class="ph">${o.logoR ? `<img class="lg" src="${o.logoR}" onerror="this.style.visibility='hidden'">` : '<span class="lg"></span>'}
         <div class="mid"><div class="sch">${esc(o.school || '')}</div><h1><span class="st">★</span> ${esc(o.title || res.title.replace(/^[^؀-ۿ]+/, ''))} <span class="st">★</span></h1>
         <div class="sub">${esc(res.sub)}</div><div class="meta">${meta}</div></div>
-        ${o.logoL ? `<img class="lg" src="${o.logoL}">` : '<span class="lg"></span>'}</header>`;
+        ${o.logoL ? `<img class="lg" src="${o.logoL}" onerror="this.style.visibility='hidden'">` : '<span class="lg"></span>'}</header>`;
     const short = n => String(n || '').split(' ').slice(0, 3).join(' ');
     const podium = rows => { const top = rows.filter(r => r.rank <= 3).slice(0, 3); const ord = [1, 0, 2].filter(i => top[i]);
       return `<div class="pod">${ord.map(i => { const r = top[i]; return `<div class="pc p${r.rank}"><div class="md">${medal(r.rank)}</div><div class="av">${esc(r.name.charAt(0))}</div>
@@ -5790,16 +5933,19 @@ const STARS = (() => {
 body{margin:0;font-family:Tajawal,Tahoma,sans-serif;color:${T.d};background:#e9e9ef;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .bar{position:sticky;top:0;z-index:9;display:flex;gap:8px;justify-content:center;padding:10px;background:#1e2a44}
 .bar button{font:700 14px Tajawal;padding:8px 16px;border-radius:9px;border:0;cursor:pointer;background:${T.b};color:${T.d}}.bar button.s{background:#fff}
-.pg{width:210mm;min-height:297mm;margin:12px auto;background:#fff;position:relative;padding:12mm 12mm 26mm;overflow:hidden;
-  background-image:radial-gradient(circle at 100% 0,${T.c} 0 38mm,transparent 38mm),radial-gradient(circle at 0 100%,${T.c} 0 30mm,transparent 30mm);box-shadow:0 4px 20px rgba(0,0,0,.15)}
-.pg::before{content:'';position:absolute;inset:5mm;border:2.2px solid ${T.a};border-radius:6mm;pointer-events:none}
-.pg::after{content:'';position:absolute;inset:7mm;border:1px dashed ${T.b};border-radius:5mm;pointer-events:none}
-.ph{display:grid;grid-template-columns:28mm 1fr 28mm;align-items:center;gap:4mm;text-align:center;padding-bottom:4mm;border-bottom:3px double ${T.b};margin-bottom:6mm}
+.pg{width:210mm;min-height:297mm;margin:12px auto;position:relative;padding:14mm 14mm 28mm;overflow:hidden;box-shadow:0 4px 20px rgba(0,0,0,.15);
+  background:radial-gradient(ellipse at 50% 0%,rgba(255,255,255,.75),transparent 55%),linear-gradient(165deg,#fdf9f0 0%,#f6ecd6 45%,#ecdcb8 100%)}
+.pg::before{content:'';position:absolute;inset:5mm;border:2.5px solid #b8925a;border-radius:4mm;pointer-events:none;box-shadow:inset 0 0 0 1.6mm rgba(255,250,238,.6)}
+.pg::after{content:'';position:absolute;inset:7.5mm;border:1px solid #d4b98a;border-radius:3mm;pointer-events:none}
+.orn{position:absolute;width:16mm;height:16mm;border:2px solid #b8925a;z-index:1}
+.orn.tr{top:9mm;right:9mm;border-left:0;border-bottom:0;border-radius:0 3mm 0 0}.orn.tl{top:9mm;left:9mm;border-right:0;border-bottom:0;border-radius:3mm 0 0 0}
+.orn.br{bottom:9mm;right:9mm;border-left:0;border-top:0;border-radius:0 0 3mm 0}.orn.bl{bottom:9mm;left:9mm;border-right:0;border-top:0;border-radius:0 0 0 3mm}
+.ph{display:grid;grid-template-columns:28mm 1fr 28mm;align-items:center;gap:4mm;text-align:center;padding-bottom:4mm;margin-bottom:6mm;background:linear-gradient(90deg,transparent,#b8925a,transparent) bottom/100% 1.5px no-repeat}
 .lg{width:26mm;height:26mm;object-fit:contain}
 .sch{font-weight:900;font-size:14px;color:${T.a};letter-spacing:.5px}
-h1{font-family:'El Messiri',Tajawal;margin:2mm 0 1mm;font-size:34px;color:${T.d}}h1 .st{color:${T.b};text-shadow:0 0 1px ${T.a}}
+h1{font-family:'El Messiri',Tajawal;margin:2mm 0 1mm;font-size:36px;color:${T.d};letter-spacing:.5px;text-shadow:0 1px 0 #fff}h1 .st{color:${T.b};text-shadow:0 0 1px ${T.a}}
 .sub{font-weight:700;font-size:14px;color:${T.a}}.meta{margin-top:2mm;font-size:13px;color:#444}.meta .dot{margin:0 8px;color:${T.b}}
-.gt{text-align:center;font-family:'El Messiri',Tajawal;font-size:22px;margin:0 0 4mm;color:${T.a}}
+.gt{text-align:center;font-family:'El Messiri',Tajawal;font-size:22px;margin:0 auto 4mm;color:#fff;background:linear-gradient(90deg,${T.a},${T.b},${T.a});width:fit-content;padding:1mm 12mm;border-radius:20mm;box-shadow:0 2px 6px rgba(0,0,0,.15)}
 .pod{display:flex;justify-content:center;align-items:flex-end;gap:5mm;margin:2mm 0 6mm}
 .pc{width:48mm;text-align:center;display:flex;flex-direction:column;align-items:center}
 .pc .md{font-size:30px;line-height:1}.p1 .md{font-size:40px}
@@ -5809,26 +5955,20 @@ h1{font-family:'El Messiri',Tajawal;margin:2mm 0 1mm;font-size:34px;color:${T.d}
 .pc .step{width:100%;margin-top:2mm;border-radius:3mm 3mm 0 0;color:rgba(0,0,0,.55);font-weight:900;font-size:26px;padding-top:2mm}
 .p1 .step{height:30mm;background:linear-gradient(180deg,#ffe27a,#e0a800)}.p2 .step{height:22mm;background:linear-gradient(180deg,#eef0f5,#b3bbcb)}.p3 .step{height:16mm;background:linear-gradient(180deg,#f0b985,#c27a3b)}
 .lst{display:grid;grid-template-columns:1fr;gap:2mm}.lst.two{grid-template-columns:1fr 1fr}
-.r{display:flex;align-items:center;gap:3mm;padding:2.2mm 3mm;border-radius:2.5mm;background:${T.c};border:1px solid ${T.b}55;font-size:14px}
+.r{display:flex;align-items:center;gap:3mm;padding:2.2mm 3mm;border-radius:2.5mm;background:rgba(255,253,246,.85);border:1px solid #d4b98a;font-size:14px;box-shadow:0 1px 2px rgba(120,90,30,.08)}
 .r .k{min-width:8mm;text-align:center;font-weight:900;color:${T.a}}.r .n{flex:1;font-weight:700}.r .c{font-size:11.5px;color:#777}.r b{color:${T.a};white-space:nowrap}
 .r.top{background:#fff;border:1.5px solid ${T.b}}.r.t1{background:#fff8dc}
 .grid{display:grid;gap:4mm}.grid.c2{grid-template-columns:1fr 1fr}.grid.c3{grid-template-columns:1fr 1fr 1fr}
-.g{border:1.5px solid ${T.b};border-radius:4mm;padding:3mm;background:#fff;break-inside:avoid}
+.g{border:1.5px solid #d4b98a;border-radius:4mm;padding:3mm;background:rgba(255,253,246,.7);break-inside:avoid}
 .g h3{margin:0 0 2mm;text-align:center;font-family:'El Messiri',Tajawal;font-size:16px;color:#fff;background:linear-gradient(90deg,${T.a},${T.b});border-radius:2.5mm;padding:1mm}
 .g .r{padding:1.4mm 2mm;font-size:12.5px;margin-bottom:1mm}.grid.dense .r{font-size:11px;padding:1mm 1.5mm}.grid.dense .r .c{display:none}
 .pf{position:absolute;left:12mm;right:12mm;bottom:10mm;display:grid;grid-template-columns:1fr 1.6fr 1fr;align-items:end;gap:4mm;font-size:12px;color:#555}
 .pf .brand{text-align:center;font-weight:700;color:${T.a}}.sig{text-align:center}.sig i{display:block;border-bottom:1px solid #999;height:9mm;margin:0 6mm}
 @media print{body{background:#fff}.bar{display:none}.pg{margin:0;box-shadow:none;page-break-after:always;height:297mm}}
 </style></head><body>
-<div class="bar"><button onclick="print()">🖨️ طباعة / حفظ PDF</button><button class="s" onclick="dl()">🖼️ تحميل صور PNG</button></div>
-${pages.map(pg => `<section class="pg">${head}${body(pg)}${foot}</section>`).join('')}
-<script>
-function h2c(){ return new Promise((ok,no)=>{ if(window.html2canvas) return ok(); const sc=document.createElement('script'); sc.src='https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js'; sc.onload=ok; sc.onerror=no; document.head.appendChild(sc); }); }
-async function dl(){ try{ await h2c(); }catch(e){ alert('تعذّر تحميل أداة الصور — تحقق من الإنترنت'); return; }
-  const ps=[...document.querySelectorAll('.pg')];
-  for(let i=0;i<ps.length;i++){ const c=await html2canvas(ps[i],{scale:2,backgroundColor:'#fff',useCORS:true});
-    const a=document.createElement('a'); a.href=c.toDataURL('image/png'); a.download=${JSON.stringify((o.title || res.title).replace(/[^؀-ۿ\w ]/g, '').trim())}+(ps.length>1?'-'+(i+1):'')+'.png'; a.click(); await new Promise(r=>setTimeout(r,400)); } }
-<\/script></body></html>`);
+<div class="bar"><button onclick="print()">🖨️ طباعة A4</button></div>
+${pages.map(pg => `<section class="pg"><i class="orn tr"></i><i class="orn tl"></i><i class="orn br"></i><i class="orn bl"></i>${head}${body(pg)}${foot}</section>`).join('')}
+</body></html>`);
     w.document.close();
   }
   function print(res, school, extra) { return printFancy(res, { school, teacher: extra }); }
@@ -5853,8 +5993,11 @@ async function dl(){ try{ await h2c(); }catch(e){ alert('تعذّر تحميل �
       <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px;font-size:13px">
         <select id="st-mode" class="select input" style="width:auto" onchange="STARS.refresh()"><option value="day">نجوم اليوم</option><option value="week" selected>نجوم الأسبوع</option><option value="term">نجوم الفصل</option></select>
         <input type="date" id="st-ref" class="input" style="width:auto" value="${ref}" max="${today}" onchange="STARS.refresh()">
+        <select id="st-week" class="select input" style="width:auto" onchange="STARS.refresh()">${(o.weeks || []).slice().reverse().map(w => `<option value="${w.n}">الأسبوع ${w.n} (${fmt(w.from)} – ${fmt(w.to)})</option>`).join('')}</select>
+        <select id="st-term" class="select input" style="width:auto" onchange="STARS.refresh()">${(o.terms || []).map((t, i) => `<option value="${i}">${esc(t.name)}</option>`).join('')}<option value="all">كل الفترة</option></select>
         <select id="st-scope" class="select input" style="width:auto" onchange="STARS.refresh()"><option value="all">${esc(o.allLabel || 'المدرسة')}</option><option value="grade">الأوائل في كل مرحلة</option><option value="class">الأوائل في كل شعبة</option></select>
         <select id="st-top" class="select input" style="width:auto" onchange="STARS.refresh()"><option value="3">أول 3</option><option value="5">أول 5</option><option value="10" selected>أول 10</option></select>
+        <select id="st-ties" class="select input" style="width:auto" onchange="STARS.refresh()" title="عند تساوي النقاط في آخر مركز"><option value="with">مع المكرر (المتساوون معاً)</option><option value="exact">العدد المحدد فقط</option></select>
       </div>
       <details id="st-design" style="margin-bottom:10px;border:1px solid rgba(247,201,72,.35);border-radius:10px;padding:6px 10px" open>
         <summary style="cursor:pointer;font-weight:800;font-size:13px">🎨 تصميم الطباعة</summary>
@@ -5862,22 +6005,16 @@ async function dl(){ try{ await h2c(); }catch(e){ alert('تعذّر تحميل �
           <label>العنوان<input id="sp-title" class="input" style="width:100%" placeholder="مثال: نجوم الأسبوع ⭐"></label>
           <label>اسم المدرسة<input id="sp-school" class="input" style="width:100%"></label>
           <label>المادة<input id="sp-subject" class="input" style="width:100%" placeholder="اختياري"></label>
-          <label>المعلم / الجهة<input id="sp-teacher" class="input" style="width:100%" placeholder="اختياري"></label>
+          ${o.admin ? '' : '<label>المعلم / الجهة<input id="sp-teacher" class="input" style="width:100%" placeholder="اختياري"></label>'}
           <label>التاريخ<input id="sp-date" class="input" style="width:100%"></label>
           <label>الصفحات<select id="sp-pages" class="select input" style="width:100%"><option value="one">الكل في صفحة واحدة</option><option value="group">كل مجموعة في صفحة (كل مرحلة / كل شعبة)</option></select></label>
           <label>اللون<select id="sp-theme" class="select input" style="width:100%">${Object.entries(THEMES).map(([k, t]) => `<option value="${k}">${t.n}</option>`).join('')}</select></label>
-          <div>الشعارات / الصور
-            <div style="display:flex;gap:6px;margin-top:3px;align-items:center">
-              <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('sp-lr').click()">🖼️ يمين</button><img id="sp-lr-p" style="height:30px;display:none">
-              <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('sp-ll').click()">🖼️ يسار</button><img id="sp-ll-p" style="height:30px;display:none">
-              <button type="button" class="btn btn-ghost btn-sm" title="حذف الصور" onclick="STARS.clearLogos()">🗑️</button>
-              <input type="file" id="sp-lr" accept="image/*" style="display:none" onchange="STARS.logo(this,'logoR')"><input type="file" id="sp-ll" accept="image/*" style="display:none" onchange="STARS.logo(this,'logoL')">
-            </div></div>
+          <div style="font-size:11.5px;opacity:.8;align-self:end">🖼️ الشعاران: <b>school_logo.png</b> و <b>moe_logo.png</b> من مجلد البرنامج</div>
         </div></details>
       <div id="st-sub" style="font-size:12px;opacity:.75;margin-bottom:8px"></div>
       <div id="st-out" style="max-height:52vh;overflow-y:auto"></div>
       <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px;flex-wrap:wrap">
-        <button class="btn btn-primary primary" onclick="STARS.doPrint()">🖨️ معاينة وطباعة / تحميل</button>
+        <button class="btn btn-primary primary" onclick="STARS.doPrint()">🖨️ معاينة وطباعة A4</button>
         <button class="btn btn-success success" onclick="STARS.doExcel()">📤 Excel</button>
         <button class="btn btn-ghost" onclick="STARS.close()">إغلاق</button>
       </div>`);
@@ -5885,33 +6022,31 @@ async function dl(){ try{ await h2c(); }catch(e){ alert('تعذّر تحميل �
     const set = (id, v) => { const e = document.getElementById(id); if (e && v != null) e.value = v; };
     set('sp-school', P.school || o.school || ''); set('sp-subject', P.subject != null ? P.subject : (o.subject || '')); set('sp-teacher', P.teacher != null ? P.teacher : (o.teacher || o.extra || ''));
     set('sp-pages', P.pages || 'one'); set('sp-theme', P.theme || 'gold'); set('sp-date', new Date().toLocaleDateString('ar-AE', { year: 'numeric', month: 'long', day: 'numeric' }));
-    showLogos();
+    if (o.weeks && o.weeks.length) { const cur = o.weeks.filter(w => w.from <= ref).pop(); if (cur) set('st-week', cur.n); }
     refresh();
   }
   const PK = 'nj_stars_print';
   function prefs() { try { return JSON.parse(localStorage.getItem(PK)) || {}; } catch (e) { return {}; } }
   function savePrefs(p) { try { localStorage.setItem(PK, JSON.stringify(Object.assign(prefs(), p))); } catch (e) { alert('الصورة كبيرة جداً للحفظ'); } }
-  function showLogos() { const P = prefs(); [['sp-lr-p', P.logoR], ['sp-ll-p', P.logoL]].forEach(([id, v]) => { const e = document.getElementById(id); if (e) { e.src = v || ''; e.style.display = v ? '' : 'none'; } }); }
-  function logo(inp, key) {
-    const f = inp.files && inp.files[0]; if (!f) return; inp.value = '';
-    const img = new Image(), rd = new FileReader();
-    rd.onload = () => { img.onload = () => { const m = 360, k = Math.min(1, m / Math.max(img.width, img.height)), c = document.createElement('canvas');
-      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-      savePrefs({ [key]: c.toDataURL('image/png') }); showLogos(); }; img.src = rd.result; };
-    rd.readAsDataURL(f);
-  }
-  function clearLogos() { savePrefs({ logoR: '', logoL: '' }); showLogos(); }
+  function logo() {} function clearLogos() {}
   function printOpts() {
     const v = id => (document.getElementById(id) || {}).value || '';
     const o = { school: v('sp-school'), subject: v('sp-subject'), teacher: v('sp-teacher'), date: v('sp-date'), pages: v('sp-pages'), theme: v('sp-theme'), title: v('sp-title') };
     savePrefs({ school: o.school, subject: o.subject, teacher: o.teacher, pages: o.pages, theme: o.theme });
-    const P = prefs(); o.logoR = P.logoR; o.logoL = P.logoL;
+    if (ctx && ctx.admin) o.teacher = '';
+    o.logoR = 'school_logo.png'; o.logoL = 'moe_logo.png';
     return o;
   }
   let last = null;
   function refresh() {
-    const v = id => document.getElementById(id).value;
-    last = compute(ctx.getStudents(), { mode: v('st-mode'), ref: v('st-ref') || iso(new Date()), scope: v('st-scope'), top: +v('st-top'), allLabel: ctx.allLabel });
+    const v = id => (document.getElementById(id) || {}).value;
+    const mode = v('st-mode'), show = (id, on) => { const e = document.getElementById(id); if (e) e.style.display = on ? '' : 'none'; };
+    const hasW = ctx.weeks && ctx.weeks.length;
+    show('st-ref', mode === 'day' || (mode === 'week' && !hasW)); show('st-week', mode === 'week' && hasW); show('st-term', mode === 'term');
+    const opt = { mode, ref: v('st-ref') || iso(new Date()), scope: v('st-scope'), top: +v('st-top'), ties: v('st-ties'), allLabel: ctx.allLabel };
+    if (mode === 'week' && hasW) { const w = ctx.weeks.find(x => String(x.n) === v('st-week')) || ctx.weeks[ctx.weeks.length - 1]; Object.assign(opt, { from: w.from, to: w.to, sub: `الأسبوع ${w.n} — من ${fmt(w.from)} إلى ${fmt(w.to)}/${w.from.slice(0, 4)}` }); }
+    if (mode === 'term') { const t = (ctx.terms || [])[+v('st-term')]; if (t && v('st-term') !== 'all') Object.assign(opt, { from: t.from, to: t.to, sub: `${t.name} (${fmt(t.from)}/${t.from.slice(0, 4)} – ${fmt(t.to)}/${t.to.slice(0, 4)})`, title: '🏆 نجوم ' + t.name }); }
+    last = compute(ctx.getStudents(), opt);
     document.getElementById('st-sub').textContent = last.title + ' — ' + last.sub;
     document.getElementById('st-out').innerHTML = html(last);
   }
@@ -7452,8 +7587,10 @@ function goToToday() {
 // ===== GRADES PAGE =====
 let activeAssessmentId = null;
 
+let gradesClassSel = null;   // الصف المعروض في التقييمات (لا يُعرض شيء حتى يُختار)
 function initGradesPage() {
   if (!state.assessments) state.assessments = [];
+  if (!initGradesPage._done) { activeAssessmentId = null; gradesClassSel = null; initGradesPage._done = true; }   // أول فتح: لا تقييم مختار
   renderAssessmentTabs();
   renderGradesContent();
 }
@@ -7462,19 +7599,19 @@ function renderAssessmentTabs() {
   const c = document.getElementById('grades-assessments-tabs');
   if (!c) return;
   if (!state.assessments.length) { c.innerHTML = `<span style="color:var(--text-muted);font-size:13px">لا توجد تقييمات بعد — اضغط "إضافة تقييم"</span>`; return; }
-  if (!activeAssessmentId || !state.assessments.find(a => a.id === activeAssessmentId))
-    activeAssessmentId = state.assessments[0].id;
-  c.innerHTML = state.assessments.map(a => `
-    <div style="display:inline-flex;align-items:center;gap:2px;position:relative">
-      <button class="flt-btn ${a.id === activeAssessmentId ? 'flt-btn-on' : ''}" onclick="setActiveAssessment(${a.id})">
-        📝 ${a.name} <span style="opacity:.7;font-size:11px">(/${a.maxScore})${a.date ? ' · ' + a.date.slice(5).split('-').reverse().join('/') : ''}</span>
-      </button>
-      
-    </div>`).join('');
+  if (activeAssessmentId && !state.assessments.find(a => a.id === activeAssessmentId)) activeAssessmentId = null;
+  const fmt = a => `📝 ${a.name} (/${a.maxScore})${a.date ? ' · ' + a.date.slice(5).split('-').reverse().join('/') : ''}`;
+  c.innerHTML = `<div class="gr-pick"><span>التقييم:</span>
+    <select class="input select" onchange="setActiveAssessment(this.value ? +this.value : null)" style="min-width:260px;font-weight:700">
+      <option value="">— اختر التقييم —</option>
+      ${state.assessments.slice().reverse().map(a => `<option value="${a.id}" ${a.id === activeAssessmentId ? 'selected' : ''}>${fmt(a)}</option>`).join('')}
+    </select><span style="font-size:12px;color:var(--text-muted)">${state.assessments.length} تقييم</span></div>`;
 }
 
 function setActiveAssessment(id) {
   activeAssessmentId = id;
+  const a = state.assessments.find(x => x.id === id);
+  if (a && gradesClassSel && !(a.classIds || []).includes(gradesClassSel)) gradesClassSel = null;
   renderAssessmentTabs();
   renderGradesContent();
 }
@@ -7550,7 +7687,7 @@ function deleteAssessment(id) {
   state.classes.forEach(cls => {
     cls.students.forEach(s => recomputeWithAssessments(cls, s));
   });
-  activeAssessmentId = state.assessments[0]?.id || null;
+  activeAssessmentId = null;
   save(); renderAssessmentTabs(); renderGradesContent();
   renderStudentList(); updateLeaderboard();
   toast('تم حذف التقييم وتحديث النقاط', '🗑️');
@@ -7564,7 +7701,7 @@ function renderGradesContent() {
     return;
   }
   const assess = state.assessments.find(a => a.id === activeAssessmentId);
-  if (!assess) { c.innerHTML = ''; return; }
+  if (!assess) { c.innerHTML = `<div class="empty-state"><div class="icon">👆</div><p>اختر التقييم من القائمة أعلاه لعرض درجاته</p></div>`; return; }
 
   const appliedClasses = state.classes.filter(cls => assess.classIds.includes(cls.id));
   if (!appliedClasses.length) {
@@ -7607,7 +7744,14 @@ function renderGradesContent() {
       </div>
     </div>`;
 
-  appliedClasses.forEach(cls => {
+  html += `<div class="gr-cls"><span>الصف:</span>${appliedClasses.map(cl => {
+      const n = cl.students.filter(s => assess.scores?.[s.id] !== undefined && assess.scores?.[s.id] !== '').length;
+      return `<button class="flt-btn ${cl.id === gradesClassSel ? 'flt-btn-on' : ''}" onclick="gradesClassSel=${cl.id};renderGradesContent()">${cl.name} <small style="opacity:.75">${n}/${cl.students.length}</small></button>`; }).join('')}</div>`;
+  if (!appliedClasses.some(cl => cl.id === gradesClassSel)) {
+    c.innerHTML = html + `<div class="empty-state" style="padding:30px"><div class="icon">🏫</div><p>اختر الصف لعرض درجاته وإدخالها</p></div>`;
+    return;
+  }
+  appliedClasses.filter(cl => cl.id === gradesClassSel).forEach(cls => {
     const scored = cls.students.filter(s => assess.scores?.[s.id] !== undefined && assess.scores?.[s.id] !== '').length;
     const scores = cls.students.map(s => assess.scores?.[s.id]).filter(v => v !== undefined && v !== '').map(v => parseFloat(v));
     const avg = scores.length ? Math.round(scores.reduce((a,b)=>a+b,0)/scores.length) : null;
@@ -8705,7 +8849,7 @@ function importFromJSON(text) {
     state.assessments = data.assessments;
     // ===== إصلاح: ضبط التقييم النشط بعد الاستيراد =====
     if (!activeAssessmentId || !state.assessments.find(a => a.id === activeAssessmentId)) {
-      activeAssessmentId = state.assessments[0]?.id || null;
+      activeAssessmentId = null;
     }
   }
 
@@ -8810,7 +8954,7 @@ function importFromJSON(text) {
   renderStudentList(); updateLeaderboard(); updateReportSelects();
   // تحديث سجل الدرجات بعد الاستيراد
   if (state.assessments?.length) {
-    if (!activeAssessmentId) activeAssessmentId = state.assessments[0]?.id || null;
+    // لا اختيار تلقائي للتقييم
     renderAssessmentTabs();
     renderGradesContent();
   }
@@ -9680,7 +9824,9 @@ function renderStatsDashboard() {
 /* 10b-stats-v2.js — صفحة الإحصائيات (هيكلة جديدة): أرقام واضحة + تحسّن/تراجع لكل صف
    الأسبوع المختار يُقارن بالأسبوع الذي قبله.
    1) مؤشرات الأسبوع  2) الصفوف: تحسّن أم تراجع  3) الأكثر تكراراً  4) اتجاه الأسابيع  5) توزيع المستويات */
-let ST2_WEEK = null;   // null = آخر أسبوع فيه بيانات ، 'all' = الفصل كاملاً
+let ST2_WEEK = null;   // (قديم)
+let ST2_WEEKS = null;  // null = آخر أسبوع فيه بيانات ، Set فارغة = الفصل كاملاً ، Set = الأسابيع المختارة
+let ST2_CMP = true;    // إظهار المقارنة بالفترة السابقة (اختياري)
 const _st2 = {
   esc: t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])),
   iso: v => _isoOf(v),
@@ -9736,31 +9882,50 @@ function st2Delta(cur, prev, higherBetter, th) {
 
 /* ---------- الفلاتر ---------- */
 function initStatsPage() { renderStatsClassFilter(); renderStatsWeekButtons(); renderStatsDashboard(); }
+function st2Sel() {   // الأسابيع المختارة فعلياً
+  const ws = st2Weeks();
+  if (ST2_WEEKS === null) return ws.length ? new Set([ws[ws.length - 1]]) : new Set();
+  return new Set([...ST2_WEEKS].filter(w => ws.includes(w)));
+}
 function renderStatsWeekButtons() {
   const bar = document.getElementById('stats-week-buttons'); if (!bar) return;
   const mb = document.getElementById('stats-multi-btn'); if (mb) mb.style.display = 'none';
-  if (!getSchoolInfo().termStart) { bar.innerHTML = '<span style="font-size:11px;color:var(--text-muted)">أدخل تاريخ بداية الفصل لتفعيل المقارنة الأسبوعية</span>'; return; }
-  const ws = st2Weeks(), cur = ST2_WEEK === 'all' ? 'all' : (ST2_WEEK && ws.includes(ST2_WEEK) ? ST2_WEEK : ws[ws.length - 1]);
-  bar.innerHTML = ws.map(w => `<button onclick="setStatsWeek(${w})" class="flt-btn ${cur === w ? 'flt-btn-on' : ''}">أسبوع ${w}</button>`).join('') +
-    `<button onclick="setStatsWeek('all')" class="flt-btn ${cur === 'all' ? 'flt-btn-on' : ''}">الفصل كاملاً</button>`;
+  if (!getSchoolInfo().termStart) { bar.innerHTML = '<span style="font-size:11px;color:var(--text-muted)">أدخل تاريخ بداية الفصل لتفعيل الأسابيع والمقارنة</span>'; return; }
+  const ws = st2Weeks(), sel = st2Sel(), all = sel.size === 0;
+  bar.innerHTML = `<button onclick="setStatsWeek('all')" class="flt-btn ${all ? 'flt-btn-on' : ''}">الفصل كاملاً</button>` +
+    ws.map(w => `<button onclick="setStatsWeek(${w})" class="flt-btn ${sel.has(w) ? 'flt-btn-on' : ''}" title="اضغط عدة أسابيع لاختيارها معاً">أسبوع ${w}</button>`).join('') +
+    `<span style="flex-basis:100%;height:0"></span>
+     <label class="st2-tg ${all ? 'dis' : ''}"><input type="checkbox" ${ST2_CMP && !all ? 'checked' : ''} ${all ? 'disabled' : ''} onchange="ST2_CMP=this.checked;renderStatsDashboard()"> مقارنة بالفترة السابقة بنفس الطول</label>
+     <button class="flt-btn" style="border-color:var(--accent);color:var(--accent);font-weight:800" onclick="st2CompareOpen()">⚖️ مقارنة فترات</button>`;
 }
-function setStatsWeek(w) { ST2_WEEK = w; renderStatsWeekButtons(); renderStatsDashboard(); }
+function setStatsWeek(w) {
+  if (w === 'all') ST2_WEEKS = new Set();
+  else if (ST2_WEEKS === null || ST2_WEEKS.size === 0) ST2_WEEKS = new Set([w]);   // أول ضغطة: هذا الأسبوع وحده
+  else { const sel = st2Sel(); if (sel.has(w)) sel.delete(w); else sel.add(w); ST2_WEEKS = sel.size ? sel : null; }   // بعدها: إضافة/إزالة أسابيع
+  renderStatsWeekButtons(); renderStatsDashboard();
+}
+function st2PrevOf(sel) {   // نفس عدد الأسابيع قبل أول أسبوع مختار
+  const a = [...sel].sort((x, y) => x - y), k = a.length, p = new Set();
+  for (let i = 1; i <= k; i++) if (a[0] - i >= 1) p.add(a[0] - i);
+  return p.size === k ? p : null;
+}
+const st2WL = S => { const a = [...S].sort((x, y) => x - y); return a.length === 1 ? `أسبوع ${a[0]}` : (a[a.length - 1] - a[0] === a.length - 1 ? `الأسابيع ${a[0]}–${a[a.length - 1]}` : `الأسابيع ${a.join('، ')}`); };
 
 /* ---------- العرض ---------- */
 function renderStatsDashboard() {
   const box = document.getElementById('stats-dashboard'); if (!box) return;
   const classes = st2Classes();
   if (!classes.length) { box.innerHTML = '<div class="empty-state"><p>لا توجد صفوف</p></div>'; return; }
-  const ws = st2Weeks();
-  const all = ST2_WEEK === 'all';
-  const cw = all ? ws[ws.length - 1] : (ST2_WEEK && ws.includes(ST2_WEEK) ? ST2_WEEK : ws[ws.length - 1]);
-  const pw = ws.filter(w => w < cw).pop();
-  const curW = all ? null : (cw ? new Set([cw]) : null), lastW = cw ? new Set([cw]) : null, prevW = pw ? new Set([pw]) : null;
+  const ws = st2Weeks(), sel = st2Sel();
+  const all = sel.size === 0;
+  const cw = all ? ws[ws.length - 1] : Math.max(...sel);   // نهاية الفترة (لتوزيع المستويات)
+  const curW = all ? null : sel, prevW = !all && ST2_CMP ? st2PrevOf(sel) : null;
+  const pw = prevW ? Math.max(...prevW) : null;
   const M = classes.map(c => st2Metrics(c, curW)), T = st2Sum(M);
-  const Mc = classes.map(c => st2Metrics(c, lastW)), Mp = classes.map(c => prevW ? st2Metrics(c, prevW) : null);
-  const Tc = st2Sum(Mc), Tp = prevW ? st2Sum(Mp) : null;
-  const cmpLbl = pw ? `أسبوع ${cw} مقارنة بأسبوع ${pw}` : 'لا يوجد أسبوع سابق للمقارنة';
-  const title = all ? 'الفصل كاملاً' : `أسبوع ${cw || '—'}`;
+  const Mc = M, Mp = classes.map(c => prevW ? st2Metrics(c, prevW) : null);
+  const Tc = T, Tp = prevW ? st2Sum(Mp) : null;
+  const cmpLbl = prevW ? `${st2WL(sel)} مقارنة بـ ${st2WL(prevW)}` : '';
+  const title = all ? 'الفصل كاملاً' : st2WL(sel);
 
   // 1) مؤشرات
   const K = (ic, lbl, val, unit, d, sub) => `<div class="st2-k"><div class="st2-k-ic">${ic}</div><div class="st2-k-v">${val}${unit}</div><div class="st2-k-l">${lbl}</div>${d}${sub ? `<div class="st2-k-s">${sub}</div>` : ''}</div>`;
@@ -9770,7 +9935,7 @@ function renderStatsDashboard() {
     ${K('🌟', 'ملاحظات إيجابية', T.pos, '', st2Delta(Tc.pos, Tp && Tp.pos, true, 1).html, '')}
     ${K('⚠️', 'ملاحظات سلبية', T.neg, '', st2Delta(Tc.neg, Tp && Tp.neg, false, 1).html, T.pos + T.neg ? `${Math.round(T.pos / (T.pos + T.neg) * 100)}% من الملاحظات إيجابية` : '')}
     ${K('📝', 'متوسط التقييمات', _st2.r1(T.assess), T.assess === null ? '' : '%', '<span class="st2-d na">كل التقييمات</span>', '')}
-  </div><div class="st2-note">الأسهم: ${_st2.esc(cmpLbl)}</div>`;
+  </div>${cmpLbl ? `<div class="st2-note">الأسهم: ${_st2.esc(cmpLbl)}</div>` : '<div class="st2-note"></div>'}`;
 
   // 2) الصفوف
   const COLS = [['att', 'الحضور %', true, 1], ['partPer', 'مشاركة/حصة', true, 0.5], ['pos', 'إيجابية', true, 1], ['neg', 'سلبية', false, 1], ['ptsAvg', 'نقاط/طالب', true, 1]];
@@ -9782,11 +9947,11 @@ function renderStatsDashboard() {
       const cls = best[k] && m[k] === best[k].hi ? 'hi' : best[k] && m[k] === best[k].lo ? 'lo' : '';
       return `<td class="${cls}"><b>${_st2.r1(m[k])}</b>${d.html}</td>`;
     }).join('');
-    const v = !Mp[i] ? ['⏳', 'لا مقارنة', 'na'] : sc >= 2 ? ['📈', 'تحسّن', 'up'] : sc <= -2 ? ['📉', 'تراجع', 'down'] : sc === 1 ? ['↗️', 'تحسّن طفيف', 'up'] : sc === -1 ? ['↘️', 'تراجع طفيف', 'down'] : ['➖', 'ثابت', 'same'];
-    return `<tr><td class="st2-cn">${_st2.esc(m.cls.name)}<small>${m.n} طالب · ${m.sessions} حصة</small></td>${cells}<td><b>${_st2.r1(m.assess)}${m.assess === null ? '' : '%'}</b></td><td><span class="st2-v ${v[2]}">${v[0]} ${v[1]}</span></td></tr>`;
+    const v = !Mp[i] ? null : sc >= 2 ? ['📈', 'تحسّن', 'up'] : sc <= -2 ? ['📉', 'تراجع', 'down'] : sc === 1 ? ['↗️', 'تحسّن طفيف', 'up'] : sc === -1 ? ['↘️', 'تراجع طفيف', 'down'] : ['➖', 'ثابت', 'same'];
+    return `<tr><td class="st2-cn">${_st2.esc(m.cls.name)}<small>${m.n} طالب · ${m.sessions} حصة</small></td>${cells}<td><b>${_st2.r1(m.assess)}${m.assess === null ? '' : '%'}</b></td>${prevW ? `<td>${v ? `<span class="st2-v ${v[2]}">${v[0]} ${v[1]}</span>` : '—'}</td>` : ''}</tr>`;
   }).join('');
-  const table = `<div class="st2-tw"><table class="st2-t"><thead><tr><th>الصف</th>${COLS.map(c => `<th>${c[1]}</th>`).join('')}<th>التقييمات</th><th>الحكم</th></tr></thead><tbody>${rows}</tbody></table></div>
-    <div class="st2-note">الحكم: عدد المؤشرات التي تحسّنت ناقص التي تراجعت (${_st2.esc(cmpLbl)}). 🟩 الأفضل في العمود · 🟥 الأضعف.</div>`;
+  const table = `<div class="st2-tw"><table class="st2-t"><thead><tr><th>الصف</th>${COLS.map(c => `<th>${c[1]}</th>`).join('')}<th>التقييمات</th>${prevW ? '<th>الحكم</th>' : ''}</tr></thead><tbody>${rows}</tbody></table></div>
+    <div class="st2-note">${prevW ? `الحكم: عدد المؤشرات التي تحسّنت ناقص التي تراجعت (${_st2.esc(cmpLbl)}). ` : ''}🟩 الأفضل في العمود · 🟥 الأضعف.</div>`;
 
   // 3) الأكثر تكراراً
   const planOf = code => { const k = typeof PG_CODE_PLAN !== 'undefined' && PG_CODE_PLAN[code]; const P = k && PG_PLANS[k]; return P ? P.steps[1] || P.steps[0] : 'مناقشة السلوك مع الطلاب والاتفاق على قاعدة صفية واضحة مع تعزيز البديل الإيجابي.'; };
@@ -9800,11 +9965,12 @@ function renderStatsDashboard() {
   const tw = ws.slice(-10), TS = tw.map(w => st2Sum(classes.map(c => st2Metrics(c, new Set([w])))));
   const spark = (title, vals, unit, color) => {
     const v = vals.map(x => x === null ? 0 : x), mx = Math.max(1, ...v), Wd = 300, H = 90, p = 14, st = tw.length > 1 ? (Wd - p * 2) / (tw.length - 1) : 0;
-    const pt = (x, i) => `${p + i * st},${H - 18 - (x / mx) * (H - 34)}`;
+    const X = i => Wd - p - i * st;   // من اليمين لليسار
+    const pt = (x, i) => `${X(i)},${H - 18 - (x / mx) * (H - 34)}`;
     const last = vals[vals.length - 1], first = vals[0];
     return `<div class="st2-sp"><div class="st2-sp-h"><b>${title}</b><span style="color:${color}">${_st2.r1(last)}${unit}</span></div>
       <svg viewBox="0 0 ${Wd} ${H}" style="width:100%;height:auto;direction:ltr"><polyline points="${v.map(pt).join(' ')}" fill="none" stroke="${color}" stroke-width="3" stroke-linejoin="round"/>
-      ${v.map((x, i) => `<circle cx="${p + i * st}" cy="${H - 18 - (x / mx) * (H - 34)}" r="3.5" fill="${color}"><title>أسبوع ${tw[i]}: ${_st2.r1(vals[i])}${unit}</title></circle><text x="${p + i * st}" y="${H - 3}" font-size="9" fill="#9aa3bf" text-anchor="middle">${tw[i]}</text>`).join('')}</svg>
+      ${v.map((x, i) => `<circle cx="${X(i)}" cy="${H - 18 - (x / mx) * (H - 34)}" r="3.5" fill="${color}"><title>أسبوع ${tw[i]}: ${_st2.r1(vals[i])}${unit}</title></circle><text x="${X(i)}" y="${H - 3}" font-size="9" fill="#9aa3bf" text-anchor="middle">${tw[i]}</text>`).join('')}</svg>
       <div class="st2-sp-f">من ${_st2.r1(first)}${unit} إلى ${_st2.r1(last)}${unit}</div></div>`;
   };
   const trend = tw.length >= 2 ? `<div class="st2-sps">${spark('✅ الحضور', TS.map(x => x.att), '%', '#4ecdc4')}${spark('✋ مشاركة/حصة', TS.map(x => x.partPer), '', '#a29bfe')}${spark('🌟 إيجابية', TS.map(x => x.pos), '', '#f7c948')}${spark('⚠️ سلبية', TS.map(x => x.neg), '', '#ff7a7a')}</div>` : '<div class="st2-empty">يحتاج أسبوعين على الأقل</div>';
@@ -9824,15 +9990,88 @@ function renderStatsDashboard() {
       <div class="st2-lv-m">${pw ? `<span class="st2-d up">▲ ${up}</span> <span class="st2-d down">▼ ${down}</span>` : ''}</div></div>`;
   }).join('');
   const levels = `<div class="st2-legend">${LV.map(l => `<span><i style="background:${l[2]}"></i>${l[0]}${l[1] > 0 ? ` (${l[1]}+)` : ''}</span>`).join('')}</div>${dist}
-    <div class="st2-note">النقاط التراكمية حتى نهاية ${all ? 'الفصل' : 'أسبوع ' + (cw || '—')}. ▲/▼ عدد الطلاب الذين ارتقوا أو نزلوا مستوى منذ أسبوع ${pw || '—'}.</div>`;
+    <div class="st2-note">النقاط التراكمية حتى نهاية ${all ? 'الفصل' : 'أسبوع ' + (cw || '—')}.${pw ? ` ▲/▼ عدد الطلاب الذين ارتقوا أو نزلوا مستوى منذ نهاية أسبوع ${pw}.` : ''}</div>`;
 
   const sec = (t, h) => `<div class="card st2-sec"><div class="st2-h">${t}</div>${h}</div>`;
   box.innerHTML = `<div class="st2-title">📊 ${_st2.esc(title)} <small>${classes.length === state.classes.length ? 'كل الصفوف' : classes.map(c => _st2.esc(c.name)).join('، ')}</small></div>
     ${kpis}
-    ${sec('🏫 الصفوف: تحسّن أم تراجع؟', table)}
+    ${sec(prevW ? '🏫 الصفوف: تحسّن أم تراجع؟' : '🏫 الصفوف', table)}
     ${sec('🔁 الأكثر تكراراً', freq)}
     ${sec('📈 اتجاه الأسابيع', trend)}
-    ${sec('👥 توزيع الطلاب على المستويات', levels)}`;
+    ${sec('👥 توزيع الطلاب على المستويات', levels)}
+    ${sec('💡 توصيات ذكية', st2Recs(classes, M, Mp, T, curW))}`;
+}
+
+/* ---------- 💡 توصيات ذكية لتحسين التراجعات ---------- */
+function st2Recs(classes, M, Mp, T, W) {
+  const R = [], avg = k => { const v = M.map(m => m[k]).filter(x => x !== null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+  const aAtt = avg('att'), aPart = avg('partPer'), aNeg = avg('neg');
+  const inW = d => { if (!W) return true; const w = getTermWeek(d); return w !== null && W.has(w); };
+  const planOf = code => { const k = typeof PG_CODE_PLAN !== 'undefined' && PG_CODE_PLAN[code]; const P = k && PG_PLANS[k]; return P ? (P.steps[1] || P.steps[0]) : ''; };
+  M.forEach((m, i) => {
+    const p = Mp[i], c = m.cls, nm = _st2.esc(c.name);
+    if (!m.sessions) return;
+    // الحضور
+    const attDrop = p && p.att !== null && m.att !== null ? p.att - m.att : 0;
+    if (m.att !== null && (attDrop >= 3 || m.att < 90)) {
+      const top = c.students.map(s => ({ s, n: (s.absenceDates || []).filter(d => inW(_st2.iso(d))).length })).filter(x => x.n).sort((a, b) => b.n - a.n).slice(0, 3);
+      R.push({ w: 3 + attDrop / 2 + (90 - m.att) / 5, ic: '🚫', t: `تابع الحضور في ${nm}`, d: `الحضور ${_st2.r1(m.att)}%${attDrop >= 1 ? ` (انخفض ${_st2.r1(attDrop)}%)` : ''}${top.length ? ` — الأكثر غياباً: ${top.map(x => _st2.esc(x.s.name.split(' ').slice(0, 2).join(' ')) + ` (${x.n})`).join('، ')}` : ''}. تواصل مع أولياء أمورهم.` });
+    }
+    // المشاركة
+    const partDrop = p && p.partPer ? (p.partPer - m.partPer) / p.partPer : 0;
+    if (m.partPer !== null && (partDrop >= 0.2 || (aPart && m.partPer < aPart * 0.7))) {
+      const silent = c.students.filter(s => !(s.pointsLog || []).some(e => e.type === 'participation' && +e.pts > 0 && inW(_st2.iso(e.date))) && !Object.entries(s._dailyPart || {}).some(([d, k]) => +k > 0 && inW(d)));
+      R.push({ w: 2.5 + partDrop * 5, ic: '✋', t: `شجّع المشاركة في ${nm}`, d: `${_st2.r1(m.partPer)} مشاركة لكل حصة${aPart ? ` (متوسط صفوفك ${_st2.r1(aPart)})` : ''}${partDrop >= 0.2 ? ` — تراجعت ${Math.round(partDrop * 100)}%` : ''}.${silent.length ? ` ${silent.length} طالب لم يشارك في هذه الفترة — ابدأ بهم بالقرعة العشوائية أو أسئلة موجّهة.` : ' جرّب التحدي الجماعي والقرعة العشوائية.'}` });
+    }
+    // السلوك
+    const negUp = p ? m.neg - p.neg : 0;
+    if (m.neg && (negUp >= 2 || (aNeg && m.neg > aNeg * 1.5 && m.neg >= 3))) {
+      const top = Object.entries(m.negT).sort((a, b) => b[1].n - a[1].n)[0];
+      R.push({ w: 3 + negUp / 2, ic: '⚠️', t: `تابع السلوكيات في ${nm}`, d: `${m.neg} ملاحظة سلبية${negUp >= 2 ? ` (زادت ${negUp})` : ''}${top ? ` — الأكثر تكراراً: «${_st2.esc(top[0])}» (${top[1].n})` : ''}. ${top ? _st2.esc(planOf(top[1].code)) : ''}` });
+    }
+    // الإيجابي
+    if (p && p.pos >= 3 && m.pos <= p.pos * 0.6) R.push({ w: 1.5, ic: '🌟', t: `عزّز الملاحظات الإيجابية في ${nm}`, d: `انخفضت من ${p.pos} إلى ${m.pos}. سجّل ملاحظة إيجابية للطلاب الملتزمين — التعزيز يقلّل السلوك السلبي.` });
+  });
+  if (T.pos + T.neg >= 5 && T.pos / (T.pos + T.neg) < 0.5) R.push({ w: 2, ic: '⚖️', t: 'وازن بين الإيجابي والسلبي', d: `${Math.round(T.pos / (T.pos + T.neg) * 100)}% فقط من ملاحظاتك إيجابية. الهدف 3 إيجابية مقابل كل سلبية.` });
+  // نقاط قوة للاستمرار
+  M.forEach((m, i) => { const p = Mp[i]; if (p && m.att !== null && p.att !== null && m.att - p.att >= 3) R.push({ w: 0.5, ic: '👏', t: `استمر: ${_st2.esc(m.cls.name)} تحسّن في الحضور`, d: `من ${_st2.r1(p.att)}% إلى ${_st2.r1(m.att)}%. شارك الطلاب هذا التقدم.`, good: 1 }); });
+  if (!R.length) return '<div class="st2-empty">👍 لا توجد تراجعات تستدعي التدخل في هذه الفترة.</div>';
+  return `<div class="st2-recs">${R.sort((a, b) => b.w - a.w).slice(0, 8).map(r => `<div class="st2-rec ${r.good ? 'good' : ''}"><div class="st2-rec-ic">${r.ic}</div><div><b>${r.t}</b><div>${r.d}</div></div></div>`).join('')}</div>`;
+}
+
+/* ---------- ⚖️ مقارنة فترات ---------- */
+let ST2_CA = new Set(), ST2_CB = new Set();
+function st2CompareOpen() {
+  const ws = st2Weeks();
+  if (!ws.length) return toast('أدخل تاريخ بداية الفصل أولاً', '⚠️');
+  if (!ST2_CA.size && !ST2_CB.size && ws.length >= 2) { ST2_CA = new Set([ws[ws.length - 2]]); ST2_CB = new Set([ws[ws.length - 1]]); }
+  const chips = (S, k) => ws.map(w => `<button class="flt-btn ${S.has(w) ? 'flt-btn-on' : ''}" onclick="st2CmpT('${k}',${w})">أ${w}</button>`).join('');
+  openModal(`<div class="modal-title">⚖️ مقارنة فترات</div>
+    <div style="font-size:13px;color:var(--text-muted);margin-bottom:10px">اختر أسبوعاً أو أكثر لكل فترة (مثلاً الأسابيع 1–4 مقابل 9–12).</div>
+    <div class="st2-c" style="margin-bottom:10px"><h4>🅰️ الفترة الأولى</h4><div style="display:flex;gap:5px;flex-wrap:wrap">${chips(ST2_CA, 'A')}</div></div>
+    <div class="st2-c"><h4>🅱️ الفترة الثانية</h4><div style="display:flex;gap:5px;flex-wrap:wrap">${chips(ST2_CB, 'B')}</div></div>
+    <div class="modal-actions"><button class="btn btn-primary" style="flex:1" ${ST2_CA.size && ST2_CB.size ? '' : 'disabled'} onclick="st2CompareRun()">📊 عرض المقارنة</button><button class="btn btn-ghost" onclick="closeModalForce()">إغلاق</button></div>`);
+}
+function st2CmpT(k, w) { const S = k === 'A' ? ST2_CA : ST2_CB; if (S.has(w)) S.delete(w); else S.add(w); st2CompareOpen(); }
+function st2CompareRun() {
+  const classes = st2Classes(), A = classes.map(c => st2Metrics(c, ST2_CA)), B = classes.map(c => st2Metrics(c, ST2_CB));
+  const TA = st2Sum(A), TB = st2Sum(B), ka = ST2_CA.size, kb = ST2_CB.size, la = st2WL(ST2_CA), lb = st2WL(ST2_CB);
+  const row = (l, a, b, hb, pct, perW) => { let av = a, bv = b; const pw = perW && ka !== kb; if (pw && a != null && b != null) { av = a / ka; bv = b / kb; }
+    const d = st2Delta(bv, av, hb, pct ? 1 : 0.5); return `<tr><td style="text-align:right"><b>${l}</b>${pw ? ' <small style="color:var(--text-muted)">(لكل أسبوع)</small>' : ''}</td><td>${_st2.r1(av)}${pct && av != null ? '%' : ''}</td><td>${_st2.r1(bv)}${pct && bv != null ? '%' : ''}</td><td>${d.html}</td></tr>`; };
+  openModal(`<div class="modal-title">⚖️ ${_st2.esc(la)} مقابل ${_st2.esc(lb)}</div>
+    <div style="max-height:70vh;overflow:auto">
+    <table class="st2-t" style="min-width:0"><thead><tr><th>المؤشر</th><th>🅰️ ${_st2.esc(la)}</th><th>🅱️ ${_st2.esc(lb)}</th><th>التغيّر</th></tr></thead><tbody>
+      ${row('✅ الحضور', TA.att, TB.att, true, 1)}${row('✋ مشاركة لكل حصة', TA.partPer, TB.partPer, true)}${row('🌟 ملاحظات إيجابية', TA.pos, TB.pos, true, 0, 1)}${row('⚠️ ملاحظات سلبية', TA.neg, TB.neg, false, 0, 1)}
+    </tbody></table>
+    <h4 style="margin:14px 0 6px">🏫 حسب الصف</h4>
+    <table class="st2-t" style="min-width:0"><thead><tr><th>الصف</th><th>الحضور 🅰️ ← 🅱️</th><th>مشاركة/حصة 🅰️ ← 🅱️</th><th>سلبية 🅰️ ← 🅱️</th></tr></thead><tbody>
+      ${classes.map((c, i) => `<tr><td class="st2-cn">${_st2.esc(c.name)}</td>
+        <td>${_st2.r1(A[i].att)}% ← ${_st2.r1(B[i].att)}% ${st2Delta(B[i].att, A[i].att, true, 1).html}</td>
+        <td>${_st2.r1(A[i].partPer)} ← ${_st2.r1(B[i].partPer)} ${st2Delta(B[i].partPer, A[i].partPer, true, 0.5).html}</td>
+        <td>${A[i].neg} ← ${B[i].neg} ${ka === kb ? st2Delta(B[i].neg, A[i].neg, false, 1).html : ''}</td></tr>`).join('')}
+    </tbody></table></div>
+    <div class="modal-actions"><button class="btn btn-ghost" onclick="st2CompareOpen()">↩️ تغيير الفترات</button><button class="btn btn-ghost" onclick="closeModalForce()">إغلاق</button></div>`);
+  const m = document.querySelector('.modal'); if (m) m.classList.add('dr-modal');
 }
 
 </script>
@@ -9916,6 +10155,9 @@ function buildCertHTML(s, cls, schoolTitle, subject, teacher, principal, today, 
     <!-- إطار داخلي -->
     <div style="position:absolute;inset:32px;border:1.5px solid rgba(200,150,12,0.25);pointer-events:none"></div>
 
+    <!-- شعارا المدرسة والوزارة -->
+    <img src="school_logo.png" onerror="this.style.display='none'" style="position:absolute;top:44px;right:58px;width:105px;height:105px;object-fit:contain">
+    <img src="moe_logo.png" onerror="this.style.display='none'" style="position:absolute;top:44px;left:58px;width:105px;height:105px;object-fit:contain">
     <!-- الجزء العلوي: البسملة والعنوان -->
     <div style="padding:28px 70px 0;width:100%;box-sizing:border-box">
       <div style="font-size:13px;letter-spacing:6px;color:#a07010;opacity:0.85;margin-bottom:12px">بِسْمِ اللهِ الرَّحْمَنِ الرَّحِيمِ</div>
@@ -10117,6 +10359,8 @@ function buildNoteCertHTML(s, cls, note, info, today) {
     <div style="position:absolute;top:0;left:0;width:170px;height:170px;background:linear-gradient(135deg,#1f6f5c 0 50%,transparent 50%);opacity:.95"></div>
     <div style="position:absolute;bottom:0;right:0;width:170px;height:170px;background:linear-gradient(315deg,#1f6f5c 0 50%,transparent 50%);opacity:.95"></div>
     <div style="position:absolute;top:26px;left:26px;width:120px;height:120px;border-radius:50%;background:radial-gradient(circle,#f6d36b,#d8a72c 70%);box-shadow:0 0 0 6px rgba(255,255,255,.7),0 6px 18px rgba(0,0,0,.2);display:flex;align-items:center;justify-content:center;font-size:58px">${icon}</div>
+    <img src="school_logo.png" onerror="this.style.display='none'" style="position:absolute;top:40px;right:52px;width:100px;height:100px;object-fit:contain;z-index:2">
+    <img src="moe_logo.png" onerror="this.style.display='none'" style="position:absolute;bottom:40px;left:52px;width:100px;height:100px;object-fit:contain;z-index:2">
     <div style="padding:46px 120px 0;width:100%;box-sizing:border-box;position:relative">
       <div style="font-size:14px;letter-spacing:6px;color:#2e7d6e;margin-bottom:8px">بِسْمِ اللهِ الرَّحْمَنِ الرَّحِيمِ</div>
       <div style="font-size:52px;font-weight:900;color:#1f6f5c;letter-spacing:3px;line-height:1.1">شهادة تقدير</div>
@@ -10267,7 +10511,7 @@ function showAboutModal() {
       <div style="text-align:center;margin-bottom:20px;padding-bottom:14px;border-bottom:1px solid rgba(247,201,72,0.2)">
         <div style="font-size:26px;margin-bottom:4px">⭐</div>
         <div style="font-size:18px;font-weight:900;color:var(--accent);letter-spacing:1px">نجوم مدرستي</div>
-        <div style="font-size:10px;color:var(--text-muted);margin-top:3px">نظام متابعة أداء الطلاب — v35</div>
+        <div style="font-size:10px;color:var(--text-muted);margin-top:3px">نظام متابعة أداء الطلاب — إصدار 1/12/2026</div>
       </div>
 
       <!-- 1. المطوّر -->
@@ -10302,7 +10546,7 @@ function showAboutModal() {
       <div style="margin-bottom:14px">
         <div style="font-size:12px;font-weight:800;color:var(--accent);margin-bottom:6px">⚙️ المميزات</div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px">
-          ${['تسجيل الحضور والغياب اليومي','نظام نقاط ومكافآت تحفيزي','لوحة المتصدرين وشهادات التقدير','تقارير تفصيلية لكل طالب','إدارة الصفوف والطلاب بسهولة','استيراد وتصدير (CSV / JSON)','إحصائيات شاملة لجميع الصفوف','يعمل بدون إنترنت — Offline'].map(f=>`
+          ${['تسجيل الحضور والتأخر والمشاركة في ثوانٍ','نظام نجوم ومستويات تحفيزي','🎤 أوامر صوتية مع الشخصية «نجوم»','متصدرون بمنصة تتويج ومنافسة بين الصفوف','قوائم النجوم وشهادات التقدير للطباعة','تقرير طالب: ترتيب، خط زمني، قوة وتحسين','خطط علاجية مع سجل الإجراءات','نسخة مختصرة لولي الأمر (واتساب)','📅 تقرير اليوم والأسبوع للمعلم','📈 إحصائيات: تحسّن أم تراجع + توصيات','⚖️ مقارنة الفترات','🪑 خريطة الجلوس المرسومة وملء الشاشة','ربط ببيانات المدرسة والجدول ومرصاد','لوحة تحكم للإدارة ومتصدري المعلمين'].map(f=>`
             <div style="display:flex;align-items:center;gap:5px;font-size:10px;color:var(--text-muted);background:rgba(255,255,255,0.04);border-radius:7px;padding:4px 7px">
               <span style="color:var(--accent);font-size:9px">◆</span>${f}
             </div>`).join('')}
@@ -10328,6 +10572,9 @@ function showAboutModal() {
         </div>
       </div>
 
+      <div style="text-align:center;margin-bottom:10px">
+        <button onclick="closeModalForce();setTimeout(startTour,200)" class="btn btn-primary" style="padding:9px 22px">🧭 ابدأ الجولة التعريفية</button>
+      </div>
       <!-- زر التقييم -->
       <div style="text-align:center;margin-bottom:14px">
         <a href="https://forms.cloud.microsoft/r/hejfi0MmjJ" target="_blank"
@@ -12497,7 +12744,15 @@ if (typeof module !== 'undefined') module.exports = SRPT;
 /* 14d-teacher-view.js — تبويب «📊 لوحة التحكم»: جدول المعلم مع إدخالات الحضور والمشاركات والملاحظات لكل حصة
    (بدون جدول: عدد إدخالات الحضور لكل صف مع المشاركات والملاحظات) */
 const TV = { week: null, scope: 'week' };
-function tvInit() { if (!TV.week) TV.week = TS.weekStart(_today()); tvRender(); }
+function tvInit() { if (!TV.week) TV.week = TS.weekStart(_today()); tvSub(window.TV_SUB || 'stats'); }
+function tvSub(s) {
+  window.TV_SUB = s;
+  document.querySelectorAll('#tv-seg button').forEach(b => b.classList.toggle('on', b.dataset.s === s));
+  const st = document.getElementById('tv-stats'), mine = document.getElementById('tv-content');
+  if (st) st.style.display = s === 'stats' ? '' : 'none';
+  if (mine) mine.style.display = s === 'mine' ? '' : 'none';
+  if (s === 'stats') { if (typeof initStatsPage === 'function') initStatsPage(); } else tvRender();
+}
 function tvShift(n) { TV.week = TS.addDays(TV.week, 7 * n); TV.scope = 'week'; tvRender(); }
 function tvThisWeek() { TV.week = TS.weekStart(_today()); TV.scope = 'week'; tvRender(); }
 function tvScope(s) { TV.scope = s; tvRender(); }
@@ -12526,15 +12781,6 @@ function tvRender() {
       </div>
       ${TS.kpis(r)}
       ${r.hasTT || r.cells.length ? TS.gridHTML(r, { compact: true, click: 'tvGo' }) : '<div style="font-size:12.5px;color:var(--text-muted);margin-top:4px">لا يوجد جدول حصص — يظهر أدناه عدد إدخالات الحضور لكل صف مع المشاركات والملاحظات.</div>'}
-    </div>
-    <div class="card" style="padding:14px 16px">
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
-        <div style="font-weight:900">📊 ملخص الصفوف ${TV.scope === 'term' ? `— الفصل الحالي (${fmt(rs.from)} — ${fmt(rs.to)})` : '— هذا الأسبوع'}</div>
-        <div style="display:flex;gap:6px"><button class="flt-btn ${TV.scope === 'week' ? 'flt-btn-on' : ''}" onclick="tvScope('week')">الأسبوع المعروض</button>
-          <button class="flt-btn ${TV.scope === 'term' ? 'flt-btn-on' : ''}" onclick="tvScope('term')">الفصل الحالي</button></div>
-      </div>
-      ${TV.scope === 'term' ? TS.kpis(rs) : ''}
-      ${TS.tableHTML(rs)}
     </div>`;
 }
 
@@ -13133,20 +13379,35 @@ setInterval(() => { renderTodayBar(); autoSelectCurrentPeriod(); }, 60000);
 <script>/* ===== nojoom/js/14c-tour.js ===== */
 /* 14c-tour.js — جولة تعريفية: تُعرض مرة واحدة تلقائياً، وتُعاد من زر ❓ */
 
+const _tab = p => `.tab-btn[onclick*="'${p}'"]`;
 const TOUR_STEPS = [
-  { sel: '#btnSetup', t: '🔗 الربط والإعداد', d: 'من هنا تربط الملف المركزي، وتختار اسمك وصفوفك، وتربط ملف بياناتك على OneDrive. مرة واحدة فقط.' },
-  { sel: '#today-bar', t: '📅 حصصي اليوم', d: 'حصصك في هذا اليوم: ✅ محفوظة، ⏳ الحصة الحالية. اضغط على أي حصة لتنتقل لصفها مباشرة.' },
-  { sel: '#class-tabs-container', t: '🏫 الصف', d: 'اختر الصف. يبقى نفس الصف محدداً عند الانتقال للتقارير والغياب والجلوس.' },
-  { sel: '#period-chips', t: '🔢 رقم الحصة', d: 'حدّد رقم الحصة قبل الحفظ (إلزامي). البرنامج يتذكر حصصك ويحددها لك في الأسبوع التالي.' },
-  { sel: '.att-btn', t: '✅ الحضور', d: 'اضغط على الزر للتبديل: حاضر ← ⏰ متأخر ← غائب.' },
-  { sel: '[onclick="markAllPresent()"]', t: '⚡ تحضير سريع', d: '«حضور الكل» ثم اضغط فقط على الغائبين والمتأخرين.' },
-  { sel: '.part-btn', t: '✋ المشاركة والملاحظات', d: '+1 مشاركة، ➖ خصم نقطة، 📝 ملاحظة سلوكية (تُحفظ فوراً وتُرسل لولي الأمر إن أردت).' },
-  { sel: '#btnRandom', t: '🎲 اختيار عشوائي', d: 'يختار طالباً حاضراً للإجابة، ويفضّل من لم يُختر أو شارك أقل اليوم.' },
-  { sel: '#btnSaveSession', t: '💾 حفظ الحصة', d: 'لا تنسَ الحفظ في نهاية الحصة. إذا انتقلت دون حفظ سيذكّرك البرنامج.' },
-  { sel: '#undoBtn', t: '↩️ التراجع', d: 'أخطأت؟ اضغط «تراجع» (أو Ctrl+Z) للتراجع عن آخر عملية، وسيظهر لك ما تم التراجع عنه.', show: true },
-  { sel: '[data-i18n="nav_report"]', t: '📊 التقارير', d: 'تقرير كل طالب، ومنه «تطوّر الطالب» مع خطط مقترحة قابلة للطباعة.' },
-  { sel: '[data-i18n="nav_leaderboard"]', t: '🏆 المتصدرون', d: 'ترتيب الطلاب، ومنه «🌟 قوائم النجوم»: نجوم اليوم والأسبوع والفصل للطباعة.' },
-  { sel: '#btnTour', t: '❓ المساعدة', d: 'يمكنك إعادة هذه الجولة في أي وقت من هذا الزر.' }
+  // ترحيب ونبذة
+  { center: 1, t: '⭐ أهلاً بك في «نجوم مدرستي»', d: 'برنامج يحوّل الحصة إلى منافسة إيجابية: تسجّل الحضور والمشاركة والملاحظات في ثوانٍ، فيجمع الطلاب النجوم، وتحصل أنت والإدارة على تقارير جاهزة.<br><br>في هذه الجولة: نتعرّف على التبويبات، ثم صفحة الحضور بالتفصيل، ثم طريقة احتساب النجوم، وأخيراً الأوامر الصوتية.' },
+  // التبويبات
+  { sel: _tab('attendance'), t: '📋 الحضور', d: 'قلب البرنامج: تسجيل الحضور والتأخر والمشاركة والملاحظات والخصم لكل حصة، ثم الحفظ.' },
+  { sel: _tab('leaderboard'), t: '🏆 المتصدرون', d: 'ترتيب الطلاب مع منصة تتويج للأوائل، ومنافسة بين الصفوف، وفلتر الأسابيع، وقوائم النجوم للطباعة وشهادات التقدير.' },
+  { sel: _tab('classes'), t: '🏫 صفوفي', d: 'إدارة الصفوف والطلاب: الإضافة والتعديل والاستيراد من ملف المدرسة.' },
+  { sel: _tab('report'), t: '📊 التقارير', d: 'تقرير كل طالب: الملخص والترتيب، الخط الزمني، القوة والتحسين، الخطط العلاجية، ونسخة لولي الأمر. ومنها «📅 تقرير اليوم / الأسبوع» لك.' },
+  { sel: _tab('grades'), t: '📝 التقييمات', d: 'إنشاء التقييمات وإدخال الدرجات، وتحويل النقاط إلى درجات.' },
+  { sel: _tab('absence'), t: '📅 سجل الغياب', d: 'سجل الغياب والتأخر لكل طالب حسب التاريخ.' },
+  { sel: _tab('seating'), t: '🪑 الجلوس', d: 'خريطة القاعة: رتّب المقاعد بالسحب، وسجّل الحضور والمشاركة من على الطاولة، واعرضها بملء الشاشة أثناء الحصة.' },
+  { sel: _tab('teacher'), t: '📊 لوحة التحكم', d: 'الإحصائيات (تحسّن أم تراجع لكل صف مع توصيات ذكية ومقارنة الفترات) + حصصي وجدول الإدخالات حسب جدولك.' },
+  // صفحة الحضور
+  { center: 1, page: 'attendance', t: '📋 صفحة الحضور خطوة بخطوة', d: 'الآن نركّز على صفحة الحضور — الصفحة التي ستستخدمها في كل حصة.' },
+  { sel: '#today-bar', t: '📅 حصص اليوم', d: 'حصصك حسب الجدول: 🟢 محفوظة، 🔴 لم تُحفظ. اضغط حصة لتنتقل لصفها ورقمها مباشرة، أو «⚡ حصتي الآن».' },
+  { sel: '#class-tabs-container', t: '🏫 اختيار الصف', d: 'اختر الصف. يبقى نفس الصف محدداً في التقارير والغياب والجلوس.' },
+  { sel: '#period-chips', t: '🔢 رقم الحصة', d: 'اختر رقم الحصة يدوياً قبل الحفظ (حصة واحدة).' },
+  { sel: '[onclick="markAllPresent()"]', t: '⚡ حضور الكل', d: 'الأسرع: «حضور الكل» ثم اضغط فقط على الغائبين والمتأخرين.' },
+  { sel: '.att-btn', t: '✅ الحضور', d: 'اضغط للتبديل: حاضر ← ⏰ متأخر ← غائب.' },
+  { sel: '.part-btn', t: '✋ المشاركة والملاحظات', d: '+1 مشاركة، ➖ خصم نقطة، 📝 ملاحظة إيجابية أو سلبية (مرتبطة ببنود مرصاد).' },
+  { sel: '#btnRandom', t: '🎲 اختيار طالب عشوائي', d: 'يختار طالباً حاضراً ليجيب، ويفضّل من شارك أقل.' },
+  { sel: '#btnSaveSession', t: '💾 حفظ الحصة', d: 'احفظ في نهاية الحصة — تُحسب النجوم وتظهر الحصة 🟢 في شريط اليوم.' },
+  { sel: '#undoBtn', t: '↩️ التراجع', d: 'أخطأت؟ «تراجع» (أو Ctrl+Z) يلغي آخر عملية.', show: true },
+  // النجوم
+  { center: 1, t: '⭐ كيف تُحسب النجوم؟', d: '<div class="tour-pts"><span>✅ حضور حصة محفوظة</span><b>+2</b><span>✋ كل مشاركة</span><b>+1</b><span>🌟 ملاحظة إيجابية</span><b>+ نقاطها</b><span>⚠️ ملاحظة سلبية</span><b>− نقاطها</b><span>➖ خصم</span><b>−1</b><span>📝 درجات التقييمات (عند ربطها)</span><b>+ نقاطها</b></div><div style="font-size:12px;color:var(--text-muted);margin-top:8px">المجموع يحدد الترتيب والمستوى: 🥇 ممتاز 100+ · 🥈 جيد جداً 60+ · 🥉 جيد 30+</div>' },
+  // الأوامر الصوتية
+  { sel: '#vcFab', t: '🌟 «نجوم» — الأوامر الصوتية', d: 'نجمة تسمعك وتتفاعل: نادِها «نجوم» ثم قل الأمر، مثل: «نجوم أحمد غائب وعلي متأخر» · «سجّل 3 نقاط لمروان» · «احفظ الحصة الثانية» · «افتح الإحصائيات». تفرح مع المشاركة وتزعل مع الملاحظات السلبية. اضغط ❓ بجانبها لكل الأوامر.' },
+  { sel: '#btnTour', t: '❓ المساعدة', d: 'أعد هذه الجولة في أي وقت من هذا الزر، وتجد «ℹ️ حول البرنامج» بجانبه. بالتوفيق! ⭐' }
 ];
 let _tourI = 0;
 function startTour() {
@@ -13166,16 +13427,27 @@ function tourShow() {
   let st, el;
   while (_tourI < TOUR_STEPS.length) {
     st = TOUR_STEPS[_tourI];
+    if (st.page && !onAttendancePage()) { _guardBusy = true; try { showPage('attendance', document.querySelector('[data-i18n="nav_attendance"]')); } finally { _guardBusy = false; } }
+    if (st.center) { el = null; break; }
     if (st.show) { const u = document.querySelector(st.sel); if (u && u.style.display === 'none') { u.style.display = 'flex'; u.dataset.tourShown = '1'; } }
     el = document.querySelector(st.sel);
     if (el && el.getClientRects().length && getComputedStyle(el).display !== 'none') break;
     _tourI++;
   }
   if (_tourI >= TOUR_STEPS.length) return tourEnd();
-  el.scrollIntoView({ block: 'center', behavior: 'instant' });
-  const r = el.getBoundingClientRect(), pad = 6;
   let ov = document.getElementById('tour-ov');
   if (!ov) { ov = document.createElement('div'); ov.id = 'tour-ov'; document.body.appendChild(ov); }
+  const nav = `<div style="display:flex;gap:6px;margin-top:12px;justify-content:flex-end">
+        <button class="btn btn-ghost btn-sm" onclick="tourEnd()">إنهاء</button>
+        ${_tourI > 0 ? '<button class="btn btn-ghost btn-sm" onclick="tourGo(-1)">السابق</button>' : ''}
+        <button class="btn btn-primary btn-sm" onclick="tourGo(1)">${_tourI === TOUR_STEPS.length - 1 ? 'تم ✓' : 'التالي'}</button></div>`;
+  if (!el) {   // خطوة وسط الشاشة (ترحيب / شرح)
+    ov.innerHTML = `<div class="tour-dim"></div><div class="tour-box tour-center"><div style="font-size:11px;color:var(--text-muted)">${_tourI + 1} / ${TOUR_STEPS.length}</div>
+      <div style="font-weight:900;font-size:18px;margin:6px 0">${st.t}</div><div style="font-size:14px;line-height:1.9">${st.d}</div>${nav}</div>`;
+    return;
+  }
+  el.scrollIntoView({ block: 'center', behavior: 'instant' });
+  const r = el.getBoundingClientRect(), pad = 6;
   const below = r.bottom + 190 < innerHeight;
   const top = below ? r.bottom + 12 : Math.max(10, r.top - 190);
   const left = Math.min(Math.max(10, r.left + r.width / 2 - 160), innerWidth - 330);
@@ -13513,9 +13785,16 @@ function sxSaveLayout(){
 function sxPrint(){
   const cls=sxCls();
   const t=document.getElementById('sx-print-title');
-  if(t && cls) t.textContent=`مخطط الجلوس الصفي — الصف ${cls.name}`;
+  if(t && cls){ const si=getSchoolInfo(); t.innerHTML=`<img src="school_logo.png" onerror="this.style.visibility='hidden'"><div><div class="pt-s">${sxEsc(si.schoolName||'مدرسة الرازي للبنين')}</div><div class="pt-t">مخطط الجلوس الصفي — الصف ${sxEsc(cls.name)}</div><div class="pt-m">${sxEsc([si.teacher,si.subject].filter(Boolean).join(' · '))} · ${cls.students.length} طالب · ${new Date().toLocaleDateString('ar-AE')}</div></div><img src="moe_logo.png" onerror="this.style.visibility='hidden'">`; }
   document.body.classList.add('sx-printing');
-  setTimeout(()=>{ window.print(); setTimeout(()=>document.body.classList.remove('sx-printing'),600); },120);
+  // ملاءمة الصف لورقة A4 أفقية (281×194 مم تقريباً بعد الهوامش) — 1mm ≈ 3.78px
+  const st=document.getElementById('sx-stage'); if(st){ st.style.zoom=1; }
+  setTimeout(()=>{
+    const r=document.querySelector('.sd-room')||st, W=281*3.78, H=(194-30)*3.78;
+    if(r&&st){ const w=r.scrollWidth+30, h=r.scrollHeight+40; st.style.zoom=Math.min(1.25, W/w, H/h).toFixed(3); }
+    window.print();
+    setTimeout(()=>{ document.body.classList.remove('sx-printing'); if(st) st.style.zoom=''; sxRenderAll(); },600);
+  },150);
 }
 
 /* ---------- الرسم ---------- */
@@ -13596,28 +13875,38 @@ function sxRenderAll(){
   const seated=used.size;
 
   const clsChips=state.classes.map(c=>`<button class="flt-btn ${c.id===cls.id?'flt-btn-on':''}" onclick="sxSetClass(${c.id})">🏫 ${sxEsc(c.name)} <span style="opacity:.7;font-size:11px">(${c.students.length})</span></button>`).join('');
-  const L=[['pairs','👥 ثنائيات'],['single','🧍 فردي'],['g4','مجموعات ٤'],['g5','مجموعات ٥'],['g6','مجموعات ٦']];
-  const chips=L.map(([k,l])=>`<button class="flt-btn ${slot.layout===k?'flt-btn-on':''}" onclick="sxSetLayout('${k}')">${l}</button>`).join('');
-  const layoutLine=`<div class="sx-line"><span class="sx-lbl">🧩 النمط</span>${chips}</div>
-    <div class="sx-line"><span class="sx-lbl">🎛️ التوزيع</span>${SX_METHODS.map(([k,l])=>`<button class="flt-btn ${slot.method===k?'flt-btn-on':''}" onclick="sxBuild('${k}')" title="${k==='homo'?'طلاب بمستويات نقاط متقاربة معاً':k==='mixed'?'كل طاولة/مجموعة فيها مستويات مختلفة (متفوق مع من يحتاج دعماً)':''}">${l}</button>`).join('')}</div>`;
+  const isG=/^g\d+$/.test(slot.layout), gsz=isG?parseInt(slot.layout.slice(1)):4;
+  const layoutLine=`<div class="sx-line sx-main">
+      <span class="sx-lbl">🧩 النمط</span>
+      <button class="flt-btn ${slot.layout==='pairs'?'flt-btn-on':''}" onclick="sxSetLayout('pairs')">👥 ثنائيات</button>
+      <button class="flt-btn ${slot.layout==='single'?'flt-btn-on':''}" onclick="sxSetLayout('single')">🧍 فردي</button>
+      <span class="sx-dd ${isG?'on':''}"><button class="flt-btn ${isG?'flt-btn-on':''}" onclick="sxSetLayout('g'+document.getElementById('sx-gsz').value)">🔵 مجموعات</button>
+        <select id="sx-gsz" onchange="sxSetLayout('g'+this.value)" title="عدد الطلاب في المجموعة">${[3,4,5,6,7,8].map(n=>`<option value="${n}" ${gsz===n?'selected':''}>${n} طلاب</option>`).join('')}</select></span>
+      <span class="sx-sep"></span>
+      <span class="sx-lbl">🎛️ التوزيع</span>
+      <span class="sx-dd on"><select id="sx-method" title="طريقة التوزيع">${SX_METHODS.map(([k,l])=>`<option value="${k}" ${slot.method===k?'selected':''}>${l}</option>`).join('')}</select>
+        <button class="flt-btn flt-btn-on" onclick="sxBuild(document.getElementById('sx-method').value)" title="وزّع الطلاب بالطريقة المختارة">🔁 وزّع</button></span>
+    </div>`;
   host.innerHTML=`
     <div class="sx-line"><span class="sx-lbl">🏫 الصف</span>${clsChips}</div>
     ${layoutLine}
-    <div class="sx-line">
-      <button class="sx-act pri" onclick="sxBuild(sxSlot(sxCls(),SX.type).method)" title="إعادة التوزيع بالطريقة المختارة">🔁 إعادة التوزيع</button>
-      <button class="sx-act" onclick="sxUndo()" ${SX.undo.length?'':'disabled'}>↩️ تراجع</button>
-      <button class="sx-act red" onclick="sxClear()">🗑️ تفريغ</button>
-      <button class="sx-act grn" onclick="sxSaveLayout()">💾 حفظ المخطط</button>
-      <button class="sx-act" onclick="sxPrint()">🖨️ طباعة</button>
-      <button class="sx-act pri" onclick="sxFull(true)" title="عرض القاعة بملء الشاشة أثناء الحصة (Esc للخروج)">⛶ ملء الشاشة</button>
-      <span class="sx-step" title="تصميم القاعة"><button class="${SX.theme==='drawn'?'on':''}" onclick="sxSetTheme('drawn')" style="width:auto;padding:0 8px">✏️ مرسوم</button><button class="${SX.theme!=='drawn'?'on':''}" onclick="sxSetTheme('dark')" style="width:auto;padding:0 8px">🌙 داكن</button></span>
-      <span class="sx-step"><button onclick="sxZoom(-0.1)" title="تصغير">−</button><b id="sx-zoomval" style="min-width:40px">${Math.round(SX.zoom[type]*100)}%</b><button onclick="sxZoom(0.1)" title="تكبير">＋</button></span>
-    </div>
-    <div class="sx-line">
-      <label class="sx-chk"><input type="checkbox" ${SX.excludeAbsent?'checked':''} onchange="sxToggleAbsent(this.checked)"> استبعاد الغائبين عند الخلط</label>
+    <details class="sx-more" ${SX.moreOpen?'open':''} ontoggle="SX.moreOpen=this.open">
+      <summary>⚙️ أدوات أخرى</summary>
+      <div class="sx-line">
+        <button class="sx-act" onclick="sxUndo()" ${SX.undo.length?'':'disabled'}>↩️ تراجع</button>
+        <button class="sx-act red" onclick="sxClear()">🗑️ تفريغ</button>
+        <button class="sx-act grn" onclick="sxSaveLayout()">💾 حفظ المخطط</button>
+        <button class="sx-act" onclick="sxPrint()">🖨️ طباعة A4</button>
+        <span class="sx-step"><button onclick="sxZoom(-0.1)" title="تصغير">−</button><b id="sx-zoomval" style="min-width:40px">${Math.round(SX.zoom[type]*100)}%</b><button onclick="sxZoom(0.1)" title="تكبير">＋</button></span>
+        <label class="sx-chk"><input type="checkbox" ${SX.excludeAbsent?'checked':''} onchange="sxToggleAbsent(this.checked)"> استبعاد الغائبين عند التوزيع</label>
+      </div>
+    </details>
+    <div class="sx-line sx-bottom">
       <button class="sx-act" onclick="sxAllPresent()">✅ حضور الكل</button>
-      <button class="sx-act pri" onclick="sxSaveSession()" title="يثبّت الحضور والمشاركات والخصومات في سجل الحصة">💾 حفظ الحصة</button>
       <span class="sx-sum">📅 ${sxEsc(sessionDate)} · حاضر <b>${present}</b> · غائب <b>${absent}</b> · جالس <b>${seated}</b> / ${cap}</span>
+      <span style="flex:1"></span>
+      <button class="sx-act pri" onclick="sxSaveSession()" title="يثبّت الحضور والمشاركات والخصومات في سجل الحصة">💾 حفظ الحصة</button>
+      <button class="sx-act pri" onclick="sxFull(true)" title="عرض القاعة بملء الشاشة أثناء الحصة (Esc للخروج)">⛶ ملء الشاشة</button>
     </div>
     ${SX.sel&&SX.sel.k==='seat'?`<div class="sx-swapbar">🔄 تم اختيار <b>${sxEsc((sxStu(slot.seats[SX.sel.i]&&slot.seats[SX.sel.i].id)||{name:''}).name)}</b> — اضغط 🔄 على الطالب الثاني (أو مقعداً فارغاً) للتبديل</div>`:''}
     <div class="sx-hint">لتبديل طالبين: اضغط 🔄 على بطاقة الأول ثم 🔄 على بطاقة الثاني (أو اسحب وأفلت). ✋ مشاركة · ➖ خصم (أرقام اليوم) · ✅ حضور · 📝 ملاحظة · ⭐ مجموع النقاط. تُحفظ تغييرات المخطط تلقائياً لكل صف ولكل نوع مكان.</div>`;
@@ -13649,7 +13938,7 @@ function sxInit(){ SX.sel=null; sxRenderAll(); }
    - قاعة مرسومة: جدران، سبورة خشبية، طاولة المعلم، الباب، طاولات خشبية مع بطاقة اسم وكرسي
    - أزرار صغيرة على طاولة كل طالب: حضور · مشاركة · خصم · ملاحظة
    - وضع ملء الشاشة للعرض أثناء الحصة */
-SX.theme = (() => { try { return localStorage.getItem('nj_sx_theme') || 'drawn'; } catch (e) { return 'drawn'; } })();
+SX.theme = 'drawn';   // التصميم الداكن أُلغي
 function sxSetTheme(t) { SX.theme = t; try { localStorage.setItem('nj_sx_theme', t); } catch (e) {} sxRenderAll(); }
 
 /* الاسم المختصر: الأول + الثاني ، والأخير في سطر ثانٍ (مثل التخطيط الصفي) */
@@ -13740,8 +14029,7 @@ document.addEventListener('fullscreenchange', () => { if (!document.fullscreenEl
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('sx-fs')) sxFull(false); });
 function sxFsBar(cls) {
   const present = cls.students.filter(s => s._todayAtt === 'present').length, absent = cls.students.filter(s => s._todayAtt === 'absent').length;
-  const tabs = state.classes.map(c => `<button class="${c.id === cls.id ? 'on' : ''}" onclick="sxSetClass(${c.id})">${sxEsc(c.name)}</button>`).join('');
-  return `<div class="sd-fsbar"><b class="sd-fs-t">🪑 ${sxEsc(cls.name)}</b><span class="sd-fs-c">${tabs}</span>
+  return `<div class="sd-fsbar"><b class="sd-fs-t">🪑 الصف ${sxEsc(cls.name)}</b>
     <span class="sd-fs-s">📅 ${sxEsc(sessionDate)} · ✅ ${present} · ❌ ${absent}</span><span style="flex:1"></span>
     <button onclick="sxAllPresent()">✅ حضور الكل</button><button onclick="sxSaveSession()">💾 حفظ الحصة</button>
     <button onclick="sxZoom(-0.1)">−</button><button onclick="sxZoom(0.1)">＋</button><button class="x" onclick="sxFull(false)">✕ خروج</button></div>`;

@@ -446,21 +446,15 @@ tbody td{padding:9px 13px;font-size:.9rem;vertical-align:middle;}
 
   <!-- IMPORT -->
   <div class="card">
-    <div class="card-title">استيراد بيانات الطلاب</div>
+    <div class="card-title">بيانات الطلاب من بوابة الرازي</div>
     <div class="src-bar" id="srcBar">
       <div id="sharedDataStatus" class="src-st">⏳ جارٍ قراءة ملف بيانات المدرسة…</div>
       <div class="src-btns">
         <button class="qmsg-btn" id="btnPullShared" style="border-color:var(--green);color:var(--dark)">🔄 تحديث من بيانات المدرسة</button>
-        <button class="qmsg-btn" onclick="document.getElementById('xlsxInput').click()">📗 اختيار ملف Excel</button>
       </div>
     </div>
-    <input type="file" id="xlsxInput" accept=".xlsx,.xls" style="display:none">
-    <div class="drop-zone" id="dropZone" onclick="document.getElementById('fileInput').click()">
-      <div class="ico">📂</div>
-      <p><strong>أو استيراد يدوي: اسحب ملف CSV هنا</strong> أو انقر للاختيار</p>
-      <p style="margin-top:4px;font-size:.78rem;">الأعمدة: <strong>الصف ، الاسم ، رقم الواتساب</strong></p>
-    </div>
-    <input type="file" id="fileInput" accept=".csv">
+
+
   </div>
 
   <!-- MESSAGE -->
@@ -508,7 +502,7 @@ tbody td{padding:9px 13px;font-size:.9rem;vertical-align:middle;}
 
   <div class="empty" id="empty">
     <div class="ico">📋</div>
-    <p>ارفع ملف CSV أو أضف طلاباً يدوياً</p>
+    <p>يقرأ البرنامج الطلاب وأرقام التواصل من ملف «بيانات المدرسة» المربوط في بوابة الرازي</p>
     <br>
     <button class="tbtn tbtn-add" onclick="initEmpty()">➕ إضافة طالب يدوياً</button>
   </div>
@@ -570,29 +564,6 @@ var quickMsgs = [
     grid.appendChild(b);
   });
 })();
-
-/* ===== FILE IMPORT ===== */
-var dz = document.getElementById('dropZone');
-dz.addEventListener('dragover', function(e){ e.preventDefault(); dz.classList.add('over'); });
-dz.addEventListener('dragleave', function(){ dz.classList.remove('over'); });
-dz.addEventListener('drop', function(e){ e.preventDefault(); dz.classList.remove('over'); if(e.dataTransfer.files[0]) parseFile(e.dataTransfer.files[0]); });
-document.getElementById('fileInput').addEventListener('change', function(e){ if(e.target.files[0]) parseFile(e.target.files[0]); });
-
-function parseFile(file){
-  var reader = new FileReader();
-  reader.onload = function(e){
-    var lines = e.target.result.trim().split('\n');
-    students = [];
-    var start = isNaN(lines[0].split(',')[0].trim()) ? 1 : 0;
-    for(var i=start;i<lines.length;i++){
-      var c = lines[i].split(',').map(function(x){ return x.trim().replace(/^"|"$/g,''); });
-      if(c.length>=3 && c[2]) students.push({cls:c[0]||'—',name:c[1]||'—',phone:c[2]});
-    }
-    afterLoad();
-    dz.innerHTML = '<div class="ico">✅</div><p><strong>'+students.length+' طالب</strong> تم التحميل بنجاح</p>';
-  };
-  reader.readAsText(file,'UTF-8');
-}
 
 function afterLoad(){
   activeLetter=''; activeClass='';
@@ -827,7 +798,6 @@ function useWorkbook(wb, fname, modified, how){
   var acct = '';
   var when = modified ? new Date(modified).toLocaleString('ar-AE', {dateStyle:'medium', timeStyle:'short'}) : '';
   setSharedStatus('📗 ' + how + ': <b>' + esc(fname) + '</b><br><small>' + Object.keys(classes).length + ' شعبة · ' + students.length + ' طالب برقم تواصل' + (r.all > students.length ? ' (من ' + r.all + ')' : '') + acct + (when ? ' · آخر تعديل ' + when : '') + '</small>');
-  dz.innerHTML = '<div class="ico">✅</div><p><strong>' + students.length + ' طالب</strong> من بيانات المدرسة — يمكنك أيضاً استيراد ملف CSV يدوياً بالسحب هنا</p>';
   return true;
 }
 async function pullSharedStudents(interactive){
@@ -835,7 +805,7 @@ async function pullSharedStudents(interactive){
   try{
     var f = await FL.findCentral(!!interactive);
     if(!f){
-      setSharedStatus(interactive ? '⚠️ لا يوجد مجلد «بيانات المدرسة» مربوط — اربطه من بوابة الرازي (🔗 ربط المجلدات) أو اختر ملف Excel يدوياً.'
+      setSharedStatus(interactive ? '⚠️ لا يوجد مجلد «بيانات المدرسة» مربوط — اربطه من بوابة الرازي (🔗 ربط المجلدات) '
                                   : 'ℹ️ اضغط «🔄 تحديث من بيانات المدرسة» للسماح بقراءة الملف المربوط في بوابة الرازي.', true);
       return;
     }
@@ -848,11 +818,6 @@ function setSharedStatus(msg, warn){
   var bar = document.getElementById('srcBar'); if(bar) bar.classList.toggle('warn', !!warn);
 }
 document.getElementById('btnPullShared').addEventListener('click', function(){ pullSharedStudents(true); });
-document.getElementById('xlsxInput').addEventListener('change', function(e){
-  var f = e.target.files[0]; if(!f) return; e.target.value = '';
-  f.arrayBuffer().then(function(buf){ useWorkbook(XLSX.read(buf, {type:'array'}), f.name, f.lastModified, 'ملف مختار يدوياً'); })
-    .catch(function(err){ setSharedStatus('⚠️ تعذّرت قراءة الملف: ' + esc(err.message || err), true); });
-});
 pullSharedStudents(false);
 </script>
 </body>
