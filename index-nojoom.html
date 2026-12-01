@@ -23,13 +23,13 @@
 body.light-mode {
   --bg: #dde3ed;
   --surface: #ffffff;
-  --surface2: #bfcad8;
+  --surface2: #d6deea;
   --accent: #b45309;
   --text: #0f172a;
   --text-muted: #334155;
   --border-color: #94a3b8;
   --shadow: 0 4px 12px rgba(0,0,0,0.15);
-  --present: #0d9488;
+  --present: #0f766e;
   --absent: #dc2626;
 }
 body.light-mode .tab-btn { color: #334155 !important; }
@@ -1211,8 +1211,15 @@ body.light-mode .si-bar.si-avg i{background:#64748b!important}
 .lb-pod-1 .lb-pod-av{background:radial-gradient(circle at 35% 30%,#d9a21c,#a87400)!important;box-shadow:inset 0 2px 5px rgba(255,255,255,.4),inset 0 -4px 8px rgba(0,0,0,.25),0 0 22px rgba(247,201,72,.55)!important}
 .lb-pod-3 .lb-pod-av{background:radial-gradient(circle at 35% 30%,#c97a43,#8a4a1c)!important}
 .lb-pod-av .rk-star{filter:none}
-.note-cert-btn{position:absolute;left:10px;top:50%;transform:translateY(-50%);width:50px;height:50px;border-radius:12px;font-size:26px;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0;border:1.5px solid rgba(200,150,12,.6)!important;background:linear-gradient(135deg,rgba(247,201,72,.25),rgba(200,150,12,.12))!important;box-shadow:0 2px 8px rgba(0,0,0,.2)}
-.note-cert-btn:hover{transform:translateY(-50%) scale(1.07)}
+.note-cert-btn{position:absolute;left:8px;top:8px;width:30px;height:30px;border-radius:9px;font-size:16px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0;border:1.5px solid rgba(200,150,12,.6)!important;background:linear-gradient(135deg,rgba(247,201,72,.25),rgba(200,150,12,.12))!important;box-shadow:0 1px 4px rgba(0,0,0,.18);transition:transform .15s}
+.note-cert-btn:hover{transform:scale(1.1)}
+.npt-row{display:flex;gap:5px;flex-wrap:nowrap;align-items:center;overflow-x:auto}
+.npt-row>button{flex:0 0 auto}
+.npt-row>button[id^=npt-add-],.npt-row>button[id^=npt-sub-]{width:34px!important;height:34px!important}
+.npt-row>button[id^=npt-none]{padding:6px 10px!important;white-space:nowrap}
+.note-acts{flex-wrap:nowrap!important;gap:6px!important}
+.note-acts>.btn{white-space:nowrap;padding-inline:10px;font-size:13px;min-width:0}
+.note-acts>.btn-primary{flex:1 1 auto}
 /* ===== كل النوافذ المنبثقة: لا تتجاوز ارتفاع الصفحة ولا تلتصق بحدودها ===== */
 .modal-overlay{padding:24px 18px!important;align-items:center!important}
 .modal-overlay .modal{max-height:calc(100vh - 48px)!important;max-height:calc(100dvh - 48px)!important;overflow-y:auto!important;overscroll-behavior:contain;box-sizing:border-box;margin:auto}
@@ -1293,13 +1300,16 @@ body.light-mode .p2g-seg button.on{background:#d97706;color:#fff}
 .p2g-wh{grid-column:1/-1;display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:4px}.p2g-wh span{font-size:12px;color:var(--text-muted)}.p2g-wh button{margin-inline-start:auto}
 .p2g-wr{display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:1px dashed rgba(128,128,128,.2);padding:3px 0}
 .p2g-wr small{color:var(--text-muted)}.p2g-wr input{width:64px!important;padding:4px 6px!important;text-align:center}
-.p2g-dual{position:relative;flex:1;min-width:220px;height:30px}
-.p2g-dual::before{content:'';position:absolute;inset:13px 0;height:5px;border-radius:5px;background:rgba(128,128,128,.3)}
-.p2g-fill{position:absolute;top:13px;height:5px;border-radius:5px;background:var(--accent)}
-.p2g-dual input[type=range]{position:absolute;inset:0;width:100%;margin:0;background:none;pointer-events:none;-webkit-appearance:none;appearance:none;height:30px;direction:rtl}
-.p2g-dual input[type=range]::-webkit-slider-thumb{pointer-events:auto;-webkit-appearance:none;width:20px;height:20px;border-radius:50%;background:#fff;border:3px solid var(--accent);cursor:pointer;box-shadow:0 1px 4px rgba(0,0,0,.4);position:relative;z-index:2}
-.p2g-dual input[type=range]::-moz-range-thumb{pointer-events:auto;width:16px;height:16px;border-radius:50%;background:#fff;border:3px solid var(--accent);cursor:pointer}
-.p2g-dual input[type=range]::-webkit-slider-runnable-track{background:none}
+.p2g-rbox{width:min(300px,100%);flex:0 1 300px;padding:2px 0}
+.p2g-dual{position:relative;width:100%;height:24px}
+.p2g-dual::before{content:'';position:absolute;left:9px;right:9px;top:10px;height:4px;border-radius:4px;background:rgba(128,128,128,.3)}
+.p2g-fill{position:absolute;top:10px;height:4px;border-radius:4px;background:var(--accent)}
+.p2g-dual input[type=range]{position:absolute;inset:0;width:100%;margin:0;padding:0;background:none;pointer-events:none;-webkit-appearance:none;appearance:none;height:24px;direction:rtl}
+.p2g-dual input[type=range]::-webkit-slider-thumb{pointer-events:auto;-webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:#fff;border:3px solid var(--accent);cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.35)}
+.p2g-dual input[type=range]::-moz-range-thumb{pointer-events:auto;box-sizing:border-box;width:18px;height:18px;border-radius:50%;background:#fff;border:3px solid var(--accent);cursor:pointer}
+.p2g-dual input[type=range]::-webkit-slider-runnable-track{background:none;height:24px;display:flex;align-items:center}
+.p2g-dual input[type=range]::-moz-range-track{background:none}
+.p2g-ticks{display:flex;justify-content:space-between;direction:rtl;font-size:10px;color:var(--text-muted);padding:0 3px}
 .p2g-rv b{color:var(--accent);font-size:16px}
 .p2g-adv{border:1px solid rgba(128,128,128,.25);border-radius:12px;padding:6px 12px}
 .p2g-adv summary{cursor:pointer;font-weight:800;padding:3px 0}
@@ -1332,6 +1342,48 @@ body.light-mode .tv-grid .ts-g th,body.light-mode .tv-grid .ts-g td{border-color
 body.light-mode .tv-grid .ts-g tr:first-child th,body.light-mode .tv-grid .ts-g tr>th:first-child{background:#1e3a5f;color:#fff}
 body.light-mode .tv-grid .ts-g tr>th:first-child{color:#fde68a}
 body.light-mode .tv-grid .ts-ok{background:#ecfdf5;border-color:#86efac;border-inline-start-color:#16a34a;color:#14532d}
+
+.lj-row{display:flex;flex-wrap:wrap;gap:4px 14px;justify-content:flex-end;align-items:center;direction:rtl}
+.lj-row>span:empty{display:none}
+
+.rl-acts{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-inline-start:auto}
+.rl-lbl{font-size:12px;font-weight:700;color:var(--text-muted);flex-shrink:0}
+#report-letter-filter:empty{display:none}
+.rep-more{display:block;margin:10px auto 0;font-family:inherit;font-weight:800;font-size:13px;padding:8px 22px;border-radius:999px;border:1px solid var(--accent);background:rgba(247,201,72,.1);color:var(--accent);cursor:pointer}
+.rep-more:hover{background:rgba(247,201,72,.2)}
+body.light-mode .rep-more{color:#92400e;border-color:#d97706;background:#fef3c7}
+
+/* ===== مراجعة التباين (02/12) ===== */
+/* الأفاتار: حرف داكن على البنفسجي الفاتح */
+.student-avatar{color:#1e1b4b}
+/* زر النجاح: أخضر أغمق ليقرأ النص الأبيض */
+.btn-success{background:linear-gradient(135deg,#1e8449,#239b56)!important;color:#fff!important}
+/* المقعد: أرقام الصفوف والتسميات */
+.sd-back{color:#b9a27a}.sd-legend{color:#a8987c}
+body.light-mode .sd-rowno{color:#7c5a2a}body.light-mode .sd-back,body.light-mode .sd-legend{color:#5c4a2e}
+/* شريط الحالة أسفل التبويبات (رأس الصفحة داكن في الوضعين) */
+.lj-row span,#linkJsonStatus,#taStatus{color:#c9cfe3!important}
+/* الوضع الفاتح: نص أبيض على الأزرار المفعّلة (الكهرماني الغامق) */
+body.light-mode .flt-btn.flt-btn-on{background:linear-gradient(135deg,#d97706,#b45309)!important;color:#fff!important}
+body.light-mode :is(.lb-mode,.sx-step,.tv-seg,.dr-mode,.ta-pp,.rv-cls,.p2g-seg) button.on,
+body.light-mode .wk-b.on,body.light-mode .btn-chip.btn-primary,body.light-mode .date-nav-btn.today,
+body.light-mode .tab-btn.active,body.light-mode .multi-btn.on{color:#fff!important}
+body.light-mode .tab-btn.active{background:linear-gradient(135deg,#d97706,#b45309)!important}
+body.light-mode .wk-b.on{background:#b45309!important}
+body.light-mode .date-nav-btn.today{background:#b45309!important}
+/* الوضع الفاتح: ألوان الدرجات والنسب أغمق قليلاً */
+body.light-mode [style*="color:#ff9f43"],body.light-mode [style*="color: rgb(255, 159, 67)"]{color:#c2410c!important}
+body.light-mode [style*="color:#4ecdc4"],body.light-mode [style*="color:#a29bfe"],body.light-mode [style*="color:#f7c948"],body.light-mode [style*="color:#ff7a7a"]{filter:brightness(.62) saturate(1.3)}
+body.light-mode .mc-present,body.light-mode .gl-v.hi,body.light-mode .st2-d.up,body.light-mode .sx-act.grn{color:#0f766e!important}
+body.light-mode .att-pre{color:#475569!important}
+body.light-mode .rep-sep,body.light-mode .student-meta .sep{color:#94a3b8}
+body.light-mode .si-chip.part,body.light-mode [style*="color:#a29bfe"]{color:#5b21b6!important;filter:none}
+body.light-mode .si-chip.warn{color:#92400e!important}
+body.light-mode .si-chip.bad,body.light-mode .si-v{color:#b91c1c!important}
+body.light-mode .si-chip.ok{color:#0f5f58!important}
+body.light-mode [style*="color:#4ecdc4"]{color:#0f766e!important;filter:none}
+body.light-mode [style*="color:#f7c948"]{color:#92400e!important;filter:none}
+body.light-mode [style*="color:#ff7a7a"],body.light-mode [style*="color:#ff6b6b"]{color:#b91c1c!important;filter:none}
 
 </style>
 </head>
@@ -1396,8 +1448,7 @@ body.light-mode .tv-grid .ts-ok{background:#ecfdf5;border-color:#86efac;border-i
         <button class="tab-btn" onclick="showPage('seating',this)">🪑 الجلوس</button>
         <button class="tab-btn" onclick="showPage('teacher',this)">📊 لوحة التحكم</button>
       </div>
-      <span id="linkJsonStatus" style="font-size:10px;color:var(--text-muted);text-align:left;white-space:normal;min-height:12px"></span>
-      <span id="taStatus" style="font-size:10px;color:var(--text-muted);text-align:left;white-space:normal;font-weight:700"></span>
+      <div class="lj-row"><span id="linkJsonStatus" style="font-size:10px;color:var(--text-muted);white-space:normal;min-height:12px"></span><span id="taStatus" style="font-size:10px;color:var(--text-muted);white-space:normal"></span></div>
     </div>
   </div>
 </div>
@@ -1502,28 +1553,26 @@ body.light-mode .tv-grid .ts-ok{background:#ecfdf5;border-color:#86efac;border-i
     <button data-rp="grades" onclick="rpSub('grades')">📊 سجل الدرجات</button>
   </div>
   <div id="rp-sum" class="rp-pane">
-  <div class="card mb-4">
+  <div class="card mb-4 rl-head">
     <div class="card-header">
       <div class="card-title">📊 تقارير الطلاب</div>
-      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+      <div class="rl-acts">
         <button class="btn btn-primary btn-sm" onclick="openDailyReport()" title="مراجعة ما أُدخل في يوم: الحصص، الغياب، المشاركات، الملاحظات — مع إمكانية التراجع">📋 مراجعة اليوم</button>
         <button onclick="openPointsToGrades()" class="btn btn-ghost btn-sm" title="تحويل النقاط أو الدرجات إلى درجة من 100">📝 النقاط ← درجات</button>
-        <div id="report-class-filter" style="display:flex;gap:7px;flex-wrap:wrap"></div>
-
       </div>
     </div>
+    <div class="rl-filters">
+      <div id="report-class-filter" class="rl-cls"></div>
+      <!-- فلتر الأسابيع في التقارير -->
+      <div id="rep-week-bar" class="rl-row">
+        <span class="rl-lbl">📅 الأسابيع:</span>
+        <div id="rep-week-buttons" style="display:flex;gap:6px;flex-wrap:wrap;flex:1;align-items:center"></div>
+        <button id="rep-multi-btn" class="multi-btn flt-btn" onclick="toggleRepMultiWeek()">تحديد متعدد</button>
+        <button class="rep-dl" onclick="exportReportExcel()" title="تنزيل بيانات التقرير (Excel) للفترة المفلترة"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/></svg></button>
+      </div>
+      <div id="report-letter-filter" class="rl-row"></div>
+    </div>
   </div>
-  <!-- فلتر الأسابيع في التقارير -->
-  <div id="rep-week-bar" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;min-height:34px">
-    <span style="font-size:12px;color:var(--text-muted);font-weight:600;flex-shrink:0">📅</span>
-    <div id="rep-week-buttons" style="display:flex;gap:6px;flex-wrap:wrap;flex:1"></div>
-    <button id="rep-multi-btn" class="multi-btn" onclick="toggleRepMultiWeek()"
-      style="font-size:11px;padding:3px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.15);background:rgba(255,255,255,0.06);color:var(--text-muted);cursor:pointer;font-family:Tajawal,sans-serif;font-weight:700;flex-shrink:0">
-      تحديد متعدد
-    </button>
-    <button class="rep-dl" onclick="exportReportExcel()" title="تنزيل بيانات التقرير (Excel) للفترة المفلترة"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/></svg></button>
-  </div>
-  <div id="report-letter-filter" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;align-items:center"></div>
   <div id="report-students-list" style="margin-bottom:18px"></div>
   <div id="report-detail-box"></div>
   </div>
@@ -4407,12 +4456,15 @@ function taApply() {
 // حالة ملف حضور اليوم في شريط الربط
 function taBar() {
   const el = document.getElementById('taStatus'); if (!el) return;
-  const t = d => d.toLocaleTimeString('ar', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-  const M = { ok: TA.lastWrite ? `✅ آخر تحديث ${t(TA.lastWrite)}` : TA.lastRead ? `✅ متصل (قراءة ${t(TA.lastRead)})` : '✅ متصل',
-    missing: '⚠️ الملف غير موجود — ضع today_attendance.json بجانب «بيانات المدرسة»', readonly: '⚠️ لا توجد صلاحية كتابة على الملف',
-    nofolder: '⚠️ مجلد «بيانات المدرسة» غير مربوط', error: '⚠️ تعذّر الوصول للملف' };
-  el.textContent = '⚡ حضور اليوم: ' + (M[TA.state] || 'جارٍ الفحص…');
-  el.style.color = TA.state === 'ok' ? 'var(--present)' : TA.state ? 'var(--absent)' : 'var(--text-muted)';
+  const t = d => d.toLocaleTimeString('ar');
+  const F = 'today_attendance.json';
+  let txt;
+  if (TA.state === 'ok') txt = '🔗 ' + F + ' ✔️' + (TA.lastWrite ? ' — آخر كتابة ' + t(TA.lastWrite) : TA.lastRead ? ' — آخر قراءة ' + t(TA.lastRead) : '');
+  else if (TA.state === 'readonly') txt = '🔗 ' + F + ' — قراءة فقط';
+  else if (TA.state) txt = '🔗 ' + F + ' — غير مرتبط';
+  else txt = '🔗 ' + F + ' — جارٍ الفحص…';
+  el.textContent = txt;
+  el.title = ({missing:'ضع today_attendance.json بجانب ملف بيانات المدرسة', nofolder:'مجلد بيانات المدرسة غير مربوط', error:'تعذّر الوصول للملف', readonly:'لا توجد صلاحية كتابة'})[TA.state] || '';
 }
 setTimeout(() => { try { taLoad(true); } catch (e) {} }, 2500);
 
@@ -4610,11 +4662,14 @@ function renderReportClassFilter() {
   const c = document.getElementById('report-class-filter');
   if (!c) return;
   repClassList();
-  c.innerHTML = state.classes.map(cls => `<button class="flt-btn ${repClasses.has(cls.id) ? 'flt-btn-on' : ''}" onclick="toggleReportClass(${cls.id})">${cls.name}</button>`).join('');
+  const all = state.classes.length > 1 && repClasses.size === state.classes.length;
+  c.innerHTML = `<span class="rl-lbl">🏫 الصفوف:</span>` + (state.classes.length > 1 ? `<button class="flt-btn ${all ? 'flt-btn-on' : ''}" onclick="setReportAll()">الكل</button>` : '') + state.classes.map(cls => `<button class="flt-btn ${repClasses.has(cls.id) && !all ? 'flt-btn-on' : ''}" onclick="toggleReportClass(${cls.id})">${cls.name}</button>`).join('');
 }
-function _repReset() { reportActiveStudent = null; _reportLetterFilter = 'all'; renderReportClassFilter(); renderReportStudentsList(); document.getElementById('report-detail-box').innerHTML = ''; }
+var repShowAll = false;
+function _repReset() { repShowAll = false; reportActiveStudent = null; _reportLetterFilter = 'all'; renderReportClassFilter(); renderReportStudentsList(); document.getElementById('report-detail-box').innerHTML = ''; }
 function setReportAll() { repClasses = new Set(state.classes.map(c => c.id)); _repReset(); }
 function toggleReportClass(id) {
+  if (state.classes.length > 1 && repClasses.size === state.classes.length) repClasses = new Set();   // من «الكل» إلى شعبة واحدة
   if (repClasses.has(id)) { if (repClasses.size > 1) repClasses.delete(id); } else repClasses.add(id);   // شعبة واحدة على الأقل (بلا «الكل»)
   if (repClasses.size === 1) { reportActiveClass = [...repClasses][0]; state.activeClass = reportActiveClass; }
   _repReset();
@@ -4719,10 +4774,11 @@ function renderReportStudentsList() {
   const sep = ' <span style="color:rgba(128,128,128,0.35)">|</span> ';
   const assessOf = {}; classes.forEach(c => assessOf[c.id] = (state.assessments || []).filter(a => (a.classIds || []).includes(c.id)));
 
+  const _repAll = state.classes.length > 1 && classes.length === state.classes.length, _repCut = _repAll && !repShowAll && rows.length > 30;
   list.innerHTML = `<div class="rep-sort"><span>ترتيب حسب:</span><select class="input select rep-sort-sel" onchange="repSortRev=false;repSort=this.value;renderReportStudentsList()">${Object.entries(SORTS).map(([k, [l]]) => `<option value="${k}" ${repSort === k ? 'selected' : ''}>${l}</option>`).join('')}</select><button class="flt-btn" onclick="setRepSort(repSort)" title="عكس الترتيب">${repSortRev ? '▲ تصاعدي' : '▼ تنازلي'}</button>
       <span class="rep-count">${rows.length} طالب${multi ? ' · ' + classes.length + ' شعب' : ''}</span></div>
     <div class="card"><div style="padding:4px 0">` +
-    rows.map((r, i) => {
+    (_repCut ? rows.slice(0, 30) : rows).map((r, i) => {
       const s = r.s, isActive = s.id === reportActiveStudent;
       const pctColor = r.pct >= 75 ? 'var(--present)' : r.pct > 0 ? '#ff9f43' : 'var(--absent)';
       const ptsPct = Math.min(100, Math.round((r.pts / maxPts) * 100));
@@ -4751,7 +4807,7 @@ function renderReportStudentsList() {
           <div style="width:50px;background:rgba(255,255,255,0.08);border-radius:6px;height:5px;overflow:hidden"><div style="width:${r.pct}%;height:100%;background:${pctColor};border-radius:6px"></div></div>
         </div>
       </div>`;
-    }).join('') + `</div></div>`;
+    }).join('') + `</div></div>` + (_repAll && rows.length > 30 ? `<button class="rep-more" onclick="repShowAll=!repShowAll;renderReportStudentsList()">${_repCut ? `⬇️ إظهار الكل (${rows.length} طالب)` : '⬆️ إظهار أول 30 فقط'}</button>` : '');
   renderReportLetterFilter();
   renderRepWeekButtons();
   setTimeout(applyReportLetterFilter, 10);
@@ -5815,7 +5871,7 @@ function openPointsToGrades() {
       ${c.basis === 'grades' ? `<div class="p2g-w"><div class="p2g-wh"><b>⚖️ الأوزان (من 100)</b><span id="p2g-wsum"></span><button class="btn btn-ghost btn-sm" onclick="PG_CFG.weights=p2gDefaultWeights(PG_CFG);openPointsToGrades()">↺ توزيع تلقائي</button></div>
         ${p2gWeightItems(c).map(x => `<label class="p2g-wr"><span>${x.l}</span><input type="number" min="0" max="100" class="input p2g-wi" data-k="${x.k}" value="${+(c.weights[x.k] || 0)}" oninput="p2gRead()"></label>`).join('')}</div>` : ''}
       <div class="p2g-row p2g-rng"><b>النطاق:</b>
-        <div class="p2g-dual"><input type="range" min="0" max="100" step="1" id="p2g-min" value="${c.min}" oninput="p2gRange('min')"><input type="range" min="0" max="100" step="1" id="p2g-max" value="${c.max}" oninput="p2gRange('max')"><div class="p2g-fill" id="p2g-fill"></div></div>
+        <div class="p2g-rbox"><div class="p2g-dual"><div class="p2g-fill" id="p2g-fill"></div><input type="range" min="50" max="100" step="1" id="p2g-min" value="${Math.max(50, c.min)}" oninput="p2gRange('min')"><input type="range" min="50" max="100" step="1" id="p2g-max" value="${Math.max(50, c.max)}" oninput="p2gRange('max')"></div><div class="p2g-ticks"><span>50</span><span>60</span><span>70</span><span>80</span><span>90</span><span>100</span></div></div>
         <span class="p2g-rv">أقل طالب <b id="p2g-minv">${c.min}</b> — أعلى طالب <b id="p2g-maxv">${c.max}</b></span></div>
       <details class="p2g-adv" ${c.useK || c.useMean ? 'open' : ''}><summary>⚙️ خيارات إضافية (على الأقل · متوسط الدرجات)</summary>
         <div class="p2g-row"><label><input type="checkbox" id="p2g-usek" ${c.useK ? 'checked' : ''} onchange="p2gRead()"> على الأقل</label> ${inp('p2g-k', c.k, 54)} طلاب درجتهم ${inp('p2g-t', c.t, 60)} فأكثر</div>
@@ -5838,7 +5894,7 @@ function p2gRange(which) {
   let lo = +a.value, hi = +b.value;
   if (lo > hi) { if (which === 'min') b.value = hi = lo; else a.value = lo = hi; }
   document.getElementById('p2g-minv').textContent = lo; document.getElementById('p2g-maxv').textContent = hi;
-  const f = document.getElementById('p2g-fill'); if (f) { f.style.right = lo + '%'; f.style.width = (hi - lo) + '%'; }
+  const f = document.getElementById('p2g-fill'); if (f) { const P = v => (v - 50) / 50; f.style.right = `calc(9px + ${P(lo)} * (100% - 18px))`; f.style.width = `calc(${P(hi) - P(lo)} * (100% - 18px))`; }
   if (which) p2gRead();
 }
 function p2gWSum() {
@@ -6355,11 +6411,14 @@ function rpSub(k) {
 const _rlEsc = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const _rlName = n => String(n || '').replace(/\s*\([^()]*\)\s*$/, '');
 const _rlD = d => { d = _isoOf(d); return d ? d.slice(8, 10) + '/' + d.slice(5, 7) : ''; };
-// شعب مختارة (بلا «الكل»): تبقى شعبة واحدة على الأقل
+// شعب مختارة مع «الكل»: تبقى شعبة واحدة على الأقل
 function _rlClsChips(set, fn) {
-  return `<div class="rl-cls"><span>🏫 الصفوف:</span>${state.classes.map(c => `<button class="flt-btn ${set.has(c.id) ? 'flt-btn-on' : ''}" onclick="${fn}(${c.id})">${_rlEsc(c.name)}</button>`).join('')}</div>`;
+  const all = state.classes.length > 1 && set.size === state.classes.length;
+  return `<div class="rl-cls"><span>🏫 الصفوف:</span>${state.classes.length > 1 ? `<button class="flt-btn ${all ? 'flt-btn-on' : ''}" onclick="${fn}('all')">الكل</button>` : ''}${state.classes.map(c => `<button class="flt-btn ${set.has(c.id) && !all ? 'flt-btn-on' : ''}" onclick="${fn}(${c.id})">${_rlEsc(c.name)}</button>`).join('')}</div>`;
 }
-function _rlToggle(set, id) { if (set.has(id)) { if (set.size > 1) set.delete(id); } else set.add(id); }
+function _rlToggle(set, id) {
+  if (id === 'all') { state.classes.forEach(c => set.add(c.id)); return; }
+  if (state.classes.length > 1 && set.size === state.classes.length) set.clear(); if (set.has(id)) { if (set.size > 1) set.delete(id); } else set.add(id); }
 function _rlInit(set) { if (!set.size) { const id = state.activeClass && state.classes.some(c => c.id === state.activeClass) ? state.activeClass : state.classes[0]?.id; if (id != null) set.add(id); } [...set].forEach(id => { if (!state.classes.some(c => c.id === id)) set.delete(id); }); }
 
 /* ===================== 📝 سجل الملاحظات ===================== */
@@ -6578,8 +6637,8 @@ const STARS = (() => {
       const cols = pg.length <= 2 ? 2 : pg.length <= 6 ? 2 : 3;
       return `<div class="grid c${cols} ${pg.length > 6 ? 'dense' : ''}">${pg.map(g => `<div class="g"><h3>${esc(g.title)}</h3>${rowsHTML(g.rows)}</div>`).join('')}</div>`;
     };
-    const sigT = o.teacher ? `<div class="sig"><span>المعلم / المعلمة</span><i></i><b>${esc(o.teacher)}</b></div>` : '<div></div>';
-    const sigP = `<div class="sig"><span>مدير/ة المدرسة</span><i></i>${o.principal ? `<b>${esc(o.principal)}</b>` : ''}</div>`;
+    const sigT = `<div class="sig"><span>المعلم / المعلمة</span><i></i><b>${o.teacher ? esc(o.teacher) : '&nbsp;'}</b></div>`;
+    const sigP = `<div class="sig"><span>مدير/ة المدرسة</span><i></i><b>${o.principal ? esc(o.principal) : '&nbsp;'}</b></div>`;
     const foot = `<footer class="pf">${sigT}<div class="brand">🌟 منصة «نجوم مدرستي» — نفتخر بكم 🌟</div>${sigP}</footer>`;
     const w = window.open('', '_blank');
     if (!w) { alert('اسمح بالنوافذ المنبثقة للطباعة'); return; }
@@ -6590,15 +6649,15 @@ const STARS = (() => {
 body{margin:0;font-family:Tajawal,Tahoma,sans-serif;color:${T.d};background:#e9e9ef;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .bar{position:sticky;top:0;z-index:9;display:flex;gap:8px;justify-content:center;padding:10px;background:#1e2a44}
 .bar button{font:700 14px Tajawal;padding:8px 16px;border-radius:9px;border:0;cursor:pointer;background:${T.b};color:${T.d}}.bar button.s{background:#fff}
-.pg{width:210mm;min-height:297mm;margin:12px auto;position:relative;padding:14mm 14mm 28mm;overflow:hidden;box-shadow:0 4px 20px rgba(0,0,0,.15);
+.pg{width:210mm;min-height:297mm;margin:12px auto;position:relative;padding:12mm 14mm 34mm;overflow:hidden;box-shadow:0 4px 20px rgba(0,0,0,.15);
   background:radial-gradient(ellipse at 50% 0%,rgba(255,255,255,.75),transparent 55%),linear-gradient(165deg,#fdf9f0 0%,#f6ecd6 45%,#ecdcb8 100%)}
 .pg::before{content:'';position:absolute;inset:5mm;border:2.5px solid #b8925a;border-radius:4mm;pointer-events:none;box-shadow:inset 0 0 0 1.6mm rgba(255,250,238,.6)}
 .pg::after{content:'';position:absolute;inset:7.5mm;border:1px solid #d4b98a;border-radius:3mm;pointer-events:none}
 .orn{position:absolute;width:16mm;height:16mm;border:2px solid #b8925a;z-index:1}
 .orn.tr{top:9mm;right:9mm;border-left:0;border-bottom:0;border-radius:0 3mm 0 0}.orn.tl{top:9mm;left:9mm;border-right:0;border-bottom:0;border-radius:3mm 0 0 0}
 .orn.br{bottom:9mm;right:9mm;border-left:0;border-top:0;border-radius:0 0 3mm 0}.orn.bl{bottom:9mm;left:9mm;border-right:0;border-top:0;border-radius:0 0 0 3mm}
-.ph{display:grid;grid-template-columns:28mm 1fr 28mm;align-items:center;gap:4mm;text-align:center;padding-bottom:4mm;margin-bottom:6mm;background:linear-gradient(90deg,transparent,#b8925a,transparent) bottom/100% 1.5px no-repeat}
-.lg{width:26mm;height:26mm;object-fit:contain}
+.ph{display:grid;grid-template-columns:36mm 1fr 36mm;align-items:center;gap:3mm;text-align:center;padding:3mm 6mm 4mm;margin-bottom:6mm;background:linear-gradient(90deg,transparent,#b8925a,transparent) bottom/100% 1.5px no-repeat}
+.lg{display:block;justify-self:center;max-width:32mm;max-height:22mm;width:auto;height:auto;object-fit:contain}span.lg{width:32mm;height:22mm}
 .sch{font-weight:900;font-size:14px;color:${T.a};letter-spacing:.5px}
 h1{white-space:nowrap;font-family:'El Messiri',Tajawal;margin:2mm 0 1mm;font-size:clamp(20px,5.2vw,34px);color:${T.d};letter-spacing:.5px;text-shadow:0 1px 0 #fff}h1 .st{color:${T.b};text-shadow:0 0 1px ${T.a}}
 .sub{font-weight:700;font-size:14px;color:${T.a};white-space:nowrap}.meta{margin-top:2mm;font-size:13px;color:#444;white-space:nowrap}.meta .dot{margin:0 8px;color:${T.b}}
@@ -6620,7 +6679,7 @@ h1{white-space:nowrap;font-family:'El Messiri',Tajawal;margin:2mm 0 1mm;font-siz
 .g{border:1.5px solid #d4b98a;border-radius:4mm;padding:3mm;background:rgba(255,253,246,.7);break-inside:avoid}
 .g h3{margin:0 0 2mm;text-align:center;font-family:'El Messiri',Tajawal;font-size:16px;color:#fff;background:linear-gradient(90deg,${T.a},${T.b});border-radius:2.5mm;padding:1mm}
 .g .r{padding:1.4mm 2mm;font-size:12.5px;margin-bottom:1mm}.grid.dense .r{font-size:11px;padding:1mm 1.5mm}.grid.dense .r .c{display:none}
-.pf{position:absolute;left:12mm;right:12mm;bottom:10mm;display:grid;grid-template-columns:1fr 1.6fr 1fr;align-items:end;gap:4mm;font-size:12px;color:#555}
+.pf{position:absolute;left:24mm;right:24mm;bottom:13mm;display:grid;grid-template-columns:1fr 1.4fr 1fr;align-items:end;gap:4mm;font-size:12px;color:#555}
 .pf .brand{text-align:center;font-weight:700;color:${T.a}}.sig{text-align:center}.sig i{display:block;border-bottom:1px solid #999;height:9mm;margin:0 6mm}.sig b{display:block;margin-top:1.5mm;font-size:13px;color:#333;white-space:nowrap}
 @media print{body{background:#fff}.bar{display:none}.pg{margin:0;box-shadow:none;page-break-after:always;height:297mm}}
 </style></head><body>
@@ -7290,10 +7349,10 @@ function showAddNoteModal(studentId, studentName, parentPhone, afterSaveCallback
     </div>
 
     <!-- قسم النقاط -->
-    <div id="note-points-section" style="position:relative;border-radius:10px;padding:12px 12px 12px 72px;margin-bottom:12px;background:rgba(78,205,196,0.07);border:1px solid rgba(78,205,196,0.25)">
+    <div id="note-points-section" style="position:relative;border-radius:10px;padding:12px;margin-bottom:12px;background:rgba(78,205,196,0.07);border:1px solid rgba(78,205,196,0.25)">
       <button class="note-cert-btn" id="note-cert-btn" onclick="saveNoteAndCert(${studentId},'${(parentPhone||'').replace(/'/g,"\\'")}')" title="حفظ الملاحظة وإصدار شهادة تقدير لها">📜</button>
       <div style="font-size:12px;font-weight:700;color:var(--present);margin-bottom:10px">⭐ مكافأة نقاط (اختياري)</div>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+      <div class="npt-row">
         <button onclick="setNotePointsMode('none')" id="npt-none"
           style="padding:6px 12px;border-radius:8px;border:2px solid var(--accent);background:rgba(247,201,72,0.25);color:var(--accent);font-family:Tajawal,sans-serif;font-size:13px;font-weight:800;cursor:pointer;transition:all 0.15s">
           لا شيء
@@ -7308,7 +7367,7 @@ function showAddNoteModal(studentId, studentName, parentPhone, afterSaveCallback
 
     <div id="note-deduct-section" style="border-radius:10px;padding:12px;margin-bottom:12px;background:rgba(255,107,107,0.07);border:1px solid rgba(255,107,107,0.25);display:none">
       <div style="font-size:12px;font-weight:700;color:var(--absent);margin-bottom:10px">⭐ خصم نقاط (اختياري)</div>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+      <div class="npt-row">
         <button onclick="setNotePointsMode('none')" id="npt-none2"
           style="padding:6px 12px;border-radius:8px;border:2px solid var(--accent);background:rgba(247,201,72,0.25);color:var(--accent);font-family:Tajawal,sans-serif;font-size:13px;font-weight:800;cursor:pointer;transition:all 0.15s">
           لا شيء
@@ -7322,7 +7381,7 @@ function showAddNoteModal(studentId, studentName, parentPhone, afterSaveCallback
     </div>
 
     <!-- أزرار الحفظ -->
-    <div class="modal-actions" style="flex-wrap:wrap;gap:8px">
+    <div class="modal-actions note-acts">
       <button class="btn btn-primary" style="flex:1" onclick="saveNoteAndClose(${studentId},'${(parentPhone||'').replace(/'/g,"\\'")}')">💾 حفظ</button>
       ${parentPhone ? `
         <button class="btn btn-success" onclick="saveNoteAndWhatsApp(${studentId},'${studentName.replace(/'/g,"\\'")}','${parentPhone.replace(/'/g,"\\'")}')">📱 حفظ + واتساب</button>
