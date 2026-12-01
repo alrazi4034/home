@@ -230,6 +230,7 @@ th.sortable .sarr{font-size:10px;opacity:.6}
 .wk-lbl{font-size:12.5px;font-weight:800;color:var(--muted,#9aa3b8);margin-inline-end:2px;white-space:nowrap}
 .wk-b{flex:0 0 auto;min-width:28px;height:28px;padding:0 6px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-family:inherit;font-weight:800;font-size:12.5px;cursor:pointer}
 .wk-b.on{background:var(--accent,#f7c948);color:#1a1530;border-color:var(--accent,#f7c948)}
+.ss-n{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 
 </style>
 </head>
@@ -1621,7 +1622,7 @@ function ssPanelHTML() {
       <span class="muted">التعادل ⇐ الترتيب الأبجدي</span>
     </div>
     <div class="ss-grid ${SS.grp === 'school' ? 'one' : ''}">${G.map(g => `<div class="ss-box"><div class="ss-h">${esc(g.title)}</div>
-      ${g.list.length ? g.list.map((x, i) => `<div class="ss-r"><span class="ss-i">${i < 3 ? md[i] : i + 1}</span><span class="ss-n">${esc(x.name)}${SS.grp !== 'class' ? ` <small class="muted">${esc(x.cls)}</small>` : ''}</span><b class="ss-p">⭐ ${x.pts}</b></div>`).join('') : '<div class="muted">لا نقاط في هذه الفترة</div>'}</div>`).join('') || '<div class="muted">لا توجد بيانات</div>'}</div>`;
+      ${g.list.length ? g.list.map((x, i) => `<div class="ss-r"><span class="ss-i">${i < 3 ? md[i] : i + 1}</span><span class="ss-n">${esc(oneLineName(x.name, 28))}${SS.grp !== 'class' ? ` <small class="muted">${esc(x.cls)}</small>` : ''}</span><b class="ss-p">⭐ ${x.pts}</b></div>`).join('') : '<div class="muted">لا نقاط في هذه الفترة</div>'}</div>`).join('') || '<div class="muted">لا توجد بيانات</div>'}</div>`;
 }
 function ssRefresh() { const el = document.getElementById('ss-card'); if (el) el.innerHTML = ssPanelHTML(); }
 function ssPrint() {
@@ -1634,18 +1635,22 @@ function ssPrint() {
 .pg{min-height:277mm;border:3px double #b08a3e;border-radius:14px;padding:9mm 10mm;background:linear-gradient(160deg,#fffaf0,#f6ead2 55%,#efdcb6)}
 .hd{display:flex;align-items:center;justify-content:space-between;border-bottom:2px solid #c9a55a;padding-bottom:6px;margin-bottom:10px}
 .hd img{height:58px}.hd .c{text-align:center;flex:1}.hd h1{margin:0;font-size:26px;color:#7a5410}.hd .s{font-size:14px;font-weight:700}.hd .p{font-size:12px;color:#6b5330}
-.grid{display:grid;grid-template-columns:${SS.grp === 'school' ? '1fr' : '1fr 1fr'};gap:8px}
+.grid{display:grid;grid-template-columns:${SS.grp === 'school' ? '1fr' : 'repeat(2,minmax(0,1fr))'};gap:7px}
+.bx{min-width:0}
 .bx{background:rgba(255,255,255,.65);border:1.5px solid #d9bd7e;border-radius:10px;padding:6px 10px;break-inside:avoid}
 .bx h3{margin:0 0 4px;font-size:15px;color:#7a5410;border-bottom:1px dashed #d9bd7e;padding-bottom:3px}
 .r{display:flex;align-items:center;gap:8px;padding:3px 0;font-size:13.5px;border-bottom:1px dotted #ead9b4}.r:last-child{border:0}
-.r i{font-style:normal;width:26px;text-align:center;font-weight:800}.r span{flex:1;font-weight:700}.r small{color:#8a6d3b;font-weight:400}.r b{color:#a36b00}
+.r i{font-style:normal;width:26px;text-align:center;font-weight:800}.r span{flex:1;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}.r small{color:#8a6d3b;font-weight:400}.r b{color:#a36b00}
 .ft{text-align:center;font-size:11px;color:#8a6d3b;margin-top:10px}
 </style></head><body><div class="pg">
 <div class="hd"><img src="school_logo.png" onerror="this.style.visibility='hidden'"><div class="c"><div class="s">${esc(sc.name || 'مدرسة الرازي للبنين')}</div><h1>🏆 ${title}</h1>
 <div class="p">الفترة: ${f(LAST.from)} — ${f(LAST.to)}${sc.principal ? ` · مديرة المدرسة: ${esc(sc.principal)}` : ''}</div></div><img src="moe_logo.png" onerror="this.style.visibility='hidden'"></div>
-<div class="grid">${G.filter(g => g.list.length).map(g => `<div class="bx"><h3>${esc(g.title)}</h3>${g.list.map((x, i) => `<div class="r"><i>${i < 3 ? md[i] : i + 1}</i><span>${esc(x.name)}${SS.grp !== 'class' ? ` <small>(${esc(x.cls)})</small>` : ''}</span><b>⭐ ${x.pts}</b></div>`).join('')}</div>`).join('')}</div>
+<div class="grid">${G.filter(g => g.list.length).map(g => `<div class="bx"><h3>${esc(g.title)}</h3>${g.list.map((x, i) => `<div class="r"><i>${i < 3 ? md[i] : i + 1}</i><span>${esc(oneLineName(x.name, SS.grp === 'school' ? 34 : 26))}${SS.grp !== 'class' ? ` <small>(${esc(x.cls)})</small>` : ''}</span><b>⭐ ${x.pts}</b></div>`).join('')}</div>`).join('')}</div>
 <div class="ft">نجوم مدرستي — نفخر بطلابنا المتميزين</div></div>
-<script>window.onload=()=>setTimeout(()=>print(),400)<\/script></body></html>`);
+<script>/* صفحة A4 واحدة: تصغير تلقائي إذا زاد المحتوى */
+const pg=document.querySelector('.pg'),MAX=277*96/25.4-2;
+function fit(){pg.style.zoom=1;pg.style.minHeight='0';const h=pg.scrollHeight;pg.style.zoom=h>MAX?(MAX/h).toFixed(3):1;pg.style.minHeight=h>MAX?(h)+'px':'277mm';}
+addEventListener('beforeprint',fit);setTimeout(()=>{fit();setTimeout(()=>print(),300)},350)<\/script></body></html>`);
   w.document.close();
 }
 
@@ -2825,10 +2830,19 @@ const SRPT = (() => {
     const bestS = multi ? S.slice().sort((a, b) => (b.pts || 0) - (a.pts || 0))[0] : null;
     if (bestS && bestS.pts > 0) recs.push(`<b>نقطة تميّز</b> — أعلى نقاط في مادة ${esc(bestS.subject)} (⭐ ${bestS.pts})؛ عزّزوا هذا التميّز.`);
     if (gp.length && !gn.length && (att == null || att >= 95)) recs.push('<b>أداء مميز</b> — نشكر الطالب ونشجّعه على الاستمرار. 👏');
+    // 🗺️ خطة مقترحة — هدف لكل جانب يحتاج دعماً (بحد أقصى 4)، أو خطة إثراء للمتميز
+    const plan = [];
+    if (att != null && att < 95) plan.push(['الانتظام في الحضور', 'متابعة يومية للغياب والتأخر، وتعزيز بنقاط الحضور', 'الحرص على النوم المبكر والحضور اليومي، وإبلاغ المدرسة بأي غياب', `الحضور ≥ ${att < 85 ? 90 : 95}%`]);
+    if (sessions >= 6 && part / Math.max(1, sessions - absN) < 0.3) plan.push(['زيادة المشاركة', 'أسئلة موجّهة للطالب ومهام قصيرة أمام زملائه', 'سؤاله يومياً عمّا تعلّمه وتشجيعه على المشاركة', 'مشاركة واحدة على الأقل كل حصة']);
+    if (weakS.length) plan.push([`رفع التحصيل في ${weakS.slice(0, 2).map(o => esc(o.x.subject)).join(' و')}`, 'أوراق علاجية ومراجعة المفاهيم الأساسية', 'تخصيص 20 دقيقة يومياً للمراجعة وحل الواجبات', 'التقييم القادم ≥ 70%']);
+    if (gn.length) plan.push(['تعديل السلوك', `اتفاق واضح مع الطالب حول «${esc(gn[0].text)}» وتعزيز فوري عند التحسن`, 'الحديث الهادئ معه حول السلوك ومتابعة ملاحظات المعلم', 'لا تكرار للملاحظة خلال أسبوعين']);
+    if (!plan.length) plan.push(['الحفاظ على التميّز', 'مهام إثرائية وأدوار قيادية في الصف', 'الثناء على جهده وتشجيع القراءة والأنشطة', 'استمرار الأداء المتميز']);
+    plan.splice(4);
     const today = new Date(); const tStr = fmt(new Date(today - today.getTimezoneOffset() * 6e4).toISOString().slice(0, 10));
     return `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><title>تقرير ${esc(bare(r.student.name))}</title>
 <style>
-@page{size:A4;margin:11mm}
+@page{size:A4;margin:10mm}
+#pg{width:190mm;margin:0 auto}.pl td{font-size:11.5px;text-align:right}.pl td.n{white-space:nowrap}
 *{box-sizing:border-box}body{font-family:Tajawal,'Segoe UI',Tahoma,sans-serif;color:#1f2937;margin:0;font-size:12.5px;line-height:1.6;background:#fff}
 .hd{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid #1e3a5f;padding-bottom:8px;margin-bottom:10px}
 .hd h1{margin:0;font-size:22px;color:#1e3a5f}.hd .sc{font-size:12px;color:#475569}.hd .dt{text-align:left;font-size:11.5px;color:#475569}
@@ -2851,7 +2865,7 @@ li.p{background:#ecfdf5;border:1px solid #bbf7d0}li.m{background:#fffbeb;border:
 .tb{display:flex;justify-content:flex-start;gap:6px;margin:0 0 10px}.tb button{font-family:inherit;padding:7px 14px;border-radius:8px;border:1px solid #1e3a5f;background:#1e3a5f;color:#fff;cursor:pointer}
 @media print{.tb{display:none}}
 </style></head><body>
-<div class="tb"><button onclick="print()">🖨️ طباعة / PDF</button></div>
+<div class="tb"><button onclick="print()">🖨️ طباعة / PDF</button></div><div id="pg">
 <div class="hd"><div><h1>تقرير متابعة الطالب</h1><div class="sc">${esc(r.school && r.school.name || '')}${r.single && S[0] ? ' — مادة ' + esc(S[0].subject) : ''}</div></div>
   <div class="dt">الفترة: ${fmt(r.from) || '—'} — ${fmt(r.to) || '—'}<br>تاريخ التقرير: ${tStr}</div></div>
 <div class="st"><span>الطالب: <b>${esc(bare(r.student.name))}</b></span><span>⭐ النقاط: <b>${totPts}</b></span><span>الصف: <b>${esc(r.student.cls || (S[0] && S[0].cls) || '')}</b></span>${r.student.sid ? `<span>رقم الطالب: <b>${esc(r.student.sid)}</b></span>` : ''}${multi ? `<span>المواد: <b>${S.length}</b></span>` : ''}</div>
@@ -2861,7 +2875,7 @@ li.p{background:#ecfdf5;border:1px solid #bbf7d0}li.m{background:#fffbeb;border:
   ${kpi(pos.length, 'ملاحظة إيجابية', '#15803d', neg.length ? neg.length + ' ملاحظة للمتابعة' : 'لا ملاحظات للمتابعة')}
   ${kpi(avgG == null ? '—' : avgG + '%', 'متوسط التقييمات', col(avgG), lvl(avgG))}
 </div>
-${multi ? `<h3>📚 ملخص المواد</h3><table><tr><th style="text-align:right">المادة</th><th>الحضور</th><th>⭐ النقاط</th><th>المشاركات</th><th>إيجابية</th><th>للمتابعة</th><th>التقييمات</th></tr>${S.map(subjRow).join('')}</table>` : ''}
+${multi || r.single ? `<h3>📚 ${multi ? 'ملخص المواد' : 'بيانات المادة'}</h3><table><tr><th style="text-align:right">المادة</th><th>الحضور</th><th>⭐ النقاط</th><th>المشاركات</th><th>إيجابية</th><th>للمتابعة</th><th>التقييمات</th></tr>${S.map(subjRow).join('')}</table>` : ''}
 <div class="cols">
   <div><h3>🌟 نقاط القوة</h3>${gp.length ? `<ul>${noteList(gp, 'p')}</ul>` : '<div class="empty">لا توجد ملاحظات إيجابية مسجلة في هذه الفترة.</div>'}</div>
   <div><h3>📌 جوانب تحتاج متابعة</h3>${gn.length ? `<ul>${noteList(gn, 'm')}</ul>` : '<div class="empty">لا توجد ملاحظات تستدعي المتابعة 👏</div>'}</div>
@@ -2869,8 +2883,15 @@ ${multi ? `<h3>📚 ملخص المواد</h3><table><tr><th style="text-align:r
 ${gradesHtml ? `<h3>📝 نتائج التقييمات</h3>${gradesHtml}` : ''}
 ${absDays.length ? `<h3>📅 أيام الغياب</h3><div>${absList}</div>` : ''}
 ${recs.length ? `<h3>💡 توصيات</h3><ul class="rc">${recs.map(x => `<li>${x}</li>`).join('')}</ul>` : ''}
+${plan.length ? `<h3>🗺️ خطة مقترحة (4 أسابيع)</h3><table class="pl"><tr><th>الهدف</th><th>في المدرسة</th><th>دور ولي الأمر</th><th>مؤشر النجاح</th></tr>${plan.map(x => `<tr><td class="n">${x[0]}</td><td>${x[1]}</td><td>${x[2]}</td><td>${x[3]}</td></tr>`).join('')}</table>` : ''}
 <div class="sig">${r.noAdvisor ? '' : `<div><i>${r.single ? 'معلم المادة' : 'المرشد الأكاديمي'}</i></div>`}<div><i>إدارة المدرسة</i></div><div><i>ولي الأمر</i></div></div>
-<div class="note">نشكر تعاونكم، ونأمل متابعة الطالب في المنزل وتعزيز نقاط قوته. — نجوم مدرستي</div>
+<div class="note">نشكر تعاونكم، ونأمل متابعة الطالب في المنزل وتعزيز نقاط قوته. — نجوم مدرستي</div></div>
+<script>/* صفحة A4 واحدة: تصغير تلقائي عند الطباعة إذا زاد المحتوى */
+(function(){const pg=document.getElementById('pg'),MAX=277*96/25.4-4;
+function fit(){pg.style.zoom=1;const h=pg.scrollHeight;pg.style.zoom=h>MAX?(MAX/h).toFixed(3):1;}
+function reset(){pg.style.zoom=1;}
+addEventListener('beforeprint',fit);addEventListener('afterprint',reset);
+const mq=matchMedia('print');mq.addEventListener&&mq.addEventListener('change',e=>e.matches?fit():reset());})();<\/script>
 </body></html>`;
   }
   // نافذة داخل الصفحة بحجم A4 (بدل صفحة جديدة)
@@ -2972,6 +2993,17 @@ function stuOpen(key) {
 
 </script>
 <script>/* ===== nojoom/shared/stars-lists.js ===== */
+/* اسم في سطر واحد: يُحذف الاسم قبل الأخير (أو اسمان) للأسماء الطويلة، ويُبقى الاسم الأول والعائلة */
+function oneLineName(n, max) {
+  max = max || 24;
+  let w = String(n || '').replace(/\s*\([^()]*\)\s*$/, '').trim().split(/\s+/);
+  const join = () => w.join(' ');
+  while (join().length > max && w.length > 3) {
+    w.splice(w.length - 2, 1);
+    if (w.length > 3 && /^(بن|بنت|ابن|آل|ال)$/.test(w[w.length - 2])) w.splice(w.length - 2, 1);
+  }
+  return join();
+}
 /* shared/stars-lists.js — قوائم «نجوم اليوم» و«نجوم الأسبوع» و«نجوم الفصل»
    مشترك بين نجوم مدرستي (صفوف المعلم) ولوحة التحكم (كل المدرسة).
    المدخل: طلاب بصيغة { name, sid, cls: '5/1', log: [{date:'YYYY-MM-DD', pts}], total }
@@ -3070,11 +3102,11 @@ const STARS = (() => {
         <div class="mid"><div class="sch">${esc(o.school || '')}</div><h1><span class="st">★</span> ${esc(o.title || res.title.replace(/^[^؀-ۿ]+/, ''))} <span class="st">★</span></h1>
         <div class="sub">${esc(res.sub)}</div><div class="meta">${meta}</div></div>
         ${o.logoL ? `<img class="lg" src="${o.logoL}" onerror="this.style.visibility='hidden'">` : '<span class="lg"></span>'}</header>`;
-    const short = n => String(n || '').split(' ').slice(0, 3).join(' ');
+    const short = n => oneLineName(n, 20);
     const podium = rows => { const top = rows.filter(r => r.rank <= 3).slice(0, 3); const ord = [1, 0, 2].filter(i => top[i]);
       return `<div class="pod">${ord.map(i => { const r = top[i]; return `<div class="pc p${r.rank}"><div class="md">${medal(r.rank)}</div><div class="av">${esc(r.name.charAt(0))}</div>
         <div class="nm">${esc(short(r.name))}</div><div class="cl">${esc(r.cls)}</div><div class="pt">${r.pts} ⭐</div><div class="step">${r.rank}</div></div>`; }).join('')}</div>`; };
-    const rowsHTML = rows => rows.map(r => `<div class="r ${r.rank <= 3 ? 'top t' + r.rank : ''}"><span class="k">${r.rank <= 3 ? medal(r.rank) : r.rank}</span><span class="n">${esc(r.name)}</span><span class="c">${esc(r.cls)}</span><b>${r.pts} ⭐</b></div>`).join('');
+    const rowsHTML = rows => rows.map(r => `<div class="r ${r.rank <= 3 ? 'top t' + r.rank : ''}"><span class="k">${r.rank <= 3 ? medal(r.rank) : r.rank}</span><span class="n">${esc(oneLineName(r.name, 26))}</span><span class="c">${esc(r.cls)}</span><b>${r.pts} ⭐</b></div>`).join('');
     const body = pg => {
       if (pg.length === 1) { const g = pg[0], rest = g.rows.filter(r => r.rank > 3);
         return `<h2 class="gt">${esc(g.title)}</h2>${podium(g.rows)}${rest.length ? `<div class="lst ${rest.length > 8 ? 'two' : ''}">${rowsHTML(rest)}</div>` : ''}`; }
@@ -3114,7 +3146,7 @@ h1{font-family:'El Messiri',Tajawal;margin:2mm 0 1mm;font-size:36px;color:${T.d}
 .p1 .step{height:30mm;background:linear-gradient(180deg,#ffe27a,#e0a800)}.p2 .step{height:22mm;background:linear-gradient(180deg,#eef0f5,#b3bbcb)}.p3 .step{height:16mm;background:linear-gradient(180deg,#f0b985,#c27a3b)}
 .lst{display:grid;grid-template-columns:1fr;gap:2mm}.lst.two{grid-template-columns:1fr 1fr}
 .r{display:flex;align-items:center;gap:3mm;padding:2.2mm 3mm;border-radius:2.5mm;background:rgba(255,253,246,.85);border:1px solid #d4b98a;font-size:14px;box-shadow:0 1px 2px rgba(120,90,30,.08)}
-.r .k{min-width:8mm;text-align:center;font-weight:900;color:${T.a}}.r .n{flex:1;font-weight:700}.r .c{font-size:11.5px;color:#777}.r b{color:${T.a};white-space:nowrap}
+.r .k{min-width:8mm;text-align:center;font-weight:900;color:${T.a}}.r .n{flex:1;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}.r .c{font-size:11.5px;color:#777}.r b{color:${T.a};white-space:nowrap}
 .r.top{background:#fff;border:1.5px solid ${T.b}}.r.t1{background:#fff8dc}
 .grid{display:grid;gap:4mm}.grid.c2{grid-template-columns:1fr 1fr}.grid.c3{grid-template-columns:1fr 1fr 1fr}
 .g{border:1.5px solid #d4b98a;border-radius:4mm;padding:3mm;background:rgba(255,253,246,.7);break-inside:avoid}
