@@ -237,6 +237,10 @@ th.sortable .sarr{font-size:10px;opacity:.6}
 .tb-av .rk-star,.rk-c .rk-star{width:100%;height:100%;display:block;filter:drop-shadow(0 1px 2px rgba(0,0,0,.35))}
 .rk-c{display:inline-flex;width:26px;height:26px;border-radius:50%;align-items:center;justify-content:center;background:linear-gradient(135deg,#8e7bff,#5b4bd6);color:#fff;font-weight:900;font-size:12px}
 .rk-c.top{background:none;width:24px;height:24px}
+.tb-av{background:radial-gradient(circle at 35% 30%,#b9c2cf,#7f8896);border:none;padding:9px;box-shadow:inset 0 2px 5px rgba(255,255,255,.35),inset 0 -4px 8px rgba(0,0,0,.28),0 4px 12px rgba(0,0,0,.3)}
+.tb-pod-1 .tb-av{background:radial-gradient(circle at 35% 30%,#d9a21c,#a87400);box-shadow:inset 0 2px 5px rgba(255,255,255,.4),inset 0 -4px 8px rgba(0,0,0,.25),0 0 22px rgba(247,201,72,.55)}
+.tb-pod-3 .tb-av{background:radial-gradient(circle at 35% 30%,#c97a43,#8a4a1c)}
+.tb-av .rk-star,.rk-c .rk-star{filter:none}
 
 </style>
 </head>
@@ -492,11 +496,11 @@ const FL = (() => {
     const found = [];
     for (const s of await status(interactive)) {
       if (!s.ok) continue;
-      await walk(s.h, 1, s.name + '/', async (name, h, prefix) => {
+      await walk(s.h, 1, s.name + '/', async (name, h, prefix, dir) => {
         if (!/\.xlsx$/i.test(name) || name.startsWith('~$')) return;
         const f = await h.getFile();
         const score = (/بيانات\s*المدرس/.test(name) ? 10 : /بيانات/.test(name) ? 5 : 0) - (/تجريب/.test(name) ? 20 : 0) - (prefix.split('/').length - 2);
-        found.push({ handle: h, name, path: prefix + name, modified: f.lastModified, score, folder: s.h, top: prefix === s.name + '/' });
+        found.push({ handle: h, name, path: prefix + name, modified: f.lastModified, score, folder: s.h, dir, top: prefix === s.name + '/' });
       });
     }
     found.sort((a, b) => b.score - a.score || b.modified - a.modified);
@@ -2000,8 +2004,7 @@ const MRS = (() => {
       if (!enoughWeeks && !noteEv('A05')) na.A05 = true;
       // قرار المدرسة: الطالب الذي حضر حصصاً في الفترة ولم يُسجَّل عليه شيء في البند ⇐ «لا يظهر»
       // ومن لم يحضر أي حصة (لم يُلاحَظ أصلاً) ⇐ تُترك بنوده فارغة
-      if ((b.attended || 0) > 0) Object.keys(na).forEach(c => delete na[c]);
-      else CODES.forEach(c => { if (auto[c] === 'never') na[c] = true; });
+      Object.keys(na).forEach(c => delete na[c]);   // قرار المدرسة: كل بند بلا تسجيل ⇐ «لا يظهر» افتراضياً للجميع
       CODES.forEach(c => { if (auto[c] !== 'never') delete na[c]; });   // ما ثبت بالاستنتاج يُقيَّم دائماً
       // A03 المهارات الأساسية: اقتراح فقط عند تدنٍّ شديد ومستمر — يحتاج تأكيد المعلم
       const needsConfirm = {};
@@ -3109,8 +3112,7 @@ const STARS = (() => {
         <div class="sub">${esc(res.sub)}</div><div class="meta">${meta}</div></div>
         ${o.logoL ? `<img class="lg" src="${o.logoL}" onerror="this.style.visibility='hidden'">` : '<span class="lg"></span>'}</header>`;
     const short = n => oneLineName(n, 20);
-    const RC = { 1: ['#fff3b0', '#f4b400', '#9a6b00'], 2: ['#ffffff', '#b8c0cc', '#5b6472'], 3: ['#ffd2a8', '#c8773a', '#7a3f12'] };
-    const rankStar = k => { const c = RC[k] || RC[1]; return `<svg viewBox="0 0 100 100"><defs><linearGradient id="rs${k}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c[0]}"/><stop offset=".55" stop-color="${c[1]}"/><stop offset="1" stop-color="${c[2]}"/></linearGradient></defs><polygon points="50,6 62,37 95,38 69,59 78,92 50,73 22,92 31,59 5,38 38,37" fill="url(#rs${k})" stroke="${c[2]}" stroke-width="3" stroke-linejoin="round"/><polygon points="50,20 57,40 78,41 61,54 67,75 50,63 33,75 39,54 22,41 43,40" fill="rgba(255,255,255,.28)"/></svg>`; };
+    const rankStar = k => { const C = { 1: ['#fff6c2', '#f7c948', '#c99400'], 2: ['#ffffff', '#e3e8ee', '#a9b2bf'], 3: ['#ffe0c4', '#e9a066', '#b4652d'] }[k] || ['#fff6c2', '#f7c948', '#c99400']; return `<svg viewBox="0 0 100 100"><defs><linearGradient id="rs${k}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${C[0]}"/><stop offset=".6" stop-color="${C[1]}"/><stop offset="1" stop-color="${C[2]}"/></linearGradient><filter id="rsf${k}" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="2.5" stdDeviation="2" flood-color="#000" flood-opacity=".35"/><feDropShadow dx="0" dy="-1" stdDeviation=".6" flood-color="#fff" flood-opacity=".7"/></filter></defs><polygon filter="url(#rsf${k})" points="50,8 61.5,37 93,38.5 68,58.5 77,90 50,72 23,90 32,58.5 7,38.5 38.5,37" fill="url(#rs${k})"/></svg>`; };
     const podium = rows => { const top = rows.filter(r => r.rank <= 3).slice(0, 3); const ord = [1, 0, 2].filter(i => top[i]);
       return `<div class="pod">${ord.map(i => { const r = top[i]; return `<div class="pc p${r.rank}"><div class="md">${medal(r.rank)}</div><div class="av">${rankStar(r.rank)}</div>
         <div class="nm">${esc(short(r.name))}</div><div class="cl">${esc(r.cls)}</div><div class="pt">${r.pts} ⭐</div><div class="step">${r.rank}</div></div>`; }).join('')}</div>`; };
@@ -3149,9 +3151,9 @@ h1{white-space:nowrap;font-family:'El Messiri',Tajawal;margin:2mm 0 1mm;font-siz
 .pod{display:flex;justify-content:center;align-items:flex-end;gap:5mm;margin:2mm 0 6mm}
 .pc{width:48mm;text-align:center;display:flex;flex-direction:column;align-items:center}
 .pc .md{font-size:30px;line-height:1}.p1 .md{font-size:40px}
-.pc .av{width:16mm;height:16mm;border-radius:50%;display:flex;align-items:center;justify-content:center;background:#fff;border:3px solid #f4b400;box-shadow:0 2px 8px rgba(0,0,0,.2);margin:1mm 0;padding:1.6mm}
-.pc .av svg{width:100%;height:100%;filter:drop-shadow(0 1px 1.5px rgba(0,0,0,.35))}.p2 .av{border-color:#a3acba}.p3 .av{border-color:#c8773a}
-.p1 .av{width:20mm;height:20mm;box-shadow:0 0 0 2px #fff3b0,0 3px 12px rgba(244,180,0,.55)}
+.pc .av{width:16mm;height:16mm;border-radius:50%;display:flex;align-items:center;justify-content:center;margin:1mm 0;padding:2mm;background:radial-gradient(circle at 35% 30%,#d9a21c,#a87400);box-shadow:inset 0 2px 4px rgba(255,255,255,.35),inset 0 -3px 6px rgba(0,0,0,.25),0 3px 8px rgba(0,0,0,.25)}
+.pc .av svg{width:100%;height:100%}.p2 .av{background:radial-gradient(circle at 35% 30%,#b9c2cf,#7f8896)}.p3 .av{background:radial-gradient(circle at 35% 30%,#c97a43,#8a4a1c)}
+.p1 .av{width:20mm;height:20mm}
 .pc .nm{font-weight:900;font-size:15px;line-height:1.3}.p1 .nm{font-size:17px}.pc .cl{font-size:11.5px;color:#777}.pc .pt{font-weight:900;color:${T.a};font-size:15px}
 .pc .step{width:100%;margin-top:2mm;border-radius:3mm 3mm 0 0;color:rgba(0,0,0,.55);font-weight:900;font-size:26px;padding-top:2mm}
 .p1 .step{height:30mm;background:linear-gradient(180deg,#ffe27a,#e0a800)}.p2 .step{height:22mm;background:linear-gradient(180deg,#eef0f5,#b3bbcb)}.p3 .step{height:16mm;background:linear-gradient(180deg,#f0b985,#c27a3b)}
@@ -3367,9 +3369,9 @@ function renderTeacherBoard() {
 }
 
 // ⭐ نجمة أنيقة بلون المركز (ذهبي / فضي / برونزي)
-function rankStarSVG(k) {
-  const C = { 1: ['#fff3b0', '#f4b400', '#9a6b00'], 2: ['#ffffff', '#b8c0cc', '#5b6472'], 3: ['#ffd2a8', '#c8773a', '#7a3f12'] }[k] || ['#fff3b0', '#f4b400', '#9a6b00'];
-  return `<svg class="rk-star" viewBox="0 0 100 100"><defs><linearGradient id="rkg${k}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${C[0]}"/><stop offset=".55" stop-color="${C[1]}"/><stop offset="1" stop-color="${C[2]}"/></linearGradient></defs><polygon points="50,6 62,37 95,38 69,59 78,92 50,73 22,92 31,59 5,38 38,37" fill="url(#rkg${k})" stroke="${C[2]}" stroke-width="3" stroke-linejoin="round"/><polygon points="50,20 57,40 78,41 61,54 67,75 50,63 33,75 39,54 22,41 43,40" fill="rgba(255,255,255,.3)"/></svg>`;
+function rankStarSVG(k) {   // نجمة بارزة بلا إطار — بنفس لون المركز داخل دائرة بلون المركز
+  const C = { 1: ['#fff6c2', '#f7c948', '#c99400'], 2: ['#ffffff', '#e3e8ee', '#a9b2bf'], 3: ['#ffe0c4', '#e9a066', '#b4652d'] }[k] || ['#fff6c2', '#f7c948', '#c99400'];
+  return `<svg class="rk-star" viewBox="0 0 100 100"><defs><linearGradient id="rkg${k}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${C[0]}"/><stop offset=".6" stop-color="${C[1]}"/><stop offset="1" stop-color="${C[2]}"/></linearGradient><filter id="rkf${k}" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="2.5" stdDeviation="2" flood-color="#000" flood-opacity=".35"/><feDropShadow dx="0" dy="-1" stdDeviation=".6" flood-color="#fff" flood-opacity=".7"/></filter></defs><polygon filter="url(#rkf${k})" points="50,8 61.5,37 93,38.5 68,58.5 77,90 50,72 23,90 32,58.5 7,38.5 38.5,37" fill="url(#rkg${k})" stroke-linejoin="round"/></svg>`;
 }
 /* ---------- شهادة تقدير للمعلم ---------- */
 function tbCertHTML(r, rank) {
