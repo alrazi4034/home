@@ -231,6 +231,12 @@ th.sortable .sarr{font-size:10px;opacity:.6}
 .wk-b{flex:0 0 auto;min-width:28px;height:28px;padding:0 6px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-family:inherit;font-weight:800;font-size:12.5px;cursor:pointer}
 .wk-b.on{background:var(--accent,#f7c948);color:#1a1530;border-color:var(--accent,#f7c948)}
 .ss-n{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.tb-av{width:58px;height:58px;border-radius:50%;background:radial-gradient(circle at 50% 40%,#fff,#eef0f5);border:3px solid #b8c0cc;padding:7px;margin:0 auto 4px;box-shadow:0 3px 10px rgba(0,0,0,.25)}
+.tb-pod-1 .tb-av{width:70px;height:70px;border-color:#f4b400;box-shadow:0 0 0 3px rgba(255,243,176,.5),0 0 22px rgba(247,201,72,.55)}
+.tb-pod-3 .tb-av{border-color:#c8773a}
+.tb-av .rk-star,.rk-c .rk-star{width:100%;height:100%;display:block;filter:drop-shadow(0 1px 2px rgba(0,0,0,.35))}
+.rk-c{display:inline-flex;width:26px;height:26px;border-radius:50%;align-items:center;justify-content:center;background:linear-gradient(135deg,#8e7bff,#5b4bd6);color:#fff;font-weight:900;font-size:12px}
+.rk-c.top{background:none;width:24px;height:24px}
 
 </style>
 </head>
@@ -1744,7 +1750,7 @@ const MRS = (() => {
     B07: 'التحدث أثناء الشرح', B08: 'الكلام ومقاطعة المعلم', B09: 'عدم الالتزام بالتعليمات', B10: 'ألفاظ غير لائقة', B11: 'سلوك عدواني',
     B12: 'رفض تنفيذ المهام', B13: 'العبث بالممتلكات', B14: 'الأجهزة دون إذن', B15: 'مخالفة الزي',
     A01: 'عدم إحضار الأدوات', A02: 'عدم حل الواجب', A03: 'ضعف المهارات الأساسية', A04: 'ضعف المشاركة', A05: 'ضعف التركيز',
-    A06: 'عدم إكمال المهام الصفية', A07: 'تدنّي نتائج التقييمات', A08: 'ضعف الدافعية'
+    A06: 'عدم إكمال المهام الصفية', A07: 'تدنّي نتائج الدرجات', A08: 'ضعف الدافعية'
   };
 
   // الملاحظات الإيجابية بعد دمج المتشابه — وكل مجموعة تُخفّف بنود مرصاد المقابلة لها
@@ -1784,7 +1790,7 @@ const MRS = (() => {
     posOffset: 0.5,                  // كل ملاحظة إيجابية مرتبطة تخفّف نصف ملاحظة سلبية
     minWeeks: 2,                     // أقل عدد أسابيع بيانات للاستنتاج من البيانات
     minAssess: 2,                    // أقل عدد تقييمات لاستنتاج A07
-    testSome: 65, testAlways: 50,    // متوسط التقييمات (%)
+    testSome: 65, testAlways: 50,    // متوسط الدرجات (%)
     partSome: 0.5, partAlways: 0.25, // مشاركة الطالب لكل حصة ÷ متوسط الصف
     absPctSome: 10, absPctAlways: 20
   };
@@ -1933,12 +1939,12 @@ const MRS = (() => {
       { const n = b.lates + (b.neg.B06 || 0), d = b.attended || saved.length;
         setData('B06', d ? lvByRate(n, d, cfg.lateSomeEvery, cfg.lateAlwaysEvery, cfg.lateSomeMin, cfg.lateSomeMin + 1) : 'never', `تأخر ${n} مرة في ${d} حصة${n ? ' (' + everyTxt(n, d) + ')' : ''}`); }
 
-      // A07 نتائج التقييمات
+      // A07 نتائج الدرجات
       let a07 = 'never';
       if (b.scores.length >= cfg.minAssess) {
         const m = b.scores.reduce((x, y) => x + y, 0) / b.scores.length;
         a07 = m < cfg.testAlways ? 'always' : m < cfg.testSome ? 'sometimes' : 'never';
-        if (a07 !== 'never') setData('A07', a07, `متوسط التقييمات ${Math.round(m)}% (${b.scores.length} تقييمات)`);
+        if (a07 !== 'never') setData('A07', a07, `متوسط الدرجات ${Math.round(m)}% (${b.scores.length} تقييمات)`);
       }
       // A04 المشاركة مقارنة بالصف
       let a04 = 'never';
@@ -2294,7 +2300,7 @@ function openMarsadExport() {
         <label>«دائماً» مرة كل <input type="number" min="1" style="width:56px" id="mr-la" value="${cfg.lateAlwaysEvery}"> حصص</label></div>
       <div class="row">B05 الغياب (نسبة من الأيام الدراسية): <label>«أحياناً» من <input type="number" min="1" max="100" style="width:56px" id="mr-as" value="${cfg.absPctSome}">%</label>
         <label>«دائماً» من <input type="number" min="1" max="100" style="width:56px" id="mr-aa" value="${cfg.absPctAlways}">%</label></div>
-      <div class="row">A07 متوسط التقييمات: <label>«أحياناً» أقل من <input type="number" min="1" max="100" style="width:56px" id="mr-ts" value="${cfg.testSome}">%</label>
+      <div class="row">A07 متوسط الدرجات: <label>«أحياناً» أقل من <input type="number" min="1" max="100" style="width:56px" id="mr-ts" value="${cfg.testSome}">%</label>
         <label>«دائماً» أقل من <input type="number" min="1" max="100" style="width:56px" id="mr-ta" value="${cfg.testAlways}">%</label>
         <button class="btn sm" onclick="saveMarsadCfg()">↻ تطبيق</button></div>
       <div class="muted" style="font-size:12px;line-height:1.8">يُستنتج أيضاً: A04 المشاركة (مقارنة بالصف)، A05 التركيز (الخصومات)، A08 الدافعية (مؤشر مركّب)، A03 اقتراح عند تدنٍّ شديد.
@@ -2435,7 +2441,7 @@ function openStarsDash() {
   })));
   STARS.open({
     getStudents: () => [...per.values()], openFn: openModal, closeFn: closeModal, today: todayISO(),
-    allLabel: 'الأوائل على مستوى المدرسة', school: MODEL.central.school.name || '', admin: true,
+    allLabel: 'الأوائل على مستوى المدرسة', school: MODEL.central.school.name || '', admin: true, principal: MODEL.central.school.principal || '',
     weeks: typeof hmAllWeeks === 'function' ? hmAllWeeks() : [],
     terms: (MODEL.central.terms || []).map(t => ({ name: t.name, from: t.start, to: t.end }))
   });
@@ -2873,14 +2879,14 @@ li.p{background:#ecfdf5;border:1px solid #bbf7d0}li.m{background:#fffbeb;border:
   ${kpi(att == null ? '—' : att + '%', 'نسبة الحضور', att == null ? '' : att >= 95 ? '#15803d' : att >= 85 ? '#b45309' : '#b91c1c', `${absDays.length} يوم غياب${lateN ? ' · ' + lateN + ' تأخر' : ''}`)}
   ${kpi(part, 'مشاركة في الحصص', '#2563eb')}
   ${kpi(pos.length, 'ملاحظة إيجابية', '#15803d', neg.length ? neg.length + ' ملاحظة للمتابعة' : 'لا ملاحظات للمتابعة')}
-  ${kpi(avgG == null ? '—' : avgG + '%', 'متوسط التقييمات', col(avgG), lvl(avgG))}
+  ${kpi(avgG == null ? '—' : avgG + '%', 'متوسط الدرجات', col(avgG), lvl(avgG))}
 </div>
 ${multi || r.single ? `<h3>📚 ${multi ? 'ملخص المواد' : 'بيانات المادة'}</h3><table><tr><th style="text-align:right">المادة</th><th>الحضور</th><th>⭐ النقاط</th><th>المشاركات</th><th>إيجابية</th><th>للمتابعة</th><th>التقييمات</th></tr>${S.map(subjRow).join('')}</table>` : ''}
 <div class="cols">
   <div><h3>🌟 نقاط القوة</h3>${gp.length ? `<ul>${noteList(gp, 'p')}</ul>` : '<div class="empty">لا توجد ملاحظات إيجابية مسجلة في هذه الفترة.</div>'}</div>
   <div><h3>📌 جوانب تحتاج متابعة</h3>${gn.length ? `<ul>${noteList(gn, 'm')}</ul>` : '<div class="empty">لا توجد ملاحظات تستدعي المتابعة 👏</div>'}</div>
 </div>
-${gradesHtml ? `<h3>📝 نتائج التقييمات</h3>${gradesHtml}` : ''}
+${gradesHtml ? `<h3>📝 نتائج الدرجات</h3>${gradesHtml}` : ''}
 ${absDays.length ? `<h3>📅 أيام الغياب</h3><div>${absList}</div>` : ''}
 ${recs.length ? `<h3>💡 توصيات</h3><ul class="rc">${recs.map(x => `<li>${x}</li>`).join('')}</ul>` : ''}
 ${plan.length ? `<h3>🗺️ خطة مقترحة (4 أسابيع)</h3><table class="pl"><tr><th>الهدف</th><th>في المدرسة</th><th>دور ولي الأمر</th><th>مؤشر النجاح</th></tr>${plan.map(x => `<tr><td class="n">${x[0]}</td><td>${x[1]}</td><td>${x[2]}</td><td>${x[3]}</td></tr>`).join('')}</table>` : ''}
@@ -3103,8 +3109,10 @@ const STARS = (() => {
         <div class="sub">${esc(res.sub)}</div><div class="meta">${meta}</div></div>
         ${o.logoL ? `<img class="lg" src="${o.logoL}" onerror="this.style.visibility='hidden'">` : '<span class="lg"></span>'}</header>`;
     const short = n => oneLineName(n, 20);
+    const RC = { 1: ['#fff3b0', '#f4b400', '#9a6b00'], 2: ['#ffffff', '#b8c0cc', '#5b6472'], 3: ['#ffd2a8', '#c8773a', '#7a3f12'] };
+    const rankStar = k => { const c = RC[k] || RC[1]; return `<svg viewBox="0 0 100 100"><defs><linearGradient id="rs${k}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c[0]}"/><stop offset=".55" stop-color="${c[1]}"/><stop offset="1" stop-color="${c[2]}"/></linearGradient></defs><polygon points="50,6 62,37 95,38 69,59 78,92 50,73 22,92 31,59 5,38 38,37" fill="url(#rs${k})" stroke="${c[2]}" stroke-width="3" stroke-linejoin="round"/><polygon points="50,20 57,40 78,41 61,54 67,75 50,63 33,75 39,54 22,41 43,40" fill="rgba(255,255,255,.28)"/></svg>`; };
     const podium = rows => { const top = rows.filter(r => r.rank <= 3).slice(0, 3); const ord = [1, 0, 2].filter(i => top[i]);
-      return `<div class="pod">${ord.map(i => { const r = top[i]; return `<div class="pc p${r.rank}"><div class="md">${medal(r.rank)}</div><div class="av">${esc(r.name.charAt(0))}</div>
+      return `<div class="pod">${ord.map(i => { const r = top[i]; return `<div class="pc p${r.rank}"><div class="md">${medal(r.rank)}</div><div class="av">${rankStar(r.rank)}</div>
         <div class="nm">${esc(short(r.name))}</div><div class="cl">${esc(r.cls)}</div><div class="pt">${r.pts} ⭐</div><div class="step">${r.rank}</div></div>`; }).join('')}</div>`; };
     const rowsHTML = rows => rows.map(r => `<div class="r ${r.rank <= 3 ? 'top t' + r.rank : ''}"><span class="k">${r.rank <= 3 ? medal(r.rank) : r.rank}</span><span class="n">${esc(oneLineName(r.name, 26))}</span><span class="c">${esc(r.cls)}</span><b>${r.pts} ⭐</b></div>`).join('');
     const body = pg => {
@@ -3113,7 +3121,9 @@ const STARS = (() => {
       const cols = pg.length <= 2 ? 2 : pg.length <= 6 ? 2 : 3;
       return `<div class="grid c${cols} ${pg.length > 6 ? 'dense' : ''}">${pg.map(g => `<div class="g"><h3>${esc(g.title)}</h3>${rowsHTML(g.rows)}</div>`).join('')}</div>`;
     };
-    const foot = `<footer class="pf"><div class="sig"><span>المعلم / المعلمة</span><i></i></div><div class="brand">🌟 منصة «نجوم مدرستي» — نفتخر بكم 🌟</div><div class="sig"><span>مدير/ة المدرسة</span><i></i></div></footer>`;
+    const sigT = o.teacher ? `<div class="sig"><span>المعلم / المعلمة</span><i></i><b>${esc(o.teacher)}</b></div>` : '<div></div>';
+    const sigP = `<div class="sig"><span>مدير/ة المدرسة</span><i></i>${o.principal ? `<b>${esc(o.principal)}</b>` : ''}</div>`;
+    const foot = `<footer class="pf">${sigT}<div class="brand">🌟 منصة «نجوم مدرستي» — نفتخر بكم 🌟</div>${sigP}</footer>`;
     const w = window.open('', '_blank');
     if (!w) { alert('اسمح بالنوافذ المنبثقة للطباعة'); return; }
     w.document.write(`<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><title>${esc(o.title || res.title)}</title>
@@ -3133,14 +3143,15 @@ body{margin:0;font-family:Tajawal,Tahoma,sans-serif;color:${T.d};background:#e9e
 .ph{display:grid;grid-template-columns:28mm 1fr 28mm;align-items:center;gap:4mm;text-align:center;padding-bottom:4mm;margin-bottom:6mm;background:linear-gradient(90deg,transparent,#b8925a,transparent) bottom/100% 1.5px no-repeat}
 .lg{width:26mm;height:26mm;object-fit:contain}
 .sch{font-weight:900;font-size:14px;color:${T.a};letter-spacing:.5px}
-h1{font-family:'El Messiri',Tajawal;margin:2mm 0 1mm;font-size:36px;color:${T.d};letter-spacing:.5px;text-shadow:0 1px 0 #fff}h1 .st{color:${T.b};text-shadow:0 0 1px ${T.a}}
-.sub{font-weight:700;font-size:14px;color:${T.a}}.meta{margin-top:2mm;font-size:13px;color:#444}.meta .dot{margin:0 8px;color:${T.b}}
+h1{white-space:nowrap;font-family:'El Messiri',Tajawal;margin:2mm 0 1mm;font-size:clamp(20px,5.2vw,34px);color:${T.d};letter-spacing:.5px;text-shadow:0 1px 0 #fff}h1 .st{color:${T.b};text-shadow:0 0 1px ${T.a}}
+.sub{font-weight:700;font-size:14px;color:${T.a};white-space:nowrap}.meta{margin-top:2mm;font-size:13px;color:#444;white-space:nowrap}.meta .dot{margin:0 8px;color:${T.b}}
 .gt{text-align:center;font-family:'El Messiri',Tajawal;font-size:22px;margin:0 auto 4mm;color:#fff;background:linear-gradient(90deg,${T.a},${T.b},${T.a});width:fit-content;padding:1mm 12mm;border-radius:20mm;box-shadow:0 2px 6px rgba(0,0,0,.15)}
 .pod{display:flex;justify-content:center;align-items:flex-end;gap:5mm;margin:2mm 0 6mm}
 .pc{width:48mm;text-align:center;display:flex;flex-direction:column;align-items:center}
 .pc .md{font-size:30px;line-height:1}.p1 .md{font-size:40px}
-.pc .av{width:16mm;height:16mm;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:24px;color:#fff;background:linear-gradient(135deg,${T.b},${T.a});border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.2);margin:1mm 0}
-.p1 .av{width:20mm;height:20mm;font-size:30px}
+.pc .av{width:16mm;height:16mm;border-radius:50%;display:flex;align-items:center;justify-content:center;background:#fff;border:3px solid #f4b400;box-shadow:0 2px 8px rgba(0,0,0,.2);margin:1mm 0;padding:1.6mm}
+.pc .av svg{width:100%;height:100%;filter:drop-shadow(0 1px 1.5px rgba(0,0,0,.35))}.p2 .av{border-color:#a3acba}.p3 .av{border-color:#c8773a}
+.p1 .av{width:20mm;height:20mm;box-shadow:0 0 0 2px #fff3b0,0 3px 12px rgba(244,180,0,.55)}
 .pc .nm{font-weight:900;font-size:15px;line-height:1.3}.p1 .nm{font-size:17px}.pc .cl{font-size:11.5px;color:#777}.pc .pt{font-weight:900;color:${T.a};font-size:15px}
 .pc .step{width:100%;margin-top:2mm;border-radius:3mm 3mm 0 0;color:rgba(0,0,0,.55);font-weight:900;font-size:26px;padding-top:2mm}
 .p1 .step{height:30mm;background:linear-gradient(180deg,#ffe27a,#e0a800)}.p2 .step{height:22mm;background:linear-gradient(180deg,#eef0f5,#b3bbcb)}.p3 .step{height:16mm;background:linear-gradient(180deg,#f0b985,#c27a3b)}
@@ -3153,7 +3164,7 @@ h1{font-family:'El Messiri',Tajawal;margin:2mm 0 1mm;font-size:36px;color:${T.d}
 .g h3{margin:0 0 2mm;text-align:center;font-family:'El Messiri',Tajawal;font-size:16px;color:#fff;background:linear-gradient(90deg,${T.a},${T.b});border-radius:2.5mm;padding:1mm}
 .g .r{padding:1.4mm 2mm;font-size:12.5px;margin-bottom:1mm}.grid.dense .r{font-size:11px;padding:1mm 1.5mm}.grid.dense .r .c{display:none}
 .pf{position:absolute;left:12mm;right:12mm;bottom:10mm;display:grid;grid-template-columns:1fr 1.6fr 1fr;align-items:end;gap:4mm;font-size:12px;color:#555}
-.pf .brand{text-align:center;font-weight:700;color:${T.a}}.sig{text-align:center}.sig i{display:block;border-bottom:1px solid #999;height:9mm;margin:0 6mm}
+.pf .brand{text-align:center;font-weight:700;color:${T.a}}.sig{text-align:center}.sig i{display:block;border-bottom:1px solid #999;height:9mm;margin:0 6mm}.sig b{display:block;margin-top:1.5mm;font-size:13px;color:#333;white-space:nowrap}
 @media print{body{background:#fff}.bar{display:none}.pg{margin:0;box-shadow:none;page-break-after:always;height:297mm}}
 </style></head><body>
 <div class="bar"><button onclick="print()">🖨️ طباعة A4</button></div>
@@ -3192,10 +3203,11 @@ ${pages.map(pg => `<section class="pg"><i class="orn tr"></i><i class="orn tl"><
       <details id="st-design" style="margin-bottom:10px;border:1px solid rgba(247,201,72,.35);border-radius:10px;padding:6px 10px" open>
         <summary style="cursor:pointer;font-weight:800;font-size:13px">🎨 تصميم الطباعة</summary>
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;margin-top:8px;font-size:12.5px">
-          <label>العنوان<input id="sp-title" class="input" style="width:100%" placeholder="مثال: نجوم الأسبوع ⭐"></label>
+          <label>العنوان <small style="opacity:.7">(تلقائي حسب الاختيار)</small><input id="sp-title" class="input" style="width:100%" oninput="this.dataset.man=this.value?1:''"></label>
           <label>اسم المدرسة<input id="sp-school" class="input" style="width:100%"></label>
-          <label>المادة<input id="sp-subject" class="input" style="width:100%" placeholder="اختياري"></label>
-          ${o.admin ? '' : '<label>المعلم / الجهة<input id="sp-teacher" class="input" style="width:100%" placeholder="اختياري"></label>'}
+          ${o.admin ? '' : '<label>المادة<input id="sp-subject" class="input" style="width:100%" placeholder="اختياري"></label>'}
+          ${o.admin ? '' : '<label>اسم المعلم (التوقيع)<input id="sp-teacher" class="input" style="width:100%" placeholder="اختياري"></label>'}
+          <label>مدير/ة المدرسة (التوقيع)<input id="sp-principal" class="input" style="width:100%" placeholder="اختياري"></label>
           <label>التاريخ<input id="sp-date" class="input" style="width:100%"></label>
           <label>الصفحات<select id="sp-pages" class="select input" style="width:100%"><option value="one">الكل في صفحة واحدة</option><option value="group">كل مجموعة في صفحة (كل مرحلة / كل شعبة)</option></select></label>
           <label>اللون<select id="sp-theme" class="select input" style="width:100%">${Object.entries(THEMES).map(([k, t]) => `<option value="${k}">${t.n}</option>`).join('')}</select></label>
@@ -3211,7 +3223,7 @@ ${pages.map(pg => `<section class="pg"><i class="orn tr"></i><i class="orn tl"><
     const P = prefs();
     const set = (id, v) => { const e = document.getElementById(id); if (e && v != null) e.value = v; };
     set('sp-school', P.school || o.school || ''); set('sp-subject', P.subject != null ? P.subject : (o.subject || '')); set('sp-teacher', P.teacher != null ? P.teacher : (o.teacher || o.extra || ''));
-    set('sp-pages', P.pages || 'one'); set('sp-theme', P.theme || 'gold'); set('sp-date', new Date().toLocaleDateString('ar-AE', { year: 'numeric', month: 'long', day: 'numeric' }));
+    set('sp-principal', P.principal != null && P.principal !== '' ? P.principal : (o.principal || '')); set('sp-pages', P.pages || 'one'); set('sp-theme', P.theme || 'gold'); set('sp-date', new Date().toLocaleDateString('ar-AE', { year: 'numeric', month: 'long', day: 'numeric' }));
     if (o.weeks && o.weeks.length) { const cur = o.weeks.filter(w => w.from <= ref).pop(); if (cur) set('st-week', cur.id || cur.n); }
     refresh();
   }
@@ -3221,8 +3233,8 @@ ${pages.map(pg => `<section class="pg"><i class="orn tr"></i><i class="orn tl"><
   function logo() {} function clearLogos() {}
   function printOpts() {
     const v = id => (document.getElementById(id) || {}).value || '';
-    const o = { school: v('sp-school'), subject: v('sp-subject'), teacher: v('sp-teacher'), date: v('sp-date'), pages: v('sp-pages'), theme: v('sp-theme'), title: v('sp-title') };
-    savePrefs({ school: o.school, subject: o.subject, teacher: o.teacher, pages: o.pages, theme: o.theme });
+    const o = { school: v('sp-school'), subject: v('sp-subject'), teacher: v('sp-teacher'), principal: v('sp-principal'), date: v('sp-date'), pages: v('sp-pages'), theme: v('sp-theme'), title: v('sp-title') };
+    savePrefs({ school: o.school, subject: o.subject, teacher: o.teacher, principal: o.principal, pages: o.pages, theme: o.theme });
     if (ctx && ctx.admin) o.teacher = '';
     o.logoR = 'school_logo.png'; o.logoL = 'moe_logo.png';
     return o;
@@ -3238,6 +3250,9 @@ ${pages.map(pg => `<section class="pg"><i class="orn tr"></i><i class="orn tl"><
     if (mode === 'term') { const t = (ctx.terms || [])[+v('st-term')]; if (t && v('st-term') !== 'all') Object.assign(opt, { from: t.from, to: t.to, sub: `${t.name} (${fmt(t.from)}/${t.from.slice(0, 4)} – ${fmt(t.to)}/${t.to.slice(0, 4)})`, title: '🏆 نجوم ' + t.name }); }
     last = compute(ctx.getStudents(), opt);
     document.getElementById('st-sub').textContent = last.title + ' — ' + last.sub;
+    const ti = document.getElementById('sp-title');
+    if (ti && !ti.dataset.man) { const sc = { grade: ' — الأوائل في كل مرحلة', class: ' — الأوائل في كل شعبة' }[opt.scope] || '';
+      ti.value = last.title.replace(/^[^؀-ۿ]+/, '').trim() + sc; }
     document.getElementById('st-out').innerHTML = html(last);
   }
   return {
@@ -3333,7 +3348,7 @@ function renderTeacherBoard() {
   const lbl = TB_WEEK ? `الأسبوع ${TB_WEEK.n} (${TB_WEEK.from} ← ${TB_WEEK.to})` : 'كل الفترة';
   const M = ['🥇', '🥈', '🥉'], order = [1, 0, 2];
   const pod = `<div class="tb-podium">${order.filter(i => rows[i]).map(i => { const r = rows[i]; return `
-      <div class="tb-pod tb-pod-${i + 1}"><div class="tb-medal">${M[i]}</div><div class="tb-name">${esc(r.t.name)}</div>
+      <div class="tb-pod tb-pod-${i + 1}"><div class="tb-av">${rankStarSVG(i + 1)}</div><div class="tb-name">${esc(r.t.name)}</div>
         <div class="muted" style="font-size:11.5px">${esc(r.t.subject || '')}</div><div class="tb-pts">⭐ ${r.sc.points.toLocaleString('ar')}</div>
         <button class="btn sm" onclick="tbCert(${i})">📜 شهادة</button><div class="tb-step">${i + 1}</div></div>`; }).join('')}</div>`;
   el.innerHTML = `
@@ -3344,13 +3359,18 @@ function renderTeacherBoard() {
       <div class="muted" style="font-size:12px;margin-bottom:6px">حصة حضور محفوظة = ${P.session} · ملاحظة = ${P.note} · مشاركة = ${P.part} · درجة تقييم = ${P.grade}</div>
       ${pod}
       ${sortableTable('tblTBoard', [{ t: '#', num: 1 }, { t: 'المعلم' }, { t: 'المادة' }, { t: 'حصص', num: 1 }, { t: 'ملاحظات', num: 1 }, { t: 'مشاركات', num: 1 }, { t: 'درجات', num: 1 }, { t: 'النقاط', num: 1 }, { t: 'شهادة' }],
-        rows.map((r, i) => `<tr><td class="num">${i < 3 ? M[i] : i + 1}</td><td><b>${esc(r.t.name)}</b></td><td>${esc(r.t.subject || '')}</td>
+        rows.map((r, i) => `<tr><td class="num"><span class="rk-c ${i < 3 ? 'top' : ''}">${i < 3 ? rankStarSVG(i + 1) : i + 1}</span></td><td><b>${esc(r.t.name)}</b></td><td>${esc(r.t.subject || '')}</td>
           <td class="num">${r.sc.sessions}</td><td class="num">${r.sc.notes}</td><td class="num">${r.sc.parts}</td><td class="num">${r.sc.grades}</td>
           <td class="num" style="color:var(--star);font-weight:900">${r.sc.points.toLocaleString('ar')}</td>
           <td><button class="btn sm" onclick="tbCert(${i})">📜</button></td></tr>`))}
     </div>`;
 }
 
+// ⭐ نجمة أنيقة بلون المركز (ذهبي / فضي / برونزي)
+function rankStarSVG(k) {
+  const C = { 1: ['#fff3b0', '#f4b400', '#9a6b00'], 2: ['#ffffff', '#b8c0cc', '#5b6472'], 3: ['#ffd2a8', '#c8773a', '#7a3f12'] }[k] || ['#fff3b0', '#f4b400', '#9a6b00'];
+  return `<svg class="rk-star" viewBox="0 0 100 100"><defs><linearGradient id="rkg${k}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${C[0]}"/><stop offset=".55" stop-color="${C[1]}"/><stop offset="1" stop-color="${C[2]}"/></linearGradient></defs><polygon points="50,6 62,37 95,38 69,59 78,92 50,73 22,92 31,59 5,38 38,37" fill="url(#rkg${k})" stroke="${C[2]}" stroke-width="3" stroke-linejoin="round"/><polygon points="50,20 57,40 78,41 61,54 67,75 50,63 33,75 39,54 22,41 43,40" fill="rgba(255,255,255,.3)"/></svg>`;
+}
 /* ---------- شهادة تقدير للمعلم ---------- */
 function tbCertHTML(r, rank) {
   const s = MODEL.central.school || {};

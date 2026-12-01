@@ -288,11 +288,14 @@
   #printCardsArea{ display:none; }
   @media print{
     @page{ size:A4 portrait; margin:8mm; }
-    body *{ visibility:hidden; }
-    #printCardsArea, #printCardsArea *{ visibility:visible; }
-    #printCardsArea{ display:block !important; position:absolute; inset:0; }
+    body.pc-printing > *:not(#printCardsArea){ display:none !important; }
+    body.pc-printing #printCardsArea{ display:block !important; position:static; }
+    html:has(body.pc-printing), body.pc-printing{ height:auto !important; min-height:0 !important; margin:0 !important; padding:0 !important; background:#fff !important; }
+    body.pc-printing::before, body.pc-printing::after{ display:none !important; content:none !important; }
+    body.pc-printing .print-page{ height:276mm; }
   }
-  .print-page{ display:grid; grid-template-columns:1fr 1fr; grid-template-rows:repeat(4, 1fr); gap:4mm; width:100%; height:281mm; page-break-after:always; }
+  .print-page:last-child{ page-break-after:auto; break-after:auto; }
+  .print-page{ display:grid; grid-template-columns:1fr 1fr; grid-template-rows:repeat(4, 1fr); gap:4mm; width:100%; height:279mm; page-break-after:always; }
   .id-card-box{ border:1.5px solid #333; border-radius:7px; padding:4mm; page-break-inside:avoid; display:flex; flex-direction:column; gap:1.5mm; overflow:hidden; }
 
   .back-home-btn{
@@ -3975,8 +3978,13 @@ function buildCardHtml(s){
 function printSingleCard(idx){ printSelectedCards([idx]); }
 function printSelectedCards(indices){
   const area = document.getElementById('printCardsArea');
+  if(area.parentElement !== document.body) document.body.appendChild(area);   // خارج الحاويات حتى لا تُطبع صفحات فارغة
+  if(indices.length === 1) indices = [indices[0], indices[0]];                  // طالب واحد ⇐ بطاقتان متجاورتان في صفحة واحدة
   const pages = [];
   for(let i = 0; i < indices.length; i += 8) pages.push(indices.slice(i, i+8));
+  document.body.classList.add('pc-printing');
+  const done = () => { document.body.classList.remove('pc-printing'); window.removeEventListener('afterprint', done); };
+  window.addEventListener('afterprint', done);
   area.innerHTML = pages.map(pageIdx => `
     <div class="print-page">
       ${pageIdx.map(i => buildCardHtml(state.students[i])).join('')}
