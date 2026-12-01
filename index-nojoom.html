@@ -1385,6 +1385,31 @@ body.light-mode [style*="color:#4ecdc4"]{color:#0f766e!important;filter:none}
 body.light-mode [style*="color:#f7c948"]{color:#92400e!important;filter:none}
 body.light-mode [style*="color:#ff7a7a"],body.light-mode [style*="color:#ff6b6b"]{color:#b91c1c!important;filter:none}
 
+.gl-dd{position:relative}
+.gl-dd>summary{list-style:none;cursor:pointer;font-size:12.5px;font-weight:700;padding:5px 12px;border-radius:10px;border:1px solid var(--border-color);background:var(--surface2);color:var(--text);user-select:none}
+.gl-dd>summary::-webkit-details-marker{display:none}.gl-dd>summary::after{content:' ▾';opacity:.7}
+.gl-dd>summary b{color:var(--accent)}
+.gl-ddm{position:absolute;top:calc(100% + 4px);right:0;z-index:30;min-width:260px;max-height:300px;overflow-y:auto;background:var(--surface);border:1px solid var(--border-color);border-radius:12px;padding:6px;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+.gl-ddm label{display:flex;align-items:center;gap:7px;padding:6px 8px;border-radius:8px;font-size:13px;cursor:pointer;white-space:nowrap}
+.gl-ddm label:hover{background:var(--surface2)}.gl-ddm small{color:var(--text-muted);margin-inline-start:auto}
+.gl-ddm .gl-ddall{font-weight:800;border-bottom:1px dashed var(--border-color);border-radius:0;margin-bottom:3px}
+
+/* فلتر الحروف البسيط */
+.lt-bar{display:flex;flex-wrap:wrap;align-items:center;gap:1px 2px;padding:2px 0;margin-bottom:6px}
+.lt-ic{font-size:13px;opacity:.55;margin-inline-end:4px}
+.lt{font-family:inherit;font-size:13px;font-weight:700;min-width:24px;height:24px;padding:0 5px;border:0;border-radius:6px;background:transparent;color:var(--text-muted);cursor:pointer;line-height:24px}
+.lt:hover{background:rgba(128,128,128,.15);color:var(--text)}
+.lt.on{background:var(--accent);color:#1a1530}
+.lt-x{font-size:11px;color:var(--absent);margin-inline-start:6px;opacity:.85}
+body.light-mode .lt.on{background:#b45309;color:#fff}
+
+.pg-wk{overflow-x:auto;margin-top:10px;border:1px solid var(--border-color);border-radius:10px}
+.pg-wk table{border-collapse:collapse;font-size:12px;min-width:100%}
+.pg-wk th,.pg-wk td{border:1px solid var(--border-color);padding:5px 7px;text-align:center;white-space:nowrap}
+.pg-wk thead th{background:rgba(128,128,128,.12);color:var(--text-muted);font-weight:800}
+.pg-wk .pg-wk-n{text-align:right;font-weight:800;position:sticky;right:0;background:var(--surface2);z-index:1}
+.rl-head{overflow:visible!important}.rl-head .card-header{border-radius:inherit}
+
 </style>
 </head>
 <body>
@@ -1570,9 +1595,9 @@ body.light-mode [style*="color:#ff7a7a"],body.light-mode [style*="color:#ff6b6b"
         <button id="rep-multi-btn" class="multi-btn flt-btn" onclick="toggleRepMultiWeek()">تحديد متعدد</button>
         <button class="rep-dl" onclick="exportReportExcel()" title="تنزيل بيانات التقرير (Excel) للفترة المفلترة"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/></svg></button>
       </div>
-      <div id="report-letter-filter" class="rl-row"></div>
     </div>
   </div>
+  <div id="report-letter-filter"></div>
   <div id="report-students-list" style="margin-bottom:18px"></div>
   <div id="report-detail-box"></div>
   </div>
@@ -2135,7 +2160,7 @@ function withTerm(n, fn) { const o = SEL_TERM; SEL_TERM = n; try { return fn(); 
 function termSelectHTML(onchange) {
   const T = allTerms(); if (!T.length) return '';
   const cur = selTerm(), now = currentTermN(), today = _today();
-  return `<select class="term-sel" onchange="SEL_TERM=+this.value;${onchange}" title="الفصل الدراسي">${T.filter(t => t.start <= today || t.n === cur.n).map(t => `<option value="${t.n}" ${t.n === cur.n ? 'selected' : ''}>📘 ${t.name}${t.n === now ? ' (الحالي)' : ''}</option>`).join('')}</select>`;
+  return `<select class="term-sel" onchange="SEL_TERM=+this.value;${onchange}" title="الفصل الدراسي">${T.filter(t => t.start <= today || t.n === cur.n).map(t => `<option value="${t.n}" ${t.n === cur.n ? 'selected' : ''}>📘 ${t.name}${t.n === now ? '' : ''}</option>`).join('')}</select>`;
 }
 // أزرار الأسابيع المضغوطة: «الأسبوع: (1)(2)…» في سطر واحد
 function weekChipsHTML(weeks, isOn, clickJs) {
@@ -4656,7 +4681,7 @@ function initReportPage() {
 }
 
 let repClasses = new Set();      // الشعب المختارة في التقارير — فارغ = الكل
-let repSort = 'points';           // points | part | att | pos | neg | alpha
+let repSort = 'alpha';           // points | part | att | pos | neg | alpha
 function repClassList() { if (!repClasses.size && state.classes[0]) repClasses.add(reportActiveClass && state.classes.some(c => c.id === reportActiveClass) ? reportActiveClass : state.classes[0].id); return state.classes.filter(c => repClasses.has(c.id)); }
 function renderReportClassFilter() {
   const c = document.getElementById('report-class-filter');
@@ -4765,8 +4790,8 @@ function renderReportStudentsList() {
     list.innerHTML = `<div class="empty-state" style="padding:30px"><div class="icon">👤</div><p>لا يوجد طلاب في الشعب المختارة</p></div>`;
     renderReportLetterFilter(); renderRepWeekButtons(); return;
   }
-  const SORTS = { points: ['⭐ مجموع النقاط', r => -r.pts], part: ['✋ المشاركة', r => -r.part], grades: ['📊 مجموع الدرجات', r => -r.gr], att: ['✅ الحضور', r => -r.pct * 1000 - r.present], pos: ['🌟 الملاحظات الإيجابية', r => -r.posN], neg: ['⚠️ الملاحظات السلبية', r => -r.negN], alpha: ['🔤 أبجدي', null] };
-  if (!SORTS[repSort]) repSort = 'points';
+  const SORTS = { alpha: ['🔤 أبجدي', null], points: ['⭐ مجموع النقاط', r => -r.pts], part: ['✋ المشاركة', r => -r.part], grades: ['📊 مجموع الدرجات', r => -r.gr], att: ['✅ الحضور', r => -r.pct * 1000 - r.present], pos: ['🌟 الملاحظات الإيجابية', r => -r.posN], neg: ['⚠️ الملاحظات السلبية', r => -r.negN] };
+  if (!SORTS[repSort]) repSort = 'alpha';
   const dir = repSortRev ? -1 : 1;
   if (repSort === 'alpha') rows.sort((a, b) => dir * a.s.name.localeCompare(b.s.name, 'ar'));
   else rows.sort((a, b) => dir * (SORTS[repSort][1](a) - SORTS[repSort][1](b)) || a.s.name.localeCompare(b.s.name, 'ar'));
@@ -4775,7 +4800,7 @@ function renderReportStudentsList() {
   const assessOf = {}; classes.forEach(c => assessOf[c.id] = (state.assessments || []).filter(a => (a.classIds || []).includes(c.id)));
 
   const _repAll = state.classes.length > 1 && classes.length === state.classes.length, _repCut = _repAll && !repShowAll && rows.length > 30;
-  list.innerHTML = `<div class="rep-sort"><span>ترتيب حسب:</span><select class="input select rep-sort-sel" onchange="repSortRev=false;repSort=this.value;renderReportStudentsList()">${Object.entries(SORTS).map(([k, [l]]) => `<option value="${k}" ${repSort === k ? 'selected' : ''}>${l}</option>`).join('')}</select><button class="flt-btn" onclick="setRepSort(repSort)" title="عكس الترتيب">${repSortRev ? '▲ تصاعدي' : '▼ تنازلي'}</button>
+  list.innerHTML = `<div class="rep-sort"><span>ترتيب حسب:</span><select class="input select rep-sort-sel" onchange="repSortRev=false;repSort=this.value;renderReportStudentsList()">${Object.entries(SORTS).map(([k, [l]]) => `<option value="${k}" ${repSort === k ? 'selected' : ''}>${l}</option>`).join('')}</select><button class="flt-btn" onclick="setRepSort(repSort)" title="عكس الترتيب">${repSort === 'alpha' ? (repSortRev ? 'ي ← أ' : 'أ ← ي') : repSortRev ? '▲ تصاعدي' : '▼ تنازلي'}</button>
       <span class="rep-count">${rows.length} طالب${multi ? ' · ' + classes.length + ' شعب' : ''}</span></div>
     <div class="card"><div style="padding:4px 0">` +
     (_repCut ? rows.slice(0, 30) : rows).map((r, i) => {
@@ -4879,12 +4904,9 @@ function renderReportLetterFilter() {
   if (!c) return;
   const studs = repClassList().flatMap(cl => cl.students);
   if (!studs.length) { c.innerHTML = ''; return; }
-  const letters = [...new Set(studs.map(s => s.name.charAt(0)))].sort();
+  const letters = [...new Set(studs.map(s => s.name.trim().charAt(0)))].sort((a, b) => a.localeCompare(b, 'ar'));
   if (letters.length <= 1) { c.innerHTML = ''; return; }
-  c.innerHTML = `
-    <button onclick="setReportLetterFilter('all')" class="flt-btn ${_reportLetterFilter==='all'?'flt-btn-on':''}">الكل</button>
-    ${letters.map(l=>`<button onclick="setReportLetterFilter('${l}')" class="flt-btn ${_reportLetterFilter===l?'flt-btn-on':''}">${l}</button>`).join('')}
-  `;
+  c.innerHTML = letterBarHTML(letters, _reportLetterFilter, 'setReportLetterFilter');
 }
 function setReportLetterFilter(letter) {
   _reportLetterFilter = letter;
@@ -5486,7 +5508,9 @@ function pgAnalyze(cls, s) {
   const W = pgWeeklyStats(cls, s);
   const keys = Object.keys(W).sort();
   const active = keys.filter(k => W[k].sessions > 0 || W[k].pts || W[k].pos || W[k].neg);
-  const recentK = active.slice(-PG_RECENT_WEEKS), prevK = active.slice(0, -PG_RECENT_WEEKS);
+  // كامل المدة: النصف الأخير من الأسابيع مقابل النصف الأول
+  const half = Math.floor(active.length / 2);
+  const recentK = active.slice(half), prevK = active.slice(0, half);
   const R = recentK.map(k => W[k]), P = prevK.map(k => W[k]);
   // سجل النقاط بدأ متأخراً في بعض الصفوف: النقاط والمشاركة تُقارن فقط من أول أسبوع فيه سجل نقاط
   let firstLog = '';
@@ -5624,17 +5648,35 @@ function pgPlans(a, cls, s) {
 function pgFmt(v, unit) { return v === null ? '—' : (Math.round(v * 10) / 10) + unit; }
 function pgChartSVG(a, cls) {
   const avg = pgClassWeeklyAvg(cls);
-  const keys = a.keys.filter(k => k >= a.logFrom).slice(-10);
+  const keys = a.keys.filter(k => k >= a.logFrom);
   if (keys.length < 2) return '';
   const vals = keys.map(k => a.W[k].pts), cav = keys.map(k => avg[k] || 0);
   const max = Math.max(1, ...vals, ...cav), Wd = 520, H = 140, pad = 24, step = (Wd - pad * 2) / (keys.length - 1);
-  const pts = arr => arr.map((v, i) => `${pad + i * step},${H - pad - (v / max) * (H - pad * 2)}`).join(' ');
+  const X = i => Wd - pad - i * step;   // البداية من اليمين والنهاية من اليسار
+  const pts = arr => arr.map((v, i) => `${X(i)},${H - pad - (v / max) * (H - pad * 2)}`).join(' ');
   return `<svg viewBox="0 0 ${Wd} ${H}" style="width:100%;max-width:560px;height:auto;direction:ltr">
     <polyline points="${pts(cav)}" fill="none" stroke="rgba(160,160,200,.6)" stroke-width="2" stroke-dasharray="5 4"/>
     <polyline points="${pts(vals)}" fill="none" stroke="#f7c948" stroke-width="3"/>
-    ${vals.map((v, i) => `<circle cx="${pad + i * step}" cy="${H - pad - (v / max) * (H - pad * 2)}" r="4" fill="#f7c948"><title>${pgWeekLabel(keys[i])}: ${v}</title></circle>`).join('')}
-    ${keys.map((k, i) => `<text x="${pad + i * step}" y="${H - 6}" font-size="9" fill="#8b7fb8" text-anchor="middle">${k[0] === 'w' ? 'أ' + parseInt(k.slice(1), 10) : k.slice(8)}</text>`).join('')}
+    ${vals.map((v, i) => `<circle cx="${X(i)}" cy="${H - pad - (v / max) * (H - pad * 2)}" r="4" fill="#f7c948"><title>${pgWeekLabel(keys[i])}: ${v}</title></circle>`).join('')}
+    ${keys.map((k, i) => `<text x="${X(i)}" y="${H - 6}" font-size="9" fill="#8b7fb8" text-anchor="middle">${k[0] === 'w' ? parseInt(k.slice(1), 10) : k.slice(8)}</text>`).join('')}
   </svg><div style="font-size:11px;color:var(--text-muted)"><span style="color:#f7c948">━</span> نقاط الطالب أسبوعياً &nbsp; <span>┅</span> متوسط الصف</div>`;
+}
+
+/* جدول أسبوع بأسبوع لكل المدة (من اليمين للأقدم إلى اليسار للأحدث) */
+function pgWeeksTable(a) {
+  const K = a.keys; if (!K.length) return '';
+  const arrow = d => d === 'up' ? '<span style="color:var(--present);font-weight:900">▲</span>' : d === 'down' ? '<span style="color:var(--absent);font-weight:900">▼</span>' : d === 'same' ? '<span style="color:var(--text-muted)">=</span>' : '—';
+  const f = v => v === null || v === undefined ? '—' : Math.round(v * 10) / 10;
+  const L = [
+    ['نسبة الحضور', w => w.sessions ? Math.round((w.sessions - w.absent) / w.sessions * 100) + '%' : '—', 'نسبة الحضور'],
+    ['التأخر', w => w.sessions ? f(w.late) : '—', 'التأخر في الأسبوع'],
+    ['النقاط', w => f(w.pts), 'النقاط في الأسبوع'],
+    ['المشاركة', w => f(w.part), 'المشاركة في الأسبوع'],
+    ['🌟 إيجابية', w => f(w.pos), 'ملاحظات إيجابية / أسبوع'],
+    ['⚠️ سلبية', w => f(w.neg), 'ملاحظات سلبية / أسبوع']
+  ];
+  return `<div class="pg-wk"><table><thead><tr><th class="pg-wk-n">المؤشر</th>${K.map(k => `<th>${k[0] === 'w' ? 'أ' + parseInt(k.slice(1), 10) : pgWeekLabel(k)}</th>`).join('')}<th>الاتجاه</th></tr></thead>
+    <tbody>${L.map(([n, g, rn]) => { const r = a.rows.find(x => x.name === rn) || {}; return `<tr><td class="pg-wk-n">${n}</td>${K.map(k => `<td>${g(a.W[k])}</td>`).join('')}<td>${arrow(r.dir)}</td></tr>`; }).join('')}</tbody></table></div>`;
 }
 
 function renderStudentProgress(cls, s) {
@@ -5654,12 +5696,10 @@ function renderStudentProgress(cls, s) {
           <button class="btn btn-ghost btn-sm" onclick="printStudentProgress()">🖨️ طباعة</button>
         </div>
       </div>
-      <div style="font-size:11.5px;color:var(--text-muted);margin-bottom:8px">المقارنة: آخر ${a.recentK.length} أسابيع (${a.recentK.map(pgWeekLabel).join('، ') || '—'}) مقابل الأسابيع السابقة.</div>
+      <div style="font-size:11.5px;color:var(--text-muted);margin-bottom:8px">المقارنة على كامل المدة: ${a.keys.length ? pgWeekLabel(a.keys[0]) + ' ← ' + pgWeekLabel(a.keys[a.keys.length - 1]) + ' (' + a.keys.length + ' أسابيع)' : '—'} — الاتجاه: النصف الأخير من المدة مقابل النصف الأول.</div>
       ${pgChartSVG(a, cls)}
-      <div style="overflow-x:auto;margin-top:10px"><table style="width:100%;border-collapse:collapse;font-size:12.5px">
-        <tr style="color:var(--text-muted)"><th style="text-align:right;padding:5px">المؤشر</th><th>السابق</th><th>آخر ${PG_RECENT_WEEKS} أسابيع</th><th>الاتجاه</th></tr>
-        ${a.rows.map(r => `<tr style="border-top:1px solid var(--border-color)"><td style="padding:6px">${r.name}</td><td style="text-align:center">${pgFmt(r.prev, r.unit)}</td><td style="text-align:center;font-weight:800">${pgFmt(r.cur, r.unit)}</td><td style="text-align:center">${arrow(r.dir)}</td></tr>`).join('')}
-      </table></div>
+      ${pgWeeksTable(a)}
+      ${a.rows.some(r => r.name === 'نتائج الدرجات') ? (r => `<div style="font-size:12.5px;margin-top:6px">📊 نتائج الدرجات: النصف الأول ${pgFmt(r.prev, '%')} ← النصف الأخير <b>${pgFmt(r.cur, '%')}</b> ${arrow(r.dir)}</div>`)(a.rows.find(r => r.name === 'نتائج الدرجات')) : ''}
       <div style="font-size:14px;font-weight:800;color:var(--accent);margin:16px 0 8px">🧭 خطط مقترحة</div>
       ${plans.map(p => { const P = PG_PLANS[p.key]; return `
         <div style="border:1px solid var(--border-color);border-radius:10px;padding:10px 12px;margin-bottom:8px">
@@ -6247,7 +6287,8 @@ function renderStudentInsights(cls, s) {
   const m = siMetrics(cls, s), A = siClassAvg(cls);
   const sorted = cls.students.map(x => ({ x, p: getPointsForWeeks(x, _si.W()) })).sort((a, b) => b.p - a.p);
   const rank = sorted.findIndex(r => r.x === s) + 1, n = sorted.length;
-  const level = m.pts >= 100 ? ['🥇', 'ممتاز'] : m.pts >= 60 ? ['🥈', 'جيد جداً'] : m.pts >= 30 ? ['🥉', 'جيد'] : ['📘', 'مبتدئ'];
+  const rel = A.pts > 0 ? m.pts / A.pts : 1;   // معيار نسبي: مقارنة بمتوسط الشعبة
+  const level = rel >= 1.2 ? ['🥇', 'متميّز'] : rel >= 1 ? ['🥈', 'فوق المتوسط'] : rel >= 0.7 ? ['🥉', 'قريب من المتوسط'] : ['📘', 'يحتاج متابعة'];
   let an = null; try { an = pgAnalyze(cls, s); } catch (e) {}
   const v = an ? an.verdict : { t: '—', c: 'var(--text-muted)', i: '' };
   const pct = rank && n ? Math.round((1 - (rank - 1) / n) * 100) : 0;
@@ -6280,15 +6321,15 @@ function renderStudentInsights(cls, s) {
   (s.behaviorNotes || []).forEach(x => { const t = x.text || ''; if (!t) return; (x.type === 'positive' ? posT : negT)[t] = ((x.type === 'positive' ? posT : negT)[t] || 0) + 1; });
   Object.entries(posT).sort((a, b) => b[1] - a[1]).slice(0, 2).forEach(([t, k]) => S.push(`${t}${k > 1 ? ` (${k} مرات)` : ''}`));
   Object.entries(negT).sort((a, b) => b[1] - a[1]).filter(([, k]) => k >= 2).slice(0, 2).forEach(([t, k]) => I.push(`تكرار: ${t} (${k} مرات)`));
-  if (an) an.rows.forEach(r => { if (r.dir === 'up') S.push(`تحسّن مؤخراً في: ${r.name}`); if (r.dir === 'down') I.push(`تراجع مؤخراً في: ${r.name}`); });
+  if (an) an.rows.forEach(r => { if (r.dir === 'up') S.push(`تحسّن خلال المدة في: ${r.name}`); if (r.dir === 'down') I.push(`تراجع خلال المدة في: ${r.name}`); });
   if (!m.neg && m.sessions >= 5) S.push('لا توجد ملاحظات سلبية');
   const li = (arr, e) => arr.length ? `<ul>${arr.slice(0, 6).map(x => `<li>${_si.esc(x)}</li>`).join('')}</ul>` : `<div class="si-empty">${e}</div>`;
 
   box.innerHTML = `
     <div class="si-summary">
-      <div class="si-sum-i"><div class="si-big">${level[0]}</div><div><b>${level[1]}</b><span>المستوى (${m.pts} نقطة${_si.W() ? ' أسبوعياً' : ''})</span></div></div>
+      <div class="si-sum-i"><div class="si-big">${level[0]}</div><div><b>${level[1]}</b><span>المستوى: ${m.pts} نقطة = ${Math.round(rel * 100)}% من متوسط الشعبة</span></div></div>
       <div class="si-sum-i"><div class="si-big">#${rank || '—'}</div><div><b>من ${n} في ${_si.esc(cls.name)}</b><span>${pct >= 75 ? 'ضمن الربع الأعلى' : pct >= 50 ? 'فوق المنتصف' : pct >= 25 ? 'دون المنتصف' : 'ضمن الربع الأدنى'}</span></div></div>
-      <div class="si-sum-i"><div class="si-big" style="color:${v.c}">${v.i}</div><div><b style="color:${v.c}">${_si.esc(v.t)}</b><span>اتجاه آخر 3 أسابيع</span></div></div>
+      <div class="si-sum-i"><div class="si-big" style="color:${v.c}">${v.i}</div><div><b style="color:${v.c}">${_si.esc(v.t)}</b><span>الاتجاه على كامل المدة</span></div></div>
     </div>
     <div class="si-grid">
       <div class="si-card"><h4>💪 نقاط القوة</h4>${li(S, 'لا تظهر نقاط قوة بارزة بعد — تحتاج بيانات أكثر')}</div>
@@ -6488,14 +6529,24 @@ function nlDel(cid, sid, idx) {
 }
 
 /* ===================== 📊 سجل الدرجات ===================== */
-let GL_CLS = new Set();
+let GL_CLS = new Set(), GL_HIDE = new Set(), GL_DD = false;
 function glCls(id) { _rlToggle(GL_CLS, id); glRender(); }
+// فلتر التقييمات (اختيار متعدد) — الافتراضي: الكل
+function glAs(id, on) { id = String(id); if (on) GL_HIDE.delete(id); else GL_HIDE.add(id); GL_DD = true; glRender(); }
+function glAsAll(on, ids) { GL_HIDE = on ? new Set() : new Set(ids.split(',')); GL_DD = true; glRender(); }
 function glRender() {
   const box = document.getElementById('rp-grades'); if (!box) return;
   _rlInit(GL_CLS);
   const t = selTerm(), inT = a => !t || !a.date || (a.date >= t.start && a.date <= t.end);
+  const icon0 = a => typeof assessTypeIcon === 'function' ? assessTypeIcon(a) : '📝';
+  const ALL = (state.assessments || []).filter(a => (a.classIds || []).some(id => GL_CLS.has(id)) && inT(a)).sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
+  const shown = ALL.filter(a => !GL_HIDE.has(String(a.id)));
+  const ddLabel = !ALL.length ? 'لا توجد تقييمات' : shown.length === ALL.length ? 'الكل' : shown.length ? `${shown.length} من ${ALL.length}` : 'لا شيء';
+  const dd = `<details class="gl-dd" ${GL_DD ? 'open' : ''} ontoggle="GL_DD=this.open"><summary>📝 التقييمات: <b>${ddLabel}</b></summary><div class="gl-ddm">
+      <label class="gl-ddall"><input type="checkbox" ${shown.length === ALL.length ? 'checked' : ''} onchange="glAsAll(this.checked,'${ALL.map(a => a.id).join(',')}')"> الكل</label>
+      ${ALL.map(a => `<label><input type="checkbox" ${GL_HIDE.has(String(a.id)) ? '' : 'checked'} onchange="glAs('${a.id}',this.checked)"> ${icon0(a)} ${_rlEsc(a.name)} <small>${a.date ? _rlD(a.date) : ''}</small></label>`).join('')}</div></details>`;
   const tables = state.classes.filter(c => GL_CLS.has(c.id)).map(c => {
-    const A = (state.assessments || []).filter(a => (a.classIds || []).includes(c.id) && inT(a)).sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
+    const A = shown.filter(a => (a.classIds || []).includes(c.id)).sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
     if (!A.length) return `<div class="card mb-4"><div class="card-header"><div class="card-title">🏫 ${_rlEsc(c.name)}</div></div><div class="rl-empty">لا توجد درجات مرصودة لهذه الشعبة في ${_rlEsc(t ? t.name : 'الفترة')}</div></div>`;
     const icon = a => typeof assessTypeIcon === 'function' ? assessTypeIcon(a) : '📝';
     const tname = a => typeof assessTypeName === 'function' ? assessTypeName(a) : '';
@@ -6511,8 +6562,9 @@ function glRender() {
       <div class="gl-wrap"><table class="gl-t"><thead><tr><th>#</th><th class="gl-n">الطالب</th>${A.map(a => `<th title="${_rlEsc(tname(a))}"><div class="gl-h">${icon(a)} ${_rlEsc(a.name)}</div><small>${a.date ? _rlD(a.date) : '—'} · من ${a.maxScore}</small><small class="gl-w">⭐ ${a.pointsValue != null ? a.pointsValue : '—'} نقاط</small></th>`).join('')}<th>المتوسط</th><th>النقاط</th></tr></thead><tbody>${body}</tbody></table></div></div>`;
   }).join('');
   box.innerHTML = `<div class="card mb-4 rl-head"><div class="card-header"><div class="card-title">📊 سجل الدرجات</div></div>
-      <div class="rl-filters">${_rlClsChips(GL_CLS, 'glCls')}<div class="rl-row">${termSelectHTML('glRender()')}<span class="rl-sum">عمود لكل واجب / نشاط / اختبار مع تاريخه ودرجته النهائية ووزن نقاطه</span></div></div></div>${tables}`;
+      <div class="rl-filters">${_rlClsChips(GL_CLS, 'glCls')}<div class="rl-row">${termSelectHTML('glRender()')}${dd}<span class="rl-sum">عمود لكل واجب / نشاط / اختبار مع تاريخه ودرجته النهائية ووزن نقاطه</span></div></div></div>${tables}`;
 }
+document.addEventListener('click', e => { const d = document.querySelector('.gl-dd[open]'); if (d && !d.contains(e.target)) { d.open = false; GL_DD = false; } });
 
 </script>
 <script>/* ===== nojoom/shared/stars-lists.js ===== */
@@ -6591,7 +6643,7 @@ const STARS = (() => {
       Object.keys(by).sort((a, b) => a.localeCompare(b, 'ar', { numeric: true })).forEach(k =>
         groups.push({ title: key === 'grade' ? 'الصف ' + (GRADE_AR[k] || k) : 'الشعبة ' + k, rows: rank(by[k]) }));
     }
-    return Object.assign({}, r, { groups, mode: opt.mode, scope: opt.scope });
+    return Object.assign({}, r, { groups, mode: opt.mode, scope: opt.scope, top: opt.top });
   }
 
   function html(res) {
@@ -6620,10 +6672,10 @@ const STARS = (() => {
     if (!groups.length) { alert('لا توجد نقاط مسجّلة في هذه الفترة'); return; }
     const pages = o.pages === 'group' ? groups.map(g => [g]) : [groups];
     const today = o.date || new Date().toLocaleDateString('ar-AE', { year: 'numeric', month: 'long', day: 'numeric' });
-    const meta = [o.subject ? `📘 المادة: <b>${esc(o.subject)}</b>` : '', o.teacher ? `🧑‍🏫 ${esc(o.teacher)}` : '', `📅 ${esc(today)}`].filter(Boolean).map(x => `<span class="mi">${x}</span>`).join('<span class="dot">•</span>');
+    const meta = [o.subject ? `📘 المادة: <b>${esc(o.subject)}</b>` : '', o.teacher ? `🧑‍🏫 ${esc(o.teacher)}` : ''].filter(Boolean).map(x => `<span class="mi">${x}</span>`).join('<span class="dot">•</span>');
     const head = `<header class="ph">${o.logoR ? `<img class="lg" src="${o.logoR}" onerror="this.style.visibility='hidden'">` : '<span class="lg"></span>'}
         <div class="mid"><div class="sch">${esc(o.school || '')}</div><h1><span class="st">★</span> ${esc(o.title || res.title.replace(/^[^؀-ۿ]+/, ''))} <span class="st">★</span></h1>
-        <div class="sub">${esc(res.sub)}</div><div class="meta">${meta}</div></div>
+        <div class="sub">${esc(res.sub)}</div>${meta ? `<div class="meta">${meta}</div>` : ''}</div>
         ${o.logoL ? `<img class="lg" src="${o.logoL}" onerror="this.style.visibility='hidden'">` : '<span class="lg"></span>'}</header>`;
     const short = n => oneLineName(n, 20);
     const rankStar = k => { const C = { 1: ['#fff6c2', '#f7c948', '#c99400'], 2: ['#ffffff', '#e3e8ee', '#a9b2bf'], 3: ['#ffe0c4', '#e9a066', '#b4652d'] }[k] || ['#fff6c2', '#f7c948', '#c99400']; return `<svg viewBox="0 0 100 100"><defs><linearGradient id="rs${k}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${C[0]}"/><stop offset=".6" stop-color="${C[1]}"/><stop offset="1" stop-color="${C[2]}"/></linearGradient><filter id="rsf${k}" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="2.5" stdDeviation="2" flood-color="#000" flood-opacity=".35"/><feDropShadow dx="0" dy="-1" stdDeviation=".6" flood-color="#fff" flood-opacity=".7"/></filter></defs><polygon filter="url(#rsf${k})" points="50,8 61.5,37 93,38.5 68,58.5 77,90 50,72 23,90 32,58.5 7,38.5 38.5,37" fill="url(#rs${k})"/></svg>`; };
@@ -6631,15 +6683,16 @@ const STARS = (() => {
       return `<div class="pod">${ord.map(i => { const r = top[i]; return `<div class="pc p${r.rank}"><div class="md">${medal(r.rank)}</div><div class="av">${rankStar(r.rank)}</div>
         <div class="nm">${esc(short(r.name))}</div><div class="cl">${esc(r.cls)}</div><div class="pt">${r.pts} ⭐</div><div class="step">${r.rank}</div></div>`; }).join('')}</div>`; };
     const rowsHTML = rows => rows.map(r => `<div class="r ${r.rank <= 3 ? 'top t' + r.rank : ''}"><span class="k">${r.rank <= 3 ? medal(r.rank) : r.rank}</span><span class="n">${esc(oneLineName(r.name, 26))}</span><span class="c">${esc(r.cls)}</span><b>${r.pts} ⭐</b></div>`).join('');
+    const N = +res.top || 10;
     const body = pg => {
       if (pg.length === 1) { const g = pg[0], rest = g.rows.filter(r => r.rank > 3);
-        return `<h2 class="gt">${esc(g.title)}</h2>${podium(g.rows)}${rest.length ? `<div class="lst ${rest.length > 5 ? 'two' : ''}">${rowsHTML(rest)}</div>` : ''}`; }
+        if (N <= 3) return `<div class="only3"><h2 class="gt">${esc(g.title)}</h2>${podium(g.rows)}</div>`;
+        if (N <= 5) return `<h2 class="gt">${esc(g.title)}</h2><div class="lst big">${rowsHTML(g.rows)}</div>`;
+        return `<h2 class="gt">${esc(g.title)}</h2>${podium(g.rows)}${rest.length ? `<div class="lst ${N > 10 ? 'two' : 'one'}">${rowsHTML(rest)}</div>` : ''}`; }
       const cols = pg.length <= 2 ? 2 : pg.length <= 6 ? 2 : 3;
       return `<div class="grid c${cols} ${pg.length > 6 ? 'dense' : ''}">${pg.map(g => `<div class="g"><h3>${esc(g.title)}</h3>${rowsHTML(g.rows)}</div>`).join('')}</div>`;
     };
-    const sigT = `<div class="sig"><span>المعلم / المعلمة</span><i></i><b>${o.teacher ? esc(o.teacher) : '&nbsp;'}</b></div>`;
-    const sigP = `<div class="sig"><span>مدير/ة المدرسة</span><i></i><b>${o.principal ? esc(o.principal) : '&nbsp;'}</b></div>`;
-    const foot = `<footer class="pf">${sigT}<div class="brand">🌟 منصة «نجوم مدرستي» — نفتخر بكم 🌟</div>${sigP}</footer>`;
+    const foot = `<footer class="pf"><div class="brand">🌟 منصة «نجوم مدرستي» — نفتخر بكم 🌟</div></footer>`;
     const w = window.open('', '_blank');
     if (!w) { alert('اسمح بالنوافذ المنبثقة للطباعة'); return; }
     w.document.write(`<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><title>${esc(o.title || res.title)}</title>
@@ -6656,8 +6709,8 @@ body{margin:0;font-family:Tajawal,Tahoma,sans-serif;color:${T.d};background:#e9e
 .orn{position:absolute;width:16mm;height:16mm;border:2px solid #b8925a;z-index:1}
 .orn.tr{top:9mm;right:9mm;border-left:0;border-bottom:0;border-radius:0 3mm 0 0}.orn.tl{top:9mm;left:9mm;border-right:0;border-bottom:0;border-radius:3mm 0 0 0}
 .orn.br{bottom:9mm;right:9mm;border-left:0;border-top:0;border-radius:0 0 3mm 0}.orn.bl{bottom:9mm;left:9mm;border-right:0;border-top:0;border-radius:0 0 0 3mm}
-.ph{flex-shrink:0;display:grid;grid-template-columns:34mm minmax(0,1fr) 34mm;align-items:center;gap:3mm;text-align:center;padding:3mm 6mm 4mm;margin-bottom:6mm;background:linear-gradient(90deg,transparent,#b8925a,transparent) bottom/100% 1.5px no-repeat}
-.lg{display:block;justify-self:center;width:32mm;height:22mm;object-fit:contain}.ph .mid{min-width:0}span.lg{width:32mm;height:22mm}
+.ph{flex-shrink:0;display:grid;grid-template-columns:28mm minmax(0,1fr) 28mm;align-items:start;gap:3mm;text-align:center;padding:0 0 4mm;margin-inline:-4mm;margin-bottom:6mm;background:linear-gradient(90deg,transparent,#b8925a,transparent) bottom/100% 1.5px no-repeat}
+.lg{display:block;width:26mm;height:17mm;object-fit:contain}.ph>.lg:first-child{justify-self:start;object-position:right top}.ph>.lg:last-child{justify-self:end;object-position:left top}.ph .mid{min-width:0}span.lg{width:32mm;height:22mm}
 .sch{font-weight:900;font-size:14px;color:${T.a};letter-spacing:.5px}
 h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-family:'El Messiri',Tajawal;margin:2mm 0 1mm;font-size:clamp(20px,5.2vw,34px);color:${T.d};letter-spacing:.5px;text-shadow:0 1px 0 #fff}h1 .st{color:${T.b};text-shadow:0 0 1px ${T.a}}
 .sub{font-weight:700;font-size:13px;color:${T.a};line-height:1.5}.meta{margin-top:1.5mm;font-size:12px;color:#444;line-height:1.6}.meta .dot{margin:0 8px;color:${T.b}}.meta .mi{white-space:nowrap;display:inline-block}
@@ -6671,16 +6724,16 @@ h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-family:'El Mes
 .pc .nm{font-weight:900;font-size:14px;line-height:1.3;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.p1 .nm{font-size:16px}.pc .cl{font-size:11.5px;color:#777}.pc .pt{font-weight:900;color:${T.a};font-size:15px}
 .pc .step{width:100%;margin-top:2mm;border-radius:3mm 3mm 0 0;color:rgba(0,0,0,.55);font-weight:900;font-size:26px;padding-top:2mm}
 .p1 .step{height:26mm;background:linear-gradient(180deg,#ffe27a,#e0a800)}.p2 .step{height:19mm;background:linear-gradient(180deg,#eef0f5,#b3bbcb)}.p3 .step{height:14mm;background:linear-gradient(180deg,#f0b985,#c27a3b)}
-.lst{display:grid;grid-template-columns:1fr;gap:2mm}.lst.two{grid-template-columns:1fr 1fr}
+.lst{display:grid;grid-template-columns:1fr;gap:2mm}.lst.two{grid-template-columns:1fr 1fr}.lst.one{width:72%;margin:0 auto}.lst.big{width:80%;margin:4mm auto 0;gap:3.5mm}.lst.big .r{font-size:17px;padding:4mm 5mm}.lst.big .k{font-size:22px}.only3 .gt{margin-bottom:10mm;font-size:26px}.only3 .pod{gap:3mm}.only3 .pc{width:56mm}.only3 .pc .av{width:21mm;height:21mm}.only3 .p1 .av{width:27mm;height:27mm}.only3 .pc .md{font-size:38px}.only3 .p1 .md{font-size:50px}.only3 .pc .nm{font-size:17px}.only3 .p1 .nm{font-size:19px}.only3 .pc .pt{font-size:18px}.only3 .p1 .step{height:44mm}.only3 .p2 .step{height:32mm}.only3 .p3 .step{height:24mm}.only3 .pc .step{font-size:34px}
 .r{display:flex;align-items:center;gap:3mm;padding:2.2mm 3mm;border-radius:2.5mm;background:rgba(255,253,246,.85);border:1px solid #d4b98a;font-size:14px;box-shadow:0 1px 2px rgba(120,90,30,.08)}
 .r .k{min-width:8mm;text-align:center;font-weight:900;color:${T.a}}.r .n{flex:1;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}.r .c{font-size:11.5px;color:#777}.r b{color:${T.a};white-space:nowrap}
-.r.top{background:#fff;border:1.5px solid ${T.b}}.r.t1{background:#fff8dc}
+.r.top{background:#fff;border:1.5px solid ${T.b}}.r.t1{background:#fff6d6;border-color:#d9a21c}.r.t2{background:#f1f3f7;border-color:#a9b2bf}.r.t3{background:#fbeadb;border-color:#c97a43}.r.t1 .k,.r.t1 b{color:#a87400}.r.t2 .k,.r.t2 b{color:#5f6b7a}.r.t3 .k,.r.t3 b{color:#8a4a1c}
 .grid{display:grid;gap:4mm}.grid.c2{grid-template-columns:1fr 1fr}.grid.c3{grid-template-columns:1fr 1fr 1fr}
 .g{border:1.5px solid #d4b98a;border-radius:4mm;padding:3mm;background:rgba(255,253,246,.7);break-inside:avoid}
 .g h3{margin:0 0 2mm;text-align:center;font-family:'El Messiri',Tajawal;font-size:16px;color:#fff;background:linear-gradient(90deg,${T.a},${T.b});border-radius:2.5mm;padding:1mm}
 .g .r{padding:1.4mm 2mm;font-size:12.5px;margin-bottom:1mm}.grid.dense .r{font-size:11px;padding:1mm 1.5mm}.grid.dense .r .c{display:none}
-.bd{flex:1;min-height:0;overflow:hidden}
-.pf{flex-shrink:0;margin:3mm 8mm 2mm;display:grid;grid-template-columns:1fr 1.4fr 1fr;align-items:end;gap:4mm;font-size:12px;color:#555}
+.bd{flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column}.bdi{margin:auto 0;width:100%;padding-bottom:6mm}.lst.one .r,.lst.two .r{font-size:15px;padding:3mm 4mm}.lst.one,.lst.two{gap:2.6mm;margin-top:2mm}.lst.big .r{font-size:19px;padding:5mm 6mm}.lst.big{gap:4.5mm}
+.pf{flex-shrink:0;margin:3mm 8mm 3mm;display:block;text-align:center;gap:4mm;font-size:12px;color:#555}
 .pf .brand{text-align:center;font-weight:700;color:${T.a}}.sig{text-align:center}.sig i{display:block;border-bottom:1px solid #999;height:9mm;margin:0 6mm}.sig b{display:block;margin-top:1.5mm;font-size:13px;color:#333;white-space:nowrap}
 @media print{body{background:#fff}.bar{display:none}.pg{margin:0;box-shadow:none;page-break-after:always;height:297mm}}
 </style></head><body>
@@ -6716,7 +6769,7 @@ document.fonts&&document.fonts.ready.then(fit);window.addEventListener('load',fi
         <select id="st-week" class="select input" style="width:auto" onchange="STARS.refresh()">${(o.weeks || []).slice().reverse().map(w => `<option value="${w.id || w.n}">${w.tn ? w.tn + ' · ' : ''}الأسبوع ${w.n} (${fmt(w.from)} – ${fmt(w.to)})</option>`).join('')}</select>
         <select id="st-term" class="select input" style="width:auto" onchange="STARS.refresh()">${(o.terms || []).map((t, i) => `<option value="${i}">${esc(t.name)}</option>`).join('')}<option value="all">كل الفترة</option></select>
         <select id="st-scope" class="select input" style="width:auto" onchange="STARS.refresh()"><option value="all">${esc(o.allLabel || 'المدرسة')}</option><option value="grade">الأوائل في كل مرحلة</option><option value="class">الأوائل في كل شعبة</option></select>
-        <select id="st-top" class="select input" style="width:auto" onchange="STARS.refresh()"><option value="3">أول 3</option><option value="5">أول 5</option><option value="10" selected>أول 10</option></select>
+        <select id="st-top" class="select input" style="width:auto" onchange="STARS.refresh()"><option value="3">أول 3</option><option value="5">أول 5</option><option value="10" selected>أول 10</option><option value="15">أول 15</option></select>
         <select id="st-ties" class="select input" style="width:auto" onchange="STARS.refresh()" title="عند تساوي النقاط في آخر مركز"><option value="with">مع المكرر (المتساوون معاً)</option><option value="exact">العدد المحدد فقط</option></select>
       </div>
       <details id="st-design" style="margin-bottom:10px;border:1px solid rgba(247,201,72,.35);border-radius:10px;padding:6px 10px" open>
@@ -6725,9 +6778,7 @@ document.fonts&&document.fonts.ready.then(fit);window.addEventListener('load',fi
           <label>العنوان <small style="opacity:.7">(تلقائي حسب الاختيار)</small><input id="sp-title" class="input" style="width:100%" oninput="this.dataset.man=this.value?1:''"></label>
           <label>اسم المدرسة<input id="sp-school" class="input" style="width:100%"></label>
           ${o.admin ? '' : '<label>المادة<input id="sp-subject" class="input" style="width:100%" placeholder="اختياري"></label>'}
-          ${o.admin ? '' : '<label>اسم المعلم (التوقيع)<input id="sp-teacher" class="input" style="width:100%" placeholder="اختياري"></label>'}
-          <label>مدير/ة المدرسة (التوقيع)<input id="sp-principal" class="input" style="width:100%" placeholder="اختياري"></label>
-          <label>التاريخ<input id="sp-date" class="input" style="width:100%"></label>
+          ${o.admin ? '' : '<label>اسم المعلم<input id="sp-teacher" class="input" style="width:100%" placeholder="اختياري"></label>'}
           <label>الصفحات<select id="sp-pages" class="select input" style="width:100%"><option value="one">الكل في صفحة واحدة</option><option value="group">كل مجموعة في صفحة (كل مرحلة / كل شعبة)</option></select></label>
           <label>اللون<select id="sp-theme" class="select input" style="width:100%">${Object.entries(THEMES).map(([k, t]) => `<option value="${k}">${t.n}</option>`).join('')}</select></label>
           <div style="font-size:11.5px;opacity:.8;align-self:end">🖼️ الشعاران: <b>school_logo.png</b> و <b>moe_logo.png</b> من مجلد البرنامج</div>
@@ -10779,21 +10830,26 @@ function renderStatsDashboard() {
   const trend = tw.length >= 2 ? `<div class="st2-sps">${spark('✅ الحضور', TS.map(x => x.att), '%', '#4ecdc4')}${spark('✋ مشاركة/حصة', TS.map(x => x.partPer), '', '#a29bfe')}${spark('🌟 إيجابية', TS.map(x => x.pos), '', '#f7c948')}${spark('⚠️ سلبية', TS.map(x => x.neg), '', '#ff7a7a')}</div>` : '<div class="st2-empty">يحتاج أسبوعين على الأقل</div>';
 
   // 5) توزيع المستويات + الانتقال بين المستويات
-  const LV = [['ممتاز', 100, '#f7c948'], ['جيد جداً', 60, '#4ecdc4'], ['جيد', 30, '#a29bfe'], ['مبتدئ', -1e9, '#8f98b6']];
-  const lvOf = p => LV.findIndex(l => p >= l[1]);
+  // معيار نسبي: نقاط الطالب مقارنة بمتوسط شعبته في نفس الفترة — لا يتأثر بكثافة استخدام المعلم للبرنامج ولا بالمادة
+  const LV = [['متميّز', 1.2, '#f7c948', '120% فأكثر'], ['فوق المتوسط', 1.0, '#4ecdc4', '100–119%'], ['قريب من المتوسط', 0.7, '#a29bfe', '70–99%'], ['يحتاج متابعة', -1e9, '#ff8a80', 'أقل من 70%']];
+  const lvOf = (p, avg) => LV.findIndex(l => (avg > 0 ? p / avg : 1) >= l[1]);
+  const avgOf = arr => arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : 0;
   const upTo = w => new Set(ws.filter(x => x <= w));
   const dist = classes.map(c => {
     const cnt = [0, 0, 0, 0]; let up = 0, down = 0;
-    c.students.forEach(s => {
-      const now = all || !cw ? getPointsForWeeks(s, null) : getPointsForWeeks(s, upTo(cw)); cnt[lvOf(now)]++;
-      if (pw && cw) { const a = lvOf(getPointsForWeeks(s, upTo(pw))), b = lvOf(getPointsForWeeks(s, upTo(cw))); if (b < a) up++; if (b > a) down++; }
+    const NOW = c.students.map(s => all || !cw ? getPointsForWeeks(s, null) : getPointsForWeeks(s, upTo(cw))), aNow = avgOf(NOW);
+    const PA = pw && cw ? c.students.map(s => getPointsForWeeks(s, upTo(pw))) : null, aP = PA ? avgOf(PA) : 0;
+    const CB = pw && cw ? c.students.map(s => getPointsForWeeks(s, upTo(cw))) : null, aC = CB ? avgOf(CB) : 0;
+    c.students.forEach((s, i) => {
+      cnt[lvOf(NOW[i], aNow)]++;
+      if (PA) { const a = lvOf(PA[i], aP), b = lvOf(CB[i], aC); if (b < a) up++; if (b > a) down++; }
     });
     const n = c.students.length || 1;
     return `<div class="st2-lv"><div class="st2-lv-n">${_st2.esc(c.name)}</div><div class="st2-lv-b">${cnt.map((k, i) => k ? `<i style="width:${k / n * 100}%;background:${LV[i][2]}" title="${LV[i][0]}: ${k}">${k}</i>` : '').join('')}</div>
       <div class="st2-lv-m">${pw ? `<span class="st2-d up">▲ ${up}</span> <span class="st2-d down">▼ ${down}</span>` : ''}</div></div>`;
   }).join('');
-  const levels = `<div class="st2-legend">${LV.map(l => `<span><i style="background:${l[2]}"></i>${l[0]}${l[1] > 0 ? ` (${l[1]}+)` : ''}</span>`).join('')}</div>${dist}
-    <div class="st2-note">النقاط التراكمية حتى نهاية ${all ? 'الفصل' : 'أسبوع ' + (cw || '—')}.${pw ? ` ▲/▼ عدد الطلاب الذين ارتقوا أو نزلوا مستوى منذ نهاية أسبوع ${pw}.` : ''}</div>`;
+  const levels = `<div class="st2-legend">${LV.map(l => `<span><i style="background:${l[2]}"></i>${l[0]} <small>(${l[3]})</small></span>`).join('')}</div>${dist}
+    <div class="st2-note">المستوى = نقاط الطالب ÷ متوسط نقاط شعبته (في المادة نفسها) — فلا يتأثر بعدد الحصص المسجّلة أو بأسلوب المعلم في منح النقاط. النقاط التراكمية حتى نهاية ${all ? 'الفصل' : 'أسبوع ' + (cw || '—')}.${pw ? ` ▲/▼ عدد الطلاب الذين ارتقوا أو نزلوا مستوى منذ نهاية أسبوع ${pw}.` : ''}</div>`;
 
   const sec = (t, h) => `<div class="card st2-sec"><div class="st2-h">${t}</div>${h}</div>`;
   box.innerHTML = `<div class="st2-title">📊 ${_st2.esc(title)} <small>${classes.length === state.classes.length ? 'كل الصفوف' : classes.map(c => _st2.esc(c.name)).join('، ')}</small></div>
@@ -11245,11 +11301,12 @@ function renderLetterFilter() {
   // جمع الحرف الأول من كل اسم (بدون تكرار)
   const letters = [...new Set(cls.students.map(s => s.name.trim().charAt(0)))].sort((a,b) => a.localeCompare(b, 'ar'));
 
-  container.innerHTML = `
-    <button onclick="setLetterFilter('all')" class="flt-btn ${_activeLetterFilter==='all'?'flt-btn-on':''}">الكل</button>
-    ${letters.map(l => `
-      <button onclick="setLetterFilter('${l}')" class="flt-btn ${_activeLetterFilter===l?'flt-btn-on':''}">${l}</button>`).join('')}
-  `;
+  container.innerHTML = letterBarHTML(letters, _activeLetterFilter, 'setLetterFilter');
+}
+
+/* فلتر الحروف — تصميم بسيط موحّد (فلتر ثانوي للبحث السريع) */
+function letterBarHTML(letters, cur, fn) {
+  return `<div class="lt-bar"><span class="lt-ic" title="بحث سريع بالحرف الأول">🔤</span>${letters.map(l => `<button class="lt ${cur === l ? 'on' : ''}" onclick="${fn}('${cur === l ? 'all' : l}')">${l}</button>`).join('')}${cur !== 'all' ? `<button class="lt lt-x" onclick="${fn}('all')" title="إظهار الكل">✕ الكل</button>` : ''}</div>`;
 }
 
 function setLetterFilter(letter) {
