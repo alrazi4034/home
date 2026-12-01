@@ -216,6 +216,7 @@ body:not(.light) td { color:#eef1f8; border-bottom:1px solid rgba(255,255,255,0.
 body:not(.light) tbody tr:nth-child(even) td { background:rgba(255,255,255,0.035); }
 body:not(.light) tbody tr:hover td { background:rgba(247,201,72,0.08); }
 body:not(.light) .hm-cls td.hi { background:rgba(22,160,133,0.28); } body:not(.light) .hm-cls td.lo { background:rgba(192,57,43,0.28); }
+.term-sel{background:var(--surface);color:var(--text);border:1.5px solid var(--accent,#7c6cff);border-radius:10px;padding:5px 10px;font-family:inherit;font-weight:800;font-size:12.5px;cursor:pointer;margin-inline-end:6px}
 
 </style>
 </head>
@@ -2359,7 +2360,7 @@ function openStarsDash() {
   STARS.open({
     getStudents: () => [...per.values()], openFn: openModal, closeFn: closeModal, today: todayISO(),
     allLabel: 'الأوائل على مستوى المدرسة', school: MODEL.central.school.name || '', admin: true,
-    weeks: typeof hmTermWeeks === 'function' ? hmTermWeeks() : [],
+    weeks: typeof hmAllWeeks === 'function' ? hmAllWeeks() : [],
     terms: (MODEL.central.terms || []).map(t => ({ name: t.name, from: t.start, to: t.end }))
   });
 }
@@ -2651,7 +2652,7 @@ function sesModal() {
   openModal(TS.CSS + `<h2>🗓️ ${esc(x.t.name)} <span class="muted" style="font-size:13px">${esc((x.t.subjects || []).join('، '))}</span></h2>
     ${x.file ? '' : '<div class="muted">⚠️ لا يوجد ملف نجوم مدرستي لهذا المعلم — تظهر حصص الجدول فقط.</div>'}
     <div class="row" style="align-items:center;gap:8px;margin:6px 0">
-      <button class="btn sm" onclick="sesShift(-1)">▶ السابق</button><b>الأسبوع ${f(SES_WEEK)} — ${f(TS.addDays(SES_WEEK, 4))}</b><button class="btn sm" onclick="sesShift(1)">التالي ◀</button>
+      <button class="btn sm" onclick="sesShift(-1)">▶ السابق</button><b>${admWeekTag(SES_WEEK)} <small class="muted">(${f(SES_WEEK)} — ${f(TS.addDays(SES_WEEK, 4))})</small></b><button class="btn sm" onclick="sesShift(1)">التالي ◀</button>
     </div>
     ${TS.kpis(wr)}
     ${TS.gridHTML(wr)}
@@ -3038,7 +3039,7 @@ ${pages.map(pg => `<section class="pg"><i class="orn tr"></i><i class="orn tl"><
       <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px;font-size:13px">
         <select id="st-mode" class="select input" style="width:auto" onchange="STARS.refresh()"><option value="day">نجوم اليوم</option><option value="week" selected>نجوم الأسبوع</option><option value="term">نجوم الفصل</option></select>
         <input type="date" id="st-ref" class="input" style="width:auto" value="${ref}" max="${today}" onchange="STARS.refresh()">
-        <select id="st-week" class="select input" style="width:auto" onchange="STARS.refresh()">${(o.weeks || []).slice().reverse().map(w => `<option value="${w.n}">الأسبوع ${w.n} (${fmt(w.from)} – ${fmt(w.to)})</option>`).join('')}</select>
+        <select id="st-week" class="select input" style="width:auto" onchange="STARS.refresh()">${(o.weeks || []).slice().reverse().map(w => `<option value="${w.id || w.n}">${w.tn ? w.tn + ' · ' : ''}الأسبوع ${w.n} (${fmt(w.from)} – ${fmt(w.to)})</option>`).join('')}</select>
         <select id="st-term" class="select input" style="width:auto" onchange="STARS.refresh()">${(o.terms || []).map((t, i) => `<option value="${i}">${esc(t.name)}</option>`).join('')}<option value="all">كل الفترة</option></select>
         <select id="st-scope" class="select input" style="width:auto" onchange="STARS.refresh()"><option value="all">${esc(o.allLabel || 'المدرسة')}</option><option value="grade">الأوائل في كل مرحلة</option><option value="class">الأوائل في كل شعبة</option></select>
         <select id="st-top" class="select input" style="width:auto" onchange="STARS.refresh()"><option value="3">أول 3</option><option value="5">أول 5</option><option value="10" selected>أول 10</option></select>
@@ -3067,7 +3068,7 @@ ${pages.map(pg => `<section class="pg"><i class="orn tr"></i><i class="orn tl"><
     const set = (id, v) => { const e = document.getElementById(id); if (e && v != null) e.value = v; };
     set('sp-school', P.school || o.school || ''); set('sp-subject', P.subject != null ? P.subject : (o.subject || '')); set('sp-teacher', P.teacher != null ? P.teacher : (o.teacher || o.extra || ''));
     set('sp-pages', P.pages || 'one'); set('sp-theme', P.theme || 'gold'); set('sp-date', new Date().toLocaleDateString('ar-AE', { year: 'numeric', month: 'long', day: 'numeric' }));
-    if (o.weeks && o.weeks.length) { const cur = o.weeks.filter(w => w.from <= ref).pop(); if (cur) set('st-week', cur.n); }
+    if (o.weeks && o.weeks.length) { const cur = o.weeks.filter(w => w.from <= ref).pop(); if (cur) set('st-week', cur.id || cur.n); }
     refresh();
   }
   const PK = 'nj_stars_print';
@@ -3089,7 +3090,7 @@ ${pages.map(pg => `<section class="pg"><i class="orn tr"></i><i class="orn tl"><
     const hasW = ctx.weeks && ctx.weeks.length;
     show('st-ref', mode === 'day' || (mode === 'week' && !hasW)); show('st-week', mode === 'week' && hasW); show('st-term', mode === 'term');
     const opt = { mode, ref: v('st-ref') || iso(new Date()), scope: v('st-scope'), top: +v('st-top'), ties: v('st-ties'), allLabel: ctx.allLabel };
-    if (mode === 'week' && hasW) { const w = ctx.weeks.find(x => String(x.n) === v('st-week')) || ctx.weeks[ctx.weeks.length - 1]; Object.assign(opt, { from: w.from, to: w.to, sub: `الأسبوع ${w.n} — من ${fmt(w.from)} إلى ${fmt(w.to)}/${w.from.slice(0, 4)}` }); }
+    if (mode === 'week' && hasW) { const w = ctx.weeks.find(x => String(x.id || x.n) === v('st-week')) || ctx.weeks[ctx.weeks.length - 1]; Object.assign(opt, { from: w.from, to: w.to, sub: `${w.tn ? w.tn + ' — ' : ''}الأسبوع ${w.n} — من ${fmt(w.from)} إلى ${fmt(w.to)}/${w.from.slice(0, 4)}` }); }
     if (mode === 'term') { const t = (ctx.terms || [])[+v('st-term')]; if (t && v('st-term') !== 'all') Object.assign(opt, { from: t.from, to: t.to, sub: `${t.name} (${fmt(t.from)}/${t.from.slice(0, 4)} – ${fmt(t.to)}/${t.to.slice(0, 4)})`, title: '🏆 نجوم ' + t.name }); }
     last = compute(ctx.getStudents(), opt);
     document.getElementById('st-sub').textContent = last.title + ' — ' + last.sub;
@@ -3261,6 +3262,16 @@ function hmTermWeeks() {
   const d = new Date(today + 'T00:00:00Z'), mon = addDays(today, -((d.getUTCDay() + 6) % 7));
   return Array.from({ length: 10 }, (_, k) => ({ n: k + 1, from: addDays(mon, -7 * (9 - k)), to: addDays(mon, -7 * (9 - k) + 4) }));
 }
+// أسابيع كل الفصول التي بدأت (لقوائم النجوم)
+function hmAllWeeks() {
+  const today = todayISO();
+  return (MODEL ? MODEL.central.terms : []).flatMap((t, ti) => (t.weeks || []).map((st, i) => ({ n: i + 1, id: ti + '-' + (i + 1), tn: t.name.replace('الدراسي ', ''), from: st, to: addDays(st, 4) })).filter(w => w.from <= today));
+}
+function hmTermSelect() {
+  const T = MODEL ? MODEL.central.terms : [], today = todayISO(); if (!T.length) return '';
+  const cur = currentTerm(), now = nowTerm();
+  return `<select class="term-sel" onchange="ADM_TERM=+this.value;HM_WEEKS=new Set();HM_CA=new Set();HM_CB=new Set();if(typeof TB_WEEK!=='undefined')TB_WEEK=null;hmTerm();if(typeof renderTeacherBoard==='function')renderTeacherBoard()">${T.map((t, i) => t.start <= today || t === cur ? `<option value="${i}" ${t === cur ? 'selected' : ''}>📘 ${esc(t.name.replace('الدراسي ', ''))}${t === now ? ' (الحالي)' : ''}</option>` : '').join('')}</select>`;
+}
 function hmRanges(weeks) {   // [[from,to],...]
   const W = hmTermWeeks();
   if (weeks && weeks.size) return W.filter(w => weeks.has(w.n)).map(w => [w.from, w.to]);
@@ -3279,7 +3290,7 @@ function hmPrevWeeks(weeks) {  // نفس عدد الأسابيع قبل أول �
 function renderWeekChips() {
   const box = document.getElementById('termChips'); if (!box) return;
   const W = hmTermWeeks();
-  box.innerHTML = `<button class="chip ${!HM_WEEKS.size ? 'on' : ''}" onclick="hmTerm()" title="من بداية الفصل حتى اليوم">الفصل كاملاً</button>` +
+  box.innerHTML = hmTermSelect() + `<button class="chip ${!HM_WEEKS.size ? 'on' : ''}" onclick="hmTerm()" title="من بداية الفصل حتى اليوم">الفصل كاملاً</button>` +
     W.map(w => `<button class="chip ${HM_WEEKS.has(w.n) ? 'on' : ''}" onclick="hmToggleWeek(${w.n},event)" title="${w.from} ← ${w.to} — اضغط مع Ctrl لاختيار أكثر من أسبوع">أ${w.n}</button>`).join('') +
     `<button class="btn sm primary" style="margin-inline-start:6px" onclick="hmCompareOpen()">⚖️ مقارنة فترات</button>`;
 }
@@ -3405,22 +3416,31 @@ function hmFreq(list, cls) {
 }
 
 /* ---------- ⚖️ مقارنة فترات ---------- */
-let HM_CA = new Set(), HM_CB = new Set();
+let HM_CA = new Set(), HM_CB = new Set(), HM_CM = 'weeks', HM_TA = null, HM_TB = null;
+function hmStartedTerms() { const today = todayISO(); return (MODEL ? MODEL.central.terms : []).map((t, i) => ({ t, i })).filter(x => x.t.start <= today); }
+function hmTermRange(i) { const t = MODEL.central.terms[i], today = todayISO(); return [t.start, today < t.end ? today : t.end]; }
 function hmCompareOpen() {
   if (!MODEL) return;
-  const W = hmTermWeeks();
+  const W = hmTermWeeks(), T = hmStartedTerms();
   if (!HM_CA.size && !HM_CB.size && W.length >= 2) { HM_CA = new Set([W[W.length - 2].n]); HM_CB = new Set([W[W.length - 1].n]); }
+  if (HM_TA == null && T.length) { HM_TA = T.length > 1 ? T[T.length - 2].i : T[0].i; HM_TB = T[T.length - 1].i; }
+  const wk = HM_CM === 'weeks';
   const chips = (S, k) => W.map(w => `<button class="chip ${S.has(w.n) ? 'on' : ''}" onclick="hmCmpToggle('${k}',${w.n})" title="${w.from} ← ${w.to}">أ${w.n}</button>`).join('');
+  const tchips = k => T.map(x => `<button class="chip ${(k === 'A' ? HM_TA : HM_TB) === x.i ? 'on' : ''}" onclick="HM_T${k}=${x.i};hmCompareOpen()">${esc(x.t.name)}</button>`).join('');
+  const ok = wk ? HM_CA.size && HM_CB.size : HM_TA != null && HM_TB != null && HM_TA !== HM_TB;
   openModal(`<h2>⚖️ مقارنة فترات</h2>
-    <div class="muted" style="margin-bottom:10px">اختر أسبوعاً أو أكثر لكل فترة (مثلاً الأسابيع 1–4 مقابل 9–12).</div>
-    <div class="card"><h3>🅰️ الفترة الأولى</h3><div class="chips">${chips(HM_CA, 'A')}</div></div>
-    <div class="card"><h3>🅱️ الفترة الثانية</h3><div class="chips">${chips(HM_CB, 'B')}</div></div>
-    <div class="actions"><button class="btn primary" onclick="hmCompareRun()" ${HM_CA.size && HM_CB.size ? '' : 'disabled'}>📊 عرض المقارنة</button><button class="btn" onclick="closeModal()">إغلاق</button></div>`);
+    <div class="chips" style="margin-bottom:10px"><button class="chip ${wk ? 'on' : ''}" onclick="HM_CM='weeks';hmCompareOpen()">🗓️ أسابيع بأسابيع</button><button class="chip ${wk ? '' : 'on'}" onclick="HM_CM='terms';hmCompareOpen()" ${T.length < 2 ? 'disabled title="يلزم فصلان بدآ على الأقل"' : ''}>📘 فصل بفصل</button></div>
+    <div class="muted" style="margin-bottom:10px">${wk ? `اختر أسبوعاً أو أكثر لكل فترة من ${esc((currentTerm() || {}).name || 'الفصل')} (مثلاً الأسابيع 1–4 مقابل 9–12).` : 'اختر فصلين للمقارنة (كل فصل من بدايته حتى نهايته أو حتى اليوم).'}</div>
+    <div class="card"><h3>🅰️ الفترة الأولى</h3><div class="chips">${wk ? chips(HM_CA, 'A') : tchips('A')}</div></div>
+    <div class="card"><h3>🅱️ الفترة الثانية</h3><div class="chips">${wk ? chips(HM_CB, 'B') : tchips('B')}</div></div>
+    <div class="actions"><button class="btn primary" onclick="hmCompareRun()" ${ok ? '' : 'disabled'}>📊 عرض المقارنة</button><button class="btn" onclick="closeModal()">إغلاق</button></div>`);
 }
 function hmCmpToggle(k, n) { const S = k === 'A' ? HM_CA : HM_CB; if (S.has(n)) S.delete(n); else S.add(n); hmCompareOpen(); }
 function hmCompareRun() {
-  const A = hmMetrics(hmRanges(HM_CA)), B = hmMetrics(hmRanges(HM_CB)), la = hmLabel(HM_CA), lb = hmLabel(HM_CB);
-  const ka = HM_CA.size, kb = HM_CB.size;   // أعداد الأسابيع (للمقارنة العادلة للأعداد)
+  const wk = HM_CM === 'weeks', nW = i => { const [f, t] = hmTermRange(i); return Math.max(1, (MODEL.central.terms[i].weeks || []).filter(w => w >= f && w <= t).length); };
+  const A = hmMetrics(wk ? hmRanges(HM_CA) : [hmTermRange(HM_TA)]), B = hmMetrics(wk ? hmRanges(HM_CB) : [hmTermRange(HM_TB)]);
+  const la = wk ? hmLabel(HM_CA) : MODEL.central.terms[HM_TA].name, lb = wk ? hmLabel(HM_CB) : MODEL.central.terms[HM_TB].name;
+  const ka = wk ? HM_CA.size : nW(HM_TA), kb = wk ? HM_CB.size : nW(HM_TB);   // أعداد الأسابيع (للمقارنة العادلة للأعداد)
   const row = (l, a, b, fmt, hb, perWeek) => {
     let av = a, bv = b; const pw = perWeek && ka !== kb; if (pw && a != null && b != null) { av = a / ka; bv = b / kb; }
     const d = av == null || bv == null ? null : bv - av, good = d == null ? null : (d > 0) === hb, same = d != null && Math.abs(d) < (fmt === hmP ? 0.005 : 0.05);
@@ -3551,10 +3571,22 @@ function showTab(tab) {
 }
 
 /* ---------- المدى الزمني ---------- */
-function currentTerm() {
+let ADM_TERM = null;   // الفصل المختار في الفلاتر (null = الحالي)
+function nowTerm() {
   const t = todayISO();
   const terms = MODEL ? MODEL.central.terms : [];
   return terms.find(x => t >= x.start && t <= x.end) || terms.filter(x => x.start <= t).pop() || terms[0] || null;
+}
+// «الفصل الأول · الأسبوع 3» لأسبوع يبدأ بالتاريخ ws، أو «خارج نطاق الفصول»
+function admWeekTag(ws) {
+  const T = MODEL ? MODEL.central.terms : []; if (!T.length) return 'الأسبوع';
+  for (let k = 0; k < 5; k++) { const d = addDays(ws, k);
+    for (const t of T) { const W = t.weeks || []; for (let i = W.length - 1; i >= 0; i--) if (d >= W[i]) { if (d <= addDays(W[i], 6)) return `${t.name.replace('الدراسي ', '')} · الأسبوع ${i + 1}`; break; } } }
+  return 'خارج نطاق الفصول';
+}
+function currentTerm() {
+  const terms = MODEL ? MODEL.central.terms : [];
+  return (ADM_TERM != null && terms[ADM_TERM]) || nowTerm();
 }
 function setRange(from, to) {
   document.getElementById('f-from').value = from;
