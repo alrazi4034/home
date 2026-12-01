@@ -1128,6 +1128,32 @@ body.light-mode .term-sel option{background:#fff;color:#222}
 .ta-n.miss{opacity:.55;text-decoration:line-through}
 .ta-n.miss small{text-decoration:none}
 .tv-seg button:disabled{opacity:.4;cursor:not-allowed}
+button.ta-n{font-family:inherit;color:var(--text);cursor:pointer;text-align:right}
+button.ta-n:hover{filter:brightness(1.15)}
+.ta-n.pres{background:rgba(46,204,113,.14);border-color:rgba(46,204,113,.45)}
+.ta-n.pres small{color:var(--present);font-weight:800}
+.ta-pp{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:10px;font-weight:800;font-size:13px}
+.ta-pp button{min-width:34px;border-radius:9px;border:1.5px solid rgba(162,155,254,.5);background:transparent;color:var(--text);font-family:inherit;font-weight:800;padding:4px 8px;cursor:pointer}
+.ta-pp button.on{background:var(--accent);color:#1a1530;border-color:var(--accent)}
+.ta-pp small{font-weight:600;color:var(--text-muted);font-size:11px}
+.wk-grp{display:inline-flex;align-items:center;gap:4px;flex-wrap:nowrap;overflow-x:auto;max-width:100%;vertical-align:middle;padding:2px 0;scrollbar-width:thin}
+.wk-lbl{font-size:12.5px;font-weight:800;color:var(--text-muted);margin-inline-end:2px;white-space:nowrap}
+.wk-b{flex:0 0 auto;min-width:28px;height:28px;padding:0 6px;border-radius:8px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:var(--text-muted);font-family:inherit;font-weight:800;font-size:12.5px;cursor:pointer}
+.wk-b:hover{color:var(--text);background:rgba(255,255,255,.13)}
+.wk-b.on{background:var(--accent);color:#1a1530;border-color:var(--accent)}
+body.light-mode .wk-b:not(.on){background:#e2e8f0;color:#334155;border-color:#cbd5e1}
+.rep-dl{width:32px;height:32px;border-radius:9px;border:1.5px solid rgba(46,204,113,.55);background:rgba(46,204,113,.12);color:#2ecc71;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;padding:0}
+.rep-dl:hover{background:rgba(46,204,113,.25)}
+#classes-stats-bar{display:block!important}
+.cls-sum{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;background:var(--surface2,rgba(255,255,255,.04));border:1px solid var(--border-color,rgba(255,255,255,.12));border-radius:12px;padding:8px 12px;margin-bottom:12px}
+.cls-sum-t{display:flex;align-items:center;gap:8px;font-weight:800;font-size:13.5px}
+.cls-sum-t b{font-size:18px;color:var(--accent)}
+.cls-sum-t.red b{color:var(--absent)}
+.cls-sum-t.clk{cursor:pointer;text-decoration:underline dotted}
+.cls-sum-l{display:flex;flex-wrap:wrap;gap:5px}
+.cls-chip{font-size:12px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);border-radius:8px;padding:2px 8px}
+.cls-chip.red{color:var(--absent);border-color:rgba(255,107,107,.4)}
+body.light-mode .cls-chip{background:#eef2f8;border-color:#cbd5e1}
 
 </style>
 </head>
@@ -1218,7 +1244,7 @@ body.light-mode .term-sel option{background:#fff;color:#222}
     <div class="flex gap-2" style="flex-wrap:wrap">
       <button class="btn btn-chip btn-ghost" onclick="markAllPresent()">✅ حضور الكل</button>
       <button class="btn btn-chip btn-ghost" onclick="markAllAbsent()" style="color:var(--absent);border-color:rgba(255,107,107,0.4)">❌ غياب الكل</button>
-      <button class="btn btn-chip btn-ghost att-prev" id="btnPrevAbs" onclick="taQuickOpen()" disabled title="يأخذ غياب آخر حصة سُجّلت اليوم لهذه الشعبة (من أي معلم)">⚡ غياب الحصة السابقة</button>
+      <button class="btn btn-chip btn-ghost att-prev" id="btnPrevAbs" onclick="taQuickOpen()" disabled title="يأخذ غياب حصة سُجّلت اليوم لهذه الشعبة (من أي معلم) — الأقرب لحصتك">⚡ إدخال سريع</button>
       <button class="btn btn-primary btn-chip" id="btnSaveSession" onclick="saveSession()">💾 حفظ الحصة</button>
     </div>
   </div>
@@ -1234,7 +1260,7 @@ body.light-mode .term-sel option{background:#fff;color:#222}
 
 <!-- ========== LEADERBOARD PAGE ========== -->
 <div id="page-leaderboard" class="page">
-  <div class="grid-3 mb-4">
+  <div class="grid-3 mb-4" style="display:none">
     <div class="stat-card yellow"><div class="stat-icon">👑</div><div class="stat-value" id="stat-top" style="color:var(--accent)">-</div><div class="stat-label">أعلى نقاط</div></div>
     <div class="stat-card teal"><div class="stat-icon">📊</div><div class="stat-value" id="stat-avg" style="color:var(--present)">0</div><div class="stat-label">متوسط النقاط</div></div>
     <div class="stat-card red"><div class="stat-icon">👤</div><div class="stat-value" id="stat-count" style="color:var(--absent)">0</div><div class="stat-label">إجمالي الطلاب</div></div>
@@ -1251,12 +1277,12 @@ body.light-mode .term-sel option{background:#fff;color:#222}
     <!-- الصفوف: ظاهرة دائماً مع اختيار متعدد + وضع المنافسة بين الصفوف -->
     <div id="lb-class-bar" style="padding:10px 16px;border-bottom:1px solid var(--border-color);display:flex;align-items:center;gap:8px;flex-wrap:wrap">
       <div class="lb-mode" id="lb-mode"></div>
-      <span style="font-size:12px;color:var(--text-muted);font-weight:700">🏫 الصفوف:</span>
+      <span style="font-size:12px;color:var(--text-muted);font-weight:700">🏫 الصفوف: <span id="lb-total" style="font-weight:400"></span></span>
       <div id="lb-class-chips" style="display:flex;gap:6px;flex-wrap:wrap;flex:1"></div>
     </div>
     <!-- فلتر الأسابيع -->
     <div id="lb-week-bar" style="padding:10px 16px;border-bottom:1px solid var(--border-color);display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-height:42px">
-      <span style="font-size:12px;color:var(--text-muted);font-weight:600;flex-shrink:0">📅 الأسابيع:</span>
+      <span style="font-size:12px;color:var(--text-muted);font-weight:600;flex-shrink:0">📅</span>
       <div id="lb-week-buttons" style="display:flex;gap:6px;flex-wrap:wrap;flex:1"></div>
       <button id="lb-multi-btn" onclick="toggleLbMultiWeek()"
         style="font-size:11px;padding:3px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.15);background:rgba(255,255,255,0.06);color:var(--text-muted);cursor:pointer;font-family:Tajawal,sans-serif;font-weight:700;flex-shrink:0">
@@ -1311,6 +1337,7 @@ body.light-mode .term-sel option{background:#fff;color:#222}
       style="font-size:11px;padding:3px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.15);background:rgba(255,255,255,0.06);color:var(--text-muted);cursor:pointer;font-family:Tajawal,sans-serif;font-weight:700;flex-shrink:0">
       تحديد متعدد
     </button>
+    <button class="rep-dl" onclick="exportReportExcel()" title="تنزيل بيانات التقرير (Excel) للفترة المفلترة"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/></svg></button>
   </div>
   <div id="report-letter-filter" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;align-items:center"></div>
   <div id="report-students-list" style="margin-bottom:18px"></div>
@@ -1872,6 +1899,11 @@ function termSelectHTML(onchange) {
   const T = allTerms(); if (!T.length) return '';
   const cur = selTerm(), now = currentTermN(), today = _today();
   return `<select class="term-sel" onchange="SEL_TERM=+this.value;${onchange}" title="الفصل الدراسي">${T.filter(t => t.start <= today || t.n === cur.n).map(t => `<option value="${t.n}" ${t.n === cur.n ? 'selected' : ''}>📘 ${t.name}${t.n === now ? ' (الحالي)' : ''}</option>`).join('')}</select>`;
+}
+// أزرار الأسابيع المضغوطة: «الأسبوع: (1)(2)…» في سطر واحد
+function weekChipsHTML(weeks, isOn, clickJs) {
+  if (!weeks.length) return '';
+  return `<span class="wk-grp"><span class="wk-lbl">الأسبوع:</span>${weeks.map(w => `<button class="wk-b ${isOn(w) ? 'on' : ''}" onclick="${clickJs(w)}" title="${(weekRangeOf(w) || []).join(' ← ')}">${w}</button>`).join('')}</span>`;
 }
 // رقم الأسبوع داخل الفصل المختار (1..N)، أو null إذا كان التاريخ خارجه
 function getTermWeek(dateStr) { return termWeekIn(selTerm(), dateStr); }
@@ -2755,12 +2787,13 @@ function renderClassesStatsBar() {
     const hasFullAccounts = !!(s.govAccount?.user && s.govAccount?.pass && s.alifAccount?.user && s.alifAccount?.pass);
     if (!hasFullAccounts) noAccounts++;
   }));
-  el.innerHTML = `
-    <div class="stat-card yellow"><div class="stat-icon">👨‍🎓</div><div class="stat-value" style="color:var(--accent)">${total}</div><div class="stat-label">إجمالي طلاب المدرسة</div></div>
-    <div class="stat-card red" style="cursor:pointer" onclick="showMissingDetail('phone')" title="اضغط لعرض الطلاب"><div class="stat-icon">📵</div><div class="stat-value" style="color:var(--absent)">${noPhone}</div><div class="stat-label">ينقصهم رقم هاتف ⓘ</div></div>
-    ${hrOnly && !hrList.length ? `<div class="stat-card purple" title="حسابات الطلاب تظهر لرائد الصف فقط"><div class="stat-icon">🔐</div><div class="stat-value" style="color:#a29bfe;font-size:15px">—</div><div class="stat-label">الحسابات لرائد الصف فقط</div></div>`
-      : `<div class="stat-card purple" style="cursor:pointer" onclick="showMissingDetail('accounts')" title="اضغط لعرض الطلاب"><div class="stat-icon">🔐</div><div class="stat-value" style="color:#a29bfe">${noAccounts}</div><div class="stat-label">ينقصهم بيانات حسابات${hrOnly ? ' (صفوف الريادة: ' + hrList.join('، ') + ')' : ''} ⓘ</div></div>`}
-  `;
+  const per = state.classes.map(c => ({ c, n: c.students.length, np: c.students.filter(s => !s.parentPhone).length }));
+  el.innerHTML = `<div class="cls-sum">
+    <div class="cls-sum-t"><span>👨‍🎓 عدد طلابي</span><b>${total}</b></div>
+    <div class="cls-sum-l">${per.map(x => `<span class="cls-chip"><b>${rsEsc(x.c.name)}</b> ${x.n}</span>`).join('')}</div>
+    <div class="cls-sum-t red ${noPhone ? 'clk' : ''}" ${noPhone ? `onclick="showMissingDetail('phone')" title="اضغط لعرض الطلاب"` : ''}><span>📵 ينقصهم رقم تواصل</span><b>${noPhone}</b></div>
+    ${noPhone ? `<div class="cls-sum-l">${per.filter(x => x.np).map(x => `<span class="cls-chip red"><b>${rsEsc(x.c.name)}</b> ${x.np}</span>`).join('')}</div>` : ''}
+  </div>`;
 }
 
 // عرض تفصيلي لقائمة الطلاب الناقص لهم رقم هاتف أو بيانات حسابات، مع رابط سريع للتعديل
@@ -4105,14 +4138,20 @@ function goStudentReport(clsId, sid) {
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
-/* ===== ⚡ غياب الحصة السابقة — ملف مشترك today_attendance.json بجانب «بيانات المدرسة» =====
-   ملف واحد صغير لليوم الحالي فقط: آخر غياب سُجّل لكل شعبة (الحصة + المعلم + أسماء الغائبين).
-   عند أول حفظ في يوم جديد يُستبدل محتواه. ميزة مساعدة فقط: إذا فُقد إدخال، يسجّل المعلم يدوياً. */
+/* ===== ⚡ إدخال سريع — ملف مشترك today_attendance.json في مجلد «بيانات المدرسة» =====
+   ملف واحد لليوم الحالي فقط: غياب كل حصة سُجّلت لكل شعبة (الحصة + المعلم + أسماء الغائبين).
+   أول حفظ في يوم جديد يستبدل محتواه. ميزة مساعدة: إذا فُقد إدخال، يسجّل المعلم يدوياً.
+   الإدخال السريع يأخذ أي حصة لنفس اليوم والشعبة — الأولوية للأقرب إلى حصتك. */
 const TA_FILE = 'today_attendance.json';
-const TA = { data: null, at: 0, busy: false };
-async function _taDir(interactive) {
+const TA = { data: null, at: 0, pick: null, off: new Set() };
+async function _taDir() {
   if (typeof FL === 'undefined') return null;
   try { const c = await FL.findCentral(false); return c && c.folder ? c.folder : null; } catch (e) { return null; }
+}
+function _taNorm(j) {   // توافق مع الصيغة القديمة (حصة واحدة لكل شعبة)
+  if (!j || !j.classes) return j;
+  Object.values(j.classes).forEach(c => { if (!c.periods) { const p = {}; if (c.period) p[c.period] = { teacher: c.teacher, subject: c.subject, at: c.at, absent: c.absent || [] }; c.periods = p; } });
+  return j;
 }
 async function taLoad(force) {
   if (!force && Date.now() - TA.at < 15000) return TA.data;
@@ -4120,25 +4159,32 @@ async function taLoad(force) {
   try {
     const d = await _taDir(); if (!d) return (TA.data = null);
     const fh = await d.getFileHandle(TA_FILE);
-    const j = JSON.parse(await (await fh.getFile()).text());
-    TA.data = j && j.date === _today() ? j : null;
+    const txt = (await (await fh.getFile()).text()).trim();
+    const j = txt ? JSON.parse(txt) : null;
+    TA.data = j && j.date === _today() ? _taNorm(j) : null;
   } catch (e) { TA.data = null; }
   return TA.data;
 }
-function _taEntry(cls) { const D = TA.data; return D && D.classes ? D.classes[normalizeClassKey(cls.name)] || null : null; }
+// حصص اليوم المسجّلة لهذه الشعبة مرتبة حسب القرب من حصتك
+function _taList(cls) {
+  const D = TA.data, c = D && D.classes ? D.classes[normalizeClassKey(cls.name)] : null;
+  if (!c || !c.periods) return [];
+  const target = selPeriods && selPeriods.size ? Math.min(...selPeriods) : (typeof currentPeriod === 'function' && currentPeriod(_today())) || 99;
+  return Object.entries(c.periods).map(([p, e]) => Object.assign({ p: +p }, e))
+    .sort((a, b) => Math.abs(a.p - target) - Math.abs(b.p - target) || b.p - a.p);
+}
 async function taRecord(cls, periods) {
   if (sessionDate !== _today()) return;          // لليوم الحالي فقط
   try {
     const d = await _taDir(); if (!d) return;
     if (!(await FL.perm(d, false, 'readwrite')) && !(await FL.perm(d, true, 'readwrite'))) return;
     let j = null;
-    try { const fh0 = await d.getFileHandle(TA_FILE); j = JSON.parse(await (await fh0.getFile()).text()); } catch (e) {}
-    if (!j || j.date !== _today()) j = { date: _today(), classes: {} };   // يوم جديد ⇐ يُستبدل الملف
-    const si = getSchoolInfo(), p = Math.max(...periods.map(Number));
-    j.classes[normalizeClassKey(cls.name)] = {
-      cls: cls.name, period: p, teacher: si.teacher || '', subject: si.subject || '', at: new Date().toISOString(),
-      absent: cls.students.filter(s => s._todayAtt === 'absent').map(s => s.name)
-    };
+    try { const fh0 = await d.getFileHandle(TA_FILE); const t = (await (await fh0.getFile()).text()).trim(); j = t ? _taNorm(JSON.parse(t)) : null; } catch (e) {}
+    if (!j || j.date !== _today() || !j.classes) j = { date: _today(), classes: {} };   // يوم جديد ⇐ يُستبدل الملف
+    const si = getSchoolInfo(), k = normalizeClassKey(cls.name);
+    const c = j.classes[k] = j.classes[k] || { cls: cls.name, periods: {} };
+    const rec = { teacher: si.teacher || '', subject: si.subject || '', at: new Date().toISOString(), absent: cls.students.filter(s => s._todayAtt === 'absent').map(s => s.name) };
+    periods.map(Number).filter(Boolean).forEach(p => { c.periods[p] = rec; });
     const fh = await d.getFileHandle(TA_FILE, { create: true });
     await FL.writeText(fh, JSON.stringify(j, null, 1));
     TA.data = j; TA.at = Date.now(); taRefreshBtn();
@@ -4149,32 +4195,39 @@ async function taRefreshBtn() {
   const cls = state.classes.find(c => c.id === state.activeClass);
   if (!cls || sessionDate !== _today()) { b.disabled = true; b.title = 'متاح لتاريخ اليوم فقط'; return; }
   await taLoad();
-  const e = _taEntry(cls);
-  b.disabled = !e;
-  b.title = e ? `غياب الحصة ${e.period} — ${e.teacher || 'معلم'} (${e.absent.length} غائب)` : 'لا توجد حصة سابقة مسجّلة اليوم لهذه الشعبة';
+  const L = _taList(cls);
+  b.disabled = !L.length;
+  b.title = L.length ? `حصص مسجّلة اليوم لهذه الشعبة: ${L.map(x => x.p).sort((a, b) => a - b).join('، ')}` : 'لا توجد حصة مسجّلة اليوم لهذه الشعبة';
 }
-async function taQuickOpen() {
+async function taQuickOpen(p) {
   const cls = state.classes.find(c => c.id === state.activeClass); if (!cls) return;
-  await taLoad(true);
-  const e = _taEntry(cls);
-  if (!e || sessionDate !== _today()) { taRefreshBtn(); return toast('لا توجد حصة سابقة مسجّلة اليوم لهذه الشعبة', '⚠️'); }
+  if (p == null) { await taLoad(true); TA.off = new Set(); }
+  const L = _taList(cls);
+  if (!L.length || sessionDate !== _today()) { taRefreshBtn(); return toast('لا توجد حصة مسجّلة اليوم لهذه الشعبة', '⚠️'); }
+  const e = L.find(x => x.p === p) || L[0];
+  if (TA.pick !== e.p) TA.off = new Set();
+  TA.pick = e.p;
   const nk = n => normalizeClassKey(n);
   const hit = e.absent.map(n => ({ n, s: cls.students.find(st => nk(st.name) === nk(n)) }));
+  TA.hit = hit;
   const t = new Date(e.at), tm = isNaN(t) ? '' : t.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit', numberingSystem: 'latn' });
-  window._taHit = hit;
-  openModal(`<div class="modal-title">⚡ غياب الحصة السابقة — ${rsEsc(cls.name)}</div>
-    <div class="ta-info"><div>📅 <b>${_drDay(_today())}</b></div><div>🕐 الحصة <b>${e.period}</b>${tm ? ` <small>(حُفظت ${tm})</small>` : ''}</div><div>👤 <b>${rsEsc(e.teacher || '—')}</b>${e.subject ? ` <small>— ${rsEsc(e.subject)}</small>` : ''}</div></div>
-    <div style="font-weight:800;margin:10px 0 6px">${hit.length ? `❌ الغائبون (${hit.length}):` : '✅ لا يوجد غائبون في تلك الحصة'}</div>
-    ${hit.length ? `<div class="ta-list">${hit.map(h => `<div class="ta-n ${h.s ? '' : 'miss'}">${rsEsc(h.n)}${h.s ? '' : ' <small>(غير موجود في صفك — لن يُطبَّق)</small>'}</div>`).join('')}</div>` : ''}
-    <div style="font-size:12px;color:var(--text-muted);margin-top:10px">عند الاعتماد: الغائبون أعلاه = غياب، وباقي الطلاب = حضور. راجع القائمة ثم اضغط «💾 حفظ الحصة».</div>
-    <div class="modal-actions"><button class="btn btn-primary" style="flex:1" onclick="taApply()">✅ اعتماد</button><button class="btn btn-ghost" onclick="closeModalForce()">إلغاء</button></div>`);
+  const nAbs = hit.filter(h => h.s && !TA.off.has(h.s.id)).length;
+  openModal(`<div class="modal-title">⚡ إدخال سريع — ${rsEsc(cls.name)}</div>
+    ${L.length > 1 ? `<div class="ta-pp"><span>الحصة:</span>${L.slice().sort((a, b) => a.p - b.p).map(x => `<button class="${x.p === e.p ? 'on' : ''}" onclick="taQuickOpen(${x.p})">${x.p}</button>`).join('')}<small>(المختارة تلقائياً: الأقرب لحصتك)</small></div>` : ''}
+    <div class="ta-info"><div>📅 <b>${_drDay(_today())}</b></div><div>🕐 الحصة <b>${e.p}</b>${tm ? ` <small>(حُفظت ${tm})</small>` : ''}</div><div>👤 <b>${rsEsc(e.teacher || '—')}</b>${e.subject ? ` <small>— ${rsEsc(e.subject)}</small>` : ''}</div></div>
+    <div style="font-weight:800;margin:10px 0 6px">${hit.length ? `❌ الغائبون (${nAbs}) <small style="font-weight:600;color:var(--text-muted)">— اضغط على الطالب لتحضيره</small>` : '✅ لا يوجد غائبون في تلك الحصة'}</div>
+    ${hit.length ? `<div class="ta-list">${hit.map(h => !h.s ? `<div class="ta-n miss">${rsEsc(h.n)} <small>(غير موجود في صفك)</small></div>`
+      : `<button class="ta-n ${TA.off.has(h.s.id) ? 'pres' : ''}" onclick="taToggle(${h.s.id})">${TA.off.has(h.s.id) ? '✅' : '❌'} ${rsEsc(h.n)}${TA.off.has(h.s.id) ? ' <small>حاضر</small>' : ''}</button>`).join('')}</div>` : ''}
+    <div style="font-size:12px;color:var(--text-muted);margin-top:10px">عند الحفظ: الغائبون (❌) = غياب، وباقي الطلاب = حضور، وتُحفظ الحصة${selPeriods.size ? ' ' + [...selPeriods].join('، ') : ' (ستُسأل عن رقمها)'}.</div>
+    <div class="modal-actions"><button class="btn btn-primary" style="flex:1" onclick="taApply()">💾 حفظ</button><button class="btn btn-ghost" onclick="closeModalForce()">إلغاء</button></div>`);
 }
+function taToggle(id) { if (TA.off.has(id)) TA.off.delete(id); else TA.off.add(id); taQuickOpen(TA.pick); }
 function taApply() {
   const cls = state.classes.find(c => c.id === state.activeClass); if (!cls) return;
-  const abs = new Set((window._taHit || []).filter(h => h.s).map(h => h.s.id));
+  const abs = new Set((TA.hit || []).filter(h => h.s && !TA.off.has(h.s.id)).map(h => h.s.id));
   cls.students.forEach(s => { s._todayAtt = abs.has(s.id) ? 'absent' : 'present'; s._todayLate = false; });
   closeModalForce(); renderStudentList(); updateSessionSummary(cls); save();
-  toast(`⚡ تم تطبيق الغياب (${abs.size} غائب) — راجع ثم احفظ الحصة`, '📋');
+  saveSession();   // بلا حصة مختارة ⇐ يسأل عن رقمها ثم يحفظ
 }
 
 </script>
@@ -4203,10 +4256,7 @@ function renderLbWeekButtons() {
   bar.innerHTML = `
     ${termSelectHTML('lbSelectedWeeks.clear();renderLbWeekButtons();updateLeaderboard()')}
     <button onclick="setLbWeek(null)" class="flt-btn ${allActive?'flt-btn-on':''}">الفصل كاملاً</button>
-    ${weeks.map(w => {
-      const active = lbSelectedWeeks.has(w);
-      return `<button onclick="setLbWeek(${w})" class="flt-btn ${active?'flt-btn-on':''}" title="${(weekRangeOf(w)||[]).join(' ← ')}">أسبوع ${w}</button>`;
-    }).join('')}
+    ${weekChipsHTML(weeks, w => lbSelectedWeeks.has(w), w => 'setLbWeek(' + w + ')')}
   `;
   // تحديث زر المتعدد
   const btn = document.getElementById('lb-multi-btn');
@@ -4289,6 +4339,7 @@ function updateLeaderboard() {
   all.sort((a, b) => b.pts - a.pts);
   const weekLabel = !W ? '' : ` (${W.size === 1 ? 'أسبوع ' + [...W][0] : W.size + ' أسابيع'})`;
   document.getElementById('stat-count').textContent = all.length;
+  { const t = document.getElementById('lb-total'); if (t) t.textContent = '(' + all.length + ' طالب)'; }
   document.getElementById('stat-top').textContent = (all[0]?.pts || 0) + weekLabel;
   document.getElementById('stat-avg').textContent = all.length ? Math.round(all.reduce((n, x) => n + x.pts, 0) / all.length) : 0;
   renderLbWeekButtons();
@@ -4465,6 +4516,7 @@ function renderReportStudentsList() {
     const tot = present + absent;
     rows.push({ s, cls, present, absent, pct: tot > 0 ? Math.round(present / tot * 100) : 0, posN, negN, part, pts: getPointsForWeeks(s, W) });
   }));
+  window._repRows = rows; window._repRange = [dateFrom, dateTo, W];
   if (!rows.length) {
     list.innerHTML = `<div class="empty-state" style="padding:30px"><div class="icon">👤</div><p>لا يوجد طلاب في الشعب المختارة</p></div>`;
     renderReportLetterFilter(); renderRepWeekButtons(); return;
@@ -4542,10 +4594,7 @@ function renderRepWeekButtons() {
   bar.innerHTML = `
     ${termSelectHTML('repSelectedWeeks.clear();renderRepWeekButtons();renderReportStudentsList()')}
     <button onclick="setRepWeek(null)" class="flt-btn ${allActive?'flt-btn-on':''}">الفصل كاملاً</button>
-    ${weeks.map(w => {
-      const active = repSelectedWeeks.has(w);
-      return `<button onclick="setRepWeek(${w})" class="flt-btn ${active?'flt-btn-on':''}" title="${(weekRangeOf(w)||[]).join(' ← ')}">أسبوع ${w}</button>`;
-    }).join('')}
+    ${weekChipsHTML(weeks, w => repSelectedWeeks.has(w), w => 'setRepWeek(' + w + ')')}
   `;
   const btn = document.getElementById('rep-multi-btn');
   if (btn) {
@@ -5052,6 +5101,36 @@ function printParentReport(clsId, sid) {
   const subj = SRPT.fromNojoom(cls, st, state.assessments || [], { from, to, subject: si.subject || '', teacher: si.teacher || '' });
   SRPT.open({ student: { name: st.name, sid: st.sid || (String(st.name).match(/\(([^()]+)\)\s*$/) || [])[1] || '', cls: cls.name },
               school: { name: si.schoolName || '' }, from, to, subjects: [subj], single: true });
+}
+
+
+/* ⬇️ تنزيل بيانات التقرير (Excel) للفترة المفلترة — nojoom_report_24.09.26_11.11.26.xlsx */
+function _repPeriod() {
+  const [df, dt, W] = window._repRange || ['', '', null], today = _today(), t = selTerm();
+  let from, to;
+  if (W && W.size) { const R = [...W].map(weekRangeOf).filter(Boolean); from = R.map(r => r[0]).sort()[0]; to = R.map(r => r[1]).sort().pop(); }
+  else { from = t ? t.start : ''; to = t ? (t.end < today ? t.end : today) : today; }
+  if (df && (!from || df > from)) from = df;
+  if (dt && (!to || dt < to)) to = dt;
+  return [from || today, to || today];
+}
+function exportReportExcel() {
+  if (typeof XLSX === 'undefined') return toast('مكتبة Excel غير متاحة — تحقق من الاتصال', '⚠️');
+  renderReportStudentsList();
+  const rows = window._repRows || [];
+  if (!rows.length) return toast('لا توجد بيانات للتصدير', '⚠️');
+  const [from, to] = _repPeriod(), f = d => d.slice(8, 10) + '.' + d.slice(5, 7) + '.' + d.slice(2, 4);
+  const si = getSchoolInfo();
+  const data = rows.slice().sort((a, b) => a.cls.name.localeCompare(b.cls.name, 'ar', { numeric: true }) || b.pts - a.pts || a.s.name.localeCompare(b.s.name, 'ar'))
+    .map((r, i) => ({ 'م': i + 1, 'الصف': r.cls.name, 'اسم الطالب': r.s.name, 'النقاط': r.pts, 'حضور': r.present, 'غياب': r.absent, 'نسبة الحضور %': r.pct, 'المشاركات': r.part, 'ملاحظات إيجابية': r.posN, 'ملاحظات سلبية': r.negN }));
+  const ws = XLSX.utils.aoa_to_sheet([[`تقرير نجوم مدرستي — ${si.teacher || ''} — ${si.subject || ''}`], [`الفترة: ${from} إلى ${to}${selTerm() ? ' — ' + selTerm().name : ''}`], []]);
+  XLSX.utils.sheet_add_json(ws, data, { origin: 'A4' });
+  ws['!cols'] = [{ wch: 5 }, { wch: 8 }, { wch: 34 }, { wch: 8 }, { wch: 7 }, { wch: 7 }, { wch: 12 }, { wch: 10 }, { wch: 14 }, { wch: 13 }];
+  ws['!views'] = [{ RTL: true }];
+  const wb = XLSX.utils.book_new(); wb.Workbook = { Views: [{ RTL: true }] };
+  XLSX.utils.book_append_sheet(wb, ws, 'التقرير');
+  XLSX.writeFile(wb, `nojoom_report_${f(from)}_${f(to)}.xlsx`);
+  toast('تم تنزيل التقرير ✅', '⬇️');
 }
 
 </script>
@@ -6533,6 +6612,10 @@ const MRS = (() => {
       if ([a04ok, declOk, a07ok].filter(Boolean).length + 1 < 2 && !noteEv('A08')) na.A08 = true;
       if (!a07ok && !noteEv('A03')) na.A03 = true;
       if (!enoughWeeks && !noteEv('A05')) na.A05 = true;
+      // قرار المدرسة: الطالب الذي حضر حصصاً في الفترة ولم يُسجَّل عليه شيء في البند ⇐ «لا يظهر»
+      // ومن لم يحضر أي حصة (لم يُلاحَظ أصلاً) ⇐ تُترك بنوده فارغة
+      if ((b.attended || 0) > 0) Object.keys(na).forEach(c => delete na[c]);
+      else CODES.forEach(c => { if (auto[c] === 'never') na[c] = true; });
       CODES.forEach(c => { if (auto[c] !== 'never') delete na[c]; });   // ما ثبت بالاستنتاج يُقيَّم دائماً
       // A03 المهارات الأساسية: اقتراح فقط عند تدنٍّ شديد ومستمر — يحتاج تأكيد المعلم
       const needsConfirm = {};
@@ -10048,7 +10131,7 @@ function renderStatsWeekButtons() {
   if (!allTerms().length) { bar.innerHTML = '<span style="font-size:11px;color:var(--text-muted)">اربط ملف «بيانات المدرسة» (ورقة التقويم المدرسي) لتفعيل الأسابيع والمقارنة</span>'; return; }
   const ws = st2Weeks(), sel = st2Sel(), all = sel.size === 0;
   bar.innerHTML = termSelectHTML("ST2_WEEKS=null;ST2_CA=new Set();ST2_CB=new Set();renderStatsWeekButtons();renderStatsDashboard()") + `<button onclick="setStatsWeek('all')" class="flt-btn ${all ? 'flt-btn-on' : ''}">الفصل كاملاً</button>` +
-    ws.map(w => `<button onclick="setStatsWeek(${w})" class="flt-btn ${sel.has(w) ? 'flt-btn-on' : ''}" title="${(weekRangeOf(w) || []).join(' ← ')} — اضغط عدة أسابيع لاختيارها معاً">أسبوع ${w}</button>`).join('') +
+    weekChipsHTML(ws, w => sel.has(w), w => 'setStatsWeek(' + w + ')') +
     `<span style="flex-basis:100%;height:0"></span>
      <label class="st2-tg ${all ? 'dis' : ''}"><input type="checkbox" ${ST2_CMP && !all ? 'checked' : ''} ${all ? 'disabled' : ''} onchange="ST2_CMP=this.checked;renderStatsDashboard()"> مقارنة بالفترة السابقة بنفس الطول</label>
      <button class="flt-btn" style="border-color:var(--accent);color:var(--accent);font-weight:800" onclick="st2CompareOpen()">⚖️ مقارنة فترات</button>`;
@@ -10207,7 +10290,7 @@ function st2CompareOpen() {
   if (!ws.length && !T.length) return toast('اربط ملف «بيانات المدرسة» أولاً', '⚠️');
   if (!ST2_CA.size && !ST2_CB.size && ws.length >= 2) { ST2_CA = new Set([ws[ws.length - 2]]); ST2_CB = new Set([ws[ws.length - 1]]); }
   if (ST2_TA == null && T.length) { ST2_TA = T.length > 1 ? T[T.length - 2].n : T[0].n; ST2_TB = T[T.length - 1].n; }
-  const chips = (S, k) => ws.map(w => `<button class="flt-btn ${S.has(w) ? 'flt-btn-on' : ''}" onclick="st2CmpT('${k}',${w})" title="${(weekRangeOf(w) || []).join(' ← ')}">أ${w}</button>`).join('');
+  const chips = (S, k) => weekChipsHTML(ws, w => S.has(w), w => `st2CmpT('${k}',${w})`);
   const tchips = k => T.map(t => `<button class="flt-btn ${(k === 'A' ? ST2_TA : ST2_TB) === t.n ? 'flt-btn-on' : ''}" onclick="ST2_T${k}=${t.n};st2CompareOpen()">${_st2.esc(t.name)}</button>`).join('');
   const wk = ST2_CM === 'weeks', ok = wk ? ST2_CA.size && ST2_CB.size : ST2_TA != null && ST2_TB != null && ST2_TA !== ST2_TB;
   openModal(`<div class="modal-title">⚖️ مقارنة فترات</div>
@@ -10663,7 +10746,7 @@ function saveNoteAndShowQR(studentId, studentName, parentPhone) {
 function _ad(a){return a.map(n=>String.fromCharCode(n^61)).join('');}
 var _a1=_ad([1656,1552,1656,1653,1554,29,1545,1552,1562,1554,1556]);
 var _a2=_ad([80,92,85,80,82,72,89,19,78,85,88,85,89,92,125,80,82,88,19,78,94,85,19,92,88]);
-var _a3=_ad([1656,1554,1548,1550,1556,29,1562,1657,1548,1562,1551,1655,29,1657,1657,1559,1540,1657,1655,1656,29,1562,1657,1566,1550,1562,1550,1655,29,8233,29,1554,1557,1655]);
+var _a3='مدرسة الرازي للبنين — الحلقة الثانية (4034)';var _a3_=_ad([1656,1554,1548,1550,1556,29,1562,1657,1548,1562,1551,1655,29,1657,1657,1559,1540,1657,1655,1656,29,1562,1657,1566,1550,1562,1550,1655,29,8233,29,1554,1557,1655]);
 var _a4=_ad([1656,1555,1544,1544,29,1657,1657,1562,1550,1559,1555,1554,1562,1656,29,1562,1657,1559,1540,1657,1655,1656,1655,29,1660,1655,29,1562,1657,1656,1554,1562,1548,1550,29,1562,1657,1552,1662,1653,1656,1655,1556,29,8233,29,1562,1657,1560,1656,1562,1548,1562,1559,29,1562,1657,1540,1548,1557,1655,1556,29,1562,1657,1656,1559,1552,1554,1556]);
 var _a5=_ad([1656,1546,1653,1644,1548,29,1562,1657,1557,1548,1659,1562,1656,1553,29,18,29,1562,1657,1566,1550,1559,1562,1549]);
 var _a6=_ad([1656,1554,1548,1550,1556,29,1562,1657,1548,1562,1551,1655,29,8233,29,9,13,14,9,29,8233,29,1554,1557,1655]);
@@ -10689,7 +10772,6 @@ function showAboutModal() {
         <div style="font-size:13px;font-weight:700;color:var(--text)">${_a1}</div>
         <div style="font-size:11px;color:var(--text-muted);margin-top:2px;direction:ltr;text-align:right">${_a2}</div>
         <div style="font-size:11px;color:var(--text-muted);margin-top:4px">${_a3}</div>
-        <div style="font-size:11px;color:var(--text-muted);margin-top:2px">${_a4}</div>
       </div>
 
       <!-- 2. عن البرنامج -->
@@ -10715,7 +10797,7 @@ function showAboutModal() {
       <div style="margin-bottom:14px">
         <div style="font-size:12px;font-weight:800;color:var(--accent);margin-bottom:6px">⚙️ المميزات</div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px">
-          ${['تسجيل الحضور والتأخر والمشاركة في ثوانٍ','⚡ غياب الحصة السابقة لنفس الشعبة بضغطة','📘 فلاتر حسب الفصل الدراسي وأسابيع التقويم','⚖️ مقارنة أسابيع بأسابيع وفصل بفصل','نظام نجوم ومستويات تحفيزي','🎤 أوامر صوتية مع الشخصية «نجوم»','متصدرون بمنصة تتويج ومنافسة بين الصفوف','قوائم النجوم وشهادات التقدير للطباعة','تقرير طالب: ترتيب، خط زمني، قوة وتحسين','خطط علاجية مع سجل الإجراءات','نسخة مختصرة لولي الأمر (واتساب)','📅 تقرير اليوم والأسبوع للمعلم','📈 إحصائيات: تحسّن أم تراجع + توصيات','⚖️ مقارنة الفترات','🪑 خريطة الجلوس المرسومة وملء الشاشة','ربط ببيانات المدرسة والجدول ومرصاد','لوحة تحكم للإدارة ومتصدري المعلمين'].map(f=>`
+          ${['تسجيل الحضور والتأخر والمشاركة في ثوانٍ','⚡ إدخال سريع للغياب من حصة سابقة لنفس الشعبة','📘 فلاتر حسب الفصل الدراسي وأسابيع التقويم','⚖️ مقارنة أسابيع بأسابيع وفصل بفصل','نظام نجوم ومستويات تحفيزي','🎤 أوامر صوتية مع الشخصية «نجوم»','متصدرون بمنصة تتويج ومنافسة بين الصفوف','قوائم النجوم وشهادات التقدير للطباعة','تقرير طالب: ترتيب، خط زمني، قوة وتحسين','خطط علاجية مع سجل الإجراءات','نسخة مختصرة لولي الأمر (واتساب)','📅 تقرير اليوم والأسبوع للمعلم','📈 إحصائيات: تحسّن أم تراجع + توصيات','⚖️ مقارنة الفترات','🪑 خريطة الجلوس المرسومة وملء الشاشة','ربط ببيانات المدرسة والجدول ومرصاد','لوحة تحكم للإدارة ومتصدري المعلمين'].map(f=>`
             <div style="display:flex;align-items:center;gap:5px;font-size:10px;color:var(--text-muted);background:rgba(255,255,255,0.04);border-radius:7px;padding:4px 7px">
               <span style="color:var(--accent);font-size:9px">◆</span>${f}
             </div>`).join('')}
@@ -10724,15 +10806,12 @@ function showAboutModal() {
 
       <!-- 5. الإهداء -->
       <div style="margin-bottom:14px;background:linear-gradient(135deg,rgba(247,201,72,0.07),rgba(255,159,67,0.05));border:1px solid rgba(247,201,72,0.18);border-radius:12px;padding:14px;text-align:center">
-        <div style="font-size:12px;font-weight:800;color:var(--accent);margin-bottom:7px">❤️ إهداء</div>
+        <div style="font-size:12px;font-weight:800;color:var(--accent);margin-bottom:7px">🏫 خاص بمعلمي مدرسة الرازي للبنين</div>
         <div style="font-size:11px;color:var(--text-muted);line-height:1.9">
-          إلى كلّ معلم مخلص في دولة الإمارات العربية المتحدة<br>
-          <span style="color:var(--text)">شكراً لعطائكم وجهودكم في بناء الأجيال وصناعة مستقبل هذا الوطن الغالي.</span><br><br>
-          نُهدي هذا البرنامج تقديراً لدوركم العظيم في رفعة الإمارات،<br>
-          سائلين الله أن يحفظ هذا الوطن ويديم عليه التقدم والازدهار.<br><br>
+          صُمِّم هذا البرنامج خصيصاً لمعلمي <span style="color:var(--text);font-weight:700">مدرسة الرازي للبنين — الحلقة الثانية (4034)</span><br>
+          شكراً لعطائكم وجهودكم اليومية مع طلابنا.<br>
           <span style="color:var(--text-muted);font-size:10px">مع خالص المحبة والتقدير</span>
         </div>
-        <div style="margin-top:10px;font-size:16px">🇦🇪</div>
         <!-- التوقيع -->
         <div style="margin-top:12px;padding-top:10px;border-top:1px solid rgba(247,201,72,0.15);font-size:11px;color:var(--text-muted);line-height:1.8">
           ${_a5} <span style="color:var(--text);font-weight:700">${_a1}</span><br>
@@ -12818,7 +12897,13 @@ const SRPT = (() => {
     const grades = (assessments || []).filter(a => (a.classIds || []).includes(cls.id) && a.maxScore && (!a.date || inR(toISO(a.date))))
       .map(a => { const v = a.scores ? a.scores[st.id] ?? a.scores[String(st.id)] : undefined; return { name: a.name, max: +a.maxScore, score: v === '' || v == null || isNaN(parseFloat(v)) ? null : parseFloat(v), date: toISO(a.date) }; })
       .filter(g => g.score != null).sort((a, b) => (a.date || '').localeCompare(b.date || ''));
-    return { subject: o.subject || '', teacher: o.teacher || '', cls: cls.name, sessions: saved.length, absent, late, part, points: st.points || 0, pos, neg, grades };
+    // نقاط الفترة: حضور (+2 لكل حصة) + مشاركات − خصم + نقاط الملاحظات + درجات التقييمات المحتسبة نقاطاً
+    let ded = 0; (st.pointsLog || []).forEach(e => { const d = toISO(e.date); if (e.type === 'deduct' && inR(d)) ded += (+e.pts || 0); });
+    Object.entries(st._dailyDeduct || {}).forEach(([d, n]) => { if (inR(toISO(d))) ded -= (+n || 0); });
+    let notePts = 0; (st.behaviorNotes || []).forEach(n => { const d = toISO(n.isoDate) || toISO(n.date); if (d && inR(d)) notePts += (+n.points || 0); });
+    let asPts = 0; (st.pointsLog || []).forEach(e => { const d = toISO(e.date); if (e.type === 'assessment' && inR(d)) asPts += (+e.pts || 0); });
+    const pts = 2 * (saved.length - absent.length) + part + ded + notePts + asPts;
+    return { subject: o.subject || '', teacher: o.teacher || '', cls: cls.name, sessions: saved.length, absent, late, part, points: st.points || 0, pts, ded, pos, neg, grades };
   }
 
   const pct = (a, b) => b ? Math.round(a / b * 100) : null;
@@ -12848,12 +12933,25 @@ const SRPT = (() => {
       const a = pct(x.sessions - x.absent.length, x.sessions);
       const g = x.grades.length ? Math.round(x.grades.reduce((s, y) => s + y.score / y.max * 100, 0) / x.grades.length) : null;
       return `<tr><td class="n">${esc(x.subject || '—')}<small>${esc(x.teacher || '')}</small></td><td>${x.sessions ? `${a}%<small>${x.absent.length} غياب${x.late.length ? ' · ' + x.late.length + ' تأخر' : ''}</small>` : '—'}</td>
-        <td>${x.part}</td><td class="ok">${x.pos.length}</td><td class="${x.neg.length ? 'warn' : ''}">${x.neg.length}</td><td style="color:${col(g)}">${g == null ? '—' : g + '%<small>' + lvl(g) + '</small>'}</td></tr>`;
+        <td class="st-p">⭐ ${x.pts}</td><td>${x.part}</td><td class="ok">${x.pos.length}</td><td class="${x.neg.length ? 'warn' : ''}">${x.neg.length}</td><td style="color:${col(g)}">${g == null ? '—' : g + '%<small>' + lvl(g) + '</small>'}</td></tr>`;
     };
     const gp = group(pos), gn = group(neg);
     const noteList = (g, cls) => g.map(x => `<li class="${cls}"><span>${esc(x.text)}</span><em>${x.n > 1 ? '×' + x.n : ''}${multi && x.subjects.size ? ' · ' + [...x.subjects].map(esc).join('، ') : ''}</em></li>`).join('');
     const gradesHtml = S.filter(x => x.grades.length).map(x => `<div class="gs"><h4>${esc(x.subject || 'التقييمات')}</h4><table class="g"><tr>${x.grades.map(g => `<th>${esc(g.name)}${g.date ? `<small>${fmt(g.date).slice(0, 5)}</small>` : ''}</th>`).join('')}</tr><tr>${x.grades.map(g => `<td style="color:${col(g.score / g.max * 100)}">${g.score}<small>من ${g.max}</small></td>`).join('')}</tr></table></div>`).join('');
     const absList = absDays.map(d => { const subs = S.filter(x => x.absent.includes(d)).map(x => x.subject).filter(Boolean); return `<span class="ab">${dayName(d)} ${fmt(d).slice(0, 5)}${multi && subs.length ? ` <small>(${subs.map(esc).join('، ')})</small>` : ''}</span>`; }).join('');
+    // 💡 توصيات ذكية للطالب
+    const recs = [];
+    const totPts = S.reduce((a, x) => a + (x.pts || 0), 0);
+    if (att != null && att < 85) recs.push(`<b>الحضور ${att}%</b> — الغياب يؤثر على التحصيل؛ نرجو متابعة انتظام الطالب يومياً والتواصل مع المدرسة عند الغياب.`);
+    else if (att != null && att < 95) recs.push(`<b>الحضور ${att}%</b> — جيد، ونطمح إلى الانتظام الكامل.`);
+    if (lateN >= 3) recs.push(`<b>التأخر ${lateN} مرات</b> — الحرص على الحضور في بداية الحصة.`);
+    if (sessions >= 10 && part / Math.max(1, sessions - absN) < 0.3) recs.push('<b>المشاركة قليلة</b> — تشجيع الطالب على الإجابة وطرح الأسئلة في الحصة.');
+    const weakS = S.filter(x => x.grades.length).map(x => ({ x, g: x.grades.reduce((s, y) => s + y.score / y.max * 100, 0) / x.grades.length })).filter(o => o.g < 65).sort((a, b) => a.g - b.g);
+    if (weakS.length) recs.push(`<b>دعم أكاديمي</b> في: ${weakS.slice(0, 3).map(o => esc(o.x.subject) + ' (' + Math.round(o.g) + '%)').join('، ')} — مراجعة الدروس وحل الواجبات بانتظام.`);
+    if (gn.length) recs.push(`<b>السلوك</b> — أكثر ملاحظة تكراراً: «${esc(gn[0].text)}»${gn[0].n > 1 ? ' (' + gn[0].n + ' مرات)' : ''}. نأمل الحديث مع الطالب حولها ومتابعتها مع المعلم.`);
+    const bestS = multi ? S.slice().sort((a, b) => (b.pts || 0) - (a.pts || 0))[0] : null;
+    if (bestS && bestS.pts > 0) recs.push(`<b>نقطة تميّز</b> — أعلى نقاط في مادة ${esc(bestS.subject)} (⭐ ${bestS.pts})؛ عزّزوا هذا التميّز.`);
+    if (gp.length && !gn.length && (att == null || att >= 95)) recs.push('<b>أداء مميز</b> — نشكر الطالب ونشجّعه على الاستمرار. 👏');
     const today = new Date(); const tStr = fmt(new Date(today - today.getTimezoneOffset() * 6e4).toISOString().slice(0, 10));
     return `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><title>تقرير ${esc(bare(r.student.name))}</title>
 <style>
@@ -12875,6 +12973,7 @@ li.p{background:#ecfdf5;border:1px solid #bbf7d0}li.m{background:#fffbeb;border:
 .gs{margin-bottom:6px;break-inside:avoid}.gs h4{margin:4px 0;font-size:12.5px}table.g td{font-weight:800;font-size:13px}
 .ab{display:inline-block;background:#fef2f2;border:1px solid #fecaca;border-radius:7px;padding:2px 8px;margin:2px;font-size:11.5px}
 .sig{display:flex;justify-content:space-between;margin-top:26px;font-size:12px;color:#334155}.sig div{text-align:center;width:30%}.sig div i{display:block;border-top:1px solid #94a3b8;margin-top:28px;padding-top:4px;font-style:normal}
+.st-p{color:#b45309;font-weight:800}ul.rc li{display:block;background:#eff6ff;border:1px solid #bfdbfe}
 .note{font-size:10.5px;color:#64748b;margin-top:10px;text-align:center}
 .tb{display:flex;justify-content:flex-start;gap:6px;margin:0 0 10px}.tb button{font-family:inherit;padding:7px 14px;border-radius:8px;border:1px solid #1e3a5f;background:#1e3a5f;color:#fff;cursor:pointer}
 @media print{.tb{display:none}}
@@ -12882,30 +12981,45 @@ li.p{background:#ecfdf5;border:1px solid #bbf7d0}li.m{background:#fffbeb;border:
 <div class="tb"><button onclick="print()">🖨️ طباعة / PDF</button></div>
 <div class="hd"><div><h1>تقرير متابعة الطالب</h1><div class="sc">${esc(r.school && r.school.name || '')}${r.single && S[0] ? ' — مادة ' + esc(S[0].subject) : ''}</div></div>
   <div class="dt">الفترة: ${fmt(r.from) || '—'} — ${fmt(r.to) || '—'}<br>تاريخ التقرير: ${tStr}</div></div>
-<div class="st"><span>الطالب: <b>${esc(bare(r.student.name))}</b></span><span>الصف: <b>${esc(r.student.cls || (S[0] && S[0].cls) || '')}</b></span>${r.student.sid ? `<span>رقم الطالب: <b>${esc(r.student.sid)}</b></span>` : ''}${multi ? `<span>المواد: <b>${S.length}</b></span>` : ''}</div>
+<div class="st"><span>الطالب: <b>${esc(bare(r.student.name))}</b></span><span>⭐ النقاط: <b>${totPts}</b></span><span>الصف: <b>${esc(r.student.cls || (S[0] && S[0].cls) || '')}</b></span>${r.student.sid ? `<span>رقم الطالب: <b>${esc(r.student.sid)}</b></span>` : ''}${multi ? `<span>المواد: <b>${S.length}</b></span>` : ''}</div>
 <div class="ks">
   ${kpi(att == null ? '—' : att + '%', 'نسبة الحضور', att == null ? '' : att >= 95 ? '#15803d' : att >= 85 ? '#b45309' : '#b91c1c', `${absDays.length} يوم غياب${lateN ? ' · ' + lateN + ' تأخر' : ''}`)}
   ${kpi(part, 'مشاركة في الحصص', '#2563eb')}
   ${kpi(pos.length, 'ملاحظة إيجابية', '#15803d', neg.length ? neg.length + ' ملاحظة للمتابعة' : 'لا ملاحظات للمتابعة')}
   ${kpi(avgG == null ? '—' : avgG + '%', 'متوسط التقييمات', col(avgG), lvl(avgG))}
 </div>
-${multi ? `<h3>📚 ملخص المواد</h3><table><tr><th style="text-align:right">المادة</th><th>الحضور</th><th>المشاركات</th><th>إيجابية</th><th>للمتابعة</th><th>التقييمات</th></tr>${S.map(subjRow).join('')}</table>` : ''}
+${multi ? `<h3>📚 ملخص المواد</h3><table><tr><th style="text-align:right">المادة</th><th>الحضور</th><th>⭐ النقاط</th><th>المشاركات</th><th>إيجابية</th><th>للمتابعة</th><th>التقييمات</th></tr>${S.map(subjRow).join('')}</table>` : ''}
 <div class="cols">
   <div><h3>🌟 نقاط القوة</h3>${gp.length ? `<ul>${noteList(gp, 'p')}</ul>` : '<div class="empty">لا توجد ملاحظات إيجابية مسجلة في هذه الفترة.</div>'}</div>
   <div><h3>📌 جوانب تحتاج متابعة</h3>${gn.length ? `<ul>${noteList(gn, 'm')}</ul>` : '<div class="empty">لا توجد ملاحظات تستدعي المتابعة 👏</div>'}</div>
 </div>
 ${gradesHtml ? `<h3>📝 نتائج التقييمات</h3>${gradesHtml}` : ''}
 ${absDays.length ? `<h3>📅 أيام الغياب</h3><div>${absList}</div>` : ''}
-<div class="sig"><div><i>${r.single ? 'معلم المادة' : 'المرشد الأكاديمي'}</i></div><div><i>إدارة المدرسة</i></div><div><i>ولي الأمر</i></div></div>
+${recs.length ? `<h3>💡 توصيات</h3><ul class="rc">${recs.map(x => `<li>${x}</li>`).join('')}</ul>` : ''}
+<div class="sig">${r.noAdvisor ? '' : `<div><i>${r.single ? 'معلم المادة' : 'المرشد الأكاديمي'}</i></div>`}<div><i>إدارة المدرسة</i></div><div><i>ولي الأمر</i></div></div>
 <div class="note">نشكر تعاونكم، ونأمل متابعة الطالب في المنزل وتعزيز نقاط قوته. — نجوم مدرستي</div>
 </body></html>`;
+  }
+  // نافذة داخل الصفحة بحجم A4 (بدل صفحة جديدة)
+  function modal(r) {
+    let ov = document.getElementById('srpt-ov');
+    if (!ov) { ov = document.createElement('div'); ov.id = 'srpt-ov'; document.body.appendChild(ov);
+      const css = document.createElement('style'); css.textContent = `#srpt-ov{position:fixed;inset:0;z-index:9800;background:rgba(0,0,0,.6);display:none;align-items:flex-start;justify-content:center;overflow:auto;padding:14px}
+#srpt-ov.on{display:flex}#srpt-ov .bx{background:#fff;border-radius:12px;box-shadow:0 20px 60px rgba(0,0,0,.5);width:min(230mm,98vw);display:flex;flex-direction:column;height:calc(100vh - 28px)}
+#srpt-ov .srb{flex-shrink:0;display:flex;gap:8px;justify-content:flex-start;padding:8px 10px;border-bottom:1px solid #e2e8f0;direction:rtl}
+#srpt-ov .srb button{font-family:inherit;padding:7px 14px;border-radius:8px;border:1px solid #1e3a5f;background:#1e3a5f;color:#fff;cursor:pointer;font-weight:700}
+#srpt-ov .srb button.x{background:#fff;color:#1e3a5f}#srpt-ov iframe{border:0;width:100%;flex:1;min-height:0}`; document.head.appendChild(css); }
+    ov.innerHTML = '<div class="bx"><div class="srb"><button onclick="document.querySelector(\'#srpt-ov iframe\').contentWindow.print()">🖨️ طباعة / PDF</button><button class="x" onclick="document.getElementById(\'srpt-ov\').classList.remove(\'on\')">✖ إغلاق</button></div><iframe></iframe></div>';
+    ov.onclick = e => { if (e.target === ov) ov.classList.remove('on'); };
+    ov.querySelector('iframe').srcdoc = html(r).replace('<div class="tb"><button onclick="print()">🖨️ طباعة / PDF</button></div>', '').replace('</style>', '@media screen{body{padding:10mm 11mm}}</style>');
+    ov.classList.add('on');
   }
   function open(r) {
     const w = window.open('', '_blank');
     if (!w) { alert('اسمح بالنوافذ المنبثقة لعرض التقرير'); return; }
     w.document.write(html(r)); w.document.close();
   }
-  return { fromNojoom, html, open, toISO, bare };
+  return { fromNojoom, html, open, modal, toISO, bare };
 })();
 if (typeof module !== 'undefined') module.exports = SRPT;
 
@@ -13482,6 +13596,7 @@ function _renderTodayBar(box) {
   if (hol) { box.innerHTML = `<span style="font-size:12.5px;font-weight:800;color:var(--accent)">🏖️ ${hol.name || 'إجازة'} — ${hol.from}${hol.to && hol.to !== hol.from ? ' إلى ' + hol.to : ''} (ليس يوم دوام)</span>`; return; }
   const wd = new Date(sessionDate + 'T12:00:00').getDay();
   if (wd === 0 || wd === 6) { box.innerHTML = `<span style="font-size:12px;color:var(--text-muted)">📅 عطلة نهاية الأسبوع</span>`; return; }
+  if (typeof termOfDate === 'function' && allTerms().length && !termOfDate(sessionDate)) { box.innerHTML = `<span style="font-size:12px;font-weight:800;color:var(--absent)">📅 التاريخ المختار خارج نطاق الفصول — لا توجد حصص</span>`; return; }
   const sched = ttScheduleFor(sessionDate);
   if (!sched.length) { box.innerHTML = `<span style="font-size:12px;color:var(--text-muted)">📅 لا توجد لك حصص في جدول «بيانات المدرسة» لهذا اليوم.</span>`; return; }
   const isDone = x => (((x.cls._savedPeriods || {})[sessionDate]) || []).map(Number).includes(x.p);
@@ -13573,7 +13688,7 @@ const TOUR_STEPS = [
   { sel: '.att-btn', t: '✅ الحضور', d: 'اضغط للتبديل: حاضر ← ⏰ متأخر ← غائب.' },
   { sel: '.part-btn', t: '✋ المشاركة والملاحظات', d: '+1 مشاركة، ➖ خصم نقطة، 📝 ملاحظة إيجابية أو سلبية (مرتبطة ببنود مرصاد).' },
   { sel: '#btnRandom', t: '🎲 اختيار طالب عشوائي', d: 'يختار طالباً حاضراً ليجيب، ويفضّل من شارك أقل.' },
-  { sel: '#btnPrevAbs', t: '⚡ غياب الحصة السابقة', d: 'يأخذ غياب آخر حصة سُجّلت اليوم لهذه الشعبة (من أي معلم) ويعرض الأسماء قبل الاعتماد. يعمل عند ربط مجلد «بيانات المدرسة».' },
+  { sel: '#btnPrevAbs', t: '⚡ إدخال سريع', d: 'يأخذ غياب أي حصة سُجّلت اليوم لهذه الشعبة (الأقرب لحصتك)، ويمكنك تحضير أي غائب ثم الحفظ. يعمل عند ربط مجلد «بيانات المدرسة».' },
   { sel: '#btnSaveSession', t: '💾 حفظ الحصة', d: 'احفظ في نهاية الحصة — تُحسب النجوم وتظهر الحصة 🟢 في شريط اليوم.' },
   { sel: '#undoBtn', t: '↩️ التراجع', d: 'أخطأت؟ «تراجع» (أو Ctrl+Z) يلغي آخر عملية.', show: true },
   // النجوم
@@ -15064,10 +15179,16 @@ window.NJ_CLAP='data:audio/mpeg;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYwLjE2L
 #vcCele .vc-cele-e{font-size:70px}
 #vcCele .vc-cele-n{font-size:clamp(40px,8vw,96px);font-weight:900;color:#f7c948;text-shadow:0 0 30px rgba(247,201,72,.7)}
 #vcCele .vc-cele-s{font-size:clamp(20px,3vw,32px);font-weight:800;margin-top:6px}
+#vcWrap.min>*{display:none!important}#vcWrap.min>#vcRestore{display:flex!important}
+#vcRestore{display:none;width:34px;height:34px;border-radius:50%;border:1.5px solid rgba(247,201,72,.6);background:rgba(0,0,0,.55);font-size:17px;align-items:center;justify-content:center;cursor:pointer;opacity:.7;padding:0}
+#vcRestore:hover{opacity:1}
+#vcMin{border:0;border-radius:14px;padding:3px 10px;font-family:inherit;font-size:11px;cursor:pointer;background:rgba(0,0,0,.55);color:#fff}
 @media print{#vcWrap{display:none}}`;
     document.head.appendChild(css);
+    window.njvMin = on => { const el = document.getElementById('vcWrap'); if (el) el.classList.toggle('min', !!on); try { localStorage.setItem('njv_min', on ? '1' : ''); } catch (e) {} };
     const w = document.createElement('div'); w.id = 'vcWrap';
-    w.innerHTML = `<div id="vcHint" style="display:none"></div><button id="vcFab" onclick="NJV.start()" title="نجوم">${STAR_SVG}<span class="st-ring"></span></button><div style="display:flex;gap:4px"><button id="vcMode" onclick="NJV.toggleCont()"></button><button id="vcMode2" class="vcMini" onclick="NJV.help()" title="الأوامر الصوتية">❓</button><button id="vcMode3" class="vcMini" onclick="NJV.editWake()" title="كلمات التنبيه">⚙️</button></div>`;
+    try { if (localStorage.getItem('njv_min')) w.classList.add('min'); } catch (e) {}
+    w.innerHTML = `<div id="vcHint" style="display:none"></div><button id="vcFab" onclick="NJV.start()" title="نجوم">${STAR_SVG}<span class="st-ring"></span></button><div style="display:flex;gap:4px"><button id="vcMode" onclick="NJV.toggleCont()"></button><button id="vcMode2" class="vcMini" onclick="NJV.help()" title="الأوامر الصوتية">❓</button><button id="vcMode3" class="vcMini" onclick="NJV.editWake()" title="كلمات التنبيه">⚙️</button><button id="vcMin" class="vcMini" onclick="njvMin(true)" title="تصغير «نجوم»">➖</button></div><button id="vcRestore" onclick="njvMin(false)" title="إظهار «نجوم»">⭐</button>`;
     document.body.appendChild(w); ui();
     setTimeout(() => { try { if (!clapAudio && window.NJ_CLAP) { clapAudio = new Audio(window.NJ_CLAP); clapAudio.preload = 'auto'; clapAudio.load(); } } catch (e) {} }, 2500);   // تجهيز الصوت مسبقاً حتى لا يتأخر الاحتفال
     let pref = '0'; try { pref = localStorage.getItem(CONT_KEY) || '0'; } catch (e) {}

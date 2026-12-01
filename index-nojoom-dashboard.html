@@ -217,6 +217,19 @@ body:not(.light) tbody tr:nth-child(even) td { background:rgba(255,255,255,0.035
 body:not(.light) tbody tr:hover td { background:rgba(247,201,72,0.08); }
 body:not(.light) .hm-cls td.hi { background:rgba(22,160,133,0.28); } body:not(.light) .hm-cls td.lo { background:rgba(192,57,43,0.28); }
 .term-sel{background:var(--surface);color:var(--text);border:1.5px solid var(--accent,#7c6cff);border-radius:10px;padding:5px 10px;font-family:inherit;font-weight:800;font-size:12.5px;cursor:pointer;margin-inline-end:6px}
+th.sortable{cursor:pointer;user-select:none;white-space:nowrap}th.sortable:hover{color:var(--accent,#f7c948)}
+th.sortable .sarr{font-size:10px;opacity:.6}
+.ss-ctl{gap:12px;flex-wrap:wrap;align-items:center;margin-bottom:10px;font-size:13px;font-weight:700}
+.ss-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
+.ss-grid.one{grid-template-columns:1fr}
+.ss-box{border:1px solid var(--border);border-radius:12px;padding:8px 12px;background:var(--surface2,rgba(255,255,255,.03))}
+.ss-h{font-weight:900;color:var(--star,#f7c948);margin-bottom:4px;border-bottom:1px dashed var(--border);padding-bottom:4px}
+.ss-r{display:flex;align-items:center;gap:8px;padding:3px 0;font-size:13px}
+.ss-i{width:24px;text-align:center;font-weight:800}.ss-n{flex:1}.ss-p{color:var(--star,#f7c948)}
+.wk-grp{display:inline-flex;align-items:center;gap:4px;flex-wrap:nowrap;overflow-x:auto;max-width:100%;vertical-align:middle;padding:2px 0}
+.wk-lbl{font-size:12.5px;font-weight:800;color:var(--muted,#9aa3b8);margin-inline-end:2px;white-space:nowrap}
+.wk-b{flex:0 0 auto;min-width:28px;height:28px;padding:0 6px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-family:inherit;font-weight:800;font-size:12.5px;cursor:pointer}
+.wk-b.on{background:var(--accent,#f7c948);color:#1a1530;border-color:var(--accent,#f7c948)}
 
 </style>
 </head>
@@ -1564,22 +1577,76 @@ function renderStars(st) {
       ${kpi(st.list.reduce((n, s) => n + s.points, 0).toLocaleString('ar'), 'مجموع النقاط', 'star')}
       ${kpi(st.list.reduce((n, s) => n + s.notes, 0), 'ملاحظة سلوكية')}
     </div>
-    <div class="grid2">
-      <div class="card"><h3>🏆 المتصدرون على مستوى المدرسة <span class="hint">مجموع نقاط الطالب عند كل معلميه</span>
-        <button class="btn sm primary" style="margin-inline-start:auto" onclick="openStarsDash()">🌟 قوائم النجوم</button></h3>
-        ${sortableTable('tblStars', [{ t: '#', num: 1 }, { t: 'الطالب' }, { t: 'الصف' }, { t: 'النقاط', num: 1 }, { t: 'المعلمون', num: 1 }],
-          st.list.slice(0, 100).map((s, i) => `<tr><td class="num">${i < 3 ? ['🥇', '🥈', '🥉'][i] : i + 1}</td><td><b>${esc(s.name)}</b></td><td>${esc(s.cls)}</td>
-            <td class="num" style="color:var(--star);font-weight:900">${s.points}</td><td class="num" title="${esc(s.teachers.map(t => t.name + ': ' + t.points).join(' | '))}">${s.teachers.length}</td></tr>`))}
-      </div>
-      <div class="card"><h3>🏫 الأوائل في كل صف</h3>
-        ${Object.keys(byClass).sort((a, b) => a.localeCompare(b, 'ar', { numeric: true })).map(c => `<div style="margin-bottom:8px"><b>${esc(c)}:</b> ${byClass[c].slice(0, 3).map((s, i) => `${['🥇', '🥈', '🥉'][i]} ${esc(s.name)} <span class="muted">(${s.points})</span>`).join(' &nbsp; ')}</div>`).join('')}
-      </div>
-    </div>
+    <div class="card" id="ss-card">${ssPanelHTML()}</div>
     <div class="card"><h3>📁 ملفات المعلمين</h3>
       ${sortableTable('tblFiles', [{ t: 'المعلم' }, { t: 'المادة' }, { t: 'الصفوف' }, { t: 'الطلاب', num: 1 }, { t: 'حصص مسجّلة', num: 1 }, { t: 'النقاط', num: 1 }, { t: 'ملاحظات', num: 1 }, { t: 'آخر تحديث' }],
         st.teachers.map(t => `<tr><td><b>${esc(t.name)}</b><br><span class="muted" style="font-size:11px">${esc(t.file)}</span></td><td>${esc(t.subject)}</td><td style="white-space:normal;max-width:200px">${esc(t.classes.join('، '))}</td>
           <td class="num">${t.students}</td><td class="num">${t.sessions}</td><td class="num">${t.points}</td><td class="num">${t.notes}</td><td>${new Date(t.modified).toLocaleString('ar')}</td></tr>`))}
     </div>`;
+}
+
+/* ========== 🏆 الأوائل — مساحة واحدة: المدرسة / كل مرحلة / كل شعبة، العدد، الفترة (فلتر الفترة العام) ==========
+   النقاط = مجموع نقاط الطالب عند كل معلميه خلال الفترة. التعادل ⇐ الترتيب الأبجدي. */
+let SS = { grp: 'class', n: 3, grade: '' };
+const SS_GR = { 5: 'الخامس', 6: 'السادس', 7: 'السابع', 8: 'الثامن', 9: 'التاسع', 10: 'العاشر', 11: 'الحادي عشر', 12: 'الثاني عشر' };
+const ssGrade = c => String(c || '').split('/')[0].trim();
+function ssData() {
+  const from = LAST.from, to = LAST.to, per = new Map();
+  MODEL.files.teachers.forEach(t => t.classes.forEach(c => c.students.forEach(s => {
+    const info = s.sid ? studentInfo(s.sid, s.name) : { name: s.name, cls: c.name };
+    const k = s.sid || 'n:' + normName(s.name) + '|' + c.name;
+    const st = per.get(k) || per.set(k, { name: info.name, cls: info.cls || c.name, pts: 0 }).get(k);
+    (s.log || []).forEach(e => { if (e.date && e.date >= from && e.date <= to) st.pts += +e.pts || 0; });
+  })));
+  return [...per.values()].filter(x => !SS.grade || ssGrade(x.cls) === SS.grade);
+}
+function ssGroups() {
+  const L = ssData(), key = SS.grp === 'school' ? () => 'all' : SS.grp === 'grade' ? x => ssGrade(x.cls) : x => x.cls;
+  const G = new Map(); L.forEach(x => { const k = key(x); (G.get(k) || G.set(k, []).get(k)).push(x); });
+  const sorter = (a, b) => b.pts - a.pts || a.name.localeCompare(b.name, 'ar');
+  return [...G.entries()].sort((a, b) => a[0].localeCompare(b[0], 'ar', { numeric: true })).map(([k, arr]) => ({
+    title: SS.grp === 'school' ? (SS.grade ? 'الصف ' + (SS_GR[SS.grade] || SS.grade) : 'على مستوى المدرسة') : SS.grp === 'grade' ? 'الصف ' + (SS_GR[k] || k) : 'الشعبة ' + k,
+    list: arr.sort(sorter).filter(x => x.pts > 0).slice(0, SS.n) }));
+}
+function ssPanelHTML() {
+  const grades = [...new Set(MODEL.classes.map(ssGrade))].filter(Boolean).sort((a, b) => a - b);
+  const G = ssGroups(), md = ['🥇', '🥈', '🥉'];
+  const opt = (v, l, cur) => `<option value="${v}" ${String(v) === String(cur) ? 'selected' : ''}>${l}</option>`;
+  return `<h3>🏆 الأوائل <span class="hint">مجموع نقاط الطالب عند كل معلميه — الفترة: ${LAST.from} ← ${LAST.to}</span>
+      <span style="margin-inline-start:auto;display:flex;gap:6px"><button class="btn sm primary" onclick="ssPrint()">🖨️ طباعة A4</button><button class="btn sm" onclick="openStarsDash()">🌟 قوائم النجوم</button></span></h3>
+    <div class="row ss-ctl">
+      <label>الأوائل في: <select onchange="SS.grp=this.value;ssRefresh()">${opt('school', 'المدرسة كاملة', SS.grp)}${opt('grade', 'كل مرحلة', SS.grp)}${opt('class', 'كل شعبة', SS.grp)}</select></label>
+      <label>المرحلة: <select onchange="SS.grade=this.value;ssRefresh()">${opt('', 'كل المراحل', SS.grade)}${grades.map(g => opt(g, 'الصف ' + (SS_GR[g] || g), SS.grade)).join('')}</select></label>
+      <label>العدد: <select onchange="SS.n=+this.value;ssRefresh()">${[1, 3, 5, 10, 20, 50].map(n => opt(n, 'أول ' + n, SS.n)).join('')}</select></label>
+      <span class="muted">التعادل ⇐ الترتيب الأبجدي</span>
+    </div>
+    <div class="ss-grid ${SS.grp === 'school' ? 'one' : ''}">${G.map(g => `<div class="ss-box"><div class="ss-h">${esc(g.title)}</div>
+      ${g.list.length ? g.list.map((x, i) => `<div class="ss-r"><span class="ss-i">${i < 3 ? md[i] : i + 1}</span><span class="ss-n">${esc(x.name)}${SS.grp !== 'class' ? ` <small class="muted">${esc(x.cls)}</small>` : ''}</span><b class="ss-p">⭐ ${x.pts}</b></div>`).join('') : '<div class="muted">لا نقاط في هذه الفترة</div>'}</div>`).join('') || '<div class="muted">لا توجد بيانات</div>'}</div>`;
+}
+function ssRefresh() { const el = document.getElementById('ss-card'); if (el) el.innerHTML = ssPanelHTML(); }
+function ssPrint() {
+  const G = ssGroups(), sc = MODEL.central.school || {}, md = ['🥇', '🥈', '🥉'];
+  const f = d => d ? d.slice(8) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4) : '';
+  const title = SS.grp === 'school' ? 'أوائل المدرسة' : SS.grp === 'grade' ? 'أوائل المراحل' : 'أوائل الشعب';
+  const w = window.open('', '_blank'); if (!w) return alert('اسمح بالنوافذ المنبثقة للطباعة');
+  w.document.write(`<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><title>${title}</title><style>
+@page{size:A4;margin:9mm}*{box-sizing:border-box}body{margin:0;font-family:Tajawal,'Segoe UI',Tahoma,sans-serif;color:#3b2a14;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.pg{min-height:277mm;border:3px double #b08a3e;border-radius:14px;padding:9mm 10mm;background:linear-gradient(160deg,#fffaf0,#f6ead2 55%,#efdcb6)}
+.hd{display:flex;align-items:center;justify-content:space-between;border-bottom:2px solid #c9a55a;padding-bottom:6px;margin-bottom:10px}
+.hd img{height:58px}.hd .c{text-align:center;flex:1}.hd h1{margin:0;font-size:26px;color:#7a5410}.hd .s{font-size:14px;font-weight:700}.hd .p{font-size:12px;color:#6b5330}
+.grid{display:grid;grid-template-columns:${SS.grp === 'school' ? '1fr' : '1fr 1fr'};gap:8px}
+.bx{background:rgba(255,255,255,.65);border:1.5px solid #d9bd7e;border-radius:10px;padding:6px 10px;break-inside:avoid}
+.bx h3{margin:0 0 4px;font-size:15px;color:#7a5410;border-bottom:1px dashed #d9bd7e;padding-bottom:3px}
+.r{display:flex;align-items:center;gap:8px;padding:3px 0;font-size:13.5px;border-bottom:1px dotted #ead9b4}.r:last-child{border:0}
+.r i{font-style:normal;width:26px;text-align:center;font-weight:800}.r span{flex:1;font-weight:700}.r small{color:#8a6d3b;font-weight:400}.r b{color:#a36b00}
+.ft{text-align:center;font-size:11px;color:#8a6d3b;margin-top:10px}
+</style></head><body><div class="pg">
+<div class="hd"><img src="school_logo.png" onerror="this.style.visibility='hidden'"><div class="c"><div class="s">${esc(sc.name || 'مدرسة الرازي للبنين')}</div><h1>🏆 ${title}</h1>
+<div class="p">الفترة: ${f(LAST.from)} — ${f(LAST.to)}${sc.principal ? ` · مديرة المدرسة: ${esc(sc.principal)}` : ''}</div></div><img src="moe_logo.png" onerror="this.style.visibility='hidden'"></div>
+<div class="grid">${G.filter(g => g.list.length).map(g => `<div class="bx"><h3>${esc(g.title)}</h3>${g.list.map((x, i) => `<div class="r"><i>${i < 3 ? md[i] : i + 1}</i><span>${esc(x.name)}${SS.grp !== 'class' ? ` <small>(${esc(x.cls)})</small>` : ''}</span><b>⭐ ${x.pts}</b></div>`).join('')}</div>`).join('')}</div>
+<div class="ft">نجوم مدرستي — نفخر بطلابنا المتميزين</div></div>
+<script>window.onload=()=>setTimeout(()=>print(),400)<\/script></body></html>`);
+  w.document.close();
 }
 
 /* ========== جودة البيانات ========== */
@@ -1920,6 +1987,10 @@ const MRS = (() => {
       if ([a04ok, declOk, a07ok].filter(Boolean).length + 1 < 2 && !noteEv('A08')) na.A08 = true;
       if (!a07ok && !noteEv('A03')) na.A03 = true;
       if (!enoughWeeks && !noteEv('A05')) na.A05 = true;
+      // قرار المدرسة: الطالب الذي حضر حصصاً في الفترة ولم يُسجَّل عليه شيء في البند ⇐ «لا يظهر»
+      // ومن لم يحضر أي حصة (لم يُلاحَظ أصلاً) ⇐ تُترك بنوده فارغة
+      if ((b.attended || 0) > 0) Object.keys(na).forEach(c => delete na[c]);
+      else CODES.forEach(c => { if (auto[c] === 'never') na[c] = true; });
       CODES.forEach(c => { if (auto[c] !== 'never') delete na[c]; });   // ما ثبت بالاستنتاج يُقيَّم دائماً
       // A03 المهارات الأساسية: اقتراح فقط عند تدنٍّ شديد ومستمر — يحتاج تأكيد المعلم
       const needsConfirm = {};
@@ -2699,7 +2770,13 @@ const SRPT = (() => {
     const grades = (assessments || []).filter(a => (a.classIds || []).includes(cls.id) && a.maxScore && (!a.date || inR(toISO(a.date))))
       .map(a => { const v = a.scores ? a.scores[st.id] ?? a.scores[String(st.id)] : undefined; return { name: a.name, max: +a.maxScore, score: v === '' || v == null || isNaN(parseFloat(v)) ? null : parseFloat(v), date: toISO(a.date) }; })
       .filter(g => g.score != null).sort((a, b) => (a.date || '').localeCompare(b.date || ''));
-    return { subject: o.subject || '', teacher: o.teacher || '', cls: cls.name, sessions: saved.length, absent, late, part, points: st.points || 0, pos, neg, grades };
+    // نقاط الفترة: حضور (+2 لكل حصة) + مشاركات − خصم + نقاط الملاحظات + درجات التقييمات المحتسبة نقاطاً
+    let ded = 0; (st.pointsLog || []).forEach(e => { const d = toISO(e.date); if (e.type === 'deduct' && inR(d)) ded += (+e.pts || 0); });
+    Object.entries(st._dailyDeduct || {}).forEach(([d, n]) => { if (inR(toISO(d))) ded -= (+n || 0); });
+    let notePts = 0; (st.behaviorNotes || []).forEach(n => { const d = toISO(n.isoDate) || toISO(n.date); if (d && inR(d)) notePts += (+n.points || 0); });
+    let asPts = 0; (st.pointsLog || []).forEach(e => { const d = toISO(e.date); if (e.type === 'assessment' && inR(d)) asPts += (+e.pts || 0); });
+    const pts = 2 * (saved.length - absent.length) + part + ded + notePts + asPts;
+    return { subject: o.subject || '', teacher: o.teacher || '', cls: cls.name, sessions: saved.length, absent, late, part, points: st.points || 0, pts, ded, pos, neg, grades };
   }
 
   const pct = (a, b) => b ? Math.round(a / b * 100) : null;
@@ -2729,12 +2806,25 @@ const SRPT = (() => {
       const a = pct(x.sessions - x.absent.length, x.sessions);
       const g = x.grades.length ? Math.round(x.grades.reduce((s, y) => s + y.score / y.max * 100, 0) / x.grades.length) : null;
       return `<tr><td class="n">${esc(x.subject || '—')}<small>${esc(x.teacher || '')}</small></td><td>${x.sessions ? `${a}%<small>${x.absent.length} غياب${x.late.length ? ' · ' + x.late.length + ' تأخر' : ''}</small>` : '—'}</td>
-        <td>${x.part}</td><td class="ok">${x.pos.length}</td><td class="${x.neg.length ? 'warn' : ''}">${x.neg.length}</td><td style="color:${col(g)}">${g == null ? '—' : g + '%<small>' + lvl(g) + '</small>'}</td></tr>`;
+        <td class="st-p">⭐ ${x.pts}</td><td>${x.part}</td><td class="ok">${x.pos.length}</td><td class="${x.neg.length ? 'warn' : ''}">${x.neg.length}</td><td style="color:${col(g)}">${g == null ? '—' : g + '%<small>' + lvl(g) + '</small>'}</td></tr>`;
     };
     const gp = group(pos), gn = group(neg);
     const noteList = (g, cls) => g.map(x => `<li class="${cls}"><span>${esc(x.text)}</span><em>${x.n > 1 ? '×' + x.n : ''}${multi && x.subjects.size ? ' · ' + [...x.subjects].map(esc).join('، ') : ''}</em></li>`).join('');
     const gradesHtml = S.filter(x => x.grades.length).map(x => `<div class="gs"><h4>${esc(x.subject || 'التقييمات')}</h4><table class="g"><tr>${x.grades.map(g => `<th>${esc(g.name)}${g.date ? `<small>${fmt(g.date).slice(0, 5)}</small>` : ''}</th>`).join('')}</tr><tr>${x.grades.map(g => `<td style="color:${col(g.score / g.max * 100)}">${g.score}<small>من ${g.max}</small></td>`).join('')}</tr></table></div>`).join('');
     const absList = absDays.map(d => { const subs = S.filter(x => x.absent.includes(d)).map(x => x.subject).filter(Boolean); return `<span class="ab">${dayName(d)} ${fmt(d).slice(0, 5)}${multi && subs.length ? ` <small>(${subs.map(esc).join('، ')})</small>` : ''}</span>`; }).join('');
+    // 💡 توصيات ذكية للطالب
+    const recs = [];
+    const totPts = S.reduce((a, x) => a + (x.pts || 0), 0);
+    if (att != null && att < 85) recs.push(`<b>الحضور ${att}%</b> — الغياب يؤثر على التحصيل؛ نرجو متابعة انتظام الطالب يومياً والتواصل مع المدرسة عند الغياب.`);
+    else if (att != null && att < 95) recs.push(`<b>الحضور ${att}%</b> — جيد، ونطمح إلى الانتظام الكامل.`);
+    if (lateN >= 3) recs.push(`<b>التأخر ${lateN} مرات</b> — الحرص على الحضور في بداية الحصة.`);
+    if (sessions >= 10 && part / Math.max(1, sessions - absN) < 0.3) recs.push('<b>المشاركة قليلة</b> — تشجيع الطالب على الإجابة وطرح الأسئلة في الحصة.');
+    const weakS = S.filter(x => x.grades.length).map(x => ({ x, g: x.grades.reduce((s, y) => s + y.score / y.max * 100, 0) / x.grades.length })).filter(o => o.g < 65).sort((a, b) => a.g - b.g);
+    if (weakS.length) recs.push(`<b>دعم أكاديمي</b> في: ${weakS.slice(0, 3).map(o => esc(o.x.subject) + ' (' + Math.round(o.g) + '%)').join('، ')} — مراجعة الدروس وحل الواجبات بانتظام.`);
+    if (gn.length) recs.push(`<b>السلوك</b> — أكثر ملاحظة تكراراً: «${esc(gn[0].text)}»${gn[0].n > 1 ? ' (' + gn[0].n + ' مرات)' : ''}. نأمل الحديث مع الطالب حولها ومتابعتها مع المعلم.`);
+    const bestS = multi ? S.slice().sort((a, b) => (b.pts || 0) - (a.pts || 0))[0] : null;
+    if (bestS && bestS.pts > 0) recs.push(`<b>نقطة تميّز</b> — أعلى نقاط في مادة ${esc(bestS.subject)} (⭐ ${bestS.pts})؛ عزّزوا هذا التميّز.`);
+    if (gp.length && !gn.length && (att == null || att >= 95)) recs.push('<b>أداء مميز</b> — نشكر الطالب ونشجّعه على الاستمرار. 👏');
     const today = new Date(); const tStr = fmt(new Date(today - today.getTimezoneOffset() * 6e4).toISOString().slice(0, 10));
     return `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><title>تقرير ${esc(bare(r.student.name))}</title>
 <style>
@@ -2756,6 +2846,7 @@ li.p{background:#ecfdf5;border:1px solid #bbf7d0}li.m{background:#fffbeb;border:
 .gs{margin-bottom:6px;break-inside:avoid}.gs h4{margin:4px 0;font-size:12.5px}table.g td{font-weight:800;font-size:13px}
 .ab{display:inline-block;background:#fef2f2;border:1px solid #fecaca;border-radius:7px;padding:2px 8px;margin:2px;font-size:11.5px}
 .sig{display:flex;justify-content:space-between;margin-top:26px;font-size:12px;color:#334155}.sig div{text-align:center;width:30%}.sig div i{display:block;border-top:1px solid #94a3b8;margin-top:28px;padding-top:4px;font-style:normal}
+.st-p{color:#b45309;font-weight:800}ul.rc li{display:block;background:#eff6ff;border:1px solid #bfdbfe}
 .note{font-size:10.5px;color:#64748b;margin-top:10px;text-align:center}
 .tb{display:flex;justify-content:flex-start;gap:6px;margin:0 0 10px}.tb button{font-family:inherit;padding:7px 14px;border-radius:8px;border:1px solid #1e3a5f;background:#1e3a5f;color:#fff;cursor:pointer}
 @media print{.tb{display:none}}
@@ -2763,30 +2854,45 @@ li.p{background:#ecfdf5;border:1px solid #bbf7d0}li.m{background:#fffbeb;border:
 <div class="tb"><button onclick="print()">🖨️ طباعة / PDF</button></div>
 <div class="hd"><div><h1>تقرير متابعة الطالب</h1><div class="sc">${esc(r.school && r.school.name || '')}${r.single && S[0] ? ' — مادة ' + esc(S[0].subject) : ''}</div></div>
   <div class="dt">الفترة: ${fmt(r.from) || '—'} — ${fmt(r.to) || '—'}<br>تاريخ التقرير: ${tStr}</div></div>
-<div class="st"><span>الطالب: <b>${esc(bare(r.student.name))}</b></span><span>الصف: <b>${esc(r.student.cls || (S[0] && S[0].cls) || '')}</b></span>${r.student.sid ? `<span>رقم الطالب: <b>${esc(r.student.sid)}</b></span>` : ''}${multi ? `<span>المواد: <b>${S.length}</b></span>` : ''}</div>
+<div class="st"><span>الطالب: <b>${esc(bare(r.student.name))}</b></span><span>⭐ النقاط: <b>${totPts}</b></span><span>الصف: <b>${esc(r.student.cls || (S[0] && S[0].cls) || '')}</b></span>${r.student.sid ? `<span>رقم الطالب: <b>${esc(r.student.sid)}</b></span>` : ''}${multi ? `<span>المواد: <b>${S.length}</b></span>` : ''}</div>
 <div class="ks">
   ${kpi(att == null ? '—' : att + '%', 'نسبة الحضور', att == null ? '' : att >= 95 ? '#15803d' : att >= 85 ? '#b45309' : '#b91c1c', `${absDays.length} يوم غياب${lateN ? ' · ' + lateN + ' تأخر' : ''}`)}
   ${kpi(part, 'مشاركة في الحصص', '#2563eb')}
   ${kpi(pos.length, 'ملاحظة إيجابية', '#15803d', neg.length ? neg.length + ' ملاحظة للمتابعة' : 'لا ملاحظات للمتابعة')}
   ${kpi(avgG == null ? '—' : avgG + '%', 'متوسط التقييمات', col(avgG), lvl(avgG))}
 </div>
-${multi ? `<h3>📚 ملخص المواد</h3><table><tr><th style="text-align:right">المادة</th><th>الحضور</th><th>المشاركات</th><th>إيجابية</th><th>للمتابعة</th><th>التقييمات</th></tr>${S.map(subjRow).join('')}</table>` : ''}
+${multi ? `<h3>📚 ملخص المواد</h3><table><tr><th style="text-align:right">المادة</th><th>الحضور</th><th>⭐ النقاط</th><th>المشاركات</th><th>إيجابية</th><th>للمتابعة</th><th>التقييمات</th></tr>${S.map(subjRow).join('')}</table>` : ''}
 <div class="cols">
   <div><h3>🌟 نقاط القوة</h3>${gp.length ? `<ul>${noteList(gp, 'p')}</ul>` : '<div class="empty">لا توجد ملاحظات إيجابية مسجلة في هذه الفترة.</div>'}</div>
   <div><h3>📌 جوانب تحتاج متابعة</h3>${gn.length ? `<ul>${noteList(gn, 'm')}</ul>` : '<div class="empty">لا توجد ملاحظات تستدعي المتابعة 👏</div>'}</div>
 </div>
 ${gradesHtml ? `<h3>📝 نتائج التقييمات</h3>${gradesHtml}` : ''}
 ${absDays.length ? `<h3>📅 أيام الغياب</h3><div>${absList}</div>` : ''}
-<div class="sig"><div><i>${r.single ? 'معلم المادة' : 'المرشد الأكاديمي'}</i></div><div><i>إدارة المدرسة</i></div><div><i>ولي الأمر</i></div></div>
+${recs.length ? `<h3>💡 توصيات</h3><ul class="rc">${recs.map(x => `<li>${x}</li>`).join('')}</ul>` : ''}
+<div class="sig">${r.noAdvisor ? '' : `<div><i>${r.single ? 'معلم المادة' : 'المرشد الأكاديمي'}</i></div>`}<div><i>إدارة المدرسة</i></div><div><i>ولي الأمر</i></div></div>
 <div class="note">نشكر تعاونكم، ونأمل متابعة الطالب في المنزل وتعزيز نقاط قوته. — نجوم مدرستي</div>
 </body></html>`;
+  }
+  // نافذة داخل الصفحة بحجم A4 (بدل صفحة جديدة)
+  function modal(r) {
+    let ov = document.getElementById('srpt-ov');
+    if (!ov) { ov = document.createElement('div'); ov.id = 'srpt-ov'; document.body.appendChild(ov);
+      const css = document.createElement('style'); css.textContent = `#srpt-ov{position:fixed;inset:0;z-index:9800;background:rgba(0,0,0,.6);display:none;align-items:flex-start;justify-content:center;overflow:auto;padding:14px}
+#srpt-ov.on{display:flex}#srpt-ov .bx{background:#fff;border-radius:12px;box-shadow:0 20px 60px rgba(0,0,0,.5);width:min(230mm,98vw);display:flex;flex-direction:column;height:calc(100vh - 28px)}
+#srpt-ov .srb{flex-shrink:0;display:flex;gap:8px;justify-content:flex-start;padding:8px 10px;border-bottom:1px solid #e2e8f0;direction:rtl}
+#srpt-ov .srb button{font-family:inherit;padding:7px 14px;border-radius:8px;border:1px solid #1e3a5f;background:#1e3a5f;color:#fff;cursor:pointer;font-weight:700}
+#srpt-ov .srb button.x{background:#fff;color:#1e3a5f}#srpt-ov iframe{border:0;width:100%;flex:1;min-height:0}`; document.head.appendChild(css); }
+    ov.innerHTML = '<div class="bx"><div class="srb"><button onclick="document.querySelector(\'#srpt-ov iframe\').contentWindow.print()">🖨️ طباعة / PDF</button><button class="x" onclick="document.getElementById(\'srpt-ov\').classList.remove(\'on\')">✖ إغلاق</button></div><iframe></iframe></div>';
+    ov.onclick = e => { if (e.target === ov) ov.classList.remove('on'); };
+    ov.querySelector('iframe').srcdoc = html(r).replace('<div class="tb"><button onclick="print()">🖨️ طباعة / PDF</button></div>', '').replace('</style>', '@media screen{body{padding:10mm 11mm}}</style>');
+    ov.classList.add('on');
   }
   function open(r) {
     const w = window.open('', '_blank');
     if (!w) { alert('اسمح بالنوافذ المنبثقة لعرض التقرير'); return; }
     w.document.write(html(r)); w.document.close();
   }
-  return { fromNojoom, html, open, toISO, bare };
+  return { fromNojoom, html, open, modal, toISO, bare };
 })();
 if (typeof module !== 'undefined') module.exports = SRPT;
 
@@ -2829,31 +2935,37 @@ function renderStudents(from, to, cls) {
   const shown = rows.filter(r => (!STU_CLS || r.cls === STU_CLS) && (!q || normName(r.name).includes(q) || String(r.sid).includes(STU_Q.trim())))
     .sort((a, b) => String(a.cls).localeCompare(String(b.cls), 'ar', { numeric: true }) || a.name.localeCompare(b.name, 'ar'));
   const F = LAST.from, T = LAST.to;
-  const body = shown.slice(0, 600).map(r => {
+  const data = shown.slice(0, 600).map(r => {
     const subs = stuSubjects(r.list, F, T);
-    const absDays = new Set(subs.flatMap(x => x.absent)).size, pos = subs.reduce((a, x) => a + x.pos.length, 0), neg = subs.reduce((a, x) => a + x.neg.length, 0);
-    const key = r.sid || ('n:' + r.cls + '|' + normName(r.name));
-    return `<tr><td><span class="link" onclick="stuOpen(${JSON.stringify(key).replace(/"/g, '&quot;')})"><b>${esc(r.name)}</b></span>${r.sid ? `<br><small class="muted">${esc(r.sid)}</small>` : ''}</td>
-      <td>${esc(r.cls)}</td><td class="num">${subs.length}</td><td class="num">${absDays}</td><td class="num" style="color:#2ecc71">${pos}</td><td class="num" style="color:${neg ? '#ff6b6b' : 'inherit'}">${neg}</td>
-      <td><button class="btn sm" onclick="stuOpen(${JSON.stringify(key).replace(/"/g, '&quot;')})">🖨️ التقرير</button></td></tr>`;
-  }).join('');
+    return { r, key: r.sid || ('n:' + r.cls + '|' + normName(r.name)), nSub: subs.length, abs: new Set(subs.flatMap(x => x.absent)).size,
+      pos: subs.reduce((a, x) => a + x.pos.length, 0), neg: subs.reduce((a, x) => a + x.neg.length, 0), pts: subs.reduce((a, x) => a + (x.pts || 0), 0) };
+  });
+  const SK = { name: d => d.r.name, cls: d => d.r.cls, pts: d => d.pts, nSub: d => d.nSub, abs: d => d.abs, pos: d => d.pos, neg: d => d.neg };
+  if (STU_SORT.k && SK[STU_SORT.k]) data.sort((a, b) => { const x = SK[STU_SORT.k](a), y = SK[STU_SORT.k](b);
+    const c = typeof x === 'number' ? x - y : String(x).localeCompare(String(y), 'ar', { numeric: true }); return (STU_SORT.d ? -c : c) || a.r.name.localeCompare(b.r.name, 'ar'); });
+  const body = data.map(d => `<tr><td><b>${esc(d.r.name)}</b>${d.r.sid ? `<br><small class="muted">${esc(d.r.sid)}</small>` : ''}</td>
+      <td>${esc(d.r.cls)}</td><td class="num" style="color:#f7c948;font-weight:800">⭐ ${d.pts}</td><td class="num">${d.nSub}</td><td class="num">${d.abs}</td><td class="num" style="color:#2ecc71">${d.pos}</td><td class="num" style="color:${d.neg ? '#ff6b6b' : 'inherit'}">${d.neg}</td>
+      <td><button class="btn sm" onclick="stuOpen(${JSON.stringify(d.key).replace(/"/g, '&quot;')})">📄 التقرير</button></td></tr>`).join('');
+  const th = (k, l) => `<th class="sortable" onclick="stuSort('${k}')">${l} <span class="sarr">${STU_SORT.k === k ? (STU_SORT.d ? '▼' : '▲') : '⇅'}</span></th>`;
   box.innerHTML = `
     <div class="card"><h3>👨‍🎓 تقارير الطلاب لولي الأمر <span class="muted" style="font-size:12px">(${F} → ${T}) — كل المواد من ملفات نجوم مدرستي</span></h3>
       <div class="row" style="gap:8px;margin-bottom:8px;flex-wrap:wrap">
         <input type="search" placeholder="🔎 اسم الطالب أو رقمه" value="${esc(STU_Q)}" oninput="STU_Q=this.value;clearTimeout(window._stuT);window._stuT=setTimeout(()=>renderStudents(LAST.from,LAST.to),250)" style="min-width:220px">
         <select onchange="STU_CLS=this.value;renderStudents(LAST.from,LAST.to)"><option value="">كل الصفوف</option>${MODEL.classes.map(c => `<option ${c === STU_CLS ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
-        <span class="muted">${shown.length} طالب</span>
+        <span class="muted">${shown.length} طالب — اضغط رأس العمود للترتيب</span>
       </div>
-      ${shown.length ? `<div class="tbl-wrap"><table><thead><tr><th>الطالب</th><th>الصف</th><th>المواد</th><th>أيام الغياب</th><th>🌟 إيجابية</th><th>📌 للمتابعة</th><th></th></tr></thead><tbody>${body}</tbody></table></div>` : '<div class="muted">لا يوجد طلاب — اربط ملف «بيانات المدرسة» ومجلد ملفات المعلمين.</div>'}
+      ${shown.length ? `<div class="tbl-wrap"><table><thead><tr>${th('name', 'الطالب')}${th('cls', 'الصف')}${th('pts', '⭐ النجوم')}${th('nSub', 'المواد')}${th('abs', 'أيام الغياب')}${th('pos', '🌟 إيجابية')}${th('neg', '📌 للمتابعة')}<th></th></tr></thead><tbody>${body}</tbody></table></div>` : '<div class="muted">لا يوجد طلاب — اربط ملف «بيانات المدرسة» ومجلد ملفات المعلمين.</div>'}
     </div>`;
 }
+let STU_SORT = { k: '', d: false };
+function stuSort(k) { STU_SORT = STU_SORT.k === k ? { k, d: !STU_SORT.d } : { k, d: ['pts', 'abs', 'pos', 'neg', 'nSub'].includes(k) }; renderStudents(LAST.from, LAST.to); }
 function stuOpen(key) {
   const list = (STU_IDX && STU_IDX.get(key)) || [];
   const cs = MODEL.central.students.get(key);
   const first = list[0];
   const name = cs ? cs.name : first ? splitNameId(first.rs.name).name : key;
   const cls = cs ? cs.cls : first ? first.rc.name : '';
-  SRPT.open({ student: { name, sid: cs ? cs.sid : (key.startsWith('n:') ? '' : key), cls },
+  SRPT.modal({ student: { name, sid: cs ? cs.sid : (key.startsWith('n:') ? '' : key), cls }, noAdvisor: true,
     school: { name: (MODEL.central.school && MODEL.central.school.name) || 'مدرسة الرازي للبنين' },
     from: LAST.from, to: LAST.to, subjects: stuSubjects(list, LAST.from, LAST.to), single: false });
 }
@@ -3195,8 +3307,8 @@ function renderTeacherBoard() {
   el.innerHTML = `
     <div class="card"><h3>🏅 متصدرو المعلمين <span class="hint">${esc(lbl)}</span>
         <button class="btn sm primary" style="margin-inline-start:auto" onclick="tbCertAll()">📜 شهادات الثلاثة الأوائل</button></h3>
-      <div class="chips" style="margin-bottom:10px"><button class="chip ${!TB_WEEK ? 'on' : ''}" onclick="tbSetWeek(null)">الكل</button>
-        ${weeks.map(w => `<button class="chip ${TB_WEEK && TB_WEEK.n === w.n ? 'on' : ''}" onclick="tbSetWeek(${w.n})" title="${w.from} ← ${w.to}">${w.rel ? 'أسبوع ' + w.from.slice(5).split('-').reverse().join('/') : 'أسبوع ' + w.n}</button>`).join('')}</div>
+      <div class="chips" style="margin-bottom:10px"><button class="chip ${!TB_WEEK ? 'on' : ''}" onclick="tbSetWeek(null)">الفصل كاملاً</button>
+        <span class="wk-grp"><span class="wk-lbl">الأسبوع:</span>${weeks.map(w => `<button class="wk-b ${TB_WEEK && TB_WEEK.n === w.n ? 'on' : ''}" onclick="tbSetWeek(${w.n})" title="${w.from} ← ${w.to}">${w.rel ? w.from.slice(5).split('-').reverse().join('/') : w.n}</button>`).join('')}</span></div>
       <div class="muted" style="font-size:12px;margin-bottom:6px">حصة حضور محفوظة = ${P.session} · ملاحظة = ${P.note} · مشاركة = ${P.part} · درجة تقييم = ${P.grade}</div>
       ${pod}
       ${sortableTable('tblTBoard', [{ t: '#', num: 1 }, { t: 'المعلم' }, { t: 'المادة' }, { t: 'حصص', num: 1 }, { t: 'ملاحظات', num: 1 }, { t: 'مشاركات', num: 1 }, { t: 'درجات', num: 1 }, { t: 'النقاط', num: 1 }, { t: 'شهادة' }],
@@ -3291,7 +3403,7 @@ function renderWeekChips() {
   const box = document.getElementById('termChips'); if (!box) return;
   const W = hmTermWeeks();
   box.innerHTML = hmTermSelect() + `<button class="chip ${!HM_WEEKS.size ? 'on' : ''}" onclick="hmTerm()" title="من بداية الفصل حتى اليوم">الفصل كاملاً</button>` +
-    W.map(w => `<button class="chip ${HM_WEEKS.has(w.n) ? 'on' : ''}" onclick="hmToggleWeek(${w.n},event)" title="${w.from} ← ${w.to} — اضغط مع Ctrl لاختيار أكثر من أسبوع">أ${w.n}</button>`).join('') +
+    `<span class="wk-grp"><span class="wk-lbl">الأسبوع:</span>${W.map(w => `<button class="wk-b ${HM_WEEKS.has(w.n) ? 'on' : ''}" onclick="hmToggleWeek(${w.n},event)" title="${w.from} ← ${w.to} — اضغط مع Ctrl لاختيار أكثر من أسبوع">${w.n}</button>`).join('')}</span>` +
     `<button class="btn sm primary" style="margin-inline-start:6px" onclick="hmCompareOpen()">⚖️ مقارنة فترات</button>`;
 }
 function hmApplyWeeks() {
@@ -3425,7 +3537,7 @@ function hmCompareOpen() {
   if (!HM_CA.size && !HM_CB.size && W.length >= 2) { HM_CA = new Set([W[W.length - 2].n]); HM_CB = new Set([W[W.length - 1].n]); }
   if (HM_TA == null && T.length) { HM_TA = T.length > 1 ? T[T.length - 2].i : T[0].i; HM_TB = T[T.length - 1].i; }
   const wk = HM_CM === 'weeks';
-  const chips = (S, k) => W.map(w => `<button class="chip ${S.has(w.n) ? 'on' : ''}" onclick="hmCmpToggle('${k}',${w.n})" title="${w.from} ← ${w.to}">أ${w.n}</button>`).join('');
+  const chips = (S, k) => `<span class="wk-grp"><span class="wk-lbl">الأسبوع:</span>${W.map(w => `<button class="wk-b ${S.has(w.n) ? 'on' : ''}" onclick="hmCmpToggle('${k}',${w.n})" title="${w.from} ← ${w.to}">${w.n}</button>`).join('')}</span>`;
   const tchips = k => T.map(x => `<button class="chip ${(k === 'A' ? HM_TA : HM_TB) === x.i ? 'on' : ''}" onclick="HM_T${k}=${x.i};hmCompareOpen()">${esc(x.t.name)}</button>`).join('');
   const ok = wk ? HM_CA.size && HM_CB.size : HM_TA != null && HM_TB != null && HM_TA !== HM_TB;
   openModal(`<h2>⚖️ مقارنة فترات</h2>
