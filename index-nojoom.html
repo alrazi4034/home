@@ -1051,9 +1051,13 @@ body.light-mode .st2-v.up { color:#0e7a63; } body.light-mode .st2-v.down { color
 .tour-pts { display:grid; grid-template-columns:1fr auto; gap:6px 14px; background:rgba(255,255,255,0.05); border-radius:10px; padding:10px 14px; }
 .tour-pts b { color:var(--accent); text-align:left; }
 .att-pick-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
-.att-pick{border:1.5px dashed rgba(162,155,254,0.7)!important;color:#c8c3ff!important;font-weight:800;background:rgba(162,155,254,0.10)!important}
+.att-pick{background:linear-gradient(135deg,#8e7bff,#5b8def)!important;color:#fff!important;border:none!important;font-weight:800;border-radius:999px!important;padding:7px 16px!important;box-shadow:0 3px 12px rgba(110,100,255,.35)}
+.att-pick:hover{filter:brightness(1.08);transform:translateY(-1px)}
+.att-prev{color:#ffd166!important;border-color:rgba(255,209,102,.45)!important}
+.att-prev:disabled{opacity:.4;cursor:not-allowed;filter:grayscale(1)}
 .att-pick small{font-weight:600;opacity:.8;font-size:11px}
-body.light-mode .att-pick{color:#5b4bd6!important}
+body.light-mode .att-pick{color:#fff!important}
+body.light-mode .att-prev{color:#b7791f!important}
 .gr-pick,.gr-cls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px}
 .gr-pick>span:first-child,.gr-cls>span:first-child{font-weight:800;font-size:13px;color:var(--text-muted)}
 
@@ -1095,6 +1099,35 @@ body:not(.light-mode) table td { color:#eef1f8; border-bottom:1px solid rgba(255
 body:not(.light-mode) table tbody tr:nth-child(even) td { background:rgba(255,255,255,0.035); }
 body:not(.light-mode) table tbody tr:hover td { background:rgba(247,201,72,0.08); }
 body:not(.light-mode) .st2-t td.hi { background:rgba(22,160,133,0.30) !important; } body:not(.light-mode) .st2-t td.lo { background:rgba(192,57,43,0.30) !important; }
+.st2-fold>summary{cursor:pointer;list-style:none;margin:0}
+.st2-fold>summary::-webkit-details-marker{display:none}
+.st2-fold>summary::before{content:'◀ ';font-size:11px;opacity:.7}
+.st2-fold[open]>summary::before{content:'▼ '}
+.st2-fold[open]>summary{margin-bottom:10px}
+.st2-fold summary small{font-size:11px;opacity:.6;font-weight:500}
+.st2-fold[open] summary small{display:none}
+.st2-rl{margin:6px 0;padding-right:18px;font-size:13px;line-height:1.9}
+.st2-rl small{opacity:.75}
+.st2-dn{color:#e74c3c;font-weight:800;font-size:12px}
+.st2-cnt{background:rgba(127,127,127,.18);border-radius:10px;padding:0 7px;font-size:11px}
+.st2-tip{font-size:12px;opacity:.85;margin-top:2px}
+.modal.st-modal{max-width:720px;width:96vw;max-height:90vh;overflow-y:auto}
+.st2-rl{padding:0}
+.st2-ri{display:block;padding:2px 0}
+.modal.st-modal input,.modal.st-modal select{box-sizing:border-box;max-width:100%;min-width:0}
+.modal.st-modal label{min-width:0}
+.st2-rec .st2-ri b{display:inline;font-size:13.5px;margin:0}
+.term-sel{background:rgba(162,155,254,.14);color:var(--text);border:1.5px solid rgba(162,155,254,.55);border-radius:10px;padding:5px 10px;font-family:inherit;font-weight:800;font-size:12.5px;cursor:pointer;margin-inline-end:6px}
+.term-sel option{background:#1b2036;color:#eef}
+body.light-mode .term-sel{background:#f1efff;color:#3b2fa0}
+body.light-mode .term-sel option{background:#fff;color:#222}
+.ta-info{display:flex;flex-wrap:wrap;gap:8px 18px;background:rgba(162,155,254,.10);border:1px solid rgba(162,155,254,.3);border-radius:12px;padding:10px 14px;font-size:13.5px}
+.ta-info small{opacity:.7}
+.ta-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:6px;max-height:45vh;overflow:auto}
+.ta-n{background:rgba(255,107,107,.12);border:1px solid rgba(255,107,107,.35);border-radius:9px;padding:6px 10px;font-weight:700;font-size:13px}
+.ta-n.miss{opacity:.55;text-decoration:line-through}
+.ta-n.miss small{text-decoration:none}
+.tv-seg button:disabled{opacity:.4;cursor:not-allowed}
 
 </style>
 </head>
@@ -1126,7 +1159,7 @@ body:not(.light-mode) .st2-t td.hi { background:rgba(22,160,133,0.30) !important
         <!-- السطر الأول: العنوان فقط -->
         <h1 style="font-size:28px;font-weight:900;background:linear-gradient(135deg,#ffd700 0%,#ffb347 40%,#ff8c00 100%);-webkit-background-clip:text;-webkit-text-fill-color:transparent;line-height:1.3;margin:0 0 1px 0;padding-bottom:3px;letter-spacing:1px;font-family:'Tajawal',sans-serif;overflow:visible;display:inline-block">نجوم مدرستي</h1>
         <!-- السطر الثاني: وصف مختصر -->
-        <p style="font-size:11px;color:#c9cfe3;margin:0 0 4px 0;letter-spacing:0.3px;font-weight:600">حضور · مشاركة · تقييم · تحفيز <span id="njVer" style="background:#f7c948;color:#222;border-radius:6px;padding:0 6px;font-size:10px">إصدار 1/12 <small style="font-size:8px;opacity:.75">2026</small></span></p>
+        <p style="font-size:11px;color:#c9cfe3;margin:0 0 4px 0;letter-spacing:0.3px;font-weight:600">حضور · تحفيز · مشاركة · متابعة · تقدّم <span id="njVer" style="background:#f7c948;color:#222;border-radius:6px;padding:0 6px;font-size:8px">إصدار 1/12/2026</span></p>
         <!-- السطر الثالث: المادة | المعلم | المدرسة بتنسيق مميز -->
         <div id="school-info-bar" style="display:flex;align-items:center;gap:0;flex-wrap:wrap;cursor:pointer" onclick="editSubjectInfo()" title="اضغط للتعديل">
           <span id="subject-title" style="display:none"></span>
@@ -1185,6 +1218,7 @@ body:not(.light-mode) .st2-t td.hi { background:rgba(22,160,133,0.30) !important
     <div class="flex gap-2" style="flex-wrap:wrap">
       <button class="btn btn-chip btn-ghost" onclick="markAllPresent()">✅ حضور الكل</button>
       <button class="btn btn-chip btn-ghost" onclick="markAllAbsent()" style="color:var(--absent);border-color:rgba(255,107,107,0.4)">❌ غياب الكل</button>
+      <button class="btn btn-chip btn-ghost att-prev" id="btnPrevAbs" onclick="taQuickOpen()" disabled title="يأخذ غياب آخر حصة سُجّلت اليوم لهذه الشعبة (من أي معلم)">⚡ غياب الحصة السابقة</button>
       <button class="btn btn-primary btn-chip" id="btnSaveSession" onclick="saveSession()">💾 حفظ الحصة</button>
     </div>
   </div>
@@ -1192,8 +1226,8 @@ body:not(.light-mode) .st2-t td.hi { background:rgba(22,160,133,0.30) !important
   <div id="class-tabs-container" class="class-tabs"></div>
   <div id="period-chips" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:10px;padding:2px"></div>
   <div class="att-pick-row">
-    <button class="btn btn-ghost att-pick" id="btnRandom" onclick="openRandomPicker()" title="يختار طالباً حاضراً ليجيب عن السؤال — ويفضّل من شارك أقل">🎲 اختر طالباً للإجابة <small>(قرعة عشوائية)</small></button>
     <div id="student-letter-filter" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;flex:1"></div>
+    <button class="btn btn-ghost att-pick" style="margin-right:auto" id="btnRandom" onclick="openRandomPicker()" title="يختار طالباً حاضراً ليجيب عن السؤال — ويفضّل من شارك أقل">🎲 اختيار عشوائي</button>
   </div>
   <div id="student-list-container"></div>
 </div>
@@ -1660,8 +1694,7 @@ function showOldDateWarning() {
   if (sessionDate !== today) {
     const d = new Date(sessionDate + 'T12:00:00');
     const dateStr = d.toLocaleDateString('ar-EG',{ weekday:'long', month:'long', day:'numeric', numberingSystem:'latn'});
-    const tw = getTermWeek(sessionDate);
-    const weekStr = tw ? ` — أسبوع ${tw}` : '';
+    const weekStr = termTag(sessionDate) ? ' ' + termTag(sessionDate) : '';
     toast(`📅 تسجيل على تاريخ سابق: ${dateStr}${weekStr}`, '⚠️');
   }
 }
@@ -1672,8 +1705,8 @@ function updateSessionDateDisplay() {
   const d = new Date(sessionDate + 'T12:00:00');
   const dayName  = d.toLocaleDateString('ar-EG',{ weekday: 'long',numberingSystem:'latn'});
   const dateNums = d.toLocaleDateString('en-GB', { year: 'numeric', month: '2-digit', day: '2-digit' });
-  const tw = getTermWeek(sessionDate);
-  const weekSpan = tw ? ` <span style="color:#a29bfe;font-size:11px;font-weight:700">(أسبوع ${tw})</span>` : '';
+  const tg = termTag(sessionDate), out = tg === '(خارج نطاق الفصول)';
+  const weekSpan = tg ? ` <span style="color:${out ? 'var(--absent)' : '#a29bfe'};font-size:11px;font-weight:700">${tg}</span>` : '';
   el.innerHTML = `${dayName} ${dateNums}${weekSpan}`;
 }
 
@@ -1742,7 +1775,11 @@ function datedPoints(s, cls) {
 }
 // weeks = Set أو Array من أرقام الأسابيع، أو null = كل الأسابيع (= النقاط الإجمالية)
 function getPointsForWeeks(student, weeks) {
-  if (!weeks || weeks.size === 0) return student.points || 0;
+  if (!weeks || weeks.size === 0) {   // الفصل كاملاً = نقاط الفصل المختار فقط (ما خارج الفصول مستبعد)
+    if (!allTerms().length) return student.points || 0;
+    const bonus = selTerm() && selTerm().n === currentTermN() ? (+student._manualBonus || 0) : 0;   // المكافآت اليدوية بلا تاريخ ⇐ الفصل الحالي
+    return bonus + datedPoints(student).reduce((sum, e) => getTermWeek(e.date) !== null ? sum + e.pts : sum, 0);
+  }
   const W = weeks instanceof Set ? weeks : new Set(weeks);
   return datedPoints(student).reduce((sum, e) => { const w = getTermWeek(e.date); return w !== null && W.has(w) ? sum + e.pts : sum; }, 0);
 }
@@ -1754,23 +1791,8 @@ function weeklyPointsMap(student, cls) {
 }
 
 // استخراج كل الأسابيع المتاحة في صف معين
-function getAvailableWeeks(classIds) {
-  const weeks = new Set();
-  const info = getSchoolInfo();
-  state.classes
-    .filter(cls => !classIds || classIds.includes(cls.id))
-    .forEach(cls => {
-      // الأسابيع من كل مصادر النقاط (بالتاريخ)
-      cls.students.forEach(s => Object.keys(weeklyPointsMap(s, cls)).forEach(w => weeks.add(+w)));
-      // استخراج الأسابيع من _savedDates (الحضور والغياب)
-      if (info.termStart) {
-        (cls._savedDates||[]).forEach(d => {
-          const tw = getTermWeek(d);
-          if (tw !== null) weeks.add(tw);
-        });
-      }
-    });
-  return [...weeks].sort((a,b) => a-b);
+function getAvailableWeeks(classIds) {   // أسابيع الفصل المختار التي بدأت
+  return termWeeksList().map(w => w.n);
 }
 
 
@@ -1790,17 +1812,71 @@ function recalcAllTermWeeks() {
     });
   });
 }
-// رقم الأسبوع من بداية الفصل (1, 2, 3, ...)
-// إذا لم يكن هناك فصل مسجّل، يُعيد null
-function getTermWeek(dateStr) {
-  const info = getSchoolInfo();
-  if (!info.termStart) return null;
-  const start = new Date(info.termStart + 'T00:00:00');
-  const d     = new Date(dateStr      + 'T12:00:00');
-  if (d < start) return null;
-  const diffDays = Math.floor((d - start) / (1000 * 60 * 60 * 24));
-  return Math.floor(diffDays / 7) + 1;
+/* ===== الفصول الدراسية وأسابيعها =====
+   المصدر: ورقة «التقويم المدرسي» (تاريخ بداية كل أسبوع لكل فصل). الأسبوع N = الصف N في التقويم،
+   فأسابيع الإجازات لا تُحسب. أي تاريخ لا يقع في أسبوع من أسابيع الفصول = «خارج نطاق الفصول» ويُستبعد من الإحصائيات.
+   SEL_TERM = الفصل المختار في الفلاتر (الافتراضي: الفصل الحالي). */
+var SEL_TERM = null;
+let _TC = { k: null, terms: [] };
+function _addDaysISO(d, n) { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + n); return _localDateStr(x); }
+const TERM_NAMES = ['', 'الفصل الأول', 'الفصل الثاني', 'الفصل الثالث'];
+function allTerms() {
+  const si = state.schoolInfo || {};
+  const k = si.terms || (si.termStart + '|' + si.termEnd + '|' + si.term);
+  if (_TC.k === k) return _TC.terms;
+  let terms = [];
+  if (Array.isArray(si.terms) && si.terms.length) terms = si.terms.filter(t => t && t.weeks && t.weeks.length).map(t => ({ n: +t.n, name: t.name || TERM_NAMES[+t.n] || ('الفصل ' + t.n), start: t.start || t.weeks[0], end: t.end || _addDaysISO(t.weeks[t.weeks.length - 1], 4), weeks: t.weeks.slice().sort() }));
+  else if (si.termStart) {   // بلا تقويم: أسابيع متتالية من بداية الفصل حتى نهايته
+    const end = si.termEnd || _addDaysISO(si.termStart, 7 * 14 - 3), w = [];
+    for (let d = si.termStart; d <= end && w.length < 30; d = _addDaysISO(d, 7)) w.push(d);
+    terms = [{ n: +si.term || 1, name: TERM_NAMES[+si.term || 1], start: si.termStart, end, weeks: w }];
+  }
+  _TC = { k, terms };
+  return terms;
 }
+function termWeekIn(t, d) {
+  if (!t || !d) return null;
+  d = String(d).slice(0, 10);
+  const W = t.weeks;
+  for (let i = W.length - 1; i >= 0; i--) if (d >= W[i]) return d <= _addDaysISO(W[i], 6) && d <= _addDaysISO(t.end, 2) ? i + 1 : null;
+  return null;
+}
+function currentTermN() {
+  const T = allTerms(), t = _today();
+  const c = T.find(x => t >= x.start && t <= x.end) || T.filter(x => x.start <= t).pop() || T[0];
+  return c ? c.n : null;
+}
+function selTerm() {
+  const T = allTerms(); if (!T.length) return null;
+  const n = SEL_TERM == null ? currentTermN() : SEL_TERM;
+  return T.find(x => x.n === n) || T[0];
+}
+// الفصل والأسبوع لأي تاريخ: {t, w} أو null (خارج نطاق الفصول)
+function termOfDate(d) { for (const t of allTerms()) { const w = termWeekIn(t, d); if (w) return { t, w }; } return null; }
+// وسم التاريخ: «(الفصل الأول · أسبوع 3)» أو «(خارج نطاق الفصول)»
+function termTag(d) {
+  if (!allTerms().length) return '';
+  const r = termOfDate(d);
+  return r ? `(${r.t.name} · أسبوع ${r.w})` : '(خارج نطاق الفصول)';
+}
+// أسابيع الفصل المختار التي بدأت: [{n, from, to}]
+function termWeeksList(t) {
+  t = t || selTerm(); if (!t) return [];
+  const today = _today();
+  return t.weeks.map((st, i) => ({ n: i + 1, from: st, to: _addDaysISO(st, 4) })).filter(w => w.from <= today);
+}
+function weekRangeOf(n) { const w = termWeeksList().find(x => x.n === n); return w ? [w.from, w.to] : null; }
+function withTerm(n, fn) { const o = SEL_TERM; SEL_TERM = n; try { return fn(); } finally { SEL_TERM = o; } }
+// قائمة منسدلة لاختيار الفصل (تُوضع قبل أزرار الأسابيع)
+function termSelectHTML(onchange) {
+  const T = allTerms(); if (!T.length) return '';
+  const cur = selTerm(), now = currentTermN(), today = _today();
+  return `<select class="term-sel" onchange="SEL_TERM=+this.value;${onchange}" title="الفصل الدراسي">${T.filter(t => t.start <= today || t.n === cur.n).map(t => `<option value="${t.n}" ${t.n === cur.n ? 'selected' : ''}>📘 ${t.name}${t.n === now ? ' (الحالي)' : ''}</option>`).join('')}</select>`;
+}
+// رقم الأسبوع داخل الفصل المختار (1..N)، أو null إذا كان التاريخ خارجه
+function getTermWeek(dateStr) { return termWeekIn(selTerm(), dateStr); }
+// هل التاريخ داخل الفصل المختار؟
+function inSelTerm(d) { return getTermWeek(d) !== null; }
 
 // تاريخ اليوم بصيغة YYYY-MM-DD
 function todayISO() {
@@ -2022,7 +2098,8 @@ function getSchoolInfo() {
     subject:    si.subject    || '',
     term:       si.term       || '',
     termStart:  si.termStart  || '',
-    termEnd:    si.termEnd    || ''
+    termEnd:    si.termEnd    || '',
+    terms:      Array.isArray(si.terms) ? si.terms : null
   };
 }
 
@@ -2240,7 +2317,7 @@ function clearReportDateFilter() {
 
 // ===== MODALS =====
 function openModal(html) {
-  document.getElementById('modal-content').innerHTML = html;
+  const mc = document.getElementById('modal-content'); mc.className = 'modal'; mc.innerHTML = html;
   document.getElementById('modal-overlay').classList.add('show');
 }
 function closeModal(e) {
@@ -3550,6 +3627,7 @@ function togglePeriod(p) {   // اختيار حصة واحدة فقط
 }
 
 function renderStudentList() {
+  if (typeof taRefreshBtn === 'function') taRefreshBtn();
   const container = document.getElementById('student-list-container');
   const cls = state.classes.find(c => c.id === state.activeClass);
   if (!cls) { container.innerHTML = `<div class="empty-state"><div class="icon">🏫</div><p>أضف صفاً أولاً</p></div>`; return; }
@@ -3717,6 +3795,7 @@ function saveSession() {
   updateLeaderboard();
   if (reportActiveStudent) showStudentReport();
   renderPeriodChips();
+  taRecord(cls, [...selPeriods].length ? [...selPeriods] : cls._savedPeriods[sessionDate]);
   toast(`تم حفظ الحصة ${cls._savedPeriods[sessionDate].join('، ')} (${sessionDate}) — ${count} حاضر (+${ATTEND_POINTS} نقطة لكل منهم) 🎉`, '💾');
 }
 
@@ -4026,6 +4105,78 @@ function goStudentReport(clsId, sid) {
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
+/* ===== ⚡ غياب الحصة السابقة — ملف مشترك today_attendance.json بجانب «بيانات المدرسة» =====
+   ملف واحد صغير لليوم الحالي فقط: آخر غياب سُجّل لكل شعبة (الحصة + المعلم + أسماء الغائبين).
+   عند أول حفظ في يوم جديد يُستبدل محتواه. ميزة مساعدة فقط: إذا فُقد إدخال، يسجّل المعلم يدوياً. */
+const TA_FILE = 'today_attendance.json';
+const TA = { data: null, at: 0, busy: false };
+async function _taDir(interactive) {
+  if (typeof FL === 'undefined') return null;
+  try { const c = await FL.findCentral(false); return c && c.folder ? c.folder : null; } catch (e) { return null; }
+}
+async function taLoad(force) {
+  if (!force && Date.now() - TA.at < 15000) return TA.data;
+  TA.at = Date.now();
+  try {
+    const d = await _taDir(); if (!d) return (TA.data = null);
+    const fh = await d.getFileHandle(TA_FILE);
+    const j = JSON.parse(await (await fh.getFile()).text());
+    TA.data = j && j.date === _today() ? j : null;
+  } catch (e) { TA.data = null; }
+  return TA.data;
+}
+function _taEntry(cls) { const D = TA.data; return D && D.classes ? D.classes[normalizeClassKey(cls.name)] || null : null; }
+async function taRecord(cls, periods) {
+  if (sessionDate !== _today()) return;          // لليوم الحالي فقط
+  try {
+    const d = await _taDir(); if (!d) return;
+    if (!(await FL.perm(d, false, 'readwrite')) && !(await FL.perm(d, true, 'readwrite'))) return;
+    let j = null;
+    try { const fh0 = await d.getFileHandle(TA_FILE); j = JSON.parse(await (await fh0.getFile()).text()); } catch (e) {}
+    if (!j || j.date !== _today()) j = { date: _today(), classes: {} };   // يوم جديد ⇐ يُستبدل الملف
+    const si = getSchoolInfo(), p = Math.max(...periods.map(Number));
+    j.classes[normalizeClassKey(cls.name)] = {
+      cls: cls.name, period: p, teacher: si.teacher || '', subject: si.subject || '', at: new Date().toISOString(),
+      absent: cls.students.filter(s => s._todayAtt === 'absent').map(s => s.name)
+    };
+    const fh = await d.getFileHandle(TA_FILE, { create: true });
+    await FL.writeText(fh, JSON.stringify(j, null, 1));
+    TA.data = j; TA.at = Date.now(); taRefreshBtn();
+  } catch (e) { console.warn('today_attendance', e); }
+}
+async function taRefreshBtn() {
+  const b = document.getElementById('btnPrevAbs'); if (!b) return;
+  const cls = state.classes.find(c => c.id === state.activeClass);
+  if (!cls || sessionDate !== _today()) { b.disabled = true; b.title = 'متاح لتاريخ اليوم فقط'; return; }
+  await taLoad();
+  const e = _taEntry(cls);
+  b.disabled = !e;
+  b.title = e ? `غياب الحصة ${e.period} — ${e.teacher || 'معلم'} (${e.absent.length} غائب)` : 'لا توجد حصة سابقة مسجّلة اليوم لهذه الشعبة';
+}
+async function taQuickOpen() {
+  const cls = state.classes.find(c => c.id === state.activeClass); if (!cls) return;
+  await taLoad(true);
+  const e = _taEntry(cls);
+  if (!e || sessionDate !== _today()) { taRefreshBtn(); return toast('لا توجد حصة سابقة مسجّلة اليوم لهذه الشعبة', '⚠️'); }
+  const nk = n => normalizeClassKey(n);
+  const hit = e.absent.map(n => ({ n, s: cls.students.find(st => nk(st.name) === nk(n)) }));
+  const t = new Date(e.at), tm = isNaN(t) ? '' : t.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit', numberingSystem: 'latn' });
+  window._taHit = hit;
+  openModal(`<div class="modal-title">⚡ غياب الحصة السابقة — ${rsEsc(cls.name)}</div>
+    <div class="ta-info"><div>📅 <b>${_drDay(_today())}</b></div><div>🕐 الحصة <b>${e.period}</b>${tm ? ` <small>(حُفظت ${tm})</small>` : ''}</div><div>👤 <b>${rsEsc(e.teacher || '—')}</b>${e.subject ? ` <small>— ${rsEsc(e.subject)}</small>` : ''}</div></div>
+    <div style="font-weight:800;margin:10px 0 6px">${hit.length ? `❌ الغائبون (${hit.length}):` : '✅ لا يوجد غائبون في تلك الحصة'}</div>
+    ${hit.length ? `<div class="ta-list">${hit.map(h => `<div class="ta-n ${h.s ? '' : 'miss'}">${rsEsc(h.n)}${h.s ? '' : ' <small>(غير موجود في صفك — لن يُطبَّق)</small>'}</div>`).join('')}</div>` : ''}
+    <div style="font-size:12px;color:var(--text-muted);margin-top:10px">عند الاعتماد: الغائبون أعلاه = غياب، وباقي الطلاب = حضور. راجع القائمة ثم اضغط «💾 حفظ الحصة».</div>
+    <div class="modal-actions"><button class="btn btn-primary" style="flex:1" onclick="taApply()">✅ اعتماد</button><button class="btn btn-ghost" onclick="closeModalForce()">إلغاء</button></div>`);
+}
+function taApply() {
+  const cls = state.classes.find(c => c.id === state.activeClass); if (!cls) return;
+  const abs = new Set((window._taHit || []).filter(h => h.s).map(h => h.s.id));
+  cls.students.forEach(s => { s._todayAtt = abs.has(s.id) ? 'absent' : 'present'; s._todayLate = false; });
+  closeModalForce(); renderStudentList(); updateSessionSummary(cls); save();
+  toast(`⚡ تم تطبيق الغياب (${abs.size} غائب) — راجع ثم احفظ الحصة`, '📋');
+}
+
 </script>
 <script>/* ===== nojoom/js/06-leaderboard-report.js ===== */
 /* 06-leaderboard-report.js — لوحة المتصدرين وفلتر الأسابيع، صفحة التقارير */
@@ -4039,9 +4190,8 @@ let lbMultiWeek = false;          // وضع الاختيار المتعدد // e
 function renderLbWeekButtons() {
   const bar = document.getElementById('lb-week-buttons');
   if (!bar) return;
-  const info = getSchoolInfo();
-  if (!info.termStart) {
-    bar.innerHTML = '<span style="font-size:11px;color:var(--text-muted);font-style:italic">أدخل تاريخ بداية الفصل لتفعيل فلتر الأسابيع</span>';
+  if (!allTerms().length) {
+    bar.innerHTML = '<span style="font-size:11px;color:var(--text-muted);font-style:italic">اربط ملف «بيانات المدرسة» (ورقة التقويم المدرسي) لتفعيل فلتر الأسابيع</span>';
     return;
   }
   const weeks = getAvailableWeeks(null);
@@ -4051,10 +4201,11 @@ function renderLbWeekButtons() {
   }
   const allActive = lbSelectedWeeks.size === 0;
   bar.innerHTML = `
-    <button onclick="setLbWeek(null)" class="flt-btn ${allActive?'flt-btn-on':''}">الكل</button>
+    ${termSelectHTML('lbSelectedWeeks.clear();renderLbWeekButtons();updateLeaderboard()')}
+    <button onclick="setLbWeek(null)" class="flt-btn ${allActive?'flt-btn-on':''}">الفصل كاملاً</button>
     ${weeks.map(w => {
       const active = lbSelectedWeeks.has(w);
-      return `<button onclick="setLbWeek(${w})" class="flt-btn ${active?'flt-btn-on':''}">أسبوع ${w}</button>`;
+      return `<button onclick="setLbWeek(${w})" class="flt-btn ${active?'flt-btn-on':''}" title="${(weekRangeOf(w)||[]).join(' ← ')}">أسبوع ${w}</button>`;
     }).join('')}
   `;
   // تحديث زر المتعدد
@@ -4134,7 +4285,7 @@ function updateLeaderboard() {
   const W = lbSelectedWeeks.size > 0 ? lbSelectedWeeks : null;
   const classes = state.classes.filter(c => lbSelectedClasses.size === 0 || lbSelectedClasses.has(c.id));
   let all = [];
-  classes.forEach(cls => cls.students.forEach(s => all.push({ s, cls, pts: W ? getPointsForWeeks(s, W) : (s.points || 0) })));   // الطالب الأصلي (لا نسخة) ليُحسب أسبوعياً بشكل صحيح
+  classes.forEach(cls => cls.students.forEach(s => all.push({ s, cls, pts: getPointsForWeeks(s, W) })));   // الطالب الأصلي (لا نسخة) ليُحسب أسبوعياً بشكل صحيح
   all.sort((a, b) => b.pts - a.pts);
   const weekLabel = !W ? '' : ` (${W.size === 1 ? 'أسبوع ' + [...W][0] : W.size + ' أسابيع'})`;
   document.getElementById('stat-count').textContent = all.length;
@@ -4302,16 +4453,17 @@ function renderReportStudentsList() {
   const W = repSelectedWeeks.size > 0 ? repSelectedWeeks : null;
   const rows = [];
   classes.forEach(cls => cls.students.forEach(s => {
-    let present = s.present || 0, absent = s.absent || 0;
-    if (dateFrom || dateTo) {
-      const savedDays = (cls._savedDates || []).filter(d => (!dateFrom || d >= dateFrom) && (!dateTo || d <= dateTo));
-      absent = (s.absenceDates || []).filter(d => savedDays.includes(d)).length;
-      present = savedDays.length - absent;
-    }
-    const posN = (s.behaviorNotes || []).filter(n => n.type === 'positive').length;
-    const negN = (s.behaviorNotes || []).filter(n => n.type !== 'positive').length;
+    // الفصل المختار + الأسابيع/التواريخ المختارة فقط (ما خارج نطاق الفصول مستبعد)
+    const ok = d => { d = _isoOf(d); const w = getTermWeek(d); return !!d && (w !== null || !allTerms().length) && (!W || W.has(w)) && (!dateFrom || d >= dateFrom) && (!dateTo || d <= dateTo); };
+    const savedDays = (cls._savedDates || []).filter(ok).map(_isoOf);
+    const absent = (s.absenceDates || []).map(_isoOf).filter(d => savedDays.includes(d)).length;
+    const present = savedDays.length - absent;
+    const notes = (s.behaviorNotes || []).filter(n => ok(n.isoDate || n.date));
+    const posN = notes.filter(n => n.type === 'positive').length;
+    const negN = notes.filter(n => n.type !== 'positive').length;
+    const part = datedPoints(s, cls).filter(e => e.type === 'participation' && ok(e.date)).reduce((a, e) => a + e.pts, 0);
     const tot = present + absent;
-    rows.push({ s, cls, present, absent, pct: tot > 0 ? Math.round(present / tot * 100) : 0, posN, negN, part: s.participation || 0, pts: getPointsForWeeks(s, W) });
+    rows.push({ s, cls, present, absent, pct: tot > 0 ? Math.round(present / tot * 100) : 0, posN, negN, part, pts: getPointsForWeeks(s, W) });
   }));
   if (!rows.length) {
     list.innerHTML = `<div class="empty-state" style="padding:30px"><div class="icon">👤</div><p>لا يوجد طلاب في الشعب المختارة</p></div>`;
@@ -4379,9 +4531,8 @@ let repMultiWeek = false;
 function renderRepWeekButtons() {
   const bar = document.getElementById('rep-week-buttons');
   if (!bar) return;
-  const info = getSchoolInfo();
-  if (!info.termStart) {
-    bar.innerHTML = '<span style="font-size:11px;color:var(--text-muted);font-style:italic">أدخل تاريخ بداية الفصل لتفعيل فلتر الأسابيع</span>';
+  if (!allTerms().length) {
+    bar.innerHTML = '<span style="font-size:11px;color:var(--text-muted);font-style:italic">اربط ملف «بيانات المدرسة» (ورقة التقويم المدرسي) لتفعيل فلتر الأسابيع</span>';
     return;
   }
   const clsIds = repClasses.size ? [...repClasses] : null;
@@ -4389,10 +4540,11 @@ function renderRepWeekButtons() {
   if (!weeks.length) { bar.innerHTML = '<span style="font-size:11px;color:var(--text-muted)">لا توجد بيانات أسابيع بعد</span>'; return; }
   const allActive = repSelectedWeeks.size === 0;
   bar.innerHTML = `
-    <button onclick="setRepWeek(null)" class="flt-btn ${allActive?'flt-btn-on':''}">الكل</button>
+    ${termSelectHTML('repSelectedWeeks.clear();renderRepWeekButtons();renderReportStudentsList()')}
+    <button onclick="setRepWeek(null)" class="flt-btn ${allActive?'flt-btn-on':''}">الفصل كاملاً</button>
     ${weeks.map(w => {
       const active = repSelectedWeeks.has(w);
-      return `<button onclick="setRepWeek(${w})" class="flt-btn ${active?'flt-btn-on':''}">أسبوع ${w}</button>`;
+      return `<button onclick="setRepWeek(${w})" class="flt-btn ${active?'flt-btn-on':''}" title="${(weekRangeOf(w)||[]).join(' ← ')}">أسبوع ${w}</button>`;
     }).join('')}
   `;
   const btn = document.getElementById('rep-multi-btn');
@@ -5165,12 +5317,12 @@ function openStarsLists() {
       name: s.name, sid: s.sid || '', cls: c.name, total: s.points,
       log: datedPoints(s, c).map(e => ({ date: e.date, pts: e.pts || 0 }))
     }))),
-    weeks: (() => { if (!si.termStart) return []; const out = [], today = _today(); let d = new Date(si.termStart + 'T12:00:00');   // نفس حساب getTermWeek
-      for (let n = 1; n < 30; n++) { const f = _localDateStr(d); if (f > today) break; const t = new Date(d); t.setDate(t.getDate() + 6); out.push({ n, from: f, to: _localDateStr(t) }); d.setDate(d.getDate() + 7); } return out; })(),
-    terms: si.termStart ? [{ name: si.term || 'الفصل الحالي', from: si.termStart, to: si.termEnd || _today() }] : [],
+    weeks: allTerms().flatMap(t => termWeeksList(t).map(w => Object.assign(w, { id: t.n + '-' + w.n, tn: t.name }))),
+    terms: allTerms().filter(t => t.start <= _today()).map(t => ({ name: t.name, from: t.start, to: t.end < _today() ? t.end : _today() })),
     openFn: openModal, closeFn: closeModalForce, today: _today(),
     allLabel: 'الأوائل في كل صفوفي', school: si.schoolName, subject: si.subject || '', teacher: si.teacher || ''
   });
+  const m = document.querySelector('.modal'); if (m) m.classList.add('st-modal');
 }
 
 </script>
@@ -5277,7 +5429,7 @@ function openPointsToGrades() {
   if (!state.classes.length) return toast('لا توجد صفوف', '⚠️');
   if (!PG_CFG.classIds || !PG_CFG.classIds.some(id => state.classes.some(c => c.id === id))) PG_CFG.classIds = [state.activeClass];
   const today = _today();
-  if (!PG_CFG.from) { PG_CFG.from = getSchoolInfo().termStart || today; PG_CFG.to = today; }
+  if (!PG_CFG.from) { PG_CFG.from = (selTerm() && selTerm().start) || getSchoolInfo().termStart || today; PG_CFG.to = today; }
   const c = PG_CFG;
   const inp = (id, v, w) => `<input class="input" type="number" id="${id}" value="${v}" style="width:${w || 64}px;display:inline-block;padding:5px 6px" oninput="p2gRead()">`;
   openModal(`
@@ -5492,7 +5644,7 @@ function dailyReportData(D) {
 }
 
 let DR_DATE = null, DR_MODE = 'day';   // day | week
-const _drWeek = d => { const w = typeof getTermWeek === 'function' ? getTermWeek(d) : null; return w ? ` (الأسبوع ${w})` : ''; };
+const _drWeek = d => { const r = typeof termOfDate === 'function' ? termOfDate(d) : null; return r ? ` (الأسبوع ${r.w} · ${r.t.name})` : (typeof allTerms === 'function' && allTerms().length ? ' (خارج نطاق الفصول)' : ''); };
 const _drDay = (d, o) => new Date(d + 'T12:00:00').toLocaleDateString('ar-EG', Object.assign({ weekday: 'long', day: 'numeric', month: 'long', numberingSystem: 'latn' }, o || {}));
 function _drMonday(d) { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return _localDateStr(x); }
 function _drAdd(d, n) { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + n); return _localDateStr(x); }
@@ -5729,7 +5881,7 @@ function siTimelineDays(cls, s) {
     const d = _si.iso((a.scoreDates || {})[s.id]) || _si.iso(a.date); if (d) day(d).grades.push({ name: a.name, v, max: a.maxScore });
   });
   const W = _si.W();
-  return Object.keys(D).filter(d => !W || W.has(getTermWeek(d))).sort().reverse().map(d => ({ d, ...D[d] }));
+  return Object.keys(D).filter(d => { const w = getTermWeek(d); return w !== null && (!W || W.has(w)); }).sort().reverse().map(d => ({ d, ...D[d] }));
 }
 function renderUnifiedTimeline(cls, s, mode) {
   if (mode) SI_TL_MODE = mode;
@@ -5993,7 +6145,7 @@ ${pages.map(pg => `<section class="pg"><i class="orn tr"></i><i class="orn tl"><
       <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px;font-size:13px">
         <select id="st-mode" class="select input" style="width:auto" onchange="STARS.refresh()"><option value="day">نجوم اليوم</option><option value="week" selected>نجوم الأسبوع</option><option value="term">نجوم الفصل</option></select>
         <input type="date" id="st-ref" class="input" style="width:auto" value="${ref}" max="${today}" onchange="STARS.refresh()">
-        <select id="st-week" class="select input" style="width:auto" onchange="STARS.refresh()">${(o.weeks || []).slice().reverse().map(w => `<option value="${w.n}">الأسبوع ${w.n} (${fmt(w.from)} – ${fmt(w.to)})</option>`).join('')}</select>
+        <select id="st-week" class="select input" style="width:auto" onchange="STARS.refresh()">${(o.weeks || []).slice().reverse().map(w => `<option value="${w.id || w.n}">${w.tn ? w.tn + ' · ' : ''}الأسبوع ${w.n} (${fmt(w.from)} – ${fmt(w.to)})</option>`).join('')}</select>
         <select id="st-term" class="select input" style="width:auto" onchange="STARS.refresh()">${(o.terms || []).map((t, i) => `<option value="${i}">${esc(t.name)}</option>`).join('')}<option value="all">كل الفترة</option></select>
         <select id="st-scope" class="select input" style="width:auto" onchange="STARS.refresh()"><option value="all">${esc(o.allLabel || 'المدرسة')}</option><option value="grade">الأوائل في كل مرحلة</option><option value="class">الأوائل في كل شعبة</option></select>
         <select id="st-top" class="select input" style="width:auto" onchange="STARS.refresh()"><option value="3">أول 3</option><option value="5">أول 5</option><option value="10" selected>أول 10</option></select>
@@ -6022,7 +6174,7 @@ ${pages.map(pg => `<section class="pg"><i class="orn tr"></i><i class="orn tl"><
     const set = (id, v) => { const e = document.getElementById(id); if (e && v != null) e.value = v; };
     set('sp-school', P.school || o.school || ''); set('sp-subject', P.subject != null ? P.subject : (o.subject || '')); set('sp-teacher', P.teacher != null ? P.teacher : (o.teacher || o.extra || ''));
     set('sp-pages', P.pages || 'one'); set('sp-theme', P.theme || 'gold'); set('sp-date', new Date().toLocaleDateString('ar-AE', { year: 'numeric', month: 'long', day: 'numeric' }));
-    if (o.weeks && o.weeks.length) { const cur = o.weeks.filter(w => w.from <= ref).pop(); if (cur) set('st-week', cur.n); }
+    if (o.weeks && o.weeks.length) { const cur = o.weeks.filter(w => w.from <= ref).pop(); if (cur) set('st-week', cur.id || cur.n); }
     refresh();
   }
   const PK = 'nj_stars_print';
@@ -6044,7 +6196,7 @@ ${pages.map(pg => `<section class="pg"><i class="orn tr"></i><i class="orn tl"><
     const hasW = ctx.weeks && ctx.weeks.length;
     show('st-ref', mode === 'day' || (mode === 'week' && !hasW)); show('st-week', mode === 'week' && hasW); show('st-term', mode === 'term');
     const opt = { mode, ref: v('st-ref') || iso(new Date()), scope: v('st-scope'), top: +v('st-top'), ties: v('st-ties'), allLabel: ctx.allLabel };
-    if (mode === 'week' && hasW) { const w = ctx.weeks.find(x => String(x.n) === v('st-week')) || ctx.weeks[ctx.weeks.length - 1]; Object.assign(opt, { from: w.from, to: w.to, sub: `الأسبوع ${w.n} — من ${fmt(w.from)} إلى ${fmt(w.to)}/${w.from.slice(0, 4)}` }); }
+    if (mode === 'week' && hasW) { const w = ctx.weeks.find(x => String(x.id || x.n) === v('st-week')) || ctx.weeks[ctx.weeks.length - 1]; Object.assign(opt, { from: w.from, to: w.to, sub: `${w.tn ? w.tn + ' — ' : ''}الأسبوع ${w.n} — من ${fmt(w.from)} إلى ${fmt(w.to)}/${w.from.slice(0, 4)}` }); }
     if (mode === 'term') { const t = (ctx.terms || [])[+v('st-term')]; if (t && v('st-term') !== 'all') Object.assign(opt, { from: t.from, to: t.to, sub: `${t.name} (${fmt(t.from)}/${t.from.slice(0, 4)} – ${fmt(t.to)}/${t.to.slice(0, 4)})`, title: '🏆 نجوم ' + t.name }); }
     last = compute(ctx.getStudents(), opt);
     document.getElementById('st-sub').textContent = last.title + ' — ' + last.sub;
@@ -7266,8 +7418,8 @@ function _updateAbsenceDateDisplay() {
   const d   = new Date(val + 'T12:00:00');
   const dayName  = d.toLocaleDateString('ar-EG',{ weekday: 'long',numberingSystem:'latn'});
   const dateNums = d.toLocaleDateString('en-GB',  { year: 'numeric', month: '2-digit', day: '2-digit' });
-  const tw = getTermWeek(val);
-  const weekSpan = tw ? ` <span style="color:#a29bfe;font-size:11px;font-weight:700">(أسبوع ${tw})</span>` : '';
+  const tg = termTag(val), out = tg === '(خارج نطاق الفصول)';
+  const weekSpan = tg ? ` <span style="color:${out ? 'var(--absent)' : '#a29bfe'};font-size:11px;font-weight:700">${tg}</span>` : '';
   el.innerHTML = `${dayName} ${dateNums}${weekSpan}`;
 }
 
@@ -8236,7 +8388,7 @@ function readSchoolInfoFromWorkbook(wb) {
         .map(row => toDate(row[dCol]))
         .filter(Boolean)
         .sort((a,b) => a - b);
-      return weeks.length ? { n: ti + 1, start: weeks[0], end: weeks[weeks.length-1] } : null;
+      return weeks.length ? { n: ti + 1, start: weeks[0], end: weeks[weeks.length-1], weeks } : null;
     }).filter(Boolean);
     if (segments.length) {
       const today = new Date(); today.setHours(0,0,0,0);
@@ -8247,6 +8399,9 @@ function readSchoolInfoFromWorkbook(wb) {
       out.termStart = fmt(current.start);
       out.termEnd   = fmt(endD);
       out.term      = String(current.n);
+      // كل الفصول بأسابيعها (تاريخ بداية كل أسبوع من التقويم) — مصدر ترقيم الأسابيع في كل البرنامج
+      out.terms = segments.map(sg => { const e = new Date(sg.end); e.setDate(e.getDate() + 4);
+        return { n: sg.n, name: 'الفصل ' + ['', 'الأول', 'الثاني', 'الثالث'][sg.n], start: fmt(sg.start), end: fmt(e), weeks: [...new Set(sg.weeks.map(fmt))] }; });
     }
   }
   return out;
@@ -9837,7 +9992,7 @@ function st2Weeks() { return getAvailableWeeks(st2Classes().map(c => c.id)); }
 
 /* مقاييس شعبة في مجموعة أسابيع (W = Set أو null = الكل) */
 function st2Metrics(cls, W) {
-  const inW = d => { if (!W) return true; const w = getTermWeek(d); return w !== null && W.has(w); };
+  const inW = d => { const w = getTermWeek(d); return w !== null && (!W || W.has(w)); };   // خارج الفصل المختار مستبعد
   const days = (cls._savedDates || []).map(_st2.iso).filter(d => d && inW(d));
   const dset = new Set(days), n = cls.students.length;
   let absent = 0, part = 0, pos = 0, neg = 0, ptsSum = 0;
@@ -9851,7 +10006,7 @@ function st2Metrics(cls, W) {
       const t = (x.text || '').trim() || '—';
       if (x.type === 'positive') { pos++; posT[t] = (posT[t] || 0) + 1; } else { neg++; negT[t] = negT[t] || { n: 0, code: x.code || '' }; negT[t].n++; }
     });
-    ptsSum += W ? getPointsForWeeks(s, W) : (s.points || 0);
+    ptsSum += getPointsForWeeks(s, W);
   });
   const slots = days.length * n;
   const aList = (state.assessments || []).filter(a => (a.classIds || []).includes(cls.id) && a.maxScore);
@@ -9890,10 +10045,10 @@ function st2Sel() {   // الأسابيع المختارة فعلياً
 function renderStatsWeekButtons() {
   const bar = document.getElementById('stats-week-buttons'); if (!bar) return;
   const mb = document.getElementById('stats-multi-btn'); if (mb) mb.style.display = 'none';
-  if (!getSchoolInfo().termStart) { bar.innerHTML = '<span style="font-size:11px;color:var(--text-muted)">أدخل تاريخ بداية الفصل لتفعيل الأسابيع والمقارنة</span>'; return; }
+  if (!allTerms().length) { bar.innerHTML = '<span style="font-size:11px;color:var(--text-muted)">اربط ملف «بيانات المدرسة» (ورقة التقويم المدرسي) لتفعيل الأسابيع والمقارنة</span>'; return; }
   const ws = st2Weeks(), sel = st2Sel(), all = sel.size === 0;
-  bar.innerHTML = `<button onclick="setStatsWeek('all')" class="flt-btn ${all ? 'flt-btn-on' : ''}">الفصل كاملاً</button>` +
-    ws.map(w => `<button onclick="setStatsWeek(${w})" class="flt-btn ${sel.has(w) ? 'flt-btn-on' : ''}" title="اضغط عدة أسابيع لاختيارها معاً">أسبوع ${w}</button>`).join('') +
+  bar.innerHTML = termSelectHTML("ST2_WEEKS=null;ST2_CA=new Set();ST2_CB=new Set();renderStatsWeekButtons();renderStatsDashboard()") + `<button onclick="setStatsWeek('all')" class="flt-btn ${all ? 'flt-btn-on' : ''}">الفصل كاملاً</button>` +
+    ws.map(w => `<button onclick="setStatsWeek(${w})" class="flt-btn ${sel.has(w) ? 'flt-btn-on' : ''}" title="${(weekRangeOf(w) || []).join(' ← ')} — اضغط عدة أسابيع لاختيارها معاً">أسبوع ${w}</button>`).join('') +
     `<span style="flex-basis:100%;height:0"></span>
      <label class="st2-tg ${all ? 'dis' : ''}"><input type="checkbox" ${ST2_CMP && !all ? 'checked' : ''} ${all ? 'disabled' : ''} onchange="ST2_CMP=this.checked;renderStatsDashboard()"> مقارنة بالفترة السابقة بنفس الطول</label>
      <button class="flt-btn" style="border-color:var(--accent);color:var(--accent);font-weight:800" onclick="st2CompareOpen()">⚖️ مقارنة فترات</button>`;
@@ -9982,7 +10137,7 @@ function renderStatsDashboard() {
   const dist = classes.map(c => {
     const cnt = [0, 0, 0, 0]; let up = 0, down = 0;
     c.students.forEach(s => {
-      const now = all || !cw ? (s.points || 0) : getPointsForWeeks(s, upTo(cw)); cnt[lvOf(now)]++;
+      const now = all || !cw ? getPointsForWeeks(s, null) : getPointsForWeeks(s, upTo(cw)); cnt[lvOf(now)]++;
       if (pw && cw) { const a = lvOf(getPointsForWeeks(s, upTo(pw))), b = lvOf(getPointsForWeeks(s, upTo(cw))); if (b < a) up++; if (b > a) down++; }
     });
     const n = c.students.length || 1;
@@ -9999,63 +10154,77 @@ function renderStatsDashboard() {
     ${sec('🔁 الأكثر تكراراً', freq)}
     ${sec('📈 اتجاه الأسابيع', trend)}
     ${sec('👥 توزيع الطلاب على المستويات', levels)}
-    ${sec('💡 توصيات ذكية', st2Recs(classes, M, Mp, T, curW))}`;
+    <details class="card st2-sec st2-fold"><summary class="st2-h">💡 توصيات ذكية <small>(اضغط للعرض)</small></summary>${st2Recs(classes, M, Mp, T, curW)}</details>`;
 }
 
 /* ---------- 💡 توصيات ذكية لتحسين التراجعات ---------- */
 function st2Recs(classes, M, Mp, T, W) {
-  const R = [], avg = k => { const v = M.map(m => m[k]).filter(x => x !== null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
-  const aAtt = avg('att'), aPart = avg('partPer'), aNeg = avg('neg');
-  const inW = d => { if (!W) return true; const w = getTermWeek(d); return w !== null && W.has(w); };
+  const avg = k => { const v = M.map(m => m[k]).filter(x => x !== null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+  const aPart = avg('partPer'), aNeg = avg('neg');
+  const inW = d => { const w = getTermWeek(d); return w !== null && (!W || W.has(w)); };   // خارج الفصل المختار مستبعد
   const planOf = code => { const k = typeof PG_CODE_PLAN !== 'undefined' && PG_CODE_PLAN[code]; const P = k && PG_PLANS[k]; return P ? (P.steps[1] || P.steps[0]) : ''; };
+  const short = n => _st2.esc(String(n).split(' ').slice(0, 2).join(' '));
+  const G = { att: [], part: [], neg: [], pos: [], good: [] };
   M.forEach((m, i) => {
     const p = Mp[i], c = m.cls, nm = _st2.esc(c.name);
     if (!m.sessions) return;
-    // الحضور
     const attDrop = p && p.att !== null && m.att !== null ? p.att - m.att : 0;
     if (m.att !== null && (attDrop >= 3 || m.att < 90)) {
       const top = c.students.map(s => ({ s, n: (s.absenceDates || []).filter(d => inW(_st2.iso(d))).length })).filter(x => x.n).sort((a, b) => b.n - a.n).slice(0, 3);
-      R.push({ w: 3 + attDrop / 2 + (90 - m.att) / 5, ic: '🚫', t: `تابع الحضور في ${nm}`, d: `الحضور ${_st2.r1(m.att)}%${attDrop >= 1 ? ` (انخفض ${_st2.r1(attDrop)}%)` : ''}${top.length ? ` — الأكثر غياباً: ${top.map(x => _st2.esc(x.s.name.split(' ').slice(0, 2).join(' ')) + ` (${x.n})`).join('، ')}` : ''}. تواصل مع أولياء أمورهم.` });
+      G.att.push({ w: attDrop + (90 - m.att), h: `<b>${nm}</b> — ${_st2.r1(m.att)}%${attDrop >= 1 ? ` <span class="st2-dn">▼${_st2.r1(attDrop)}%</span>` : ''}${top.length ? `<small> · الأكثر غياباً: ${top.map(x => short(x.s.name) + ` (${x.n})`).join('، ')}</small>` : ''}` });
     }
-    // المشاركة
     const partDrop = p && p.partPer ? (p.partPer - m.partPer) / p.partPer : 0;
     if (m.partPer !== null && (partDrop >= 0.2 || (aPart && m.partPer < aPart * 0.7))) {
       const silent = c.students.filter(s => !(s.pointsLog || []).some(e => e.type === 'participation' && +e.pts > 0 && inW(_st2.iso(e.date))) && !Object.entries(s._dailyPart || {}).some(([d, k]) => +k > 0 && inW(d)));
-      R.push({ w: 2.5 + partDrop * 5, ic: '✋', t: `شجّع المشاركة في ${nm}`, d: `${_st2.r1(m.partPer)} مشاركة لكل حصة${aPart ? ` (متوسط صفوفك ${_st2.r1(aPart)})` : ''}${partDrop >= 0.2 ? ` — تراجعت ${Math.round(partDrop * 100)}%` : ''}.${silent.length ? ` ${silent.length} طالب لم يشارك في هذه الفترة — ابدأ بهم بالقرعة العشوائية أو أسئلة موجّهة.` : ' جرّب التحدي الجماعي والقرعة العشوائية.'}` });
+      G.part.push({ w: partDrop * 5 + (aPart ? (aPart - m.partPer) / aPart : 0), h: `<b>${nm}</b> — ${_st2.r1(m.partPer)} مشاركة/حصة${partDrop >= 0.2 ? ` <span class="st2-dn">▼${Math.round(partDrop * 100)}%</span>` : ''}${silent.length ? `<small> · ${silent.length} طالب لم يشارك</small>` : ''}` });
     }
-    // السلوك
     const negUp = p ? m.neg - p.neg : 0;
     if (m.neg && (negUp >= 2 || (aNeg && m.neg > aNeg * 1.5 && m.neg >= 3))) {
       const top = Object.entries(m.negT).sort((a, b) => b[1].n - a[1].n)[0];
-      R.push({ w: 3 + negUp / 2, ic: '⚠️', t: `تابع السلوكيات في ${nm}`, d: `${m.neg} ملاحظة سلبية${negUp >= 2 ? ` (زادت ${negUp})` : ''}${top ? ` — الأكثر تكراراً: «${_st2.esc(top[0])}» (${top[1].n})` : ''}. ${top ? _st2.esc(planOf(top[1].code)) : ''}` });
+      G.neg.push({ w: m.neg + negUp, code: top && top[1].code, h: `<b>${nm}</b> — ${m.neg} سلبية${negUp >= 2 ? ` <span class="st2-dn">▲${negUp}</span>` : ''}${top ? `<small> · الأكثر: «${_st2.esc(top[0])}» (${top[1].n})</small>` : ''}` });
     }
-    // الإيجابي
-    if (p && p.pos >= 3 && m.pos <= p.pos * 0.6) R.push({ w: 1.5, ic: '🌟', t: `عزّز الملاحظات الإيجابية في ${nm}`, d: `انخفضت من ${p.pos} إلى ${m.pos}. سجّل ملاحظة إيجابية للطلاب الملتزمين — التعزيز يقلّل السلوك السلبي.` });
+    if (p && p.pos >= 3 && m.pos <= p.pos * 0.6) G.pos.push({ w: p.pos - m.pos, h: `<b>${nm}</b> — من ${p.pos} إلى ${m.pos}` });
+    if (p && m.att !== null && p.att !== null && m.att - p.att >= 3) G.good.push({ w: m.att - p.att, h: `<b>${nm}</b> — الحضور من ${_st2.r1(p.att)}% إلى ${_st2.r1(m.att)}%` });
   });
-  if (T.pos + T.neg >= 5 && T.pos / (T.pos + T.neg) < 0.5) R.push({ w: 2, ic: '⚖️', t: 'وازن بين الإيجابي والسلبي', d: `${Math.round(T.pos / (T.pos + T.neg) * 100)}% فقط من ملاحظاتك إيجابية. الهدف 3 إيجابية مقابل كل سلبية.` });
-  // نقاط قوة للاستمرار
-  M.forEach((m, i) => { const p = Mp[i]; if (p && m.att !== null && p.att !== null && m.att - p.att >= 3) R.push({ w: 0.5, ic: '👏', t: `استمر: ${_st2.esc(m.cls.name)} تحسّن في الحضور`, d: `من ${_st2.r1(p.att)}% إلى ${_st2.r1(m.att)}%. شارك الطلاب هذا التقدم.`, good: 1 }); });
-  if (!R.length) return '<div class="st2-empty">👍 لا توجد تراجعات تستدعي التدخل في هذه الفترة.</div>';
-  return `<div class="st2-recs">${R.sort((a, b) => b.w - a.w).slice(0, 8).map(r => `<div class="st2-rec ${r.good ? 'good' : ''}"><div class="st2-rec-ic">${r.ic}</div><div><b>${r.t}</b><div>${r.d}</div></div></div>`).join('')}</div>`;
+  const cards = [];
+  const card = (k, ic, t, tip, cls) => { const L = G[k]; if (!L.length) return; L.sort((a, b) => b.w - a.w);
+    cards.push(`<div class="st2-rec ${cls || ''}"><div class="st2-rec-ic">${ic}</div><div style="flex:1"><b>${t} <span class="st2-cnt">${L.length}</span></b><div class="st2-rl">${L.map(x => `<div class="st2-ri">• ${x.h}</div>`).join('')}</div><div class="st2-tip">💡 ${tip}</div></div></div>`); };
+  card('att', '🚫', 'صفوف تحتاج متابعة الحضور', 'تواصل مع أولياء أمور الأكثر غياباً، وعزّز الحضور المنتظم بنقاط الحضور.');
+  card('part', '✋', 'صفوف بحاجة مشاركة أكثر', 'ابدأ بالطلاب الذين لم يشاركوا: القرعة العشوائية، أسئلة موجّهة، والتحدي الجماعي.');
+  const negTop = G.neg.find(x => x.code); const negPlan = negTop ? planOf(negTop.code) : '';
+  card('neg', '⚠️', 'صفوف تحتاج متابعة سلوكية', _st2.esc(negPlan || 'اتفق مع الصف على قواعد واضحة، وتابع الأكثر تكراراً بملاحظة وتواصل مع ولي الأمر.'));
+  card('pos', '🌟', 'صفوف تراجعت فيها الملاحظات الإيجابية', 'سجّل ملاحظة إيجابية للطلاب الملتزمين — التعزيز يقلّل السلوك السلبي.');
+  if (T.pos + T.neg >= 5 && T.pos / (T.pos + T.neg) < 0.5) cards.push(`<div class="st2-rec"><div class="st2-rec-ic">⚖️</div><div><b>وازن بين الإيجابي والسلبي</b><div>${Math.round(T.pos / (T.pos + T.neg) * 100)}% فقط من ملاحظاتك إيجابية. الهدف 3 إيجابية مقابل كل سلبية.</div></div></div>`);
+  card('good', '👏', 'صفوف تحسّنت — استمر', 'شارك الطلاب هذا التقدم واحتفل به.', 'good');
+  if (!cards.length) return '<div class="st2-empty">👍 لا توجد تراجعات تستدعي التدخل في هذه الفترة.</div>';
+  return `<div class="st2-recs">${cards.join('')}</div>`;
 }
 
 /* ---------- ⚖️ مقارنة فترات ---------- */
-let ST2_CA = new Set(), ST2_CB = new Set();
+let ST2_CA = new Set(), ST2_CB = new Set(), ST2_CM = 'weeks', ST2_TA = null, ST2_TB = null;
 function st2CompareOpen() {
-  const ws = st2Weeks();
-  if (!ws.length) return toast('أدخل تاريخ بداية الفصل أولاً', '⚠️');
+  const ws = st2Weeks(), T = allTerms().filter(t => t.start <= _today());
+  if (!ws.length && !T.length) return toast('اربط ملف «بيانات المدرسة» أولاً', '⚠️');
   if (!ST2_CA.size && !ST2_CB.size && ws.length >= 2) { ST2_CA = new Set([ws[ws.length - 2]]); ST2_CB = new Set([ws[ws.length - 1]]); }
-  const chips = (S, k) => ws.map(w => `<button class="flt-btn ${S.has(w) ? 'flt-btn-on' : ''}" onclick="st2CmpT('${k}',${w})">أ${w}</button>`).join('');
+  if (ST2_TA == null && T.length) { ST2_TA = T.length > 1 ? T[T.length - 2].n : T[0].n; ST2_TB = T[T.length - 1].n; }
+  const chips = (S, k) => ws.map(w => `<button class="flt-btn ${S.has(w) ? 'flt-btn-on' : ''}" onclick="st2CmpT('${k}',${w})" title="${(weekRangeOf(w) || []).join(' ← ')}">أ${w}</button>`).join('');
+  const tchips = k => T.map(t => `<button class="flt-btn ${(k === 'A' ? ST2_TA : ST2_TB) === t.n ? 'flt-btn-on' : ''}" onclick="ST2_T${k}=${t.n};st2CompareOpen()">${_st2.esc(t.name)}</button>`).join('');
+  const wk = ST2_CM === 'weeks', ok = wk ? ST2_CA.size && ST2_CB.size : ST2_TA != null && ST2_TB != null && ST2_TA !== ST2_TB;
   openModal(`<div class="modal-title">⚖️ مقارنة فترات</div>
-    <div style="font-size:13px;color:var(--text-muted);margin-bottom:10px">اختر أسبوعاً أو أكثر لكل فترة (مثلاً الأسابيع 1–4 مقابل 9–12).</div>
-    <div class="st2-c" style="margin-bottom:10px"><h4>🅰️ الفترة الأولى</h4><div style="display:flex;gap:5px;flex-wrap:wrap">${chips(ST2_CA, 'A')}</div></div>
-    <div class="st2-c"><h4>🅱️ الفترة الثانية</h4><div style="display:flex;gap:5px;flex-wrap:wrap">${chips(ST2_CB, 'B')}</div></div>
-    <div class="modal-actions"><button class="btn btn-primary" style="flex:1" ${ST2_CA.size && ST2_CB.size ? '' : 'disabled'} onclick="st2CompareRun()">📊 عرض المقارنة</button><button class="btn btn-ghost" onclick="closeModalForce()">إغلاق</button></div>`);
+    <div class="tv-seg" style="margin-bottom:10px"><button class="${wk ? 'on' : ''}" onclick="ST2_CM='weeks';st2CompareOpen()">🗓️ أسابيع بأسابيع</button><button class="${wk ? '' : 'on'}" onclick="ST2_CM='terms';st2CompareOpen()" ${T.length < 2 ? 'disabled title="يلزم فصلان بدآ على الأقل"' : ''}>📘 فصل بفصل</button></div>
+    <div style="font-size:13px;color:var(--text-muted);margin-bottom:10px">${wk ? `اختر أسبوعاً أو أكثر لكل فترة من ${_st2.esc((selTerm() || {}).name || 'الفصل')} (مثلاً الأسابيع 1–4 مقابل 9–12).` : 'اختر فصلين للمقارنة بينهما (تُحسب أسابيع كل فصل حتى اليوم).'}</div>
+    <div class="st2-c" style="margin-bottom:10px"><h4>🅰️ الفترة الأولى</h4><div style="display:flex;gap:5px;flex-wrap:wrap">${wk ? chips(ST2_CA, 'A') : tchips('A')}</div></div>
+    <div class="st2-c"><h4>🅱️ الفترة الثانية</h4><div style="display:flex;gap:5px;flex-wrap:wrap">${wk ? chips(ST2_CB, 'B') : tchips('B')}</div></div>
+    <div class="modal-actions"><button class="btn btn-primary" style="flex:1" ${ok ? '' : 'disabled'} onclick="st2CompareRun()">📊 عرض المقارنة</button><button class="btn btn-ghost" onclick="closeModalForce()">إغلاق</button></div>`);
 }
 function st2CmpT(k, w) { const S = k === 'A' ? ST2_CA : ST2_CB; if (S.has(w)) S.delete(w); else S.add(w); st2CompareOpen(); }
 function st2CompareRun() {
-  const classes = st2Classes(), A = classes.map(c => st2Metrics(c, ST2_CA)), B = classes.map(c => st2Metrics(c, ST2_CB));
-  const TA = st2Sum(A), TB = st2Sum(B), ka = ST2_CA.size, kb = ST2_CB.size, la = st2WL(ST2_CA), lb = st2WL(ST2_CB);
+  const classes = st2Classes(), wk = ST2_CM === 'weeks', tA = allTerms().find(t => t.n === ST2_TA), tB = allTerms().find(t => t.n === ST2_TB);
+  const A = wk ? classes.map(c => st2Metrics(c, ST2_CA)) : withTerm(ST2_TA, () => classes.map(c => st2Metrics(c, null)));
+  const B = wk ? classes.map(c => st2Metrics(c, ST2_CB)) : withTerm(ST2_TB, () => classes.map(c => st2Metrics(c, null)));
+  const TA = st2Sum(A), TB = st2Sum(B);
+  const ka = wk ? ST2_CA.size : Math.max(1, termWeeksList(tA).length), kb = wk ? ST2_CB.size : Math.max(1, termWeeksList(tB).length);
+  const la = wk ? st2WL(ST2_CA) : tA.name, lb = wk ? st2WL(ST2_CB) : tB.name;
   const row = (l, a, b, hb, pct, perW) => { let av = a, bv = b; const pw = perW && ka !== kb; if (pw && a != null && b != null) { av = a / ka; bv = b / kb; }
     const d = st2Delta(bv, av, hb, pct ? 1 : 0.5); return `<tr><td style="text-align:right"><b>${l}</b>${pw ? ' <small style="color:var(--text-muted)">(لكل أسبوع)</small>' : ''}</td><td>${_st2.r1(av)}${pct && av != null ? '%' : ''}</td><td>${_st2.r1(bv)}${pct && bv != null ? '%' : ''}</td><td>${d.html}</td></tr>`; };
   openModal(`<div class="modal-title">⚖️ ${_st2.esc(la)} مقابل ${_st2.esc(lb)}</div>
@@ -10546,7 +10715,7 @@ function showAboutModal() {
       <div style="margin-bottom:14px">
         <div style="font-size:12px;font-weight:800;color:var(--accent);margin-bottom:6px">⚙️ المميزات</div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px">
-          ${['تسجيل الحضور والتأخر والمشاركة في ثوانٍ','نظام نجوم ومستويات تحفيزي','🎤 أوامر صوتية مع الشخصية «نجوم»','متصدرون بمنصة تتويج ومنافسة بين الصفوف','قوائم النجوم وشهادات التقدير للطباعة','تقرير طالب: ترتيب، خط زمني، قوة وتحسين','خطط علاجية مع سجل الإجراءات','نسخة مختصرة لولي الأمر (واتساب)','📅 تقرير اليوم والأسبوع للمعلم','📈 إحصائيات: تحسّن أم تراجع + توصيات','⚖️ مقارنة الفترات','🪑 خريطة الجلوس المرسومة وملء الشاشة','ربط ببيانات المدرسة والجدول ومرصاد','لوحة تحكم للإدارة ومتصدري المعلمين'].map(f=>`
+          ${['تسجيل الحضور والتأخر والمشاركة في ثوانٍ','⚡ غياب الحصة السابقة لنفس الشعبة بضغطة','📘 فلاتر حسب الفصل الدراسي وأسابيع التقويم','⚖️ مقارنة أسابيع بأسابيع وفصل بفصل','نظام نجوم ومستويات تحفيزي','🎤 أوامر صوتية مع الشخصية «نجوم»','متصدرون بمنصة تتويج ومنافسة بين الصفوف','قوائم النجوم وشهادات التقدير للطباعة','تقرير طالب: ترتيب، خط زمني، قوة وتحسين','خطط علاجية مع سجل الإجراءات','نسخة مختصرة لولي الأمر (واتساب)','📅 تقرير اليوم والأسبوع للمعلم','📈 إحصائيات: تحسّن أم تراجع + توصيات','⚖️ مقارنة الفترات','🪑 خريطة الجلوس المرسومة وملء الشاشة','ربط ببيانات المدرسة والجدول ومرصاد','لوحة تحكم للإدارة ومتصدري المعلمين'].map(f=>`
             <div style="display:flex;align-items:center;gap:5px;font-size:10px;color:var(--text-muted);background:rgba(255,255,255,0.04);border-radius:7px;padding:4px 7px">
               <span style="color:var(--accent);font-size:9px">◆</span>${f}
             </div>`).join('')}
@@ -11337,6 +11506,7 @@ function rosterCommit(plan, meta) {
       state.schoolInfo.termStart = info.termStart;
       if (info.termEnd) state.schoolInfo.termEnd = info.termEnd;
       if (info.term) state.schoolInfo.term = info.term;
+      if (info.terms && info.terms.length) state.schoolInfo.terms = info.terms;
       if (changed && typeof recalcAllTermWeeks === 'function') recalcAllTermWeeks();
     }
   }
@@ -12763,9 +12933,11 @@ function tvRender() {
   const H = meta.holidays || [];
   const data = { classes: state.classes };
   const wFrom = TV.week, wTo = TS.addDays(TV.week, 4);
-  const termFrom = si.termStart || TS.addDays(_today(), -60), today = _today();
+  const ct = selTerm(), termFrom = (ct && ct.start) || si.termStart || TS.addDays(_today(), -60), today = _today(), termEnd = (ct && ct.end) || si.termEnd || today;
   const r = TS.compute(data, tt, wFrom, wTo, H);
-  const rs = TV.scope === 'term' ? TS.compute(data, tt, termFrom, today < (si.termEnd || today) ? today : (si.termEnd || today), H) : r;
+  const rs = TV.scope === 'term' ? TS.compute(data, tt, termFrom, today < termEnd ? today : termEnd, H) : r;
+  let tw = null; for (let i = 0; i < 5 && !tw; i++) tw = termOfDate(TS.addDays(wFrom, i));
+  const wLabel = !allTerms().length ? 'الأسبوع' : tw ? `${tw.t.name} · الأسبوع ${tw.w}` : '<span style="color:var(--absent)">خارج نطاق الفصول</span>';
   const fmt = d => d.slice(8) + '/' + d.slice(5, 7);
   box.innerHTML = TS.CSS + `
     <div class="card" style="padding:14px 16px;margin-bottom:12px">
@@ -12774,7 +12946,7 @@ function tvRender() {
           <div style="font-size:12px;color:var(--text-muted)">${rsEsc(si.subject || '')}${r.hasTT ? ' — الجدول من بيانات المدرسة' : ' — لا يوجد جدول للمعلم في بيانات المدرسة'}</div></div>
         <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
           <button class="date-nav-btn" onclick="tvShift(-1)" title="الأسبوع السابق">▶</button>
-          <span style="font-weight:800;font-size:13px;min-width:150px;text-align:center">الأسبوع ${fmt(wFrom)} — ${fmt(wTo)}</span>
+          <span style="font-weight:800;font-size:13px;min-width:150px;text-align:center">${wLabel} <small style="opacity:.75;font-weight:600">(${fmt(wFrom)} — ${fmt(wTo)})</small></span>
           <button class="date-nav-btn" onclick="tvShift(1)" title="الأسبوع التالي">◀</button>
           <button class="date-nav-btn today" onclick="tvThisWeek()">هذا الأسبوع</button>
         </div>
@@ -13401,6 +13573,7 @@ const TOUR_STEPS = [
   { sel: '.att-btn', t: '✅ الحضور', d: 'اضغط للتبديل: حاضر ← ⏰ متأخر ← غائب.' },
   { sel: '.part-btn', t: '✋ المشاركة والملاحظات', d: '+1 مشاركة، ➖ خصم نقطة، 📝 ملاحظة إيجابية أو سلبية (مرتبطة ببنود مرصاد).' },
   { sel: '#btnRandom', t: '🎲 اختيار طالب عشوائي', d: 'يختار طالباً حاضراً ليجيب، ويفضّل من شارك أقل.' },
+  { sel: '#btnPrevAbs', t: '⚡ غياب الحصة السابقة', d: 'يأخذ غياب آخر حصة سُجّلت اليوم لهذه الشعبة (من أي معلم) ويعرض الأسماء قبل الاعتماد. يعمل عند ربط مجلد «بيانات المدرسة».' },
   { sel: '#btnSaveSession', t: '💾 حفظ الحصة', d: 'احفظ في نهاية الحصة — تُحسب النجوم وتظهر الحصة 🟢 في شريط اليوم.' },
   { sel: '#undoBtn', t: '↩️ التراجع', d: 'أخطأت؟ «تراجع» (أو Ctrl+Z) يلغي آخر عملية.', show: true },
   // النجوم
