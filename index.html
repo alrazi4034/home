@@ -625,7 +625,7 @@ const FL = (() => {
   /* ---------- البحث داخل المجلدات ---------- */
   async function walk(dir, depth, prefix, cb) {
     for await (const [name, h] of dir.entries()) {
-      if (h.kind === 'directory') { if (depth > 0) await walk(h, depth - 1, prefix + name + '/', cb); }
+      if (h.kind === 'directory') { if (depth > 0 && !/^nojoom_backup/i.test(name)) await walk(h, depth - 1, prefix + name + '/', cb); }
       else await cb(name, h, prefix, dir);
     }
   }
@@ -1665,7 +1665,7 @@ async function plWalkFiles(maxDepth) {
       try {
         for await (const [name, h] of dir.entries()) {
           if (h.kind === 'file') { if (!name.startsWith('~$') && /\.(xlsx|json)$/i.test(name)) out.push({ name, h, path: prefix + name }); }
-          else await walk(h, depth + 1, prefix + name + '/');
+          else if (!/^nojoom_backup/i.test(name)) await walk(h, depth + 1, prefix + name + '/');
         }
       } catch (e) {}
     };

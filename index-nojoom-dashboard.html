@@ -264,6 +264,97 @@ body:not(.light) tbody tr:nth-child(even) td { background: color-mix(in srgb, va
 </style>
 </head>
 <body>
+<script>window.NJ_DASH = 1;</script>
+<script>/* ===== nojoom/shared/themes.js ===== */
+/* =====================================================================
+   🎨 ثيمات «نجوم مدرستي» — مشتركة بين برنامج المعلم ولوحة الإدارة
+   مصدرها «استوديو الثيمات» (v2). يختار المستخدم من قائمة زر 🎨،
+   ويُحفظ اختياره على هذا الجهاز (localStorage: njTheme).
+   ===================================================================== */
+(function () {
+  const THEMES = [
+    { id: 'paper', name: 'ورقي دافئ', base: 'light', bg: '#f8f8ec', header: '#fefefd', surface: '#ffffff', surface2: '#f4f4e7', border: '#deddc8', text: '#21252c', muted: '#5a616e', headerText: '#2d313a', accent: '#895d23', accent2: '#a57838', onAccent: '#ffffff', ghost: '#f8f8ef', ghostText: '#2d313a', chip: '#f6f6ec', chipText: '#404653', present: '#206959', absent: '#ac5151', late: '#905c25', part: '#685caf', info: '#226478', radius: 10, borderWidth: 1, shadow: 9, fontScale: 95 },
+    { id: 'modernblue', name: 'أزرق عصري', base: 'light', bg: '#f4f7fc', header: '#ffffff', surface: '#ffffff', surface2: '#eaf0fa', border: '#d2dcee', text: '#111c33', muted: '#4a5873', headerText: '#111c33', accent: '#1d4ed8', accent2: '#3b6cf0', onAccent: '#ffffff', ghost: '#f0f5fc', ghostText: '#111c33', chip: '#f5f8fd', chipText: '#253149', present: '#0f7a55', absent: '#c0322f', late: '#9a5a08', part: '#6d3fd0', info: '#0a6aa0', radius: 12, borderWidth: 1, shadow: 10, fontScale: 100 },
+    { id: 'navy', name: 'كحلي هادئ', base: 'dark', bg: '#0f1424', header: '#151b31', surface: '#182038', surface2: '#212a46', border: '#323d5e', text: '#eef1f8', muted: '#b4bdd5', headerText: '#eef1f8', accent: '#f4c454', accent2: '#ef9f4a', onAccent: '#1b1630', ghost: '#1e2742', ghostText: '#eef1f8', chip: '#1d253f', chipText: '#dadfec', present: '#45c9a6', absent: '#f07272', late: '#f2a552', part: '#a39cf3', info: '#5cc6dc', radius: 12, borderWidth: 1, shadow: 14, fontScale: 100 }
+  ];
+  const DEFAULT = 'paper', KEY = 'njTheme';
+  const isDash = () => !!window.NJ_DASH;   // لوحة الإدارة تعرّف NJ_DASH قبل تحميل هذا الملف
+  const lightCls = () => isDash() ? 'light' : 'light-mode';
+
+  function cssVars(t) {
+    const sh = t.shadow / 100;
+    return [
+      // نجوم مدرستي
+      ['--bg', t.bg], ['--header-bg', t.header], ['--surface', t.surface], ['--surface2', t.surface2], ['--border-color', t.border],
+      ['--text', t.text], ['--text-muted', t.muted], ['--header-text', t.headerText], ['--accent', t.accent], ['--accent2', t.accent2],
+      ['--on-accent', t.onAccent], ['--ghost-bg', t.ghost], ['--ghost-text', t.ghostText], ['--chip-bg', t.chip], ['--chip-text', t.chipText],
+      ['--present', t.present], ['--absent', t.absent], ['--late', t.late], ['--part', t.part], ['--info', t.info],
+      ['--radius', t.radius + 'px'], ['--border-width', t.borderWidth + 'px'], ['--shadow-strength', sh], ['--font-scale', t.fontScale / 100],
+      ['--shadow', `0 4px 18px rgba(0,0,0,${t.base === 'dark' ? sh : sh * .6})`],
+      // لوحة الإدارة
+      ['--muted', t.muted], ['--border', t.border], ['--ok', t.present], ['--bad', t.absent], ['--warn', t.late], ['--star', t.accent]
+    ].map(([k, v]) => `${k}:${v}`).join(';');
+  }
+  function find(id) { return THEMES.find(t => t.id === id) || THEMES.find(t => t.id === DEFAULT) || THEMES[0]; }
+  function saved() {
+    try {
+      const v = localStorage.getItem(KEY); if (v) return v;
+      const old = localStorage.getItem('theme') || localStorage.getItem('nojoomDashTheme');   // الإعداد القديم (فاتح/غامق)
+      if (old === 'dark') return 'navy';
+    } catch (e) {}
+    return DEFAULT;
+  }
+  function apply(id, persist) {
+    const t = find(id);
+    let st = document.getElementById('njThemeVars');
+    if (!st) { st = document.createElement('style'); st.id = 'njThemeVars'; (document.head || document.documentElement).appendChild(st); }
+    st.textContent = `html body, html body.light-mode, html body.light { ${cssVars(t)} }`;
+    const b = document.body;
+    if (b) { const lc = lightCls(); b.classList.toggle(lc, t.base === 'light'); b.dataset.theme = t.id; }
+    try { const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = t.header; } catch (e) {}
+    if (persist) { try { localStorage.setItem(KEY, t.id); localStorage.setItem('theme', t.base); localStorage.setItem('nojoomDashTheme', t.base); } catch (e) {} }
+    const btn = document.getElementById('theme-btn') || document.getElementById('dashThemeBtn'); if (btn) btn.title = 'المظهر: ' + t.name;
+    return t;
+  }
+  function swatch(t) { return `<span class="njt-sw" style="background:${t.bg};border-color:${t.border}"><i style="background:${t.header};border-bottom:2px solid ${t.accent}"></i><b style="background:${t.surface}"><u style="background:${t.accent}"></u><u style="background:${t.present}"></u><u style="background:${t.absent}"></u></b></span>`; }
+  function menu(anchor) {
+    const old = document.getElementById('njThemeMenu'); if (old) { old.remove(); return; }
+    const cur = saved(), m = document.createElement('div'); m.id = 'njThemeMenu';
+    m.innerHTML = `<div class="njt-h">🎨 المظهر</div>` + THEMES.map(t => `<button class="njt-i ${t.id === find(cur).id ? 'on' : ''}" data-id="${t.id}">${swatch(t)}<span class="njt-n">${t.name}<small>${t.base === 'dark' ? '🌙 غامق' : '☀️ فاتح'}</small></span><span class="njt-ck">${t.id === find(cur).id ? '✓' : ''}</span></button>`).join('');
+    document.body.appendChild(m);
+    const r = (anchor || document.body).getBoundingClientRect();
+    m.style.top = Math.min(window.innerHeight - m.offsetHeight - 8, r.bottom + 6) + 'px';
+    m.style.left = Math.max(8, Math.min(window.innerWidth - m.offsetWidth - 8, r.left)) + 'px';
+    m.addEventListener('click', e => { const b = e.target.closest('.njt-i'); if (!b) return; apply(b.dataset.id, true); m.remove(); });
+    setTimeout(() => document.addEventListener('click', function off(e) { if (!m.contains(e.target) && e.target !== anchor) { m.remove(); document.removeEventListener('click', off); } }), 0);
+  }
+  function cycle() { const i = THEMES.findIndex(t => t.id === find(saved()).id); return apply(THEMES[(i + 1) % THEMES.length].id, true); }
+
+  const css = document.createElement('style');
+  css.textContent = `
+#njThemeMenu{position:fixed;z-index:100000;min-width:230px;background:var(--surface,#fff);color:var(--text,#222);border:1px solid var(--border-color,var(--border,#ccc));border-radius:14px;padding:6px;box-shadow:0 14px 40px rgba(0,0,0,.3);font-family:inherit;direction:rtl}
+#njThemeMenu .njt-h{font-weight:800;font-size:12.5px;color:var(--text-muted,var(--muted,#666));padding:4px 8px 6px}
+#njThemeMenu .njt-i{display:flex;align-items:center;gap:10px;width:100%;border:0;background:transparent;color:inherit;font:inherit;padding:7px 8px;border-radius:10px;cursor:pointer;text-align:right}
+#njThemeMenu .njt-i:hover{background:color-mix(in srgb,var(--text,#000) 7%,transparent)}
+#njThemeMenu .njt-i.on{background:color-mix(in srgb,var(--accent,#c90) 14%,transparent)}
+#njThemeMenu .njt-n{flex:1;font-weight:800;font-size:13.5px;line-height:1.3}
+#njThemeMenu .njt-n small{display:block;font-weight:500;font-size:11px;color:var(--text-muted,var(--muted,#777))}
+#njThemeMenu .njt-ck{color:var(--accent,#c90);font-weight:900;width:14px}
+.njt-sw{width:46px;height:32px;border-radius:7px;border:1px solid;overflow:hidden;display:grid;grid-template-rows:9px 1fr;flex-shrink:0}
+.njt-sw i{display:block}.njt-sw b{margin:4px;border-radius:3px;display:flex;gap:2px;align-items:center;justify-content:center}
+.njt-sw u{width:6px;height:6px;border-radius:50%;display:block}`;
+  (document.head || document.documentElement).appendChild(css);
+
+  window.NJ_THEMES = THEMES;
+  window.njThemeApply = apply;
+  window.njThemeMenu = menu;
+  window.njThemeCycle = cycle;
+  // تطبيق مبكر (قبل رسم الصفحة) ثم بعد تحميلها لضبط صنف الوضع الفاتح
+  apply(saved(), false);
+  document.addEventListener('DOMContentLoaded', () => apply(saved(), false));
+})();
+
+</script>
 
 <header class="topbar">
   <a href="index.html" class="home" title="بوابة الرازي">⭐</a>
@@ -272,7 +363,7 @@ body:not(.light) tbody tr:nth-child(even) td { background: color-mix(in srgb, va
     <div class="sub" id="schoolLine">نجوم مدرستي — للقراءة فقط (الغياب ونواقصه في برنامج متابعة الغياب)</div>
   </div>
   <div class="top-actions">
-    <button class="btn ghost" onclick="toggleTheme()" title="الوضع الفاتح/الداكن">🌓</button>
+    <button class="btn ghost" id="dashThemeBtn" onclick="njThemeMenu(this)" title="المظهر">🎨</button>
     <button class="btn ghost" onclick="window.print()" title="طباعة">🖨️</button>
     <button class="btn ghost" id="srcPill" onclick="showTab('data')">المصادر</button>
     <button class="btn primary" onclick="refreshAll(true)" title="إعادة قراءة كل المصادر">🔄 تحديث</button>
@@ -488,7 +579,7 @@ const FL = (() => {
   /* ---------- البحث داخل المجلدات ---------- */
   async function walk(dir, depth, prefix, cb) {
     for await (const [name, h] of dir.entries()) {
-      if (h.kind === 'directory') { if (depth > 0) await walk(h, depth - 1, prefix + name + '/', cb); }
+      if (h.kind === 'directory') { if (depth > 0 && !/^nojoom_backup/i.test(name)) await walk(h, depth - 1, prefix + name + '/', cb); }   // تخطّي مجلد النسخ الاحتياطية
       else await cb(name, h, prefix, dir);
     }
   }
@@ -747,7 +838,7 @@ function xlsxFromBuffer(buf) { return XLSX.read(buf, { type: 'array', cellDates:
 
 async function readJsonFiles(dir, prefix, out) {
   for await (const [name, h] of dir.entries()) {
-    if (h.kind === 'directory') await readJsonFiles(h, prefix + name + '/', out);
+    if (h.kind === 'directory') { if (!/^nojoom_backup/i.test(name)) await readJsonFiles(h, prefix + name + '/', out); }
     else if (/\.json$/i.test(name)) {
       try {
         const f = await h.getFile();
@@ -3745,6 +3836,7 @@ function toast(msg) {
 function openModal(html) { document.getElementById('modal').innerHTML = html; document.getElementById('modalBg').classList.add('open'); }
 function closeModal() { document.getElementById('modalBg').classList.remove('open'); }
 function toggleTheme() {
+  if (typeof njThemeCycle === 'function') return njThemeCycle();
   document.body.classList.toggle('light');
   try { localStorage.setItem('nojoomDashTheme', document.body.classList.contains('light') ? 'light' : 'dark'); } catch (e) {}
 }
@@ -3918,7 +4010,7 @@ function exportExcel() {
 
 /* ---------- البدء ---------- */
 (async function init() {
-  try { if (localStorage.getItem('nojoomDashTheme') === 'light') document.body.classList.add('light'); } catch (e) {}
+  /* الثيم يُطبَّق من nojoom/shared/themes.js */
   document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
   const ds = document.getElementById('data-sources'), src = document.getElementById('sources');
   if (ds && src) { ds.appendChild(src); src.style.display = ''; }

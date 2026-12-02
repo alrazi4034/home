@@ -1518,9 +1518,112 @@ body.light-mode [style*="color:#ff7a7a"], body.light-mode [style*="color:#ff6b6b
 .lj-row .njs.warn{color:var(--late)!important}
 .lj-row .njs:empty{display:none}
 
+/* 🛡️ حماية الملف */
+#njOpenBar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0;padding:10px 14px;border-radius:var(--radius);background:color-mix(in srgb,var(--late) 12%,var(--surface));border:1px solid color-mix(in srgb,var(--late) 45%,transparent);color:var(--text);font-size:13px;line-height:1.8}
+#njOpenBar>span{flex:1;min-width:260px}#njOpenBar small{color:var(--text-muted)}
+.njg-t{width:100%;border-collapse:collapse;margin:10px 0;font-size:13px}
+.njg-t th,.njg-t td{border:1px solid var(--border-color);padding:5px 8px;text-align:center}
+.njg-t th{background:var(--surface2);color:var(--text-muted)}
+.njg-t td:first-child{text-align:right;font-weight:700}
+.njg-t td.more{color:var(--present);font-weight:900}
+.njb-list{max-height:52vh;overflow:auto;border:1px solid var(--border-color);border-radius:10px}
+.njb-r{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid var(--border-color);font-size:13px}
+.njb-r:last-child{border-bottom:0}.njb-r small{color:var(--text-muted)}
+.njb-tag{background:color-mix(in srgb,var(--info) 14%,transparent);color:var(--info);border-radius:6px;padding:0 6px}
+
 </style>
 </head>
 <body>
+<script>/* ===== nojoom/shared/themes.js ===== */
+/* =====================================================================
+   🎨 ثيمات «نجوم مدرستي» — مشتركة بين برنامج المعلم ولوحة الإدارة
+   مصدرها «استوديو الثيمات» (v2). يختار المستخدم من قائمة زر 🎨،
+   ويُحفظ اختياره على هذا الجهاز (localStorage: njTheme).
+   ===================================================================== */
+(function () {
+  const THEMES = [
+    { id: 'paper', name: 'ورقي دافئ', base: 'light', bg: '#f8f8ec', header: '#fefefd', surface: '#ffffff', surface2: '#f4f4e7', border: '#deddc8', text: '#21252c', muted: '#5a616e', headerText: '#2d313a', accent: '#895d23', accent2: '#a57838', onAccent: '#ffffff', ghost: '#f8f8ef', ghostText: '#2d313a', chip: '#f6f6ec', chipText: '#404653', present: '#206959', absent: '#ac5151', late: '#905c25', part: '#685caf', info: '#226478', radius: 10, borderWidth: 1, shadow: 9, fontScale: 95 },
+    { id: 'modernblue', name: 'أزرق عصري', base: 'light', bg: '#f4f7fc', header: '#ffffff', surface: '#ffffff', surface2: '#eaf0fa', border: '#d2dcee', text: '#111c33', muted: '#4a5873', headerText: '#111c33', accent: '#1d4ed8', accent2: '#3b6cf0', onAccent: '#ffffff', ghost: '#f0f5fc', ghostText: '#111c33', chip: '#f5f8fd', chipText: '#253149', present: '#0f7a55', absent: '#c0322f', late: '#9a5a08', part: '#6d3fd0', info: '#0a6aa0', radius: 12, borderWidth: 1, shadow: 10, fontScale: 100 },
+    { id: 'navy', name: 'كحلي هادئ', base: 'dark', bg: '#0f1424', header: '#151b31', surface: '#182038', surface2: '#212a46', border: '#323d5e', text: '#eef1f8', muted: '#b4bdd5', headerText: '#eef1f8', accent: '#f4c454', accent2: '#ef9f4a', onAccent: '#1b1630', ghost: '#1e2742', ghostText: '#eef1f8', chip: '#1d253f', chipText: '#dadfec', present: '#45c9a6', absent: '#f07272', late: '#f2a552', part: '#a39cf3', info: '#5cc6dc', radius: 12, borderWidth: 1, shadow: 14, fontScale: 100 }
+  ];
+  const DEFAULT = 'paper', KEY = 'njTheme';
+  const isDash = () => !!window.NJ_DASH;   // لوحة الإدارة تعرّف NJ_DASH قبل تحميل هذا الملف
+  const lightCls = () => isDash() ? 'light' : 'light-mode';
+
+  function cssVars(t) {
+    const sh = t.shadow / 100;
+    return [
+      // نجوم مدرستي
+      ['--bg', t.bg], ['--header-bg', t.header], ['--surface', t.surface], ['--surface2', t.surface2], ['--border-color', t.border],
+      ['--text', t.text], ['--text-muted', t.muted], ['--header-text', t.headerText], ['--accent', t.accent], ['--accent2', t.accent2],
+      ['--on-accent', t.onAccent], ['--ghost-bg', t.ghost], ['--ghost-text', t.ghostText], ['--chip-bg', t.chip], ['--chip-text', t.chipText],
+      ['--present', t.present], ['--absent', t.absent], ['--late', t.late], ['--part', t.part], ['--info', t.info],
+      ['--radius', t.radius + 'px'], ['--border-width', t.borderWidth + 'px'], ['--shadow-strength', sh], ['--font-scale', t.fontScale / 100],
+      ['--shadow', `0 4px 18px rgba(0,0,0,${t.base === 'dark' ? sh : sh * .6})`],
+      // لوحة الإدارة
+      ['--muted', t.muted], ['--border', t.border], ['--ok', t.present], ['--bad', t.absent], ['--warn', t.late], ['--star', t.accent]
+    ].map(([k, v]) => `${k}:${v}`).join(';');
+  }
+  function find(id) { return THEMES.find(t => t.id === id) || THEMES.find(t => t.id === DEFAULT) || THEMES[0]; }
+  function saved() {
+    try {
+      const v = localStorage.getItem(KEY); if (v) return v;
+      const old = localStorage.getItem('theme') || localStorage.getItem('nojoomDashTheme');   // الإعداد القديم (فاتح/غامق)
+      if (old === 'dark') return 'navy';
+    } catch (e) {}
+    return DEFAULT;
+  }
+  function apply(id, persist) {
+    const t = find(id);
+    let st = document.getElementById('njThemeVars');
+    if (!st) { st = document.createElement('style'); st.id = 'njThemeVars'; (document.head || document.documentElement).appendChild(st); }
+    st.textContent = `html body, html body.light-mode, html body.light { ${cssVars(t)} }`;
+    const b = document.body;
+    if (b) { const lc = lightCls(); b.classList.toggle(lc, t.base === 'light'); b.dataset.theme = t.id; }
+    try { const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = t.header; } catch (e) {}
+    if (persist) { try { localStorage.setItem(KEY, t.id); localStorage.setItem('theme', t.base); localStorage.setItem('nojoomDashTheme', t.base); } catch (e) {} }
+    const btn = document.getElementById('theme-btn') || document.getElementById('dashThemeBtn'); if (btn) btn.title = 'المظهر: ' + t.name;
+    return t;
+  }
+  function swatch(t) { return `<span class="njt-sw" style="background:${t.bg};border-color:${t.border}"><i style="background:${t.header};border-bottom:2px solid ${t.accent}"></i><b style="background:${t.surface}"><u style="background:${t.accent}"></u><u style="background:${t.present}"></u><u style="background:${t.absent}"></u></b></span>`; }
+  function menu(anchor) {
+    const old = document.getElementById('njThemeMenu'); if (old) { old.remove(); return; }
+    const cur = saved(), m = document.createElement('div'); m.id = 'njThemeMenu';
+    m.innerHTML = `<div class="njt-h">🎨 المظهر</div>` + THEMES.map(t => `<button class="njt-i ${t.id === find(cur).id ? 'on' : ''}" data-id="${t.id}">${swatch(t)}<span class="njt-n">${t.name}<small>${t.base === 'dark' ? '🌙 غامق' : '☀️ فاتح'}</small></span><span class="njt-ck">${t.id === find(cur).id ? '✓' : ''}</span></button>`).join('');
+    document.body.appendChild(m);
+    const r = (anchor || document.body).getBoundingClientRect();
+    m.style.top = Math.min(window.innerHeight - m.offsetHeight - 8, r.bottom + 6) + 'px';
+    m.style.left = Math.max(8, Math.min(window.innerWidth - m.offsetWidth - 8, r.left)) + 'px';
+    m.addEventListener('click', e => { const b = e.target.closest('.njt-i'); if (!b) return; apply(b.dataset.id, true); m.remove(); });
+    setTimeout(() => document.addEventListener('click', function off(e) { if (!m.contains(e.target) && e.target !== anchor) { m.remove(); document.removeEventListener('click', off); } }), 0);
+  }
+  function cycle() { const i = THEMES.findIndex(t => t.id === find(saved()).id); return apply(THEMES[(i + 1) % THEMES.length].id, true); }
+
+  const css = document.createElement('style');
+  css.textContent = `
+#njThemeMenu{position:fixed;z-index:100000;min-width:230px;background:var(--surface,#fff);color:var(--text,#222);border:1px solid var(--border-color,var(--border,#ccc));border-radius:14px;padding:6px;box-shadow:0 14px 40px rgba(0,0,0,.3);font-family:inherit;direction:rtl}
+#njThemeMenu .njt-h{font-weight:800;font-size:12.5px;color:var(--text-muted,var(--muted,#666));padding:4px 8px 6px}
+#njThemeMenu .njt-i{display:flex;align-items:center;gap:10px;width:100%;border:0;background:transparent;color:inherit;font:inherit;padding:7px 8px;border-radius:10px;cursor:pointer;text-align:right}
+#njThemeMenu .njt-i:hover{background:color-mix(in srgb,var(--text,#000) 7%,transparent)}
+#njThemeMenu .njt-i.on{background:color-mix(in srgb,var(--accent,#c90) 14%,transparent)}
+#njThemeMenu .njt-n{flex:1;font-weight:800;font-size:13.5px;line-height:1.3}
+#njThemeMenu .njt-n small{display:block;font-weight:500;font-size:11px;color:var(--text-muted,var(--muted,#777))}
+#njThemeMenu .njt-ck{color:var(--accent,#c90);font-weight:900;width:14px}
+.njt-sw{width:46px;height:32px;border-radius:7px;border:1px solid;overflow:hidden;display:grid;grid-template-rows:9px 1fr;flex-shrink:0}
+.njt-sw i{display:block}.njt-sw b{margin:4px;border-radius:3px;display:flex;gap:2px;align-items:center;justify-content:center}
+.njt-sw u{width:6px;height:6px;border-radius:50%;display:block}`;
+  (document.head || document.documentElement).appendChild(css);
+
+  window.NJ_THEMES = THEMES;
+  window.njThemeApply = apply;
+  window.njThemeMenu = menu;
+  window.njThemeCycle = cycle;
+  // تطبيق مبكر (قبل رسم الصفحة) ثم بعد تحميلها لضبط صنف الوضع الفاتح
+  apply(saved(), false);
+  document.addEventListener('DOMContentLoaded', () => apply(saved(), false));
+})();
+
+</script>
 
 <div id="lic-overlay">
   <div class="lic-box">
@@ -1565,7 +1668,7 @@ body.light-mode [style*="color:#ff7a7a"], body.light-mode [style*="color:#ff6b6b
         <!-- زرّا الحالة القديمان: مخفيان، يُستخدمان داخلياً لمعرفة حالة كل ربط -->
         <button onclick="onLinkJsonBtnClick()" id="btnLinkJson" class="btn btn-ghost btn-sm" style="display:none">🔗</button>
         <button onclick="onRosterBtnClick()" id="btnRoster" class="btn btn-ghost btn-sm" style="display:none">👥</button>
-        <button onclick="toggleTheme()" class="btn btn-ghost btn-sm" id="theme-btn">🌓</button>
+        <button onclick="njThemeMenu(this)" class="btn btn-ghost btn-sm" id="theme-btn" title="المظهر">🎨</button>
         <button onclick="startTour()" id="btnTour" class="btn btn-ghost btn-sm" title="جولة في هذا التبويب">❓</button>
         <button onclick="showAboutModal()" class="btn btn-ghost btn-sm" title="حول البرنامج">ℹ️</button>
     </div>
@@ -2041,9 +2144,9 @@ function load() {
 /* 02-core.js — الأساسيات: الثيم، تاريخ الحصة، بيانات المادة/المعلم، اللغة، التنقل بين الصفحات، النوافذ، التنبيهات، قائمة الملف */
 
 // ===== Theme =====
-function toggleTheme() {
+function toggleTheme() {   // الثيم التالي (الاختيار الكامل من قائمة زر 🎨)
+  if (typeof njThemeCycle === 'function') return njThemeCycle();
   document.body.classList.toggle('light-mode');
-  localStorage.setItem('theme', document.body.classList.contains('light-mode') ? 'light' : 'dark');
 }
 
 // ===== Session Date =====
@@ -2751,6 +2854,9 @@ function showFileMenu(){
     <div class="modal-actions" style="flex-direction:column;gap:10px">
       <button class="btn btn-success" style="width:100%;justify-content:flex-start;gap:10px" onclick="closeModalForce();exportToExcel()">
         📤 تنزيل نسخة احتياطية<br><span style="font-size:11px;font-weight:400;opacity:.8">نسخة JSON أو جداول CSV — لا تغيّر شيئاً في بياناتك</span>
+      </button>
+      <button class="btn btn-ghost" style="width:100%;justify-content:flex-start;gap:10px" onclick="closeModalForce();njBackupsMenu()">
+        🗂️ النسخ الاحتياطية التلقائية<br><span style="font-size:11px;font-weight:400;opacity:.8">نسخ تُحفظ تلقائياً بجانب ملفك — استرجع أي نسخة سابقة</span>
       </button>
       <button class="btn btn-import" style="width:100%;justify-content:flex-start;gap:10px" onclick="closeModalForce();mergeOldPick()">
         📥 دمج بيانات قديمة<br><span style="font-size:11px;font-weight:400;opacity:.8">يضيف بيانات ملف سابق إلى بياناتك الحالية — لا يحذف شيئاً</span>
@@ -11718,9 +11824,34 @@ async function writeStateToHandle(){
       setLinkJsonStatus('⚠️ يحتاج إعادة الربط لتفعيل الحفظ التلقائي');
       return false;
     }
+    if (ljConflictOpen) return false;                       // 🛡️ بانتظار قرار المعلم في تعارض
+    const fNow = await linkedJsonHandle.getFile();
+    // 🛡️ (1) هل تغيّر الملف على القرص من جهاز آخر منذ آخر قراءة/كتابة من هنا؟
+    if (ljKnown && fNow.lastModified !== ljKnown.mod) {
+      const diskText = await fNow.text(); let disk = null; try { disk = JSON.parse(diskText); } catch (e) {}
+      const dm = disk && disk._saveMeta;
+      const dc = disk && Array.isArray(disk.classes) ? njCounts(disk) : null;
+      const same = (dm && ljKnown.rev && dm.rev === ljKnown.rev && dm.deviceId === ljKnown.deviceId)
+        || (dm && dm.deviceId === njDevice().id && dm.rev <= (ljKnown.rev || 0))                           // نسختنا نفسها أعاد OneDrive كتابتها
+        || (!dm && dc && ljKnown.counts && JSON.stringify(dc) === JSON.stringify(ljKnown.counts));        // ملف قديم بلا ختم ولم يتغيّر محتواه
+      if (disk && Array.isArray(disk.classes) && !same) { njConflict(disk, diskText); return false; }
+      ljKnown.mod = fNow.lastModified;
+    } else if (!ljKnown && fNow.size > 2) {
+      try { const d0 = JSON.parse(await fNow.text()); ljKnown = njMetaOf(d0, fNow); } catch (e) {}
+    }
+    const data = buildBackupData(), cnt = njCounts(data);
+    // 🛡️ (3) حارس النقص: نقص كبير مفاجئ بدون حذف مقصود ⇒ اسأل قبل الحفظ
+    if (ljKnown && ljKnown.counts && njShrinks(ljKnown.counts, cnt) && Date.now() - (window._njDelAt || 0) > 180000 && !window._njShrinkOk) { njShrinkAsk(ljKnown.counts, cnt); return false; }
+    window._njShrinkOk = false;
+    const dev = njDevice();
+    data._saveMeta = { rev: ((ljKnown && ljKnown.rev) || 0) + 1, deviceId: dev.id, device: dev.name, savedAt: new Date().toISOString(), counts: cnt };
+    // 🛡️ (5) نسخة احتياطية من محتوى الملف الحالي قبل الكتابة فوقه (كل 10 دقائق على الأكثر)
+    try { await njAutoBackup(fNow); } catch (e) { console.warn('backup', e); }
     const writable = await linkedJsonHandle.createWritable();
-    await writable.write(JSON.stringify(buildBackupData(), null, 2));
+    await writable.write(JSON.stringify(data, null, 2));
     await writable.close();
+    const fAfter = await linkedJsonHandle.getFile();
+    ljKnown = { rev: data._saveMeta.rev, deviceId: dev.id, device: dev.name, savedAt: data._saveMeta.savedAt, mod: fAfter.lastModified, counts: cnt };
     ljRecordAction('write');
     setLinkJsonStatus('🔗 ' + linkedJsonFileName + ljLastActionText());
     return true;
@@ -11742,7 +11873,182 @@ async function readHandleText(handle){
   const file = await handle.getFile();
   const text = await file.text();
   ljRecordAction('read');
+  try { const d = JSON.parse(text); if (d && Array.isArray(d.classes)) { ljKnown = njMetaOf(d, file); setTimeout(() => njOpenNotice(d._saveMeta), 1200); } } catch (e) {}
   return text;
+}
+
+/* =====================================================================
+   🛡️ حماية ملف المعلم من النسخ القديمة (OneDrive غير متزامن) — 02/12
+   (1) ختم الجهاز ووقت الحفظ ورقم المراجعة داخل الملف  _saveMeta
+   (3) حارس النقص + كشف تغيّر الملف من جهاز آخر قبل الكتابة
+   (5) نسخ احتياطية تلقائية في مجلد nojoom_backup بجانب الملف
+   ===================================================================== */
+let ljKnown = null;          // آخر نسخة قرأناها/كتبناها: {rev, deviceId, device, savedAt, mod, counts}
+let ljConflictOpen = false;
+function njDevice() {
+  let id = ''; try { id = localStorage.getItem('njDeviceId') || ''; if (!id) { id = Math.random().toString(36).slice(2, 8); localStorage.setItem('njDeviceId', id); } } catch (e) { id = 'x'; }
+  const ua = navigator.userAgent || '';
+  const os = /Windows/.test(ua) ? 'Windows' : /CrOS/.test(ua) ? 'ChromeOS' : /Mac/.test(ua) ? 'Mac' : /Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iOS' : /Linux/.test(ua) ? 'Linux' : 'Device';
+  const br = /Edg\//.test(ua) ? 'Edge' : /Chrome\//.test(ua) ? 'Chrome' : /Firefox/.test(ua) ? 'Firefox' : /Safari/.test(ua) ? 'Safari' : '';
+  let nm = ''; try { nm = localStorage.getItem('njDeviceName') || ''; } catch (e) {}
+  return { id, name: nm || (os + (br ? ' · ' + br : '') + ' #' + id.slice(0, 3)) };
+}
+function njCounts(d) {
+  const n = x => Array.isArray(x) ? x.length : x && typeof x === 'object' ? Object.keys(x).length : 0;
+  let students = 0, notes = 0, log = 0, sessions = 0;
+  (d.classes || []).forEach(c => { sessions += n(c._savedDates); (c.students || []).forEach(s => { students++; notes += n(s.behaviorNotes); log += n(s.pointsLog); }); });
+  return { students, notes, log, sessions, assess: n(d.assessments) };
+}
+function njMetaOf(d, file) { const m = d._saveMeta || {}; return { rev: m.rev || 0, deviceId: m.deviceId || '', device: m.device || '', savedAt: m.savedAt || d.exportDate || '', mod: file ? file.lastModified : 0, counts: njCounts(d) }; }
+function njShrinks(o, c) {
+  const drop = (a, b, min, pct) => a - b >= min && (a - b) / Math.max(1, a) >= pct;
+  return drop(o.notes, c.notes, 3, .15) || drop(o.log, c.log, 10, .15) || drop(o.sessions, c.sessions, 2, .15) || drop(o.students, c.students, 5, .2) || drop(o.assess, c.assess, 2, .3);
+}
+// الحذف المقصود (بعد تأكيد المستخدم) لا يُعدّ نقصاً مريباً
+(function () { const oc = window.confirm.bind(window); window.confirm = function (m) { const r = oc(m); if (r && /حذف|إزالة|إلغاء|أرشف|مسح|تصفير|نقل/.test(String(m || ''))) window._njDelAt = Date.now(); return r; }; })();
+function njAgoAr(iso) {
+  if (!iso) return 'وقت غير معروف'; const d = new Date(iso), s = Math.round((Date.now() - d) / 1000);
+  const t = d.toLocaleString('ar', { weekday: 'long', hour: '2-digit', minute: '2-digit' });
+  if (s < 90) return 'قبل لحظات'; if (s < 3600) return 'قبل ' + Math.round(s / 60) + ' دقيقة';
+  if (s < 86400) return 'قبل ' + Math.round(s / 3600) + ' ساعة (' + t + ')'; return 'قبل ' + Math.round(s / 86400) + ' يوم (' + t + ')';
+}
+const njCntRows = (a, b, la, lb) => `<table class="njg-t"><tr><th></th><th>${la}</th><th>${lb}</th></tr>${[['sessions', 'حصص محفوظة'], ['notes', 'ملاحظات'], ['log', 'سجلات نقاط'], ['assess', 'تقييمات'], ['students', 'طلاب']].map(([k, n]) => `<tr><td>${n}</td><td class="${a[k] > b[k] ? 'more' : ''}">${a[k]}</td><td class="${b[k] > a[k] ? 'more' : ''}">${b[k]}</td></tr>`).join('')}</table>`;
+const njScore = c => c.sessions * 50 + c.notes * 5 + c.log + c.assess * 20;
+
+// عند الفتح: من أين جاء آخر حفظ؟
+let _njNoticeShown = '';
+function njOpenNotice(m) {
+  if (!m || !m.savedAt || _njNoticeShown === m.savedAt + m.rev) return; _njNoticeShown = m.savedAt + m.rev;
+  const me = njDevice(); if (m.deviceId === me.id) return;
+  const old = document.getElementById('njOpenBar'); if (old) old.remove();
+  const bar = document.createElement('div'); bar.id = 'njOpenBar';
+  bar.innerHTML = `<span>📄 آخر حفظ لملفك كان من <b>جهاز آخر</b> (${m.device || 'غير معروف'}) — <b>${njAgoAr(m.savedAt)}</b>.<br><small>إذا عملت بعد هذا الوقت على جهاز آخر ولا تظهر بياناتك الأخيرة، فـ OneDrive لم يكمل المزامنة بعد: انتظر علامة ✅ ثم اضغط «🔄 إعادة القراءة».</small></span>
+    <button class="btn btn-primary btn-sm" onclick="njReread()">🔄 إعادة القراءة</button><button class="btn btn-ghost btn-sm" onclick="this.parentNode.remove()">حسناً</button>`;
+  const c = document.querySelector('.container') || document.body; c.insertBefore(bar, c.firstChild);
+}
+async function njReread() {
+  if (!linkedJsonHandle) return;
+  try { const t = await readHandleText(linkedJsonHandle); const d = JSON.parse(t); if (d && d.classes) { importFromJSON(t); toast('تمت إعادة قراءة ملفك ✅', '🔄'); } document.getElementById('njOpenBar')?.remove(); }
+  catch (e) { toast('تعذّرت القراءة: ' + e.message, '⚠️'); }
+}
+
+// تعارض: الملف تغيّر من جهاز آخر بعد فتحه هنا
+function njConflict(disk, diskText) {
+  ljConflictOpen = true; window._njConflict = { disk, diskText };
+  setLinkJsonStatus('⚠️ تعارض: ملفك تغيّر من جهاز آخر — الحفظ متوقف حتى تختار');
+  const mine = njCounts(buildBackupData()), theirs = njCounts(disk), m = disk._saveMeta || {};
+  const recFile = njScore(theirs) >= njScore(mine);
+  openModal(`<div class="modal-title">⚠️ ملفك تغيّر من جهاز آخر</div>
+    <div style="font-size:13px;line-height:1.9">بعد أن فتحت البرنامج هنا، وصلت إلى ملفك نسخة أحدث حُفظت من <b>${m.device || 'جهاز آخر'}</b> ${m.savedAt ? '— ' + njAgoAr(m.savedAt) : ''}.<br>أُوقف الحفظ التلقائي حتى لا تُمحى بيانات أيٍّ من الجهازين. اختر النسخة التي تعتمدها — <b>النسخة الأخرى تُحفظ احتياطياً</b> في مجلد <code>nojoom_backup</code> ويمكن استرجاعها.</div>
+    ${njCntRows(theirs, mine, '📄 الملف (الجهاز الآخر)', '💻 هذا الجهاز')}
+    <div class="modal-actions" style="flex-direction:column;gap:8px">
+      <button class="btn ${recFile ? 'btn-primary' : 'btn-ghost'}" style="width:100%" onclick="njResolve('file')">📥 اعتماد نسخة الملف${recFile ? ' (مقترح — فيها بيانات أكثر)' : ''}</button>
+      <button class="btn ${recFile ? 'btn-ghost' : 'btn-primary'}" style="width:100%" onclick="njResolve('mine')">💾 اعتماد نسخة هذا الجهاز${recFile ? '' : ' (مقترح — فيها بيانات أكثر)'}</button>
+      <button class="btn btn-ghost" style="width:100%" onclick="closeModalForce()">لاحقاً (يبقى الحفظ متوقفاً)</button>
+    </div>`);
+}
+async function njResolve(which) {
+  const c = window._njConflict; if (!c) return;
+  try {
+    if (which === 'file') {
+      await njBackupWrite(JSON.stringify(buildBackupData(), null, 2), 'هذا-الجهاز-قبل-الاستبدال');
+      importFromJSON(c.diskText);
+      const f = await linkedJsonHandle.getFile(); ljKnown = njMetaOf(c.disk, f);
+      toast('اعتُمدت نسخة الملف — ونسخة هذا الجهاز محفوظة احتياطياً', '📥');
+    } else {
+      await njBackupWrite(c.diskText, 'نسخة-الملف-قبل-الاستبدال');
+      const f = await linkedJsonHandle.getFile(); ljKnown = njMetaOf(c.disk, f); window._njShrinkOk = true;
+    }
+  } catch (e) { toast('تعذّر: ' + e.message, '⚠️'); return; }
+  ljConflictOpen = false; window._njConflict = null; closeModalForce();
+  if (which === 'mine') { const ok = await writeStateToHandle(); if (ok) toast('اعتُمدت نسخة هذا الجهاز — ونسخة الملف السابقة محفوظة احتياطياً', '💾'); }
+  else setLinkJsonStatus('🔗 ' + linkedJsonFileName);
+}
+function njShrinkAsk(o, c) {
+  if (document.getElementById('njShrinkDlg')) return;
+  setLinkJsonStatus('⚠️ الحفظ متوقف: البيانات أقل بكثير من الملف');
+  openModal(`<div id="njShrinkDlg" class="modal-title">🛡️ تنبيه قبل الحفظ</div>
+    <div style="font-size:13px;line-height:1.9">البيانات على هذا الجهاز <b>أقل بكثير</b> مما في ملفك، دون حذف مقصود. قد تكون فتحت البرنامج من نسخة قديمة لم تتزامن.</div>
+    ${njCntRows(o, c, '📄 الملف', '💻 هذا الجهاز')}
+    <div class="modal-actions" style="flex-direction:column;gap:8px">
+      <button class="btn btn-primary" style="width:100%" onclick="closeModalForce();njReread()">📥 إعادة قراءة الملف (مقترح)</button>
+      <button class="btn btn-ghost" style="width:100%" onclick="window._njShrinkOk=true;closeModalForce();writeStateToHandle()">💾 الحفظ رغم ذلك (تُحفظ نسخة احتياطية من الملف أولاً)</button>
+      <button class="btn btn-ghost" style="width:100%" onclick="closeModalForce()">لاحقاً</button>
+    </div>`);
+}
+
+/* ---------- (5) النسخ الاحتياطية ---------- */
+let _njBakDir = null;
+async function njBackupDir() {
+  if (_njBakDir) return _njBakDir;
+  if (typeof FL === 'undefined' || !linkedJsonHandle) return null;
+  try {
+    for (const x of await FL.listJson(false, 3)) {
+      if (x.name !== linkedJsonHandle.name || !x.dir) continue;
+      if (await x.handle.isSameEntry(linkedJsonHandle)) { _njBakDir = await x.dir.getDirectoryHandle('nojoom_backup', { create: true }); return _njBakDir; }
+    }
+  } catch (e) { console.warn('backup dir', e); }
+  return null;
+}
+const njStamp = d => { const p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}`; };
+async function njBackupWrite(text, tag) {
+  if (!text || text.length < 3) return false;
+  const base = (linkedJsonHandle ? linkedJsonHandle.name : 'nojoom_data.json').replace(/\.json$/i, '');
+  const name = `${base}__${njStamp(new Date())}${tag ? '__' + tag : ''}.json`;
+  const dir = await njBackupDir();
+  if (dir) {
+    const h = await dir.getFileHandle(name, { create: true }), w = await h.createWritable(); await w.write(text); await w.close();
+    await njPrune(dir, base); return true;
+  }
+  // لا مجلد (ملف مختار مباشرة): نسخ داخل المتصفح (آخر 8)
+  const db = await njBakDB(); const list = (await njIdb(db, 'get', 'list')) || [];
+  list.unshift({ name, at: Date.now(), text }); await njIdb(db, 'put', 'list', list.slice(0, 8)); return true;
+}
+async function njAutoBackup(file) {
+  let last = 0; try { last = +localStorage.getItem('njBakAt_' + linkedJsonHandle.name) || 0; } catch (e) {}
+  if (Date.now() - last < 10 * 60 * 1000 || !file || file.size < 3) return;
+  if (await njBackupWrite(await file.text(), '')) try { localStorage.setItem('njBakAt_' + linkedJsonHandle.name, Date.now()); } catch (e) {}
+}
+async function njPrune(dir, base) {   // آخر 12 نسخة + نسخة لكل يوم لمدة 14 يوماً
+  const all = [];
+  for await (const [n, h] of dir.entries()) if (h.kind === 'file' && n.startsWith(base + '__')) all.push(n);
+  all.sort().reverse();
+  const keep = new Set(all.slice(0, 12)), days = new Set(), cut = njStamp(new Date(Date.now() - 14 * 864e5)).slice(0, 10);
+  all.forEach(n => { const d = n.slice(base.length + 2, base.length + 12); if (d >= cut && !days.has(d)) { days.add(d); keep.add(n); } });
+  for (const n of all) if (!keep.has(n)) { try { await dir.removeEntry(n); } catch (e) {} }
+}
+function njBakDB() { return new Promise((res, rej) => { const r = indexedDB.open('nj_backups', 1); r.onupgradeneeded = () => r.result.createObjectStore('b'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
+function njIdb(db, op, k, v) { return new Promise(res => { const tx = db.transaction('b', op === 'get' ? 'readonly' : 'readwrite'), st = tx.objectStore('b'); const q = op === 'get' ? st.get(k) : st.put(v, k); q.onsuccess = () => res(q.result); q.onerror = () => res(null); }); }
+async function njListBackups() {
+  const out = [], dir = await njBackupDir();
+  if (dir) { for await (const [n, h] of dir.entries()) if (h.kind === 'file' && /\.json$/i.test(n)) out.push({ name: n, h }); }
+  else { const db = await njBakDB(); ((await njIdb(db, 'get', 'list')) || []).forEach(b => out.push({ name: b.name, text: b.text })); }
+  return out.sort((a, b) => b.name.localeCompare(a.name));
+}
+async function njBackupsMenu() {
+  if (!linkedJsonHandle) return toast('اربط ملفك أولاً', '⚠️');
+  openModal('<div class="modal-title">🗂️ النسخ الاحتياطية التلقائية</div><div style="text-align:center;padding:14px">⏳ جاري القراءة…</div>');
+  const L = await njListBackups(); window._njBakList = L;
+  const rows = await Promise.all(L.slice(0, 30).map(async (b, i) => {
+    let d = null; try { d = JSON.parse(b.text || await (await b.h.getFile()).text()); } catch (e) {}
+    const c = d ? njCounts(d) : null, m = (d && d._saveMeta) || {}, when = (b.name.match(/__(\d{4}-\d\d-\d\d)_(\d\d)(\d\d)/) || []);
+    const tag = (b.name.split('__')[2] || '').replace(/\.json$/, '').replace(/-/g, ' ');
+    return `<div class="njb-r"><div><b>${when[1] || ''} ${when[2] ? when[2] + ':' + when[3] : ''}</b>${tag ? ` <small class="njb-tag">${tag}</small>` : ''}<br><small>${m.device ? m.device + ' · ' : ''}${c ? `${c.sessions} حصة · ${c.notes} ملاحظة · ${c.log} سجل نقاط` : 'ملف غير مقروء'}</small></div>
+      <span><button class="btn btn-ghost btn-sm" onclick="njBakDownload(${i})" title="تنزيل">⬇️</button> ${c ? `<button class="btn btn-ghost btn-sm" onclick="njBakRestore(${i})">↩️ استرجاع</button>` : ''}</span></div>`;
+  }));
+  openModal(`<div class="modal-title">🗂️ النسخ الاحتياطية التلقائية</div>
+    <div style="font-size:12px;color:var(--text-muted);line-height:1.8;margin-bottom:8px">تُحفظ تلقائياً في مجلد <code>nojoom_backup</code> بجانب ملفك (كل 10 دقائق عمل على الأكثر، آخر 12 نسخة + نسخة لكل يوم لمدة أسبوعين). الاسترجاع يحفظ نسختك الحالية احتياطياً أولاً.</div>
+    <div class="njb-list">${rows.join('') || '<div style="text-align:center;color:var(--text-muted);padding:10px">لا توجد نسخ بعد — تُنشأ تلقائياً أثناء العمل</div>'}</div>
+    <div class="modal-actions"><button class="btn btn-ghost" onclick="closeModalForce()">إغلاق</button></div>`);
+}
+async function njBakText(i) { const b = window._njBakList[i]; return b.text || await (await b.h.getFile()).text(); }
+async function njBakDownload(i) { const t = await njBakText(i), a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([t], { type: 'application/json' })); a.download = window._njBakList[i].name; a.click(); }
+async function njBakRestore(i) {
+  if (!confirm('استرجاع هذه النسخة؟\nستُحفظ نسختك الحالية احتياطياً أولاً، ويمكنك الرجوع إليها.')) return;
+  const t = await njBakText(i);
+  await njBackupWrite(JSON.stringify(buildBackupData(), null, 2), 'قبل-الاسترجاع');
+  importFromJSON(t); window._njShrinkOk = true; window._njDelAt = Date.now();
+  closeModalForce(); await writeStateToHandle(); toast('تم الاسترجاع ✅', '↩️');
 }
 
 async function pickAndLinkJson(mode, givenHandle, opts){
@@ -13054,7 +13360,7 @@ const FL = (() => {
   /* ---------- البحث داخل المجلدات ---------- */
   async function walk(dir, depth, prefix, cb) {
     for await (const [name, h] of dir.entries()) {
-      if (h.kind === 'directory') { if (depth > 0) await walk(h, depth - 1, prefix + name + '/', cb); }
+      if (h.kind === 'directory') { if (depth > 0 && !/^nojoom_backup/i.test(name)) await walk(h, depth - 1, prefix + name + '/', cb); }   // تخطّي مجلد النسخ الاحتياطية
       else await cb(name, h, prefix, dir);
     }
   }
@@ -15325,7 +15631,7 @@ load();
 // رسم ترويسة المدرسة من البيانات المحفوظة
 (function() { const _si = state.schoolInfo || {}; renderSchoolInfoBar(_si.subject||'', _si.teacher||'', _si.schoolName||''); })();
 if (!state.assessments) state.assessments = [];
-if (localStorage.getItem('theme') === 'light') document.body.classList.add('light-mode');
+// الثيم يُطبَّق من nojoom/shared/themes.js
 setTodayDate();
 renderClassTabs();
 renderStudentList();
