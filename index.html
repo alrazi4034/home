@@ -362,7 +362,27 @@
     display:none !important;
   }
 
-  </style>
+  
+/* ===== صفحة الربط: منطقة الإفلات + قائمة الملفات ===== */
+.pl-drop{border:2.5px dashed #e0a82e;border-radius:14px;padding:14px 10px;text-align:center;background:#fffbeb;color:#8a5a00;margin:8px 0 12px;font-size:13px;line-height:1.7;transition:.15s}
+.pl-drop.on{background:#fef3c7;border-color:#b7791f;transform:scale(1.01)}
+.pl-drop b{font-size:15px}
+#plDropMsg{font-size:12.5px;font-weight:700;margin-top:4px}
+.pl-files{border:1px solid #e2d9cc;border-radius:12px;padding:6px 10px;margin:8px 0}
+.pl-ft{font-weight:800;margin:2px 0 6px}.pl-ft span{font-weight:500;font-size:11.5px;color:#888;margin-inline-start:6px}
+.pl-f{position:relative;display:flex;align-items:flex-start;gap:8px;padding:7px 6px;border-top:1px dashed #eadfce;cursor:help}
+.pl-f:first-of-type{border-top:0}
+.pl-f:hover{background:#fdf8ef;border-radius:8px}
+.pl-fi{font-size:15px;line-height:1.5}
+.pl-fb{flex:1;min-width:0;font-size:13px}
+.pl-fn{font:600 11.5px/1.4 Consolas,monospace;color:#6b5a3e;background:#f6efe3;border-radius:6px;padding:1px 6px;margin-inline-start:4px;white-space:nowrap}
+.pl-f.no .pl-fn{color:#999;background:#f3f3f3}
+.pl-fp{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:11.5px;color:#555;margin-top:3px}
+.pl-fp .w{color:#8a4f00}
+.pl-fh{font-size:11.5px;color:#b45309;margin-top:2px}
+.pl-q{color:#b7791f;font-size:14px;line-height:1.5}
+.pl-f[data-tip]:hover::after{content:attr(data-tip);position:absolute;z-index:5;top:100%;right:28px;left:8px;background:#2b2f37;color:#fff;font-size:12px;line-height:1.75;padding:8px 11px;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.25);pointer-events:none}
+</style>
 <body>
 
 <div id="roleGateOverlay">
@@ -1105,6 +1125,7 @@ const MRS = (() => {
       if ([a04ok, declOk, a07ok].filter(Boolean).length + 1 < 2 && !noteEv('A08')) na.A08 = true;
       if (!a07ok && !noteEv('A03')) na.A03 = true;
       if (!enoughWeeks && !noteEv('A05')) na.A05 = true;
+      Object.keys(na).forEach(c => delete na[c]);   // قرار المدرسة: كل بند بلا تسجيل ⇐ «لا يظهر» افتراضياً للجميع
       CODES.forEach(c => { if (auto[c] !== 'never') delete na[c]; });   // ما ثبت بالاستنتاج يُقيَّم دائماً
       // A03 المهارات الأساسية: اقتراح فقط عند تدنٍّ شديد ومستمر — يحتاج تأكيد المعلم
       const needsConfirm = {};
@@ -1306,7 +1327,9 @@ async function portalFolders(interactive) {
   const { central, teachers } = await plCentralTeachers(false);
   _plTeachers = teachers;
   const linkedCentral = await plAutoLinkCentral(central);
-  if (plRole() === 'admin') await plAutoLinkCompanions(await plWalkFiles(3));
+  const _walk = await plWalkFiles(3);
+  if (plRole() === 'admin') await plAutoLinkCompanions(_walk);
+  const today = plFindToday(central, _walk);
   _plFiles = await FL.scanTeacherFiles(teachers, false);
   let me = await FL.me();
   const admin = plRole() === 'admin';
@@ -1327,7 +1350,7 @@ async function portalFolders(interactive) {
     <div style="font-size:12.5px;color:var(--ink-soft,#666);margin-bottom:10px">${admin
       ? 'اربط مجلد <b>«بيانات المدرسة»</b> والمجلد الذي يضم <b>مجلدات المعلمين</b> (أو المجلد الأب الذي يضمهما). الربط مرة واحدة ويُستخدم في نجوم مدرستي ولوحة التحكم وبرنامج الغياب.'
       : 'اربط مجلد <b>«بيانات المدرسة»</b> و<b>مجلدك</b> (يمكن أكثر من مجلد). بعدها يفتح «نجوم مدرستي» جاهزاً بملفك دون أي إعداد.'}</div>
-    ${admin ? '' : plChecklist(central, st, tf)}
+    ${plDropZoneHTML()}
     ${st.map((x, i) => `<div style="display:flex;align-items:center;gap:8px;border:1px solid #ddd;border-radius:10px;padding:6px 10px;margin-bottom:6px">📁 <b style="flex:1">${plEsc(x.name)}</b>${x.ok ? '✅' : '🔒'}<button class="btn" style="padding:2px 10px" onclick="FL.remove(${i}).then(()=>portalFolders())">✖</button></div>`).join('')}
     ${cfile ? `<div style="display:flex;align-items:center;gap:8px;border:1px solid #ddd;border-radius:10px;padding:6px 10px;margin-bottom:6px">📗 <b style="flex:1">${plEsc(cfile.name)}</b> <span style="font-size:12px;color:#777">ملف مختار مباشرة</span><button class="btn" style="padding:2px 10px" onclick="FL.setCentralFile(null).then(()=>portalFolders())">✖</button></div>` : ''}
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 12px">
@@ -1337,7 +1360,7 @@ async function portalFolders(interactive) {
       ${admin ? '' : '<button class="btn" onclick="plPickMyFile()" title="ملف نجوم مدرستي الخاص بك (JSON)">📄 اختيار ملفي</button>'}
       <button class="btn" onclick="plGuide(true)">❔ كيف أجهّز المجلدات؟</button>
     </div>
-    ${plStatusHTML(admin, central, linkedCentral, tf, me)}
+    ${plFilesHTML(admin, central, linkedCentral, tf, me, today)}
     ${autoMsg ? `<div style="margin-top:8px;background:#ecfdf5;border:1px solid #86efac;border-radius:8px;padding:6px 10px">${autoMsg}</div>` : ''}
     ${teachers.length ? `<div style="margin-top:10px">👤 من أنا؟ ${admin ? '<span style="font-size:12px;color:#777">(اختياري — إذا كنت تستخدم نجوم مدرستي كمعلم)</span>' : ask ? '<span style="font-size:12px;color:#b7791f">اختر اسمك</span>' : ''}<br>
       <select id="plMe" style="width:100%;padding:8px;border-radius:8px;margin-top:4px"><option value="">— اختر اسمك —</option>
@@ -1349,6 +1372,82 @@ async function portalFolders(interactive) {
       <button class="btn" onclick="plUnlinkAll()" title="إلغاء كل الروابط على هذا الجهاز">🗑️ فك الربط</button>
       <button class="btn" onclick="document.getElementById('plModal').remove()">إغلاق</button>
     </div>`);
+  plBindDrop();
+}
+/* ===== ملفات الربط: الحالة + البرامج التي تقرأ/تكتب + شرح عند تمرير الماوس ===== */
+const PL_FILES = {
+  central:   { icon: '📗', label: 'بيانات المدرسة', ex: '….xlsx', r: ['البوابة', 'نجوم مدرستي', 'لوحة الإدارة', 'برنامج الحضور', 'الجلوس', 'واتساب', 'مرصاد'], w: ['البوابة (الإدارة)'],
+               tip: 'الملف المركزي للمدرسة: الطلاب والصفوف والمعلمون وجدول الحصص والفصول الدراسية. كل البرامج تأخذ منه قوائم الطلاب، ولا يعدّله إلا البوابة (الإدارة). بدونه لا يعرف أي برنامج طلابك.' },
+  mine:      { icon: '⭐', label: 'ملفي في نجوم مدرستي', ex: 'nojoom_data_….json', r: ['لوحة الإدارة', 'مرصاد', 'البوابة'], w: ['نجوم مدرستي'],
+               tip: 'ملفك الخاص: الحضور والنقاط والمشاركات والملاحظات والدرجات والجلوس. يُحفظ فيه تلقائياً من «نجوم مدرستي»، وتقرأه الإدارة للتقارير ومرصاد. لا يراه معلم آخر.' },
+  todayAtt:  { icon: '⚡', label: 'سجل حضور اليوم', ex: 'today_attendance.json', r: ['نجوم مدرستي'], w: ['نجوم مدرستي'],
+               tip: 'سجل مشترك ليوم واحد بين المعلمين والإدارة: كل معلم يحفظ حصته فيُكتب حضورها هنا، فيعرف معلم الحصة التالية من حضر ومن غاب اليوم («⚡ إدخال سريع»). مكانه بجانب ملف «بيانات المدرسة».' },
+  teachers:  { icon: '🗂️', label: 'ملفات المعلمين', ex: 'nojoom_data_*.json', r: ['لوحة الإدارة', 'مرصاد', 'البوابة'], w: ['نجوم مدرستي (كل معلم)', 'البوابة (الإنشاء)'],
+               tip: 'ملف لكل معلم في مجلده. البوابة تنشئه أول مرة، والمعلم يكتب فيه من «نجوم مدرستي»، ولوحة الإدارة ومرصاد تجمع منها التقارير.' },
+  attendance:{ icon: '📋', label: 'سجل الحضور', ex: '….xlsx', r: ['برنامج الحضور'], w: ['نظام المدرسة (تصدير)'],
+               tip: 'سجل الحضور الرسمي المصدَّر من نظام المدرسة — يقرؤه «برنامج الحضور» لعرض الحضور والغياب بالتفصيل.' },
+  absenceLog:{ icon: '🚫', label: 'سجل الغياب', ex: '….xlsx', r: ['برنامج الغياب'], w: ['الإدارة'],
+               tip: 'سجل الغياب والمتابعة الذي تحدّثه الإدارة — يقرؤه برنامج الغياب.' },
+  behavior:  { icon: '⚠️', label: 'سجل المخالفات السلوكية', ex: '….xlsx', r: ['لوحة المخالفات السلوكية'], w: ['نظام المدرسة (تصدير)'],
+               tip: 'المخالفات السلوكية المسجّلة رسمياً — تقرؤها لوحة المخالفات لعرض الإحصائيات والإجراءات.' },
+  calendar:  { icon: '📅', label: 'ملف التقويم المدرسي', ex: '….json', r: ['الأجندة / التقويم'], w: ['الأجندة / التقويم'],
+               tip: 'تقويم المدرسة المشترك: الإجازات والفعاليات والاختبارات.' }
+};
+function plFindToday(central, files) {
+  const T = (files || []).filter(f => /^today_attendance\.json$/i.test(f.name)); if (!T.length) return null;
+  const dir = central && central.path ? central.path.replace(/[^/]*$/, '') : '';
+  return T.find(f => dir && f.path.startsWith(dir) && f.path.slice(dir.length) === f.name) || T[0];
+}
+function plFilesHTML(admin, central, linkedCentral, tf, me, today) {
+  const n = (_plFiles || []).filter(f => f.teacher).length;
+  const row = (k, ok, name, hint, act) => { const F = PL_FILES[k];
+    return `<div class="pl-f ${ok ? 'ok' : 'no'}" data-tip="${plEsc(F.tip)}">
+      <span class="pl-fi">${ok ? '✅' : '⚪'}</span>
+      <div class="pl-fb"><div><b>${F.icon} ${F.label}</b> <bdi dir="auto" class="pl-fn">${plEsc(name || F.ex)}</bdi></div>
+        <div class="pl-fp"><span title="البرامج التي تقرأ هذا الملف">📖 ${F.r.join('، ')}</span><span class="w" title="البرامج التي تكتب في هذا الملف">✏️ ${F.w.join('، ')}</span></div>
+        ${ok ? '' : `<div class="pl-fh">${hint}</div>`}</div>${!ok && act ? act : ''}<span class="pl-q" title="${plEsc(F.tip)}">ⓘ</span></div>`; };
+  let h = row('central', !!central, central && central.name, 'غير مرتبط — اربط مجلد «بيانات المدرسة» أو أفلت الملف نفسه في المنطقة أعلاه', '<button class="btn" style="padding:2px 10px" onclick="plAdd()">➕ ربط</button>');
+  if (!admin) h += row('mine', !!(me && tf), tf && tf.name, me ? 'لم يُعثر على ملفك — أفلت مجلدك أو ملفك أعلاه' : 'اختر اسمك ثم 💾 حفظ', '<button class="btn" style="padding:2px 10px" onclick="plPickMyFile()">📄 اختيار</button>');
+  else h += row('teachers', n > 0, n ? n + ' ملف' : '', 'لم يُعثر على ملفات — أضف المجلد الذي يضم مجلدات المعلمين');
+  h += row('todayAtt', !!today, today && today.name, central ? 'غير موجود — أنشئ ملفاً فارغاً باسم today_attendance.json بجانب «بيانات المدرسة» (ينشئه نجوم مدرستي تلقائياً عند أول حفظ إن كانت له صلاحية الكتابة)' : 'يُبحث عنه بجانب «بيانات المدرسة» بعد ربطه');
+  if (admin) (typeof COMPANION_FILES !== 'undefined' ? COMPANION_FILES : []).forEach(c => { const hd = companionHandles[c.key]; if (PL_FILES[c.key]) h += row(c.key, !!hd, hd && hd.name, 'غير مرتبط — ضعه داخل أحد المجلدات المرتبطة أو أفلته أعلاه أو «📎 ربط ملفات يدوياً»'); });
+  return `<div class="pl-files"><div class="pl-ft">📄 الملفات ${admin ? '(الإدارة)' : '(المعلم)'} <span>مرّر الماوس على أي ملف لمعرفة محتواه وأهميته</span></div>${h}</div>`;
+}
+function plDropZoneHTML() {
+  if (!(FL.dropSupported && FL.dropSupported())) return '';
+  return `<div id="plDrop" class="pl-drop"><div style="font-size:26px">🖐️</div><b>اسحب المجلدات أو الملفات وأفلتها هنا</b>
+    <div>مجلد «بيانات المدرسة»، مجلدك، أو الملفات نفسها — ${plRole() === 'admin' ? 'وسجل الحضور والغياب والمخالفات والتقويم — ' : ''}يتعرّف على كل ملف تلقائياً</div><div id="plDropMsg"></div></div>`;
+}
+function plBindDrop() {
+  const z = document.getElementById('plDrop'); if (!z) return;
+  const stop = e => { e.preventDefault(); e.stopPropagation(); };
+  z.addEventListener('dragover', e => { stop(e); z.classList.add('on'); });
+  z.addEventListener('dragleave', () => z.classList.remove('on'));
+  z.addEventListener('drop', e => { stop(e); z.classList.remove('on'); plHandleDrop(FL.dropHandles(e)); });
+}
+async function plHandleDrop(hp) {
+  const msg = document.getElementById('plDropMsg'), say = (t, bad) => { if (msg) { msg.innerHTML = t; msg.style.color = bad ? '#b91c1c' : '#047857'; } };
+  const admin = plRole() === 'admin', done = [], warn = [];
+  try {
+    for (const h of await hp) {
+      const nm = h.name || '', low = nm.toLowerCase();
+      if (h.kind === 'directory') { if (await FL.perm(h, true, 'readwrite') || await FL.perm(h, true, 'read')) { await FL.addHandle(h); done.push('📁 ' + nm); } else warn.push(nm + ': لم يُمنح الإذن'); continue; }
+      if (/today_attendance/i.test(low)) { warn.push('⚡ ' + nm + ': يُقرأ من مجلده — أفلت المجلد الذي يضم «بيانات المدرسة» وهذا الملف'); continue; }
+      if (/\.json$/i.test(low) && /^nojoom/i.test(low)) {
+        if (admin) { warn.push(nm + ': ملفات المعلمين تُقرأ من مجلداتهم — أفلت المجلد'); continue; }
+        if (!(await FL.perm(h, true, 'readwrite'))) { warn.push(nm + ': يجب السماح بالتعديل'); continue; }
+        let d = null; try { d = JSON.parse(await (await h.getFile()).text()); } catch (er) {}
+        if (!d || !Array.isArray(d.classes)) { warn.push(nm + ': ليس ملف نجوم مدرستي'); continue; }
+        await FL.setTeacherFile(h); const t = FL.matchTeacher(d, _plTeachers || []); if (t) await FL.setMe(t); done.push('⭐ ' + nm); continue;
+      }
+      const cfg = classifyPickedFile(h);
+      if (cfg) { if (!admin) { warn.push(nm + ': ملف خاص بالإدارة'); continue; } if (await linkCompanionHandle(cfg, h)) done.push(cfg.label); else warn.push(nm + ': لم يُمنح الإذن'); continue; }
+      if (/\.xlsx$/i.test(low)) { if (await FL.perm(h, true, 'read')) { await FL.setCentralFile(h); done.push('📗 ' + nm); } else warn.push(nm + ': لم يُمنح الإذن'); continue; }
+      warn.push(nm + ': نوع غير معروف');
+    }
+  } catch (er) { return say('❌ ' + plEsc(er && er.message || er), true); }
+  say((done.length ? '✅ ' + done.map(plEsc).join('، ') : '') + (warn.length ? '<br>⚠️ ' + warn.map(plEsc).join('<br>⚠️ ') : ''), !done.length);
+  if (done.length) setTimeout(() => portalFolders(), warn.length ? 2500 : 700);
 }
 // حالة كل ملف مرتبط (✅ متصل / ❌ غير متصل)
 function plStatusHTML(admin, central, linkedCentral, tf, me) {
@@ -1432,7 +1531,8 @@ function plGuide(fromMain) {
       <button class="btn btn-primary" onclick="plAdd()">📂 اختيار مجلد</button>
       <button class="btn" onclick="plPickFiles()">📎 ربط ملفات يدوياً</button>
       ${fromMain ? '<button class="btn" onclick="portalFolders()">↩ رجوع</button>' : ''}
-      <button class="btn" onclick="document.getElementById('plModal').remove()">إغلاق</button></div>`);
+      <button class="btn" onclick="document.getElementById('plModal').remove()">إغلاق</button></div>
+    ${plDropZoneHTML()}`), plBindDrop();
   plModal(`<h3 style="margin:0 0 6px">📁 ربط مجلداتك — مرة واحدة على هذا الجهاز</h3>
     <div style="font-size:13px;color:var(--ink-soft,#555);margin-bottom:8px">ستربط <b>مجلدين</b>: مجلد <b>«بيانات المدرسة»</b> و<b>المجلد الذي يحمل اسمك</b>. بعدها تعمل كل البرامج (نجوم مدرستي، برنامج الحضور) بملفك مباشرة.</div>
     <div style="border:1px solid #e2e8f0;border-radius:10px;padding:8px 14px;background:rgba(148,163,184,.07)">
@@ -1456,7 +1556,9 @@ function plGuide(fromMain) {
       <button class="btn btn-primary" onclick="plAdd()">📂 ابدأ: اختيار المجلد الأول</button>
       ${fromMain ? '<button class="btn" onclick="portalFolders()">↩ رجوع</button>' : ''}
       <button class="btn" onclick="document.getElementById('plModal').remove()">إغلاق</button>
-    </div>`);
+    </div>
+    ${plDropZoneHTML()}`);
+  plBindDrop();
 }
 async function portalSaveMe() {
   const key = document.getElementById('plMe') && document.getElementById('plMe').value;
@@ -5125,6 +5227,7 @@ async function readHandleAndLoad(handle){
    أو أحد ملفات البرامج الأخرى (COMPANION_FILES) حسب nameHints. */
 function classifyPickedFile(handle){
   const name = (handle.name || '').toLowerCase();
+  if (name.includes('today_attendance')) return null;   // سجل حضور اليوم ملف مستقل (نجوم مدرستي) — ليس «سجل الحضور»
   const cfg = COMPANION_FILES.find(c => c.nameHints.some(hint => name.includes(hint)));
   if(cfg) return cfg;
   return null; // null = بيانات المدرسة (الملف الرئيسي)
