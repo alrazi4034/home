@@ -1420,22 +1420,22 @@ body.light-mode .lv-never{background:#ecfdf5;color:var(--present)}
    كل ألوان البرنامج مشتقة من هذه المتغيرات فقط
    ===================================================================== */
 :root {
-  --bg: #27242e; --header-bg: #2d2a36; --surface: #322e3b; --surface2: #3d3848;
-  --border-color: #4e495d; --text: #ffffff; --text-muted: #ced1d6; --header-text: #ffffff;
-  --accent: #ffc233; --accent2: #ff9223; --on-accent: #1d1a12;
-  --ghost-bg: #413c4e; --ghost-text: #ffffff; --chip-bg: #3c3747; --chip-text: #f1f2f4;
-  --present: #37d1a0; --absent: #fc6a6a; --late: #ffa332; --part: #7094ff; --info: #44c6e6;
-  --radius: 6px; --border-width: .5px; --shadow-strength: .10; --font-scale: 1.04;
+  --bg: #131239; --header-bg: #161647; --surface: #1a1a4c; --surface2: #22225e;
+  --border-color: #333273; --text: #ffffff; --text-muted: #d8e1eb; --header-text: #ffffff;
+  --accent: #ffcf5c; --accent2: #ffa94d; --on-accent: #14202c;
+  --ghost-bg: #23225c; --ghost-text: #ffffff; --chip-bg: #201f57; --chip-text: #f8fafc;
+  --present: #1aedbf; --absent: #ff7b7b; --late: #ffb054; --part: #9fa8ff; --info: #3edbff;
+  --radius: 10px; --border-width: 1px; --shadow-strength: .11; --font-scale: 1.04;
   --shadow: 0 4px 18px rgba(0,0,0,var(--shadow-strength));
 }
 body.light-mode {
-  --bg: #fefdfd; --header-bg: #ffffff; --surface: #ffffff; --surface2: #f9f6f2;
-  --border-color: #e3dbd1; --text: #1f2329; --text-muted: #585f6b; --header-text: #2b2f37;
-  --accent: #a1610b; --accent2: #bf7d1e; --on-accent: #ffffff;
-  --ghost-bg: #fcfbf9; --ghost-text: #2b2f37; --chip-bg: #fbf9f7; --chip-text: #3e4450;
-  --present: #0f7a62; --absent: #c23b3b; --late: #a95c0c; --part: #5a49c2; --info: #0e6f8c;
-  --radius: 14px; --border-width: 1px; --shadow-strength: .20; --font-scale: 1;
-  --shadow: 0 4px 18px rgba(60,45,20,calc(var(--shadow-strength) * .5));
+  --bg: #f8f8ec; --header-bg: #fefefd; --surface: #ffffff; --surface2: #f4f4e7;
+  --border-color: #deddc8; --text: #21252c; --text-muted: #5a616e; --header-text: #2d313a;
+  --accent: #895d23; --accent2: #a57838; --on-accent: #ffffff;
+  --ghost-bg: #f8f8ef; --ghost-text: #2d313a; --chip-bg: #f6f6ec; --chip-text: #404653;
+  --present: #206959; --absent: #ac5151; --late: #905c25; --part: #685caf; --info: #226478;
+  --radius: 10px; --border-width: 1px; --shadow-strength: .09; --font-scale: .95;
+  --shadow: 0 4px 18px rgba(60,45,20,var(--shadow-strength));
 }
 body, body.light-mode { background: var(--bg) !important; color: var(--text); }
 body::before { opacity: .18 !important; }
@@ -1513,8 +1513,8 @@ body.light-mode [style*="color:#ff7a7a"], body.light-mode [style*="color:#ff6b6b
 .term-sel option, body.light-mode .term-sel option { background: var(--surface) !important; color: var(--text) !important; }
 
 /* سطر حالة الربط فوق التبويبات */
-.lj-row{display:flex;flex-wrap:wrap;gap:2px 16px;justify-content:flex-start;align-items:center;direction:rtl;padding:0 4px 2px}
-.lj-row .njs{font-size:11px;font-weight:700;color:color-mix(in srgb,var(--header-text) 72%,transparent)!important;white-space:nowrap;direction:rtl}
+.lj-row{display:flex;flex-wrap:wrap;gap:2px 14px;justify-content:flex-start;align-items:center;direction:ltr;padding:0 4px 2px}
+.lj-row .njs{font-size:10px;font-weight:400;font-family:Segoe UI,Arial,sans-serif;letter-spacing:.1px;color:color-mix(in srgb,var(--header-text) 72%,transparent)!important;white-space:nowrap;direction:ltr}
 .lj-row .njs.warn{color:var(--late)!important}
 .lj-row .njs:empty{display:none}
 
@@ -11660,34 +11660,34 @@ function setLinkJsonStatus(text){
 function njAgo(d) {
   if (!d) return '';
   const s = Math.max(0, Math.round((Date.now() - d.getTime()) / 1000));
-  if (s < 60) return 'منذ ' + s + ' ث';
-  const m = Math.floor(s / 60); if (m < 60) return 'منذ ' + m + ' د';
-  const h = Math.floor(m / 60); if (h < 24) return 'منذ ' + h + ' س';
-  const dd = Math.floor(h / 24); return 'منذ ' + dd + (dd === 1 ? ' يوم' : ' أيام');
+  if (s < 60) return s + 's ago';
+  const m = Math.floor(s / 60); if (m < 60) return m + 'm ago';
+  const h = Math.floor(m / 60); if (h < 24) return h + 'h ago';
+  const dd = Math.floor(h / 24); return dd + (dd === 1 ? ' day ago' : ' days ago');
 }
 function njStatusBar() {
   const put = (id, ok, name, rest, tip) => { const el = document.getElementById(id); if (!el) return;
     const esc = x => String(x).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-    el.innerHTML = (ok === true ? '✅ ' : ok === 'warn' ? '⚠️ ' : '⚪ ') + '<bdi dir="auto">' + esc(name) + '</bdi>' + (rest ? ' — ' + esc(rest) : '');
-    el.className = 'njs ' + (ok === true ? 'ok' : ok === 'warn' ? 'warn' : 'off'); el.title = tip || ''; };
+    el.innerHTML = (ok === true ? '✅ ' : ok === 'warn' ? '⚠️ ' : '⚪ ') + esc(name) + (rest ? ' — ' + esc(rest) : '');
+    el.className = 'njs ' + (ok === true ? 'ok' : ok === 'warn' ? 'warn' : 'off'); el.title = (tip || '') + (ok === 'warn' && id === 'njsMine' && msg ? '\n' + msg : ''); };
   // 1) بيانات المدرسة
   const rh = typeof rosterHandle !== 'undefined' && rosterHandle;
   const rName = rh ? rh.name : ((state.rosterMeta || {}).fileName || 'school_data.xlsx');
-  if (rh || (state.rosterMeta || {}).fileName) put('njsSchool', rh ? true : 'warn', rName, rh ? (window.RS_READ ? 'قُرئ ' + njAgo(window.RS_READ) : 'مرتبط') : 'يحتاج إعادة الربط', 'ملف «بيانات المدرسة»: الطلاب والصفوف والجدول والفصول الدراسية — للقراءة فقط');
-  else put('njsSchool', false, 'school_data.xlsx', 'غير مرتبط', 'اربط ملف «بيانات المدرسة» من زر 🔗');
+  if (rh || (state.rosterMeta || {}).fileName) put('njsSchool', rh ? true : 'warn', rName, rh ? (window.RS_READ ? 'read ' + njAgo(window.RS_READ) : 'linked') : 'needs relink', 'ملف «بيانات المدرسة»: الطلاب والصفوف والجدول والفصول الدراسية — للقراءة فقط');
+  else put('njsSchool', false, 'school_data.xlsx', 'not linked', 'اربط ملف «بيانات المدرسة» من زر 🔗');
   // 2) ملفي
   const jh = typeof linkedJsonHandle !== 'undefined' && linkedJsonHandle, msg = window.LJ_MSG || '';
   if (jh) {
     const la = typeof ljLastAction !== 'undefined' && ljLastAction;
     const warn = /⚠️|❌/.test(msg);
-    put('njsMine', warn ? 'warn' : true, jh.name, warn ? msg.replace(/^[⚠️❌\s]+/u, '') : la ? (la.type === 'write' ? 'حُفظ ' : 'قُرئ ') + njAgo(la.time) : 'مرتبط', 'ملفك في نجوم مدرستي: كل بياناتك تُحفظ فيه تلقائياً');
-  } else put('njsMine', false, 'nojoom_data_….json', 'غير مرتبط', 'ملفك الخاص في نجوم مدرستي — اربطه من زر 🔗');
+    put('njsMine', warn ? 'warn' : true, jh.name, warn ? 'needs attention' : la ? (la.type === 'write' ? 'saved ' : 'read ') + njAgo(la.time) : 'linked', 'ملفك في نجوم مدرستي: كل بياناتك تُحفظ فيه تلقائياً');
+  } else put('njsMine', false, 'nojoom_data_….json', 'not linked', 'ملفك الخاص في نجوم مدرستي — اربطه من زر 🔗');
   // 3) حضور اليوم
   if (typeof TA !== 'undefined') {
     const st = TA.state, t = TA.lastWrite || TA.lastRead;
-    if (st === 'ok') put('njsTA', true, 'today_attendance.json', t ? (TA.lastWrite ? 'كُتب ' : 'قُرئ ') + njAgo(t) : 'مرتبط', 'سجل حضور اليوم المشترك بين المعلمين والإدارة');
-    else if (st === 'readonly') put('njsTA', 'warn', 'today_attendance.json', 'قراءة فقط', 'لا توجد صلاحية كتابة على الملف');
-    else put('njsTA', false, 'today_attendance.json', st ? 'غير مرتبط' : 'جارٍ الفحص…', ({ missing: 'ضع today_attendance.json بجانب ملف بيانات المدرسة', nofolder: 'مجلد بيانات المدرسة غير مربوط', error: 'تعذّر الوصول للملف' })[st] || '');
+    if (st === 'ok') put('njsTA', true, 'today_attendance.json', t ? (TA.lastWrite ? 'written ' : 'read ') + njAgo(t) : 'linked', 'سجل حضور اليوم المشترك بين المعلمين والإدارة');
+    else if (st === 'readonly') put('njsTA', 'warn', 'today_attendance.json', 'read-only', 'لا توجد صلاحية كتابة على الملف');
+    else put('njsTA', false, 'today_attendance.json', st ? 'not linked' : 'checking…', ({ missing: 'ضع today_attendance.json بجانب ملف بيانات المدرسة', nofolder: 'مجلد بيانات المدرسة غير مربوط', error: 'تعذّر الوصول للملف' })[st] || '');
   }
 }
 setInterval(() => { try { njStatusBar(); } catch (e) {} }, 15000);
