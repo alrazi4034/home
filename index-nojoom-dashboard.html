@@ -332,13 +332,13 @@ body:not(.light) tbody tr:nth-child(even) td { background: color-mix(in srgb, va
 
   const css = document.createElement('style');
   css.textContent = `
-#njThemeMenu{position:fixed;z-index:100000;min-width:230px;background:var(--surface,#fff);color:var(--text,#222);border:1px solid var(--border-color,var(--border,#ccc));border-radius:14px;padding:6px;box-shadow:0 14px 40px rgba(0,0,0,.3);font-family:inherit;direction:rtl}
-#njThemeMenu .njt-h{font-weight:800;font-size:12.5px;color:var(--text-muted,var(--muted,#666));padding:4px 8px 6px}
-#njThemeMenu .njt-i{display:flex;align-items:center;gap:10px;width:100%;border:0;background:transparent;color:inherit;font:inherit;padding:7px 8px;border-radius:10px;cursor:pointer;text-align:right}
-#njThemeMenu .njt-i:hover{background:color-mix(in srgb,var(--text,#000) 7%,transparent)}
-#njThemeMenu .njt-i.on{background:color-mix(in srgb,var(--accent,#c90) 14%,transparent)}
-#njThemeMenu .njt-n{flex:1;font-weight:800;font-size:13.5px;line-height:1.3}
-#njThemeMenu .njt-n small{display:block;font-weight:500;font-size:11px;color:var(--text-muted,var(--muted,#777))}
+#njThemeMenu,#njTourMenu{position:fixed;z-index:100000;min-width:230px;background:var(--surface,#fff);color:var(--text,#222);border:1px solid var(--border-color,var(--border,#ccc));border-radius:14px;padding:6px;box-shadow:0 14px 40px rgba(0,0,0,.3);font-family:inherit;direction:rtl}
+#njThemeMenu .njt-h,#njTourMenu .njt-h{font-weight:800;font-size:12.5px;color:var(--text-muted,var(--muted,#666));padding:4px 8px 6px}
+#njThemeMenu .njt-i,#njTourMenu .njt-i{display:flex;align-items:center;gap:10px;width:100%;border:0;background:transparent;color:inherit;font:inherit;padding:7px 8px;border-radius:10px;cursor:pointer;text-align:right}
+#njThemeMenu .njt-i:hover,#njTourMenu .njt-i:hover{background:color-mix(in srgb,var(--text,#000) 7%,transparent)}
+#njThemeMenu .njt-i.on,#njTourMenu .njt-i.on{background:color-mix(in srgb,var(--accent,#c90) 14%,transparent)}
+#njThemeMenu .njt-n,#njTourMenu .njt-n{flex:1;font-weight:800;font-size:13.5px;line-height:1.3}
+#njThemeMenu .njt-n small,#njTourMenu .njt-n small{display:block;font-weight:500;font-size:11px;color:var(--text-muted,var(--muted,#777))}
 #njThemeMenu .njt-ck{color:var(--accent,#c90);font-weight:900;width:14px}
 .njt-sw{width:46px;height:32px;border-radius:7px;border:1px solid;overflow:hidden;display:grid;grid-template-rows:9px 1fr;flex-shrink:0}
 .njt-sw i{display:block}.njt-sw b{margin:4px;border-radius:3px;display:flex;gap:2px;align-items:center;justify-content:center}
