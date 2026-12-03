@@ -135,7 +135,7 @@ const FL = (() => {
   /* ---------- البحث داخل المجلدات ---------- */
   async function walk(dir, depth, prefix, cb) {
     for await (const [name, h] of dir.entries()) {
-      if (h.kind === 'directory') { if (depth > 0) await walk(h, depth - 1, prefix + name + '/', cb); }
+      if (h.kind === 'directory') { if (depth > 0 && !/^nojoom_backup/i.test(name)) await walk(h, depth - 1, prefix + name + '/', cb); }   // تخطّي مجلد النسخ الاحتياطية
       else await cb(name, h, prefix, dir);
     }
   }
@@ -162,11 +162,11 @@ const FL = (() => {
     const found = [];
     for (const s of await status(interactive)) {
       if (!s.ok) continue;
-      await walk(s.h, 1, s.name + '/', async (name, h, prefix) => {
+      await walk(s.h, 1, s.name + '/', async (name, h, prefix, dir) => {
         if (!/\.xlsx$/i.test(name) || name.startsWith('~$')) return;
         const f = await h.getFile();
         const score = (/بيانات\s*المدرس/.test(name) ? 10 : /بيانات/.test(name) ? 5 : 0) - (/تجريب/.test(name) ? 20 : 0) - (prefix.split('/').length - 2);
-        found.push({ handle: h, name, path: prefix + name, modified: f.lastModified, score, folder: s.h, top: prefix === s.name + '/' });
+        found.push({ handle: h, name, path: prefix + name, modified: f.lastModified, score, folder: s.h, dir, top: prefix === s.name + '/' });
       });
     }
     found.sort((a, b) => b.score - a.score || b.modified - a.modified);

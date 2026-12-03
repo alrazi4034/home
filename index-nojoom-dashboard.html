@@ -357,6 +357,30 @@ body:not(.light) tbody tr:nth-child(even) td { background: color-mix(in srgb, va
 })();
 
 </script>
+<script>/* ===== nojoom/shared/fullscreen.js ===== */
+/* ⛶ ملء الشاشة للصفحة كاملة — زر أيقونة فقط: ملء ↔ تصغير (خروج) */
+(function () {
+  var EXP = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
+  var CMP = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>';
+  function isFs() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }
+  function sync() {
+    var on = isFs();
+    document.querySelectorAll('.njfs').forEach(function (b) { b.innerHTML = on ? CMP : EXP; b.title = on ? 'تصغير (خروج من ملء الشاشة)' : 'ملء الشاشة'; b.setAttribute('aria-label', b.title); });
+  }
+  window.njPageFs = function () {
+    var d = document, el = d.documentElement;
+    if (isFs()) { (d.exitFullscreen || d.webkitExitFullscreen).call(d); }
+    else { var r = el.requestFullscreen || el.webkitRequestFullscreen; if (r) { var p = r.call(el); if (p && p.catch) p.catch(function () {}); } }
+  };
+  document.addEventListener('fullscreenchange', sync);
+  document.addEventListener('webkitfullscreenchange', sync);
+  if (document.readyState !== 'loading') sync(); else document.addEventListener('DOMContentLoaded', sync);
+  var st = document.createElement('style');
+  st.textContent = '.njfs{display:inline-flex!important;align-items:center;justify-content:center;min-width:34px;padding-left:8px!important;padding-right:8px!important;line-height:1}.njfs svg{display:block}@media print{.njfs{display:none!important}}';
+  (document.head || document.documentElement).appendChild(st);
+})();
+
+</script>
 
 <header class="topbar">
   <a href="index.html" class="home" title="بوابة الرازي">⭐</a>
@@ -366,6 +390,7 @@ body:not(.light) tbody tr:nth-child(even) td { background: color-mix(in srgb, va
   </div>
   <div class="top-actions">
     <button class="btn ghost" id="dashThemeBtn" onclick="njThemeMenu(this)" title="المظهر">🎨</button>
+    <button class="btn ghost njfs" onclick="njPageFs()" title="ملء الشاشة">⛶</button>
     <button class="btn ghost" onclick="window.print()" title="طباعة">🖨️</button>
     <button class="btn ghost" id="srcPill" onclick="showTab('data')">المصادر</button>
     <button class="btn primary" onclick="refreshAll(true)" title="إعادة قراءة كل المصادر">🔄 تحديث</button>
