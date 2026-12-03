@@ -260,6 +260,8 @@ body:not(.light) th { background: var(--surface2) !important; color: var(--muted
 body:not(.light) td { color: var(--text) !important; border-bottom: 1px solid var(--border) !important; }
 body:not(.light) tbody tr:nth-child(even) td { background: color-mix(in srgb, var(--text) 3%, transparent) !important; }
 .term-sel{background:var(--surface2)!important;color:var(--text)!important;border:1px solid var(--border)!important}.term-sel option{background:var(--surface)!important;color:var(--text)!important}
+.hm-copy{display:flex;gap:8px;flex-wrap:wrap}
+.hm-copy .btn{font-weight:800}
 
 </style>
 </head>
@@ -1201,7 +1203,7 @@ function parseTeacherFiles(files, central) {
           const notes = (s.behaviorNotes || []).map(n => ({ type: n.type, text: String(n.text || ''), code: n.code || '', date: noteISO(n) }));
           return { sid: s.sid || p.sid || guessSid(p.name, c.name), name: p.name, points: s.points || 0, absenceDates: s.absenceDates || [],
                    notes: notes.length, noteList: notes, present: s.present || 0, lateDates: s.lateDates || [],
-                   log: (s.pointsLog || []).map(e => ({ date: toISO(e.date), pts: e.pts || 0 })) };
+                   log: dashDatedPoints(c, s) };
         })
       }))
     };
@@ -1214,6 +1216,19 @@ function parseTeacherFiles(files, central) {
         absent: c.students.filter(s => s.absenceDates.includes(date)).map(s => ({ sid: s.sid, name: s.name })) });
     }));
   });
+  return out;
+}
+
+/* نقاط الطالب بالتاريخ — بنفس قواعد «نجوم مدرستي» (datedPoints):
+   حضور كل حصة محفوظة لم يغب فيها = +2 · المشاركة والخصم من السجل (+ غير المحفوظ) · الملاحظات من الملاحظات نفسها بتاريخها
+   (فالملاحظة المحذوفة لا تبقى نقاطها) · التقييمات من سجل النقاط. لكل نقطة نوعها (type) لاستخدامه في الفلترة. */
+function dashDatedPoints(c, s) {
+  const out = [], abs = new Set((s.absenceDates || []).map(toISO));
+  (c._savedDates || []).forEach(d => { const k = toISO(d); if (k && !abs.has(k)) out.push({ date: k, pts: 2, type: 'attendance' }); });
+  (s.pointsLog || []).forEach(e => { if ((e.type === 'participation' || e.type === 'deduct' || e.type === 'assessment') && e.date) out.push({ date: toISO(e.date), pts: +e.pts || 0, type: e.type }); });
+  Object.entries(s._dailyPart || {}).forEach(([d, n]) => { if (+n) out.push({ date: toISO(d), pts: +n, type: 'participation' }); });
+  Object.entries(s._dailyDeduct || {}).forEach(([d, n]) => { if (+n) out.push({ date: toISO(d), pts: -n, type: 'deduct' }); });
+  (s.behaviorNotes || []).forEach(n => { const d = noteISO(n); if (d && +n.points) out.push({ date: d, pts: +n.points, type: 'note' }); });
   return out;
 }
 
@@ -3771,7 +3786,8 @@ function renderTeacherSummary() {
     const d1 = hmDelta(e && e.pct, pe && pe.pct, true, 0.03, true), d2 = hmDelta(p && p.s.points, pp && pp.s.points, true, 5);
     return { t, e, p, d1, d2, v: P ? hmVerdict(d1.s * 2 + d2.s >= 2 ? 2 : d1.s * 2 + d2.s <= -2 ? -2 : d1.s + d2.s) : null, last: last[k] || '' };
   }).sort((a, b) => ((b.e ? b.e.pct : -1) - (a.e ? a.e.pct : -1)) || ((b.p ? b.p.s.points : 0) - (a.p ? a.p.s.points : 0)));
-  box.innerHTML = `<div class="hm-head"><div><div class="hm-title">👩‍🏫 ملخص المعلمين</div><div class="hm-sub">${esc(hmLabel(HM_WEEKS))}${PR ? ' · المقارنة بالفترة السابقة بنفس الطول' : ''}</div></div></div>
+  box.innerHTML = `<div class="hm-head"><div><div class="hm-title">👩‍🏫 ملخص المعلمين</div><div class="hm-sub">${esc(hmLabel(HM_WEEKS))}${PR ? ' · المقارنة بالفترة السابقة بنفس الطول' : ''}</div></div>
+      <div class="hm-copy"><button class="btn" onclick="hmCopyReport('day')" title="نسخ تقرير اليوم لمجموعة المعلمين">📋 نسخ تقرير اليوم</button><button class="btn" onclick="hmCopyReport('week')" title="نسخ تقرير هذا الأسبوع لمجموعة المعلمين">📋 نسخ تقرير الأسبوع</button></div></div>
     <div class="card">${sortableTable('tsumT', [{ t: 'المعلم' }, { t: 'المادة' }, { t: 'إدخال الحضور من النصاب' }, { t: 'آخر إدخال' }, { t: 'ملاحظات', num: 1 }, { t: 'مشاركات', num: 1 }, { t: 'نقاط المعلم', num: 1 }, { t: 'الحكم' }],
       rows.map(r => `<tr><td><b>${esc(r.t.name)}</b></td><td>${esc((r.t.subjects || []).join('، ') || (r.p && r.p.f.subject) || '')}</td>
         <td data-v="${r.e ? r.e.pct : -1}">${r.e ? `<div class="hm-ent">${bar(r.e.pct, pctClass(r.e.pct))}<b>${hmP(r.e.pct)}</b><small>${r.e.done}/${r.e.sch}</small>${r.d1.h}</div>` : '<span class="muted">لا جدول</span>'}</td>
@@ -3779,6 +3795,53 @@ function renderTeacherSummary() {
         <td class="num" data-v="${r.p ? r.p.s.points : -1}"><b style="color:var(--star)">${r.p ? r.p.s.points.toLocaleString('en') : '—'}</b> ${r.d2.h}</td>
         <td>${r.v ? `<span class="hm-v ${r.v[2]}">${r.v[0]} ${r.v[1]}</span>` : '<span class="muted">—</span>'}</td></tr>`))}
     <div class="hm-foot">الحكم يجمع تغيّر نسبة الإدخال (وزن مضاعف) وتغيّر نقاط المعلم مقارنة بالفترة السابقة.</div></div>`;
+}
+
+/* ---------- 📋 تقرير لمجموعة المعلمين (يوم / أسبوع) ---------- */
+function hmLastSchoolDay(d) {   // آخر يوم دراسي (الإثنين–الجمعة) لا يتجاوز التاريخ
+  for (let i = 0; i < 7; i++) { const x = addDays(d, -i), w = new Date(x + 'T12:00:00').getDay(); if (w !== 0 && w !== 6) return x; }
+  return d;
+}
+const hmHs = n => n === 1 ? 'حصة واحدة' : n === 2 ? 'حصتان' : n <= 10 ? n + ' حصص' : n + ' حصة';
+function hmReportText(kind) {
+  const today = todayISO(), day = hmLastSchoolDay(today);
+  let R, title;
+  if (kind === 'day') { R = [[day, day]]; title = 'تقرير يوم ' + new Date(day + 'T12:00:00').toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'numeric', year: 'numeric', numberingSystem: 'latn' }); }
+  else {
+    const W = hmTermWeeks(), w = W.find(x => x.from <= today && today <= addDays(x.to, 2)) || W[W.length - 1];
+    if (!w) return '';
+    const to = w.to < today ? w.to : today; R = [[w.from, to]];
+    const f = d => d.split('-').reverse().slice(0, 2).join('/');
+    title = `تقرير الأسبوع ${w.n} (${f(w.from)} – ${f(to)})`;
+  }
+  const M = hmMetrics(R), files = hmFiles();
+  const sc = new Map(); files.forEach(f => { const x = teacherScore(f.raw, R[0][0], R[0][1]); sc.set(f.key, x); });
+  const rows = M.ent.map(e => ({ name: e.t.name, done: e.done, sch: e.sch, pct: e.pct, s: sc.get(e.t.key) || null }))
+    .sort((a, b) => b.pct - a.pct || ((b.s ? b.s.points : 0) - (a.s ? a.s.points : 0)));
+  const full = rows.filter(r => r.done >= r.sch), part = rows.filter(r => r.done > 0 && r.done < r.sch), none = rows.filter(r => r.done === 0);
+  const pts = r => r.s && r.s.points ? ` · ⭐ ${r.s.points.toLocaleString('en')} نقطة` : '';
+  const school = (MODEL.central && MODEL.central.schoolName) || 'مدرسة الرازي للبنين';
+  const L = [];
+  L.push(`📊 *متابعة نجوم مدرستي — ${title}*`, `🏫 ${school}`, '');
+  L.push(`✅ *رصد الحضور:* ${M.done} من ${hmHs(M.sch)}${M.sch ? ` (${Math.round(M.done / M.sch * 100)}%)` : ''}`);
+  if (M.att != null) L.push(`👥 نسبة حضور الطلاب: ${Math.round(M.att * 100)}%`);
+  L.push('');
+  if (full.length) { L.push(`🌟 *أكملوا الرصد (${full.length}):*`); full.forEach((r, i) => L.push(`${i + 1}) ${r.name} — ${hmHs(r.sch)} ✅${pts(r)}`)); L.push(''); }
+  if (part.length) { L.push(`⏳ *رصد جزئي (${part.length}):*`); part.forEach(r => L.push(`• ${r.name} — ${r.done} من ${hmHs(r.sch)} (متبقٍ ${r.sch - r.done})${pts(r)}`)); L.push(''); }
+  if (none.length) { L.push(`⚠️ *لم يُسجَّل لهم حضور بعد (${none.length}):*`); none.forEach(r => L.push(`• ${r.name} (${hmHs(r.sch)})`)); L.push(''); }
+  if (part.length || none.length) {
+    L.push('📌 *تنبيه:* من سجّل الحضور ولم يظهر اسمه أو ظهر رصده ناقصاً، يُرجى التأكد من مزامنة OneDrive على جهازه:');
+    L.push('   ☁️ أيقونة OneDrive بلا علامة خطأ أو توقف مؤقت، وعلامة ✔️ خضراء بجانب ملف «nojoom_data» في مجلده — حتى يصل التحديث للإدارة.', '');
+  }
+  L.push('🙏 شكراً لجهودكم والتزامكم، وبارك الله في عطائكم 🌟');
+  return L.join('\n');
+}
+function hmCopyReport(kind) {
+  if (!MODEL) return;
+  const t = hmReportText(kind); if (!t) return toast('لا توجد بيانات أسبوع');
+  const done = () => toast(kind === 'day' ? '📋 تم نسخ تقرير اليوم — الصقه في مجموعة المعلمين' : '📋 تم نسخ تقرير الأسبوع — الصقه في مجموعة المعلمين');
+  const fb = () => { const ta = document.createElement('textarea'); ta.value = t; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); done(); } catch (e) { prompt('انسخ التقرير:', t); } ta.remove(); };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(done, fb); else fb();
 }
 
 /* ---------- 🏫 الصفوف: تحسّن أم تراجع ---------- */
