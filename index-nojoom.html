@@ -1535,6 +1535,22 @@ body.light-mode .si-bar.si-avg i{background:color-mix(in srgb,var(--text-muted) 
 .njg-dev{margin-top:12px;padding-top:10px;border-top:1px dashed var(--border-color);font-size:12.5px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .njg-dev input{flex:1;min-width:140px;background:var(--surface2);color:var(--text);border:1px solid var(--border-color);border-radius:8px;padding:5px 8px;font:inherit}
 .njg-dev small{flex-basis:100%;color:var(--text-muted);font-size:11.5px}
+/* تطوّر الطالب: رسمتان ومقارنتان */
+.pg-charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px;margin:6px 0 12px}
+.pg-ch{background:var(--surface);border:1px solid var(--border-color);border-radius:12px;padding:10px 12px;position:relative}
+.pg-ch-h{font-weight:800;font-size:13.5px;margin-bottom:4px}
+.pg-ch-h small{display:block;font-weight:600;font-size:11px;color:var(--text-muted)}
+.pg-lg{font-size:11px;color:var(--text-muted);margin-top:2px}
+.pg-cmp{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.pg-cmp>div{background:var(--surface2);border-radius:10px;padding:7px 10px;font-size:12px;display:flex;flex-direction:column;gap:2px}
+.pg-cmp small{color:var(--text-muted);font-size:10.5px}
+.pg-cmp b{font-size:14px}
+.pg-as{position:relative}
+.pg-as-menu{display:none;position:absolute;left:0;top:calc(100% + 4px);z-index:50;background:var(--surface);border:1px solid var(--border-color);border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.25);padding:6px;min-width:230px;max-height:280px;overflow:auto}
+.pg-as-menu label{display:flex;align-items:center;gap:6px;padding:5px 8px;border-radius:8px;font-size:12.5px;font-weight:600;cursor:pointer}
+.pg-as-menu label:hover{background:var(--surface2)}
+.pg-as-menu small{color:var(--text-muted);margin-inline-start:auto;font-size:10px}
+@media print{.pg-as{display:none}}
 
 </style>
 </head>
@@ -1685,8 +1701,8 @@ body.light-mode .si-bar.si-avg i{background:color-mix(in srgb,var(--text-muted) 
         <button class="tab-btn active" onclick="showPage('attendance',this)" data-i18n="nav_attendance">📋 الحضور</button>
         <button class="tab-btn" onclick="showPage('leaderboard',this)" data-i18n="nav_leaderboard">🏆 المتصدرون</button>
         <button class="tab-btn" onclick="showPage('classes',this)" data-i18n="nav_classes">🏫 صفوفي</button>
-        <button class="tab-btn" onclick="showPage('report',this)" data-i18n="nav_report">📊 التقارير</button>
         <button class="tab-btn" onclick="showPage('grades',this)">📊 الدرجات</button>
+        <button class="tab-btn" onclick="showPage('report',this)" data-i18n="nav_report">📊 التقارير</button>
         <button class="tab-btn" onclick="showPage('seating',this)">🪑 الجلوس</button>
         <button class="tab-btn" onclick="showPage('teacher',this)">📊 لوحة التحكم</button>
       </div>
@@ -4007,7 +4023,8 @@ function _updateTempCounterUI(studentId) {
     var savedDed2  = (s.pointsLog||[]).find(function(e){ return e.date === sessionDate && e.type === 'deduct'; });
     var partTotal  = ((savedPart2 ? savedPart2.pts : 0) + ((s._dailyPart   || {})[sessionDate] || 0));
     var dedTotal   = (savedDed2 ? Math.abs(savedDed2.pts) : 0) + ((s._dailyDeduct || {})[sessionDate] || 0);
-    var dayNet = attPts + partTotal - dedTotal;
+    var notePts = (s.behaviorNotes || []).filter(function(n){ return n.isoDate === sessionDate; }).reduce(function(a, n){ return a + (+n.points || 0); }, 0);   // نقاط ملاحظات اليوم
+    var dayNet = attPts + partTotal + notePts - dedTotal;
     dayEl.textContent = (dayNet >= 0 ? '+' : '') + dayNet;
     if (dayNet > 0) {
       dayEl.style.color = 'var(--present)';
@@ -5724,7 +5741,8 @@ function pgWeeklyStats(cls, s) {
   const wk = d => (W[pgWeekKey(d)] = W[pgWeekKey(d)] || { sessions: 0, absent: 0, late: 0, pts: 0, part: 0, pos: 0, neg: 0, codes: {} });
   (cls._savedDates || []).forEach(d => { wk(d).sessions++; if ((s.absenceDates || []).includes(d)) wk(d).absent++; });
   (s.lateDates || []).forEach(d => { if ((cls._savedDates || []).includes(d)) wk(d).late++; });
-  (s.pointsLog || []).forEach(e => { if (!e.date) return; const w = wk(e.date); w.pts += e.pts || 0; if (e.type === 'participation') w.part += e.pts || 0; });
+  // النقاط من نفس مصدر بقية التقرير (datedPoints) — كل النقاط ما عدا الدرجات
+  datedPoints(s, cls).forEach(e => { if (!e.date || e.type === 'assessment') return; const w = wk(e.date); w.pts += e.pts || 0; if (e.type === 'participation') w.part += e.pts || 0; });
   (s.behaviorNotes || []).forEach(n => {
     const d = pgNoteDate(n); if (!d) return;
     const w = wk(d);
@@ -5737,7 +5755,7 @@ function pgWeeklyStats(cls, s) {
 // متوسط نقاط الصف الأسبوعية (للمقارنة)
 function pgClassWeeklyAvg(cls) {
   const tot = {}, n = cls.students.length || 1;
-  cls.students.forEach(s => (s.pointsLog || []).forEach(e => { if (e.date) { const k = pgWeekKey(e.date); tot[k] = (tot[k] || 0) + (e.pts || 0); } }));
+  cls.students.forEach(s => datedPoints(s, cls).forEach(e => { if (e.date && e.type !== 'assessment') { const k = pgWeekKey(e.date); tot[k] = (tot[k] || 0) + (e.pts || 0); } }));
   Object.keys(tot).forEach(k => tot[k] = tot[k] / n);
   return tot;
 }
@@ -5753,17 +5771,14 @@ function pgAnalyze(cls, s) {
   const recentK = active.slice(half), prevK = active.slice(0, half);
   const R = recentK.map(k => W[k]), P = prevK.map(k => W[k]);
   // سجل النقاط بدأ متأخراً في بعض الصفوف: النقاط والمشاركة تُقارن فقط من أول أسبوع فيه سجل نقاط
-  let firstLog = '';
-  cls.students.forEach(x => (x.pointsLog || []).forEach(e => { if (e.date && (!firstLog || e.date < firstLog)) firstLog = e.date; }));
-  const logFrom = firstLog ? pgWeekKey(firstLog) : '~';
+  const logFrom = '';   // النقاط الآن من datedPoints (الحضور المحفوظ متوفر لكل المدة)
   const P2 = prevK.filter(k => k >= logFrom).map(k => W[k]);
   const att = w => w.sessions ? (w.sessions - w.absent) / w.sessions * 100 : null;
 
   // التقييمات بترتيب إنشائها
   const aDate = a => a.date || new Date(a.id).toISOString().slice(0, 10);
-  const scores = (state.assessments || []).filter(a => (a.classIds || []).includes(cls.id))
-    .slice().sort((x, y) => aDate(x).localeCompare(aDate(y)))
-    .map(a => { const v = a.scores && a.scores[s.id]; return v !== undefined && v !== '' && a.maxScore ? { name: a.name, pct: parseFloat(v) / a.maxScore * 100 } : null; })
+  const scores = pgAssessList(cls)
+    .map(a => { const v = a.scores && a.scores[s.id]; return v !== undefined && v !== '' && !isNaN(parseFloat(v)) && a.maxScore ? { id: a.id, name: a.name, date: aDate(a), pct: parseFloat(v) / a.maxScore * 100 } : null; })
     .filter(Boolean);
 
   // المؤشرات: [الاسم، السابق، الحالي، هل الأعلى أفضل، عتبة التغيّر، الوحدة]
@@ -5884,22 +5899,83 @@ function pgPlans(a, cls, s) {
   return plans.sort((x, y) => y.prio - x.prio).slice(0, 5);
 }
 
+/* ---------- التقييمات المختارة لرسم الدرجات ---------- */
+let PG_ASSESS_SEL = null;   // null = كل التقييمات، وإلا Set من معرّفات التقييمات
+function pgAssessAll(cls) {
+  const aDate = a => a.date || new Date(a.id).toISOString().slice(0, 10);
+  return (state.assessments || []).filter(a => (a.classIds || []).includes(cls.id) && a.maxScore)
+    .slice().sort((x, y) => aDate(x).localeCompare(aDate(y)));
+}
+function pgAssessList(cls) { const all = pgAssessAll(cls); return PG_ASSESS_SEL ? all.filter(a => PG_ASSESS_SEL.has(String(a.id))) : all; }
+function pgAssessToggle(id) {
+  const cls = state.classes.find(c => c.id === reportActiveClass); if (!cls) return;
+  const all = pgAssessAll(cls).map(a => String(a.id));
+  if (id === '*') PG_ASSESS_SEL = PG_ASSESS_SEL ? null : new Set();
+  else { if (!PG_ASSESS_SEL) PG_ASSESS_SEL = new Set(all); PG_ASSESS_SEL.has(id) ? PG_ASSESS_SEL.delete(id) : PG_ASSESS_SEL.add(id); if (PG_ASSESS_SEL.size === all.length) PG_ASSESS_SEL = null; }
+  const s = cls.students.find(x => x.id === reportActiveStudent); renderStudentProgress(cls, s);
+  const m = document.getElementById('pg-as-menu'); if (m) m.style.display = 'block';
+}
+// متوسط الشعبة لكل تقييم (%)
+function pgClassAssessAvg(cls, a) {
+  const v = cls.students.map(x => (a.scores || {})[x.id]).filter(x => x !== undefined && x !== '' && !isNaN(parseFloat(x))).map(x => parseFloat(x) / a.maxScore * 100);
+  return v.length ? v.reduce((p, q) => p + q, 0) / v.length : null;
+}
+
+/* رسم خطي عام: الطالب مقابل متوسط الشعبة، البداية من اليمين */
+function pgLineSVG(labels, vals, cav, opt) {
+  opt = opt || {};
+  const n = labels.length; if (n < 1) return '';
+  const all = vals.concat(cav).filter(v => v !== null && !isNaN(v));
+  const max = opt.max || Math.max(1, ...all), min = opt.min != null ? opt.min : Math.min(0, ...all);
+  const Wd = 560, H = 170, pad = 28, step = n > 1 ? (Wd - pad * 2) / (n - 1) : 0;
+  const X = i => n > 1 ? Wd - pad - i * step : Wd / 2;
+  const Y = v => H - pad - ((v - min) / ((max - min) || 1)) * (H - pad * 2);
+  const line = (arr, attr) => { const p = arr.map((v, i) => v === null || isNaN(v) ? null : `${X(i)},${Y(v)}`).filter(Boolean); return p.length > 1 ? `<polyline points="${p.join(' ')}" fill="none" ${attr}/>` : ''; };
+  const grid = [0, .25, .5, .75, 1].map(f => { const v = min + (max - min) * f; return `<line x1="${pad}" x2="${Wd - pad}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--border-color,#ddd)" stroke-width="1" opacity=".5"/><text x="${pad - 4}" y="${Y(v) + 3}" font-size="9" fill="var(--text-muted,#888)" text-anchor="end">${Math.round(v)}${opt.unit || ''}</text>`; }).join('');
+  return `<svg viewBox="0 0 ${Wd} ${H}" style="width:100%;max-width:600px;height:auto;direction:ltr">${grid}
+    ${line(cav, `stroke="var(--text-muted,#999)" stroke-width="2" stroke-dasharray="5 4"`)}
+    ${line(vals, `stroke="${opt.color || '#f7c948'}" stroke-width="3"`)}
+    ${vals.map((v, i) => v === null || isNaN(v) ? '' : `<circle cx="${X(i)}" cy="${Y(v)}" r="4.5" fill="${opt.color || '#f7c948'}"><title>${labels[i]}: ${Math.round(v * 10) / 10}${opt.unit || ''}${cav[i] != null ? ' · متوسط الشعبة ' + Math.round(cav[i] * 10) / 10 + (opt.unit || '') : ''}</title></circle>`).join('')}
+    ${labels.map((l, i) => `<text x="${X(i)}" y="${H - 8}" font-size="9.5" fill="var(--text-muted,#8b7fb8)" text-anchor="middle">${l}</text>`).join('')}
+  </svg>`;
+}
+/* بطاقة مقارنة: النصف الأول مقابل النصف الأخير + الطالب مقابل متوسط الشعبة */
+function pgCompareBox(vals, cav, unit, th) {
+  const v = vals.filter(x => x !== null && !isNaN(x)); if (!v.length) return '';
+  const avg = a => a.length ? a.reduce((p, q) => p + q, 0) / a.length : null;
+  const h = Math.floor(v.length / 2), first = h ? avg(v.slice(0, h)) : null, last = avg(v.slice(h));
+  const sAvg = avg(v), cAvg = avg(cav.filter(x => x !== null && !isNaN(x)));
+  const f = x => x === null ? '—' : (Math.round(x * 10) / 10) + unit;
+  const dirTxt = first === null ? '<span style="color:var(--text-muted)">⏳ لا تكفي البيانات</span>' : Math.abs(last - first) < th ? '<span style="color:var(--text-muted)">= ثابت</span>' : last > first ? '<span style="color:var(--present);font-weight:900">▲ تحسّن</span>' : '<span style="color:var(--absent);font-weight:900">▼ تراجع</span>';
+  const vsTxt = cAvg === null ? '—' : Math.abs(sAvg - cAvg) < th ? '<span style="color:var(--text-muted)">مثل متوسط الشعبة</span>' : sAvg > cAvg ? `<span style="color:var(--present);font-weight:900">أعلى من متوسط الشعبة</span>` : `<span style="color:var(--absent);font-weight:900">أقل من متوسط الشعبة</span>`;
+  return `<div class="pg-cmp"><div><small>النصف الأول ← الأخير</small><b>${f(first)} ← ${f(last)}</b>${dirTxt}</div><div><small>متوسط الطالب / متوسط الشعبة</small><b>${f(sAvg)} / ${f(cAvg)}</b>${vsTxt}</div></div>`;
+}
+
 /* ---------- العرض ---------- */
 function pgFmt(v, unit) { return v === null ? '—' : (Math.round(v * 10) / 10) + unit; }
-function pgChartSVG(a, cls) {
-  const avg = pgClassWeeklyAvg(cls);
-  const keys = a.keys.filter(k => k >= a.logFrom);
-  if (keys.length < 2) return '';
-  const vals = keys.map(k => a.W[k].pts), cav = keys.map(k => avg[k] || 0);
-  const max = Math.max(1, ...vals, ...cav), Wd = 520, H = 140, pad = 24, step = (Wd - pad * 2) / (keys.length - 1);
-  const X = i => Wd - pad - i * step;   // البداية من اليمين والنهاية من اليسار
-  const pts = arr => arr.map((v, i) => `${X(i)},${H - pad - (v / max) * (H - pad * 2)}`).join(' ');
-  return `<svg viewBox="0 0 ${Wd} ${H}" style="width:100%;max-width:560px;height:auto;direction:ltr">
-    <polyline points="${pts(cav)}" fill="none" stroke="rgba(160,160,200,.6)" stroke-width="2" stroke-dasharray="5 4"/>
-    <polyline points="${pts(vals)}" fill="none" stroke="#f7c948" stroke-width="3"/>
-    ${vals.map((v, i) => `<circle cx="${X(i)}" cy="${H - pad - (v / max) * (H - pad * 2)}" r="4" fill="#f7c948"><title>${pgWeekLabel(keys[i])}: ${v}</title></circle>`).join('')}
-    ${keys.map((k, i) => `<text x="${X(i)}" y="${H - 6}" font-size="9" fill="#8b7fb8" text-anchor="middle">${k[0] === 'w' ? parseInt(k.slice(1), 10) : k.slice(8)}</text>`).join('')}
-  </svg><div style="font-size:11px;color:var(--text-muted)"><span style="color:var(--accent,#f7c948)">━</span> نقاط الطالب أسبوعياً &nbsp; <span>┅</span> متوسط الصف</div>`;
+function pgChartSVG(a, cls) {   // 📈 الأداء الصفي والمشاركة: كل النقاط ما عدا الدرجات
+  const avg = pgClassWeeklyAvg(cls), keys = a.keys;
+  if (!keys.length) return '';
+  const vals = keys.map(k => a.W[k].pts), cav = keys.map(k => avg[k] != null ? avg[k] : null);
+  return `<div class="pg-ch"><div class="pg-ch-h">📈 الأداء الصفي والمشاركة <small>نقاط الحضور + المشاركة + الملاحظات − الخصم (بدون الدرجات) · أسبوعياً</small></div>
+    ${keys.length < 2 ? '<div class="muted" style="font-size:12px;padding:6px 0">يحتاج أسبوعين على الأقل لرسم التطوّر.</div>' : pgLineSVG(keys.map(k => k[0] === 'w' ? 'أ' + parseInt(k.slice(1), 10) : k.slice(8)), vals, cav)}
+    <div class="pg-lg"><span style="color:#f7c948">━</span> الطالب &nbsp; <span>┅</span> متوسط الشعبة</div>
+    ${pgCompareBox(vals, cav, '', 2)}</div>`;
+}
+function pgGradesChartSVG(a, cls) {   // 📝 الدرجات: تقييمات مختارة
+  const all = pgAssessAll(cls); if (!all.length) return '';
+  const sel = pgAssessList(cls);
+  const menu = `<div class="pg-as"><button class="btn btn-ghost btn-sm" onclick="const m=document.getElementById('pg-as-menu');m.style.display=m.style.display==='block'?'none':'block'">🎯 التقييمات: ${PG_ASSESS_SEL ? sel.length + ' من ' + all.length : 'الكل (' + all.length + ')'} ▾</button>
+    <div id="pg-as-menu" class="pg-as-menu"><label><input type="checkbox" ${!PG_ASSESS_SEL ? 'checked' : ''} onchange="pgAssessToggle('*')"> <b>الكل</b></label>
+    ${all.map(x => `<label><input type="checkbox" ${!PG_ASSESS_SEL || PG_ASSESS_SEL.has(String(x.id)) ? 'checked' : ''} onchange="pgAssessToggle('${String(x.id).replace(/'/g, '')}')"> ${escapeHtml(x.name)} <small>${x.date || ''}</small></label>`).join('')}</div></div>`;
+  const s = cls.students.find(x => x.id === reportActiveStudent);
+  const vals = sel.map(x => { const v = (x.scores || {})[s ? s.id : '']; return v === undefined || v === '' || isNaN(parseFloat(v)) ? null : parseFloat(v) / x.maxScore * 100; });
+  const cav = sel.map(x => pgClassAssessAvg(cls, x));
+  const short = t => { t = String(t || ''); return t.length > 10 ? t.slice(0, 9) + '…' : t; };
+  return `<div class="pg-ch"><div class="pg-ch-h" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><span>📝 تطوّر الدرجات <small>نسبة الدرجة من الدرجة النهائية لكل تقييم بترتيب تاريخه</small></span>${menu}</div>
+    ${!sel.length ? '<div class="muted" style="font-size:12px;padding:6px 0">اختر تقييماً واحداً على الأقل.</div>' : pgLineSVG(sel.map(x => short(x.name)), vals, cav, { min: 0, max: 100, unit: '%', color: '#4dabf7' })}
+    <div class="pg-lg"><span style="color:#4dabf7">━</span> الطالب &nbsp; <span>┅</span> متوسط الشعبة</div>
+    ${pgCompareBox(vals, cav, '%', 5)}</div>`;
 }
 
 /* جدول أسبوع بأسبوع لكل المدة (من اليمين للأقدم إلى اليسار للأحدث) */
@@ -5910,7 +5986,7 @@ function pgWeeksTable(a) {
   const L = [
     ['نسبة الحضور', w => w.sessions ? Math.round((w.sessions - w.absent) / w.sessions * 100) + '%' : '—', 'نسبة الحضور'],
     ['التأخر', w => w.sessions ? f(w.late) : '—', 'التأخر في الأسبوع'],
-    ['النقاط', w => f(w.pts), 'النقاط في الأسبوع'],
+    ['النقاط (بدون الدرجات)', w => f(w.pts), 'النقاط في الأسبوع'],
     ['المشاركة', w => f(w.part), 'المشاركة في الأسبوع'],
     ['🌟 إيجابية', w => f(w.pos), 'ملاحظات إيجابية / أسبوع'],
     ['⚠️ سلبية', w => f(w.neg), 'ملاحظات سلبية / أسبوع']
@@ -5937,9 +6013,8 @@ function renderStudentProgress(cls, s) {
         </div>
       </div>
       <div style="font-size:11.5px;color:var(--text-muted);margin-bottom:8px">المقارنة على كامل المدة: ${a.keys.length ? pgWeekLabel(a.keys[0]) + ' ← ' + pgWeekLabel(a.keys[a.keys.length - 1]) + ' (' + a.keys.length + ' أسابيع)' : '—'} — الاتجاه: النصف الأخير من المدة مقابل النصف الأول.</div>
-      ${pgChartSVG(a, cls)}
+      <div class="pg-charts">${pgChartSVG(a, cls)}${pgGradesChartSVG(a, cls)}</div>
       ${pgWeeksTable(a)}
-      ${a.rows.some(r => r.name === 'نتائج الدرجات') ? (r => `<div style="font-size:12.5px;margin-top:6px">📊 نتائج الدرجات: النصف الأول ${pgFmt(r.prev, '%')} ← النصف الأخير <b>${pgFmt(r.cur, '%')}</b> ${arrow(r.dir)}</div>`)(a.rows.find(r => r.name === 'نتائج الدرجات')) : ''}
       <div style="font-size:14px;font-weight:800;color:var(--accent);margin:16px 0 8px">🧭 خطط مقترحة</div>
       ${plans.map(p => { const P = PG_PLANS[p.key]; return `
         <div style="border:1px solid var(--border-color);border-radius:10px;padding:10px 12px;margin-bottom:8px">
@@ -5963,7 +6038,7 @@ function printStudentProgress() {
   if (!w) return toast('اسمح بالنوافذ المنبثقة للطباعة', '⚠️');
   w.document.write(`<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><title>تقرير تطوّر ${s.name}</title>
     <style>body{font-family:Tajawal,Tahoma,sans-serif;padding:24px;color:#111;--text-muted:#555;--border-color:#ccc;--present:#0d9488;--absent:#dc2626;--accent:#b45309;--surface2:#fff}
-    button{display:none}table th,table td{border-bottom:1px solid #ddd}</style></head><body>
+    button{display:none}table th,table td{border-bottom:1px solid #ddd}.pg-as{display:none}.pg-ch{border:1px solid #ccc;border-radius:10px;padding:8px 10px;margin-bottom:10px;page-break-inside:avoid}.pg-ch-h{font-weight:800}.pg-ch-h small{display:block;font-weight:500;color:#666;font-size:11px}.pg-lg{font-size:11px;color:#666}.pg-cmp{display:flex;gap:8px;margin-top:6px}.pg-cmp>div{flex:1;border:1px solid #ddd;border-radius:8px;padding:6px 8px;font-size:12px;display:flex;flex-direction:column}.pg-cmp small{color:#666}</style></head><body>
     <h2 style="margin:0">تقرير تطوّر الطالب: ${s.name}</h2>
     <div style="color:#555;margin:4px 0 14px">${si.schoolName || ''} — الصف ${cls.name} — ${si.subject || ''} — المعلم: ${si.teacher || ''} — ${new Date().toLocaleDateString('ar-EG', { numberingSystem: 'latn' })}</div>
     ${area.outerHTML}<script>setTimeout(()=>print(),400)<\/script></body></html>`);
@@ -8588,6 +8663,7 @@ function refreshAllPointsUI(studentId) {
     }
   }
   if (typeof avHeat === 'function') avHeat();
+  if (studentId !== undefined && typeof _updateTempCounterUI === 'function') _updateTempCounterUI(studentId);   // «نقاط اليوم» تشمل ملاحظات اليوم
   // تحديث المتصدرين دائماً
   updateLeaderboard();
   // تحديث التقرير إن كان الطالب المفتوح هو نفسه
@@ -14833,8 +14909,8 @@ const TOUR_STEPS = [
   { sel: _tab('attendance'), t: '📋 الحضور', d: 'قلب البرنامج: تسجيل الحضور والتأخر والمشاركة والملاحظات والخصم لكل حصة، ثم الحفظ.' },
   { sel: _tab('leaderboard'), t: '🏆 المتصدرون', d: 'ترتيب الطلاب مع منصة تتويج للأوائل، ومنافسة بين الصفوف، وفلتر الأسابيع، وقوائم النجوم للطباعة وشهادات التقدير.' },
   { sel: _tab('classes'), t: '🏫 صفوفي', d: 'إدارة الصفوف والطلاب: الإضافة والتعديل والاستيراد من ملف المدرسة.' },
-  { sel: _tab('report'), t: '📊 التقارير', d: 'تقرير كل طالب: الملخص والترتيب، الخط الزمني، القوة والتحسين، الخطط العلاجية، ونسخة لولي الأمر. ومنها «📅 تقرير اليوم / الأسبوع» لك.' },
   { sel: _tab('grades'), t: '📊 الدرجات', d: 'إنشاء التقييمات وإدخال الدرجات، وتحويل النقاط إلى درجات.' },
+  { sel: _tab('report'), t: '📊 التقارير', d: 'تقرير كل طالب: الملخص والترتيب، الخط الزمني، القوة والتحسين، الخطط العلاجية، ونسخة لولي الأمر. ومنها «📅 تقرير اليوم / الأسبوع» لك.' },
   { sel: _tab('absence'), t: '📅 سجل الغياب', d: 'سجل الغياب والتأخر لكل طالب حسب التاريخ.' },
   { sel: _tab('seating'), t: '🪑 الجلوس', d: 'خريطة القاعة: رتّب المقاعد بالسحب، وسجّل الحضور والمشاركة من على الطاولة، واعرضها بملء الشاشة أثناء الحصة.' },
   { sel: _tab('teacher'), t: '📊 لوحة التحكم', d: 'الإحصائيات (تحسّن أم تراجع لكل صف مع توصيات ذكية ومقارنة الفترات) + حصصي وجدول الإدخالات حسب جدولك.' },
@@ -15031,7 +15107,7 @@ function maybeStartTour() {
 function njTourMenu(anchor) {
   const old = document.getElementById('njTourMenu'); if (old) { old.remove(); return; }
   const cur = _curPage();
-  const items = [['all', '🧭 الجولة العامة للبرنامج', 'كل الأساسيات في جولة واحدة']].concat(Object.entries(PAGE_TOURS).map(([k, p]) => [k, 'جولة ' + p.name, k === cur ? 'التبويب المفتوح الآن' : '']));
+  const items = [['all', '🧭 الجولة العامة للبرنامج', 'كل الأساسيات في جولة واحدة']].concat(Object.entries(PAGE_TOURS).sort((x, y) => { const o = [...document.querySelectorAll('.tab-btn')].map(e => (e.getAttribute('onclick') || '').match(/'(\w+)'/)?.[1]); const i = k => { const n = o.indexOf(k); return n < 0 ? 99 : n; }; return i(x[0]) - i(y[0]); }).map(([k, p]) => [k, 'جولة ' + p.name, k === cur ? 'التبويب المفتوح الآن' : '']));
   const m = document.createElement('div'); m.id = 'njTourMenu'; m.className = 'njt-menu';
   m.innerHTML = '<div class="njt-h">❓ اختر الجولة</div>' + items.map(([k, t, sub]) => `<button class="njt-i ${k === cur ? 'on' : ''}" data-k="${k}"><span class="njt-n">${t}${sub ? `<small>${sub}</small>` : ''}</span></button>`).join('');
   document.body.appendChild(m);
