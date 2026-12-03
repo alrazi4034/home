@@ -260,6 +260,22 @@
 
   /* ---- view switching ---- */
   #managementView{ display:none; }
+  /* ===== إدارة البيانات: ترويسة وتبويبات ===== */
+  .mg-head{ display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; padding:18px clamp(16px,5vw,50px) 6px; }
+  .mg-title{ display:flex; align-items:center; gap:12px; }
+  .mg-ico{ width:46px; height:46px; border-radius:14px; display:grid; place-items:center; font-size:24px; background:color-mix(in srgb,var(--accent) 12%,#fff); border:1px solid color-mix(in srgb,var(--accent) 25%,transparent); }
+  .mg-title b{ display:block; font-size:19px; color:var(--ink); }
+  .mg-title small{ display:block; font-size:12.5px; color:var(--ink-soft); margin-top:2px; }
+  .mg-back{ padding:8px 16px !important; font-size:13px !important; }
+  .tabs.mg-tabs{ position:sticky; top:0; z-index:20; margin:10px clamp(16px,5vw,50px) 4px; padding:6px; gap:4px; border:1px solid var(--line); border-radius:16px;
+    background:color-mix(in srgb,#fff 88%,transparent); backdrop-filter:blur(8px); box-shadow:0 6px 20px rgba(15,23,42,.06); flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; }
+  .tabs.mg-tabs::-webkit-scrollbar{ display:none; }
+  .mg-tabs .tab{ flex:1 0 auto; display:inline-flex; align-items:center; justify-content:center; gap:7px; padding:10px 14px; margin:0; border:none; border-radius:11px;
+    font-size:13.5px; font-weight:700; color:var(--ink-soft); white-space:nowrap; transition:background .15s,color .15s,box-shadow .15s; }
+  .mg-tabs .tab .ti{ font-size:16px; line-height:1; }
+  .mg-tabs .tab:hover{ background:color-mix(in srgb,var(--accent) 8%,transparent); color:var(--ink); }
+  .mg-tabs .tab.active{ background:var(--accent); color:#fff; box-shadow:0 4px 14px color-mix(in srgb,var(--accent) 35%,transparent); }
+  @media (max-width:700px){ .mg-tabs .tab{ padding:9px 11px; font-size:12.5px; } .mg-title small{ display:none; } }
   .nav-btn{ font-family:inherit; font-size:13px; padding:9px 18px; border-radius:6px; border:1px solid var(--line); background:var(--card); color:var(--ink); cursor:pointer; transition:.2s; }
   .nav-btn:hover{ border-color:var(--accent); }
   /* ---- إحصائية الطلاب ---- */
@@ -345,6 +361,7 @@
 
   /* إخفاء عناصر خاصة بالإداري فقط عن المعلم */
   body.role-teacher .admin-only{ display:none !important; }
+  body:not(.role-teacher) .teacher-only-note{ display:none; }
   /* إظهار عناصر خاصة بالمعلم فقط له */
   body.role-admin .teacher-only{ display:none !important; }
   body.role-teacher #switchAdminBtn{ display:inline-flex !important; }
@@ -1390,8 +1407,8 @@ const PL_FILES = {
                tip: 'سجل الغياب والمتابعة الذي تحدّثه الإدارة — يقرؤه برنامج الغياب.' },
   behavior:  { icon: '⚠️', label: 'سجل المخالفات السلوكية', ex: '….xlsx', r: ['لوحة المخالفات السلوكية'], w: ['نظام المدرسة (تصدير)'],
                tip: 'المخالفات السلوكية المسجّلة رسمياً — تقرؤها لوحة المخالفات لعرض الإحصائيات والإجراءات.' },
-  calendar:  { icon: '📅', label: 'ملف التقويم المدرسي', ex: '….json', r: ['الأجندة / التقويم'], w: ['الأجندة / التقويم'],
-               tip: 'تقويم المدرسة المشترك: الإجازات والفعاليات والاختبارات.' }
+  calendar:  { icon: '📅', label: 'ملف التقويم المدرسي', ex: '….json', r: ['التقويم (الإدارة والمعلمون — عرض فقط)'], w: ['التقويم (الإدارة فقط)'],
+               tip: 'تقويم المدرسة المشترك: الإجازات والفعاليات والاختبارات. ضعه في مجلد «بيانات المدرسة» ليقرأه المعلمون تلقائياً (عرض فقط).' }
 };
 function plFindToday(central, files) {
   const T = (files || []).filter(f => /^today_attendance\.json$/i.test(f.name)); if (!T.length) return null;
@@ -2170,10 +2187,10 @@ function ttpApply() {
         <p>رسائل مباشرة وفورية لأولياء الأمور</p>
       </a>
 
-      <a class="card admin-only" href="./calendar.html" target="_blank">
+      <a class="card" href="./calendar.html" target="_blank" onclick="this.href='./calendar.html?mode='+(plRole()==='admin'?'admin':'teacher')">
         <span class="icon">📅</span>
         <h3>التقويم الأكاديمي</h3>
-        <p>فعاليات وتواريخ العام الدراسي</p>
+        <p>فعاليات وتواريخ العام الدراسي<span class="teacher-only-note"> — للعرض فقط</span></p>
       </a>
 
       <a class="card admin-only" href="./Introduction card.html" target="_blank">
@@ -2201,16 +2218,17 @@ function ttpApply() {
   <div id="guideView" style="display:none;"></div>
 
   <div id="managementView">
-<div style="padding:14px clamp(16px,5vw,50px) 0;">
-  <a href="javascript:void(0)" onclick="showView('portal')" class="back-home-btn">→ الرئيسية</a>
+<div class="mg-head">
+  <div class="mg-title"><span class="mg-ico">🗂️</span><div><b>إدارة بيانات المدرسة</b><small>مصدر واحد لكل برامج البوابة — أي تعديل هنا يصل لجميع البرامج</small></div></div>
+  <a href="javascript:void(0)" onclick="showView('portal')" class="back-home-btn mg-back">→ الرئيسية</a>
 </div>
-<div class="tabs" id="tabs" style="display:none;">
-  <button class="tab active" data-tab="info">بيانات المدرسة</button>
-  <button class="tab" data-tab="calendar">التقويم الدراسي</button>
-  <button class="tab" data-tab="students">الطلاب</button>
-  <button class="tab" data-tab="admins">الإداريون</button>
-  <button class="tab" data-tab="teachers">المعلمون والجداول</button>
-  <button class="tab" data-tab="schedule">جدول المدرسة</button>
+<div class="tabs mg-tabs" id="tabs" style="display:none;">
+  <button class="tab active" data-tab="info"><span class="ti">🏫</span>بيانات المدرسة</button>
+  <button class="tab" data-tab="calendar"><span class="ti">📅</span>التقويم الدراسي</button>
+  <button class="tab" data-tab="students"><span class="ti">🎒</span>الطلاب</button>
+  <button class="tab" data-tab="admins"><span class="ti">🧑‍💼</span>الإداريون</button>
+  <button class="tab" data-tab="teachers"><span class="ti">👨‍🏫</span>المعلمون والجداول</button>
+  <button class="tab" data-tab="schedule"><span class="ti">🗓️</span>جدول المدرسة</button>
 </div>
 
 <main>

@@ -1492,12 +1492,11 @@ body.light-mode::before { opacity: 0 !important; }
 .att-btn.unmarked, body.light-mode .att-btn.unmarked, body:not(.light-mode) .att-btn.unmarked { background: var(--chip-bg) !important; border-color: var(--border-color) !important; color: var(--text-muted) !important; }
 
 /* 🎯 دائرة الطالب = نقاطه في الحصة */
-.student-avatar.av-heat { transition: background .35s, border-color .35s, box-shadow .35s, color .35s; }
-.student-avatar.av-top { background: linear-gradient(135deg, color-mix(in srgb, var(--present) 95%, #fff), var(--present)) !important; border-color: var(--present) !important; color: #fff !important; box-shadow: 0 0 0 3px color-mix(in srgb, var(--present) 25%, transparent); }
-.student-avatar.av-hi  { background: color-mix(in srgb, var(--present) 38%, var(--surface)) !important; border-color: color-mix(in srgb, var(--present) 75%, transparent) !important; }
-.student-avatar.av-mid { background: color-mix(in srgb, var(--late) 34%, var(--surface)) !important; border-color: color-mix(in srgb, var(--late) 75%, transparent) !important; }
-.student-avatar.av-low { background: color-mix(in srgb, var(--absent) 30%, var(--surface)) !important; border-color: color-mix(in srgb, var(--absent) 70%, transparent) !important; }
-.student-avatar.av-abs { background: color-mix(in srgb, var(--text-muted) 22%, var(--surface)) !important; border-color: color-mix(in srgb, var(--text-muted) 40%, transparent) !important; color: var(--text-muted) !important; opacity: .75; }
+.student-avatar.av-top { background: linear-gradient(135deg, color-mix(in srgb, var(--present) 90%, #fff), var(--present)) !important; border-color: var(--present) !important; color: #fff !important; box-shadow: 0 0 0 3px color-mix(in srgb, var(--present) 28%, transparent); }
+.student-avatar.av-hi  { background: color-mix(in srgb, var(--present) 55%, var(--surface)) !important; border-color: var(--present) !important; }
+.student-avatar.av-mid { background: color-mix(in srgb, var(--present) 26%, var(--surface)) !important; border-color: color-mix(in srgb, var(--present) 65%, transparent) !important; }
+.student-avatar.av-low { background: color-mix(in srgb, #f5c518 42%, var(--surface)) !important; border-color: #e0a800 !important; }
+.student-avatar.av-abs { background: linear-gradient(135deg, color-mix(in srgb, var(--absent) 85%, #fff), var(--absent)) !important; border-color: var(--absent) !important; color: #fff !important; }
 
 /* الجداول */
 .gl-t th, .tv-grid th, .pg-wk thead th { background: var(--surface2) !important; color: var(--text-muted) !important; border-color: var(--border-color) !important; }
@@ -1541,10 +1540,19 @@ body.light-mode .si-bar.si-avg i{background:color-mix(in srgb,var(--text-muted) 
 .pg-ch-h{font-weight:800;font-size:13.5px;margin-bottom:4px}
 .pg-ch-h small{display:block;font-weight:600;font-size:11px;color:var(--text-muted)}
 .pg-lg{font-size:11px;color:var(--text-muted);margin-top:2px}
-.pg-cmp{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
-.pg-cmp>div{background:var(--surface2);border-radius:10px;padding:7px 10px;font-size:12px;display:flex;flex-direction:column;gap:2px}
-.pg-cmp small{color:var(--text-muted);font-size:10.5px}
-.pg-cmp b{font-size:14px}
+.pg-vd{margin-top:8px;font-size:12.5px;line-height:1.7;border-radius:10px;padding:8px 12px;background:var(--surface2);border-inline-start:4px solid var(--text-muted);color:var(--text)}
+.pg-vd b{font-weight:900;margin-inline-end:4px}
+.pg-vd.up{border-color:var(--present)}.pg-vd.up b{color:var(--present)}
+.pg-vd.down{border-color:var(--absent)}.pg-vd.down b{color:var(--absent)}
+.pg-vd.same b,.pg-vd.na b{color:var(--text-muted)}
+/* جدول أسبوع بأسبوع — رؤوس واضحة في الستايلات الثلاثة */
+.pg-wk{border-color:var(--border-color);background:var(--surface)}
+.pg-wk table{width:100%}
+html body .pg-wk thead th{background:color-mix(in srgb,var(--accent) 16%,var(--surface)) !important;color:var(--text) !important;font-weight:900;font-size:12px;padding:8px 7px;border-color:color-mix(in srgb,var(--accent) 22%,var(--border-color)) !important;border-bottom:2px solid color-mix(in srgb,var(--accent) 55%,transparent) !important}
+html body .pg-wk thead th.pg-wk-n{background:color-mix(in srgb,var(--accent) 28%,var(--surface)) !important}
+html body .pg-wk tbody td{background:var(--surface);color:var(--text)}
+html body .pg-wk tbody tr:nth-child(even) td{background:color-mix(in srgb,var(--text) 3.5%,var(--surface))}
+html body .pg-wk tbody td.pg-wk-n{background:color-mix(in srgb,var(--accent) 9%,var(--surface)) !important;color:var(--text);font-weight:800;border-inline-end:2px solid color-mix(in srgb,var(--accent) 45%,transparent) !important;min-width:130px}
 .pg-as{position:relative}
 .pg-as-menu{display:none;position:absolute;left:0;top:calc(100% + 4px);z-index:50;background:var(--surface);border:1px solid var(--border-color);border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.25);padding:6px;min-width:230px;max-height:280px;overflow:auto}
 .pg-as-menu label{display:flex;align-items:center;gap:6px;padding:5px 8px;border-radius:8px;font-size:12.5px;font-weight:600;cursor:pointer}
@@ -2299,7 +2307,7 @@ function datedPoints(s, cls) {
 function getPointsForWeeks(student, weeks) {
   if (!weeks || weeks.size === 0) {   // الفصل كاملاً = نقاط الفصل المختار فقط (ما خارج الفصول مستبعد)
     if (!allTerms().length) return student.points || 0;
-    const bonus = selTerm() && selTerm().n === currentTermN() ? (+student._manualBonus || 0) : 0;   // المكافآت اليدوية بلا تاريخ ⇐ الفصل الحالي
+    const bonus = selTerm() && (selTerm().n === currentTermN() || selTerm().n === 0) ? (+student._manualBonus || 0) : 0;   // المكافآت اليدوية بلا تاريخ ⇐ الفصل الحالي
     return bonus + datedPoints(student).reduce((sum, e) => getTermWeek(e.date) !== null ? sum + e.pts : sum, 0);
   }
   const W = weeks instanceof Set ? weeks : new Set(weeks);
@@ -2368,8 +2376,14 @@ function currentTermN() {
   const c = T.find(x => t >= x.start && t <= x.end) || T.filter(x => x.start <= t).pop() || T[0];
   return c ? c.n : null;
 }
+// «جميع الفصول» (SEL_TERM = 0): فصل افتراضي يضم أسابيع كل الفصول بالترتيب
+function allTermsMerged() {
+  const T = allTerms(); if (!T.length) return null;
+  return { n: 0, name: 'جميع الفصول', start: T[0].start, end: T[T.length - 1].end, weeks: T.flatMap(t => t.weeks).sort(), all: true };
+}
 function selTerm() {
   const T = allTerms(); if (!T.length) return null;
+  if (SEL_TERM === 0 && T.length > 1) return allTermsMerged();
   const n = SEL_TERM == null ? currentTermN() : SEL_TERM;
   return T.find(x => x.n === n) || T[0];
 }
@@ -2393,7 +2407,7 @@ function withTerm(n, fn) { const o = SEL_TERM; SEL_TERM = n; try { return fn(); 
 function termSelectHTML(onchange) {
   const T = allTerms(); if (!T.length) return '';
   const cur = selTerm(), now = currentTermN(), today = _today();
-  return `<select class="term-sel" onchange="SEL_TERM=+this.value;${onchange}" title="الفصل الدراسي">${T.filter(t => t.start <= today || t.n === cur.n).map(t => `<option value="${t.n}" ${t.n === cur.n ? 'selected' : ''}>📘 ${t.name}${t.n === now ? '' : ''}</option>`).join('')}</select>`;
+  return `<select class="term-sel" onchange="SEL_TERM=+this.value;${onchange}" title="الفصل الدراسي">${T.filter(t => t.start <= today || t.n === cur.n).map(t => `<option value="${t.n}" ${t.n === cur.n ? 'selected' : ''}>📘 ${t.name}${t.n === now ? '' : ''}</option>`).join('')}${T.length > 1 ? `<option value="0" ${cur.n === 0 ? 'selected' : ''}>📚 جميع الفصول</option>` : ''}</select>`;
 }
 // أزرار الأسابيع المضغوطة: «الأسبوع: (1)(2)…» في سطر واحد
 function weekChipsHTML(weeks, isOn, clickJs) {
@@ -4053,7 +4067,7 @@ function sessionPtsOf(s) {
   return part + notes - ded;
 }
 const AV_LV = ['av-top', 'av-hi', 'av-mid', 'av-low', 'av-abs'];
-const AV_TIP = { 'av-top': 'الأعلى نقاطاً في الحصة', 'av-hi': 'متقدم في الحصة', 'av-mid': 'نقاط قليلة في الحصة', 'av-low': 'لم يجمع نقاطاً غير الحضور', 'av-abs': 'غائب' };
+const AV_TIP = { 'av-top': '🟢 الأعلى نقاطاً في الحصة', 'av-hi': '🟢 نقاط جيدة في الحصة', 'av-mid': '🟢 حصل على نقاط', 'av-low': '🟡 حاضر بلا نقاط أو خسر نقاطاً', 'av-abs': '🔴 غائب' };
 let _avRaf = 0;
 function avHeat() {
   cancelAnimationFrame(_avRaf);
@@ -5927,11 +5941,11 @@ function pgLineSVG(labels, vals, cav, opt) {
   const n = labels.length; if (n < 1) return '';
   const all = vals.concat(cav).filter(v => v !== null && !isNaN(v));
   const max = opt.max || Math.max(1, ...all), min = opt.min != null ? opt.min : Math.min(0, ...all);
-  const Wd = 560, H = 170, pad = 28, step = n > 1 ? (Wd - pad * 2) / (n - 1) : 0;
-  const X = i => n > 1 ? Wd - pad - i * step : Wd / 2;
+  const Wd = 560, H = 170, pad = 24, padL = 18, padR = 40, step = n > 1 ? (Wd - padR - padL) / (n - 1) : 0;
+  const X = i => n > 1 ? Wd - padR - i * step : (Wd - padR + padL) / 2;   // البداية من اليمين
   const Y = v => H - pad - ((v - min) / ((max - min) || 1)) * (H - pad * 2);
   const line = (arr, attr) => { const p = arr.map((v, i) => v === null || isNaN(v) ? null : `${X(i)},${Y(v)}`).filter(Boolean); return p.length > 1 ? `<polyline points="${p.join(' ')}" fill="none" ${attr}/>` : ''; };
-  const grid = [0, .25, .5, .75, 1].map(f => { const v = min + (max - min) * f; return `<line x1="${pad}" x2="${Wd - pad}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--border-color,#ddd)" stroke-width="1" opacity=".5"/><text x="${pad - 4}" y="${Y(v) + 3}" font-size="9" fill="var(--text-muted,#888)" text-anchor="end">${Math.round(v)}${opt.unit || ''}</text>`; }).join('');
+  const grid = [0, .25, .5, .75, 1].map(f => { const v = min + (max - min) * f; return `<line x1="${padL - 6}" x2="${Wd - padR + 6}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--border-color,#ddd)" stroke-width="1" opacity=".5"/><text x="${Wd - padR + 10}" y="${Y(v) + 3}" font-size="9.5" fill="var(--text-muted,#888)" text-anchor="start">${Math.round(v)}${opt.unit || ''}</text>`; }).join('') + `<line x1="${Wd - padR + 6}" x2="${Wd - padR + 6}" y1="${pad - 6}" y2="${H - pad}" stroke="var(--border-color,#ccc)" stroke-width="1.2"/>`;
   return `<svg viewBox="0 0 ${Wd} ${H}" style="width:100%;max-width:600px;height:auto;direction:ltr">${grid}
     ${line(cav, `stroke="var(--text-muted,#999)" stroke-width="2" stroke-dasharray="5 4"`)}
     ${line(vals, `stroke="${opt.color || '#f7c948'}" stroke-width="3"`)}
@@ -5940,15 +5954,19 @@ function pgLineSVG(labels, vals, cav, opt) {
   </svg>`;
 }
 /* بطاقة مقارنة: النصف الأول مقابل النصف الأخير + الطالب مقابل متوسط الشعبة */
-function pgCompareBox(vals, cav, unit, th) {
+function pgCompareBox(vals, cav, unit, th, what) {   // تعليق واحد يوضّح الحكم: تحسّن / تراجع / ثبات + موقعه من متوسط الشعبة
   const v = vals.filter(x => x !== null && !isNaN(x)); if (!v.length) return '';
   const avg = a => a.length ? a.reduce((p, q) => p + q, 0) / a.length : null;
   const h = Math.floor(v.length / 2), first = h ? avg(v.slice(0, h)) : null, last = avg(v.slice(h));
   const sAvg = avg(v), cAvg = avg(cav.filter(x => x !== null && !isNaN(x)));
-  const f = x => x === null ? '—' : (Math.round(x * 10) / 10) + unit;
-  const dirTxt = first === null ? '<span style="color:var(--text-muted)">⏳ لا تكفي البيانات</span>' : Math.abs(last - first) < th ? '<span style="color:var(--text-muted)">= ثابت</span>' : last > first ? '<span style="color:var(--present);font-weight:900">▲ تحسّن</span>' : '<span style="color:var(--absent);font-weight:900">▼ تراجع</span>';
-  const vsTxt = cAvg === null ? '—' : Math.abs(sAvg - cAvg) < th ? '<span style="color:var(--text-muted)">مثل متوسط الشعبة</span>' : sAvg > cAvg ? `<span style="color:var(--present);font-weight:900">أعلى من متوسط الشعبة</span>` : `<span style="color:var(--absent);font-weight:900">أقل من متوسط الشعبة</span>`;
-  return `<div class="pg-cmp"><div><small>النصف الأول ← الأخير</small><b>${f(first)} ← ${f(last)}</b>${dirTxt}</div><div><small>متوسط الطالب / متوسط الشعبة</small><b>${f(sAvg)} / ${f(cAvg)}</b>${vsTxt}</div></div>`;
+  const f = x => (Math.round(x * 10) / 10) + unit;
+  let cls, head, why;
+  if (first === null) { cls = 'na'; head = '⏳ لا يكفي للحكم'; why = 'يحتاج قياسين على الأقل لمعرفة الاتجاه.'; }
+  else if (Math.abs(last - first) < th) { cls = 'same'; head = '⏸️ ثبات'; why = `${what} مستقر تقريباً (${f(first)} ثم ${f(last)}).`; }
+  else if (last > first) { cls = 'up'; head = '▲ تحسّن'; why = `${what} ارتفع من ${f(first)} إلى ${f(last)} بين النصف الأول والأخير من المدة.`; }
+  else { cls = 'down'; head = '▼ تراجع'; why = `${what} انخفض من ${f(first)} إلى ${f(last)} بين النصف الأول والأخير من المدة.`; }
+  const vs = cAvg === null ? '' : Math.abs(sAvg - cAvg) < th ? ' ومستواه العام قريب من متوسط الشعبة.' : sAvg > cAvg ? ' ومستواه العام أعلى من متوسط الشعبة.' : ' ومستواه العام أقل من متوسط الشعبة.';
+  return `<div class="pg-vd ${cls}"><b>${head}</b> ${why}${vs}</div>`;
 }
 
 /* ---------- العرض ---------- */
@@ -5960,7 +5978,7 @@ function pgChartSVG(a, cls) {   // 📈 الأداء الصفي والمشارك
   return `<div class="pg-ch"><div class="pg-ch-h">📈 الأداء الصفي والمشاركة <small>نقاط الحضور + المشاركة + الملاحظات − الخصم (بدون الدرجات) · أسبوعياً</small></div>
     ${keys.length < 2 ? '<div class="muted" style="font-size:12px;padding:6px 0">يحتاج أسبوعين على الأقل لرسم التطوّر.</div>' : pgLineSVG(keys.map(k => k[0] === 'w' ? 'أ' + parseInt(k.slice(1), 10) : k.slice(8)), vals, cav)}
     <div class="pg-lg"><span style="color:#f7c948">━</span> الطالب &nbsp; <span>┅</span> متوسط الشعبة</div>
-    ${pgCompareBox(vals, cav, '', 2)}</div>`;
+    ${pgCompareBox(vals, cav, '', 2, 'متوسط نقاطه الأسبوعية')}</div>`;
 }
 function pgGradesChartSVG(a, cls) {   // 📝 الدرجات: تقييمات مختارة
   const all = pgAssessAll(cls); if (!all.length) return '';
@@ -5975,7 +5993,7 @@ function pgGradesChartSVG(a, cls) {   // 📝 الدرجات: تقييمات م�
   return `<div class="pg-ch"><div class="pg-ch-h" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><span>📝 تطوّر الدرجات <small>نسبة الدرجة من الدرجة النهائية لكل تقييم بترتيب تاريخه</small></span>${menu}</div>
     ${!sel.length ? '<div class="muted" style="font-size:12px;padding:6px 0">اختر تقييماً واحداً على الأقل.</div>' : pgLineSVG(sel.map(x => short(x.name)), vals, cav, { min: 0, max: 100, unit: '%', color: '#4dabf7' })}
     <div class="pg-lg"><span style="color:#4dabf7">━</span> الطالب &nbsp; <span>┅</span> متوسط الشعبة</div>
-    ${pgCompareBox(vals, cav, '%', 5)}</div>`;
+    ${pgCompareBox(vals, cav, '%', 5, 'متوسط درجاته')}</div>`;
 }
 
 /* جدول أسبوع بأسبوع لكل المدة (من اليمين للأقدم إلى اليسار للأحدث) */
@@ -6038,7 +6056,7 @@ function printStudentProgress() {
   if (!w) return toast('اسمح بالنوافذ المنبثقة للطباعة', '⚠️');
   w.document.write(`<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><title>تقرير تطوّر ${s.name}</title>
     <style>body{font-family:Tajawal,Tahoma,sans-serif;padding:24px;color:#111;--text-muted:#555;--border-color:#ccc;--present:#0d9488;--absent:#dc2626;--accent:#b45309;--surface2:#fff}
-    button{display:none}table th,table td{border-bottom:1px solid #ddd}.pg-as{display:none}.pg-ch{border:1px solid #ccc;border-radius:10px;padding:8px 10px;margin-bottom:10px;page-break-inside:avoid}.pg-ch-h{font-weight:800}.pg-ch-h small{display:block;font-weight:500;color:#666;font-size:11px}.pg-lg{font-size:11px;color:#666}.pg-cmp{display:flex;gap:8px;margin-top:6px}.pg-cmp>div{flex:1;border:1px solid #ddd;border-radius:8px;padding:6px 8px;font-size:12px;display:flex;flex-direction:column}.pg-cmp small{color:#666}</style></head><body>
+    button{display:none}table th,table td{border-bottom:1px solid #ddd}.pg-as{display:none}.pg-ch{border:1px solid #ccc;border-radius:10px;padding:8px 10px;margin-bottom:10px;page-break-inside:avoid}.pg-ch-h{font-weight:800}.pg-ch-h small{display:block;font-weight:500;color:#666;font-size:11px}.pg-lg{font-size:11px;color:#666}.pg-vd{margin-top:6px;font-size:12px;border-radius:8px;padding:6px 10px;border:1px solid #ddd}.pg-vd.up b{color:#16a34a}.pg-vd.down b{color:#dc2626}.pg-wk thead th{background:#eef2ff;color:#1e293b}.pg-wk .pg-wk-n{background:#f8fafc;font-weight:800}</style></head><body>
     <h2 style="margin:0">تقرير تطوّر الطالب: ${s.name}</h2>
     <div style="color:#555;margin:4px 0 14px">${si.schoolName || ''} — الصف ${cls.name} — ${si.subject || ''} — المعلم: ${si.teacher || ''} — ${new Date().toLocaleDateString('ar-EG', { numberingSystem: 'latn' })}</div>
     ${area.outerHTML}<script>setTimeout(()=>print(),400)<\/script></body></html>`);
