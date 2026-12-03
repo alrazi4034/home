@@ -3563,7 +3563,7 @@ function hmAllWeeks() {
 function hmTermSelect() {
   const T = MODEL ? MODEL.central.terms : [], today = todayISO(); if (!T.length) return '';
   const cur = currentTerm(), now = nowTerm();
-  return `<select class="term-sel" onchange="ADM_TERM=+this.value;HM_WEEKS=new Set();HM_CA=new Set();HM_CB=new Set();if(typeof TB_WEEK!=='undefined')TB_WEEK=null;hmTerm();if(typeof renderTeacherBoard==='function')renderTeacherBoard()">${T.map((t, i) => t.start <= today || t === cur ? `<option value="${i}" ${t === cur ? 'selected' : ''}>📘 ${esc(t.name.replace('الدراسي ', ''))}${t === now ? '' : ''}</option>` : '').join('')}</select>`;
+  return `<select class="term-sel" onchange="ADM_TERM=+this.value;HM_WEEKS=new Set();HM_CA=new Set();HM_CB=new Set();if(typeof TB_WEEK!=='undefined')TB_WEEK=null;hmTerm();if(typeof renderTeacherBoard==='function')renderTeacherBoard()">${T.map((t, i) => t.start <= today || t === cur ? `<option value="${i}" ${t === cur && !cur.all ? 'selected' : ''}>📘 ${esc(t.name.replace('الدراسي ', ''))}${t === now ? '' : ''}</option>` : '').join('')}${T.length > 1 ? `<option value="-1" ${cur && cur.all ? 'selected' : ''}>📚 جميع الفصول</option>` : ''}</select>`;
 }
 function hmRanges(weeks) {   // [[from,to],...]
   const W = hmTermWeeks();
@@ -3928,6 +3928,7 @@ function admWeekTag(ws) {
 }
 function currentTerm() {
   const terms = MODEL ? MODEL.central.terms : [];
+  if (ADM_TERM === -1 && terms.length > 1) return { name: 'جميع الفصول', start: terms[0].start, end: terms[terms.length - 1].end, weeks: terms.flatMap(t => t.weeks || []).sort(), all: true };   // «جميع الفصول»
   return (ADM_TERM != null && terms[ADM_TERM]) || nowTerm();
 }
 function setRange(from, to) {
