@@ -420,10 +420,11 @@
     display:none !important;
   }
   /* 🔒 وضع القراءة فقط على هذا الجهاز (الهاتف) */
-  body.ro-device #managementView input:not(#exportModal input), body.ro-device #managementView select, body.ro-device #managementView textarea{ pointer-events:none; opacity:.8; }
-  body.ro-device #managementView button:not(.tab):not(.back-home-btn):not(#exportBtn):not(.njfs-t):not(#exportModal button){ display:none !important; }
+  .rz-ico{ position:relative; width:38px; height:36px; padding:0 !important; display:inline-flex; align-items:center; justify-content:center; }
+  .rz-ico svg{ width:18px; height:18px; }
+  .rz-badge{ position:absolute; top:-6px; left:-6px; min-width:17px; height:17px; padding:0 4px; border-radius:9px; background:#e53e3e; color:#fff; font-size:10px; font-weight:800; line-height:17px; }
   body.ro-device #saveToLinkBtn{ display:none !important; }
-  body.ro-device #statusLine::before{ content:'📱 عرض فقط — لا يُحفظ شيء من هذا الجهاز'; display:inline-block; margin-inline-end:8px; padding:2px 10px; border-radius:20px; background:#fff7e0; border:1px solid #f0c24b; color:#8a5a00; font-weight:800; font-size:12px; }
+  body.ro-device #statusLine::before{ content:'📱 بدون حفظ في الملف'; display:inline-block; margin-inline-end:8px; padding:2px 10px; border-radius:20px; background:#fff7e0; border:1px solid #f0c24b; color:#8a5a00; font-weight:800; font-size:12px; }
   .pl-row{ display:flex; gap:6px; flex-wrap:nowrap; overflow-x:auto; align-items:center; scrollbar-width:thin; padding-bottom:2px; }
   .pl-row .btn{ white-space:nowrap; flex:0 0 auto; padding:7px 11px; font-size:13px; }
   .pl-row .pl-ico{ padding:7px 10px; font-size:16px; }
@@ -1580,6 +1581,10 @@ async function pvProcess(items){
     }catch(e){ skipped.push(nm); }
   }
   if(central){
+    try{ const d = rzDiff(); if(d && d.n && window.RAZI_RO && !confirm('⚠️ ' + d.n + ' تعديل محلي لم يُنسخ (⧉).\nاستيراد الملف يستبدلها. متابعة؟')) central = null; }catch(e){}
+  }
+  if(central){
+    try{ await pvIdb('delete', 'work'); }catch(e){}
     const f = await central.getFile(); const buf = await f.arrayBuffer();
     loadWorkbookFromArrayBuffer(buf, f.name);
     try{ await pvIdb('put', 'central', { name: f.name, buf: buf.slice(0) }); }catch(e){}
@@ -1598,10 +1603,17 @@ async function pvProcess(items){
 async function pvBootLoad(){
   if(!window.RAZI_RO) return;
   await new Promise(r => setTimeout(r, 1500));
-  if(state.students.length || linkedHandle) return;
   try{
-    const c = await pvIdb('get', 'central');
-    if(c && c.buf){ loadWorkbookFromArrayBuffer(c.buf, c.name); afterWorkbookLoaded(c.name, null, null); setStatus('📱 عرض فقط — آخر نسخة مستوردة: <b>' + c.name + '</b> (🔄 تحديث من نافذة الربط)'); }
+    const w = await pvIdb('get', 'work'), c = await pvIdb('get', 'central');
+    if(w && w.buf && c && c.buf){                         // تعديلات محلية لم تُنقل ⇐ تُستعاد فوق آخر نسخة مستوردة
+      window.__rzKeep = true; loadWorkbookFromArrayBuffer(c.buf, c.name); rzBase = rzNormNow();
+      loadWorkbookFromArrayBuffer(w.buf, w.name || c.name); window.__rzKeep = false;
+      afterWorkbookLoaded(w.name || c.name, linkedHandle || null, null);
+      hasUnsavedChanges = true; rzBadge();
+      return;
+    }
+    if(state.students.length || linkedHandle) return;
+    if(c && c.buf){ loadWorkbookFromArrayBuffer(c.buf, c.name); afterWorkbookLoaded(c.name, null, null); }
   }catch(e){}
 }
 document.addEventListener('DOMContentLoaded', pvBootLoad);
@@ -1624,7 +1636,7 @@ async function pvRefresh(){
 }
 async function pvEnd(){
   if(!confirm('إنهاء وضع العرض فقط على هذا الجهاز؟\n\nستُحذف نسخ ملفات المعلمين المستوردة من هذا الجهاز، وسيعود الربط العادي (قراءة وتعديل).')) return;
-  try{ await pvIdb('delete', 'files'); await pvIdb('delete', 'handles'); await pvIdb('delete', 'central'); await pvIdb('delete', 'at'); localStorage.removeItem('raziPhoneViewList'); }catch(e){}
+  try{ await pvIdb('delete', 'files'); await pvIdb('delete', 'handles'); await pvIdb('delete', 'central'); await pvIdb('delete', 'work'); await pvIdb('delete', 'at'); localStorage.removeItem('raziPhoneViewList'); }catch(e){}
   raziSetRO(false);
   portalFolders();
 }
@@ -2462,6 +2474,8 @@ function ttpApply() {
 <div class="mg-head">
   <div class="mg-title"><span class="mg-ico">🗂️</span><div><b>إدارة بيانات المدرسة</b><small>مصدر واحد لكل برامج البوابة — أي تعديل هنا يصل لجميع البرامج</small></div></div>
   <div class="mg-acts">
+    <button class="btn admin-only rz-ico" onclick="rzCopy()" title="نسخ التعديلات"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><span id="rzBadge" class="rz-badge" style="display:none"></span></button>
+    <button class="btn admin-only rz-ico" onclick="rzPaste()" title="لصق التعديلات"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M12 11v6M9 14l3 3 3-3"/></svg></button>
     <button class="btn btn-accent admin-only" id="exportBtn" disabled onclick="openExportModal()" title="تنزيل نسخة من البيانات (Excel / CSV / JSON / JS)">⬇ تنزيل نسخة</button>
     <a href="javascript:void(0)" onclick="showView('portal')" class="back-home-btn mg-back">→ الرئيسية</a>
   </div>
@@ -5675,6 +5689,7 @@ document.addEventListener('visibilitychange', () => {
    تتوقعه كل برامج المدرسة الأخرى (attendance.html, behavior.html,
    whatsapp.html, nojoom.html, play_learn.html...) عشان تقدر تسحبها
    تلقائياً بدون ما يُطلب من المستخدم رفع الملف من جديد في كل صفحة. */
+(function(){ const _l = loadWorkbookFromArrayBuffer; loadWorkbookFromArrayBuffer = function(){ const r = _l.apply(this, arguments); if(!window.__rzKeep) setTimeout(rzSetBase, 0); return r; }; })();
 function shareToOtherPrograms(arrayBuffer, fileName){
   try{
     const bytes = new Uint8Array(arrayBuffer);
@@ -6109,7 +6124,7 @@ function fmtConflictVal(v){
   return s === '' ? '<i style="opacity:.6">(فارغ)</i>' : s.replace(/[&<>"]/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));
 }
 /* نافذة اختيار عند التعارض — ترجع true إن اعتمد المستخدم، false إن ألغى */
-function resolveConflictsModal(conflicts){
+function resolveConflictsModal(conflicts, fromPaste){
   return new Promise(resolve => {
     let ov = document.getElementById('mergeConflictModal');
     if(ov) ov.remove();
@@ -6118,18 +6133,19 @@ function resolveConflictsModal(conflicts){
     ov.id = 'mergeConflictModal';
     ov.innerHTML = `
       <div class="modal" style="max-width:900px;width:95vw;">
-        <div class="modal-head"><h3>⚠️ موظف آخر عدّل نفس البيانات</h3></div>
+        <div class="modal-head"><h3>⚠️ ${fromPaste ? 'تعارض مع التعديلات الملصقة' : 'موظف آخر عدّل نفس البيانات'}</h3></div>
         <p style="font-size:13px;margin:0 0 10px;line-height:1.8">
-          حفظ موظف آخر تعديلات على الملف بعد آخر مرة قرأته. دُمجت كل تعديلاته وتعديلاتك تلقائياً،
+          ${fromPaste ? '<b>' + conflicts.length + '</b> حقل عُدّل هنا وفي التعديلات الملصقة بقيم مختلفة — اختر القيمة المعتمدة:' : `          حفظ موظف آخر تعديلات على الملف بعد آخر مرة قرأته. دُمجت كل تعديلاته وتعديلاتك تلقائياً،
           ما عدا <b>${conflicts.length}</b> حقل عدّلتماه أنتما الاثنان بقيم مختلفة. اختر القيمة المعتمدة لكل حقل:
+        `}
         </p>
         <div style="margin-bottom:8px;display:flex;gap:8px;flex-wrap:wrap">
-          <button class="btn" data-all="mine">اعتماد نسختي للكل</button>
-          <button class="btn" data-all="theirs">اعتماد نسخة الموظف الآخر للكل</button>
+          <button class="btn" data-all="mine">${fromPaste ? 'اعتماد الملصق للكل' : 'اعتماد نسختي للكل'}</button>
+          <button class="btn" data-all="theirs">${fromPaste ? 'اعتماد الموجود هنا للكل' : 'اعتماد نسخة الموظف الآخر للكل'}</button>
         </div>
         <div style="max-height:55vh;overflow:auto;border:1px solid var(--line,#ddd);border-radius:8px;">
           <table class="grid-table" style="width:100%;font-size:13px;">
-            <thead><tr><th>السجل</th><th>الحقل</th><th>نسخة الموظف الآخر (في الملف)</th><th>نسختي</th></tr></thead>
+            <thead><tr><th>السجل</th><th>الحقل</th><th>${fromPaste ? 'الموجود هنا' : 'نسخة الموظف الآخر (في الملف)'}</th><th>${fromPaste ? 'الملصق' : 'نسختي'}</th></tr></thead>
             <tbody>${conflicts.map((c, i) => `
               <tr>
                 <td>${fmtConflictVal(c.where)}</td><td><b>${fmtConflictVal(c.field)}</b></td>
@@ -6139,7 +6155,7 @@ function resolveConflictsModal(conflicts){
           </table>
         </div>
         <div class="modal-actions">
-          <button class="btn" data-act="cancel">إلغاء الحفظ الآن</button>
+          <button class="btn" data-act="cancel">${fromPaste ? 'إلغاء' : 'إلغاء الحفظ الآن'}</button>
           <button class="btn btn-primary" data-act="ok">✅ اعتماد وحفظ</button>
         </div>
       </div>`;
@@ -6158,6 +6174,178 @@ function resolveConflictsModal(conflicts){
   });
 }
 
+/* ================= ⧉ / 📋 نقل تعديلات «بيانات المدرسة» بين الأجهزة =================
+   الهاتف (📱 عرض فقط): يعدّل محلياً ⇐ ⧉ رمز RZ1.… يحمل السجلات/الخلايا المتغيّرة فقط (قبل/بعد).
+   الجهاز المرتبط: 📋 لصق ⇐ دمج ثلاثي بمحرك الدمج نفسه (mergeWorkbooks) ⇐ حفظ في الملف.
+   آمن للتكرار: لصق نفس الرمز مرتين لا يغيّر شيئاً. */
+let rzBase = null;   // صورة البيانات كما فُتحت (بعد إعادة البناء) — أساس حساب التعديلات
+function rzSetBase(){ try{ rzBase = rzNormNow(); }catch(e){ rzBase = null; } rzBadge(); }
+function rzNormNow(){ return normalizeXlsxBuf(XLSX.write(buildWorkbook(), {bookType:'xlsx', type:'array'})); }
+function rzRec(rec){ const o = {}; Object.keys(rec).forEach(h => o[h] = normCell(rec[h])); return o; }
+function rzDiff(){
+  if(!rzBase || !state.students) return null;
+  const B = rzBase, M = rzNormNow(), out = { t:{}, c:{} };
+  let n = 0;
+  M.names.forEach(sh => {
+    const cfg = MERGE_TABLES[sh];
+    if(cfg){
+      const b = tableToRecords(B.sheets[sh] || [], cfg), m = tableToRecords(M.sheets[sh] || [], cfg);
+      const H = [...new Set([...b.headers, ...m.headers])], d = {};
+      new Set([...b.order, ...m.order]).forEach(k => {
+        const br = b.map.get(k), mr = m.map.get(k);
+        if(br && mr && recEqual(br, mr, H, [])) return;
+        d[k] = { b: br ? rzRec(br) : null, m: mr ? rzRec(mr) : null }; n++;
+      });
+      if(Object.keys(d).length) out.t[sh] = d;
+    } else {
+      const Ba = B.sheets[sh] || [], Ma = M.sheets[sh] || [], cells = [];
+      for(let r = 0; r < Math.max(Ba.length, Ma.length); r++){
+        for(let c = 0; c < Math.max((Ba[r]||[]).length, (Ma[r]||[]).length); c++){
+          const bv = normCell((Ba[r]||[])[c]), mv = normCell((Ma[r]||[])[c]);
+          if(bv !== mv) cells.push([r, c, bv, mv]);
+        }
+      }
+      if(cells.length){ out.c[sh] = cells; n++; }
+    }
+  });
+  out.n = n;
+  return out;
+}
+function rzLines(p){
+  const L = [], WH = {'جميع الطلاب':'🎒', 'المعلمين والجداول':'👨‍🏫', 'الاداريين':'🧑‍💼'};
+  Object.entries(p.t || {}).forEach(([sh, d]) => {
+    const cfg = MERGE_TABLES[sh];
+    Object.values(d).forEach(x => {
+      const r = x.m || x.b, nm = recLabel(r, cfg);
+      if(!x.b) L.push(WH[sh] + ' ➕ ' + nm);
+      else if(!x.m) L.push(WH[sh] + ' 🗑 ' + nm);
+      else { const f = Object.keys(x.m).filter(h => normCell(x.m[h]) !== normCell(x.b[h])); L.push(WH[sh] + ' ✏️ ' + nm + ': ' + f.slice(0, 4).join('، ') + (f.length > 4 ? '…' : '')); }
+    });
+  });
+  Object.entries(p.c || {}).forEach(([sh, cells]) => L.push('📅 ' + sh + ': ' + cells.length + ' خلية'));
+  return L;
+}
+async function rzEnc(obj){
+  const raw = new TextEncoder().encode(JSON.stringify(obj));
+  let bytes = raw, pre = 'RZ0.';
+  if(typeof CompressionStream === 'function'){ bytes = new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()); pre = 'RZ1.'; }
+  let bin = ''; for(let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return pre + btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+async function rzDec(code){
+  const m = String(code || '').replace(/\s+/g, '').match(/RZ([01])\.([A-Za-z0-9_-]+)/);
+  if(!m) throw new Error('الرمز غير صحيح');
+  let b = m[2].replace(/-/g, '+').replace(/_/g, '/'); while(b.length % 4) b += '=';
+  const bin = atob(b); let bytes = new Uint8Array(bin.length); for(let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  if(m[1] === '1') bytes = new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+  const p = JSON.parse(new TextDecoder().decode(bytes));
+  if(!p || p.v !== 1) throw new Error('الرمز غير صحيح');
+  return p;
+}
+function rzModal(html){
+  let ov = document.getElementById('rzModal'); if(ov) ov.remove();
+  ov = document.createElement('div'); ov.className = 'modal-overlay open'; ov.id = 'rzModal';
+  ov.innerHTML = '<div class="modal" style="max-width:520px">' + html + '</div>';
+  document.body.appendChild(ov);
+  return ov;
+}
+const rzEsc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let RZ_CODE = '';
+async function rzCopy(){
+  const d = rzDiff();
+  if(!d || !d.n){ setStatus('⧉ لا توجد تعديلات للنسخ.'); return; }
+  RZ_CODE = await rzEnc({ v:1, at:new Date().toISOString(), school:(state.schoolInfo||{})['اسم المدرسة'] || '', t:d.t, c:d.c });
+  const L = rzLines(d);
+  rzModal(`<div class="modal-head"><h3>⧉ ${d.n} تعديل</h3><button class="modal-close" onclick="document.getElementById('rzModal').remove()">×</button></div>
+    <div style="max-height:40vh;overflow:auto;font-size:13px;line-height:1.9;border:1px solid var(--line);border-radius:10px;padding:6px 10px">${L.map(rzEsc).join('<br>')}</div>
+    <textarea readonly id="rzCode" onclick="this.select()" style="width:100%;height:54px;margin-top:8px;font-size:11px;direction:ltr;border-radius:8px">${rzEsc(RZ_CODE)}</textarea>
+    <div class="modal-actions" style="flex-wrap:nowrap">
+      <button class="btn btn-primary" style="flex:1" onclick="rzCopyNow()">⧉</button>
+      ${navigator.share ? '<button class="btn" onclick="navigator.share({text:RZ_CODE}).catch(()=>{})">📤</button>' : ''}
+    </div>`);
+}
+async function rzCopyNow(){
+  try{ await navigator.clipboard.writeText(RZ_CODE); }catch(e){ const t = document.getElementById('rzCode'); t.select(); try{ document.execCommand('copy'); }catch(_){} }
+  document.getElementById('rzModal')?.remove();
+  setStatus('⧉ تم النسخ ✅');
+}
+let RZ_IN = null;
+async function rzPaste(){
+  let clip = ''; try{ clip = await navigator.clipboard.readText(); }catch(e){}
+  rzModal(`<div class="modal-head"><h3>📋</h3><button class="modal-close" onclick="document.getElementById('rzModal').remove()">×</button></div>
+    <textarea id="rzIn" placeholder="RZ1.…" style="width:100%;height:70px;font-size:11px;direction:ltr;border-radius:8px">${/RZ[01]\./.test(clip) ? rzEsc(clip) : ''}</textarea>
+    <div id="rzPrev" style="margin-top:8px"></div>
+    <div class="modal-actions"><button class="btn btn-primary" id="rzGo" style="flex:1" onclick="rzPreview()">👁️</button></div>`);
+  if(/RZ[01]\./.test(clip)) rzPreview();
+}
+async function rzPreview(){
+  const box = document.getElementById('rzPrev');
+  try{ RZ_IN = await rzDec(document.getElementById('rzIn').value); }catch(e){ RZ_IN = null; box.innerHTML = '<div style="color:#c0392b">❌ ' + rzEsc(e.message) + '</div>'; return; }
+  const L = rzLines(RZ_IN);
+  box.innerHTML = `<div style="font-size:12px;opacity:.7;margin-bottom:4px">🕒 <bdi>${rzEsc(new Date(RZ_IN.at).toLocaleString('ar'))}</bdi></div>
+    <div style="max-height:40vh;overflow:auto;font-size:13px;line-height:1.9;border:1px solid var(--line);border-radius:10px;padding:6px 10px">${L.map(rzEsc).join('<br>') || '—'}</div>`;
+  const g = document.getElementById('rzGo'); g.textContent = '✔ تطبيق وحفظ'; g.onclick = rzApply;
+}
+/* يبني الأساس B ونسخة الهاتف M من النسخة الحالية T مع استبدال السجلات/الخلايا المتغيّرة فقط ⇐ mergeWorkbooks */
+function rzBuild(T, p){
+  const B = { names: T.names.slice(), sheets: {} }, M = { names: T.names.slice(), sheets: {} };
+  T.names.forEach(sh => { B.sheets[sh] = T.sheets[sh]; M.sheets[sh] = T.sheets[sh]; });
+  Object.entries(p.t || {}).forEach(([sh, d]) => {
+    const cfg = MERGE_TABLES[sh]; if(!cfg || !T.sheets[sh]) return;
+    const t = tableToRecords(T.sheets[sh], cfg);
+    const H = [...t.headers]; Object.values(d).forEach(x => Object.keys(x.m || x.b || {}).forEach(h => { if(!H.includes(h)) H.push(h); }));
+    const mk = side => {
+      const map = new Map(t.map), order = [...t.order];
+      Object.entries(d).forEach(([k, x]) => { if(x[side]) { if(!map.has(k)) order.push(k); map.set(k, x[side]); } else map.delete(k); });
+      return [H, ...order.filter(k => map.has(k)).map(k => H.map(h => { const v = map.get(k)[h]; return v === undefined ? '' : v; }))];
+    };
+    B.sheets[sh] = mk('b'); M.sheets[sh] = mk('m');
+  });
+  Object.entries(p.c || {}).forEach(([sh, cells]) => {
+    if(!T.sheets[sh]) return;
+    const cp = a => a.map(r => r.slice()), b = cp(T.sheets[sh]), m = cp(T.sheets[sh]);
+    cells.forEach(([r, c, bv, mv]) => { (b[r] = b[r] || [])[c] = bv; (m[r] = m[r] || [])[c] = mv; });
+    B.sheets[sh] = b; M.sheets[sh] = m;
+  });
+  return { B, M };
+}
+async function rzApply(){
+  if(!RZ_IN) return;
+  const T = rzNormNow(), { B, M } = rzBuild(T, RZ_IN);
+  const ctx = mergeWorkbooks(B, T, M);
+  document.getElementById('rzModal')?.remove();
+  if(ctx.conflicts.length && !(await resolveConflictsModal(ctx.conflicts, true))) return;
+  const buf = XLSX.write(ctx.build(), {bookType:'xlsx', type:'array'});
+  const keepBase = linkedBaseNorm, keepHash = lastLinkedFileHash, keepRz = rzBase;
+  window.__rzKeep = true;
+  loadWorkbookFromArrayBuffer(buf, state.fileName || 'بيانات المدرسة.xlsx');
+  linkedBaseNorm = keepBase; lastLinkedFileHash = keepHash;            // أساس الدمج يبقى نسخة الملف على القرص
+  try{ afterWorkbookLoaded(state.fileName, linkedHandle, null); }catch(e){}
+  window.__rzKeep = false; rzBase = keepRz;
+  RZ_IN = null;
+  markDirty();
+  if(linkedHandle && !window.RAZI_RO) await saveToLinkedFile(true);
+  else setStatus('📋 تم التطبيق ✅');
+  rzBadge();
+}
+let rzBadgeT = null;
+function rzBadge(){
+  clearTimeout(rzBadgeT);
+  rzBadgeT = setTimeout(() => {
+    const el = document.getElementById('rzBadge'); if(!el) return;
+    let n = 0; try{ const d = window.RAZI_RO ? rzDiff() : null; n = d ? d.n : 0; }catch(e){}
+    el.textContent = n > 99 ? '99+' : n; el.style.display = n ? '' : 'none';
+  }, 1200);
+}
+/* حفظ العمل المحلي على الهاتف (لا يُكتب في الملف) — يبقى بعد إعادة فتح الصفحة */
+let rzWorkT = null;
+function rzSaveWork(){
+  clearTimeout(rzWorkT);
+  rzWorkT = setTimeout(async () => {
+    try{ await pvIdb('put', 'work', { name: state.fileName || '', buf: XLSX.write(buildWorkbook(), {bookType:'xlsx', type:'array'}) }); }catch(e){}
+  }, 800);
+}
+
 /* ===================== الحفظ في الملف المرتبط (موحّد لكل أزرار الحفظ) =====================
    - كل أزرار الحفظ/التطبيق/الحذف داخل "إدارة البيانات" تكتب مباشرة في الملف المرتبط.
    - طابور حفظ: لا تتداخل عمليتا كتابة أبداً؛ أي طلب أثناء الحفظ يُنفَّذ بعده مباشرة.
@@ -6174,6 +6362,7 @@ function markDirty(){
   if(document.body.classList.contains('role-teacher')) return;
   hasUnsavedChanges = true;
   updateSaveBtnIndicator();
+  if(window.RAZI_RO){ rzSaveWork(); rzBadge(); }
 }
 function updateSaveBtnIndicator(){
   const btn = document.getElementById('saveToLinkBtn');
@@ -6200,13 +6389,13 @@ function describeSaveError(err){
 async function saveToLinkedFile(manual){
   manual = manual !== false;
   if(document.body.classList.contains('role-teacher')){ if(manual) setStatus('❌ لا تملك صلاحية الحفظ (وضع القراءة فقط).'); return false; }
+  if(window.RAZI_RO){ rzSaveWork(); rzBadge(); return false; }      // 📱 الهاتف: يُحفظ محلياً فقط ⇐ ⧉ لنقل التعديلات
   if(!linkedHandle){
     if(manual) setStatus('❌ لا يوجد ملف مرتبط حالياً — اربط الملف من زر 🔗 أو استخدم "⬇ تنزيل نسخة محدثة".');
     else if(hasUnsavedChanges) setStatus('⚠️ تم التعديل في المتصفح فقط — لا يوجد ملف مرتبط. اربط الملف من زر 🔗 أو نزّل نسخة محدثة.');
     return false;
   }
   if(isSavingToLinked){ saveQueued = true; return false; }
-  if(window.RAZI_RO){ setStatus('🔒 هذا الجهاز في وضع <b>القراءة فقط</b> — لا يُكتب أي شيء في ملف بيانات المدرسة من هنا.'); return false; }
   isSavingToLinked = true;
   updateSaveBtnIndicator();
   try{
