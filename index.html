@@ -419,6 +419,26 @@
   body.role-teacher.readonly-data #managementView button:not(.tab):not(.back-home-btn){
     display:none !important;
   }
+  /* 🔒 وضع القراءة فقط على هذا الجهاز (الهاتف) */
+  body.ro-device #managementView input, body.ro-device #managementView select, body.ro-device #managementView textarea{ pointer-events:none; opacity:.8; }
+  body.ro-device #managementView button:not(.tab):not(.back-home-btn):not(#exportBtn):not(.njfs-t){ display:none !important; }
+  body.ro-device #saveToLinkBtn{ display:none !important; }
+  body.ro-device #statusLine::before{ content:'📱 عرض فقط — لا يُحفظ شيء من هذا الجهاز'; display:inline-block; margin-inline-end:8px; padding:2px 10px; border-radius:20px; background:#fff7e0; border:1px solid #f0c24b; color:#8a5a00; font-weight:800; font-size:12px; }
+  .pl-row{ display:flex; gap:6px; flex-wrap:nowrap; overflow-x:auto; align-items:center; scrollbar-width:thin; padding-bottom:2px; }
+  .pl-row .btn{ white-space:nowrap; flex:0 0 auto; padding:7px 11px; font-size:13px; }
+  .pl-row .pl-ico{ padding:7px 10px; font-size:16px; }
+  @media (max-width:480px){ .pl-row{ gap:4px; } .pl-row .btn{ padding:6px 7px; font-size:11.5px; border-radius:9px; } .pl-row .pl-ico{ padding:5px 7px; font-size:14px; } }
+  .pv-bar{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; background:#fff7e0; border:1px solid #f0c24b; color:#6b4500; border-radius:10px; padding:8px 12px; margin:0 0 10px; font-size:13px; }
+  .mg-acts{ display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  #exportModal .ex-sec{ margin:10px 0 14px; }
+  #exportModal .ex-sec > b{ display:block; font-size:13.5px; margin-bottom:7px; }
+  #exportModal .ex-opts{ display:flex; flex-wrap:wrap; gap:7px; }
+  #exportModal .ex-opts label{ display:inline-flex; align-items:center; gap:6px; padding:8px 12px; border:1px solid var(--line); border-radius:11px; cursor:pointer; font-size:13px; background:var(--card); }
+  #exportModal .ex-opts label:has(input:checked){ border-color:var(--accent); background:color-mix(in srgb,var(--accent) 10%,transparent); font-weight:700; }
+  #exportModal .ex-opts input{ accent-color:var(--accent); }
+  #exportModal .ex-note{ font-size:12px; color:var(--ink-soft); margin-top:6px; line-height:1.6; }
+  #exportModal .ex-cls{ max-height:120px; overflow:auto; }
+  #exportModal .ex-cls label{ padding:5px 9px; font-size:12px; }
   body.role-teacher.readonly-data #saveToLinkBtn{
     display:none !important;
   }
@@ -562,6 +582,19 @@ function openNojoomFolder(ev){
 }
 </script>
 <script>
+/* 📱 وضع «عرض فقط» (الاستيراد من الهاتف): قراءة الملفات بدون أي حفظ.
+   يُفعَّل من زر 📱 في نافذة الربط، ويبقى على هذا الجهاز حتى «إنهاء وضع العرض». */
+window.RAZI_RO = (function(){ try{ return localStorage.getItem('raziPhoneView') === '1'; }catch(e){ return false; } })();
+function raziRW(){ return window.RAZI_RO ? 'read' : 'readwrite'; }
+function raziApplyRO(){ document.body.classList.toggle('ro-device', !!window.RAZI_RO); }
+function raziSetRO(on){
+  window.RAZI_RO = !!on;
+  try{ localStorage.setItem('raziPhoneView', on ? '1' : '0'); }catch(e){}
+  raziApplyRO();
+}
+document.addEventListener('DOMContentLoaded', raziApplyRO);
+</script>
+<script>
 /* shared/folder-link.js — ربط مجلدات OneDrive (مشترك بين البوابة ونجوم مدرستي ولوحة التحكم وبرنامج الغياب)
    ---------------------------------------------------------------------------------------------
    هيكل المجلدات المقترح على OneDrive:
@@ -611,7 +644,7 @@ const FL = (() => {
     let h;
     try {
       if (typeof window.showDirectoryPicker !== 'function') throw Object.assign(new Error('no picker'), { name: 'AbortError' });
-      h = await window.showDirectoryPicker({ id: 'razi-folders', mode: 'readwrite' });   // يتذكر آخر مكان (مجلد OneDrive)
+      h = await window.showDirectoryPicker({ id: 'razi-folders', mode: raziRW() });   // يتذكر آخر مكان (مجلد OneDrive)
     } catch (e) {
       if (!(e && e.name === 'AbortError') || !dropSupported()) throw e;
       const hs = await dropDialog('dir');      // بعض الأجهزة ترفض نافذة الاختيار ⇐ السحب والإفلات
@@ -657,7 +690,7 @@ const FL = (() => {
              : hs.filter(h => h.kind === 'file' && (kind === 'xlsx' ? /\.xlsx$/i : /\.json$/i).test(h.name));
           if (!hs.length) return say(kind === 'dir' ? '⚠️ أفلتَّ ملفاً — اسحب <b>المجلد نفسه</b>.' : '⚠️ هذا ليس الملف المطلوب.', true);
           const ok = [];
-          for (const h of hs) { if (await perm(h, true, 'readwrite')) ok.push(h); }
+          for (const h of hs) { if (await perm(h, true, raziRW())) ok.push(h); }
           if (!ok.length) return say('⚠️ لم يُمنح إذن التعديل — أفلته مرة أخرى واضغط «السماح».', true);
           say('✅ تم الربط: ' + ok.map(h => h.name).join('، '));
           setTimeout(() => { ov.remove(); resolve(ok); }, 700);
@@ -705,7 +738,7 @@ const FL = (() => {
       if (!(e && e.name === 'AbortError') || !dropSupported()) throw e;
       return (await dropDialog(kind === 'json' ? 'json' : 'xlsx'))[0];
     }
-    try { if ((await h.queryPermission({ mode: 'readwrite' })) !== 'granted') await h.requestPermission({ mode: 'readwrite' }); } catch (e) {}
+    try { if ((await h.queryPermission({ mode: raziRW() })) !== 'granted') await h.requestPermission({ mode: raziRW() }); } catch (e) {}
     return h;
   }
   // ملف بيانات المدرسة (xlsx) — الأولوية للاسم «بيانات المدرسة»
@@ -1411,10 +1444,11 @@ async function portalFolders(interactive) {
     <div style="font-size:12.5px;color:var(--ink-soft,#666);margin-bottom:10px">${admin
       ? 'اربط مجلد <b>«بيانات المدرسة»</b> والمجلد الذي يضم <b>مجلدات المعلمين</b> (أو المجلد الأب الذي يضمهما). الربط مرة واحدة ويُستخدم في نجوم مدرستي ولوحة التحكم وبرنامج الغياب.'
       : 'اربط مجلد <b>«بيانات المدرسة»</b> و<b>مجلدك</b> (يمكن أكثر من مجلد). بعدها يفتح «نجوم مدرستي» جاهزاً بملفك دون أي إعداد.'}</div>
+    ${pvBarHTML()}
     ${plDropZoneHTML()}
     ${st.map((x, i) => `<div style="display:flex;align-items:center;gap:8px;border:1px solid #ddd;border-radius:10px;padding:6px 10px;margin-bottom:6px">📁 <b style="flex:1">${plEsc(x.name)}</b>${x.ok ? '✅' : '🔒'}<button class="btn" style="padding:2px 10px" onclick="FL.remove(${i}).then(()=>portalFolders())">✖</button></div>`).join('')}
     ${cfile ? `<div style="display:flex;align-items:center;gap:8px;border:1px solid #ddd;border-radius:10px;padding:6px 10px;margin-bottom:6px">📗 <b style="flex:1">${plEsc(cfile.name)}</b> <span style="font-size:12px;color:#777">ملف مختار مباشرة</span><button class="btn" style="padding:2px 10px" onclick="FL.setCentralFile(null).then(()=>portalFolders())">✖</button></div>` : ''}
-    <div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 12px">
+    <div class="pl-row" style="margin:6px 0 12px">
       <button class="btn" onclick="plAdd()">➕ إضافة مجلد</button>
       ${FL.dropSupported() ? '<button class="btn" onclick="plDropAdd()" title="إذا رفض الجهاز نافذة الاختيار">🖐️ سحب وإفلات</button>' : ''}
       <button class="btn" onclick="plPickCentralFile()" title="إذا رفض الجهاز اختيار المجلدات">📗 اختيار ملف «بيانات المدرسة»</button>
@@ -1426,15 +1460,138 @@ async function portalFolders(interactive) {
     ${teachers.length ? `<div style="margin-top:10px">👤 من أنا؟ ${admin ? '<span style="font-size:12px;color:#777">(اختياري — إذا كنت تستخدم نجوم مدرستي كمعلم)</span>' : ask ? '<span style="font-size:12px;color:#b7791f">اختر اسمك</span>' : ''}<br>
       <select id="plMe" style="width:100%;padding:8px;border-radius:8px;margin-top:4px"><option value="">— اختر اسمك —</option>
       ${teachers.map(t => `<option value="${plEsc(t.key)}" ${me && me.key === t.key ? 'selected' : ''}>${plEsc(t.name || t.email)}${t.subjects.length ? ' — ' + plEsc(t.subjects.join('، ')) : ''}${_plFiles.some(f => f.teacher && f.teacher.key === t.key) ? ' 📄' : ''}</option>`).join('')}</select></div>` : ''}
-    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">
+    <div class="pl-row" style="margin-top:14px">
       ${teachers.length ? '<button class="btn btn-primary" onclick="portalSaveMe()">💾 حفظ</button>' : ''}
       ${admin && central ? '<button class="btn" onclick="portalTeacherFiles()">🗂️ ملفات المعلمين</button>' : ''}
       ${admin ? '<button class="btn" onclick="plPickFiles()" title="لملفات خارج المجلدات المرتبطة">📎 ربط ملفات يدوياً</button>' : ''}
       <button class="btn" onclick="plUnlinkAll()" title="إلغاء كل الروابط على هذا الجهاز">🗑️ فك الربط</button>
+      ${admin ? '<button class="btn pl-ico" onclick="pvMenu()" title="📱 استيراد للعرض فقط (للهاتف) — قراءة ملفات البوابة ونجوم مدرستي بدون أي حفظ">📱</button>' : ''}
       <button class="btn" onclick="document.getElementById('plModal').remove()">إغلاق</button>
     </div>`);
   plBindDrop();
 }
+/* ================= 📱 الاستيراد للعرض فقط (الهاتف) =================
+   يقرأ ملفات البوابة (بيانات المدرسة/الحضور/المخالفات/الغياب/التقويم) وملفات نجوم مدرستي (JSON المعلمين)
+   بصلاحية «قراءة» فقط — لا تظهر رسالة Save changes، ولا يُكتب شيء في أي ملف.
+   ملفات المعلمين تُحفظ نسختها على هذا الجهاز (IndexedDB: raziPhoneView) لتقرأها لوحة نجوم مدرستي. */
+const PV_DB = 'raziPhoneView';
+function pvBarHTML(){ return window.RAZI_RO ? `<div class="pv-bar">📱 <b>وضع العرض فقط مفعّل</b> — تُقرأ الملفات ولا يُحفظ شيء من هذا الجهاز.<span style="flex:1"></span><button class="btn" style="padding:3px 10px" onclick="pvRefresh()">🔄 تحديث</button><button class="btn" style="padding:3px 10px" onclick="pvEnd()">✖ إنهاء</button></div>` : ''; }
+function pvDb(){ return new Promise((res, rej) => { const r = indexedDB.open(PV_DB, 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
+async function pvIdb(op, key, val){ const db = await pvDb(); return new Promise((res, rej) => { const tx = db.transaction('kv', op === 'get' ? 'readonly' : 'readwrite'); const st = tx.objectStore('kv');
+  const q = op === 'get' ? st.get(key) : op === 'put' ? st.put(val, key) : st.delete(key); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }); }
+function pvMenu(){
+  const dirOk = typeof window.showDirectoryPicker === 'function';
+  plModal(`<h3 style="margin:0 0 6px">📱 استيراد للعرض فقط</h3>
+    <div style="font-size:13px;line-height:1.8;color:var(--ink-soft,#555)">مناسب للهاتف: يقرأ ملفات <b>البوابة</b> و<b>نجوم مدرستي</b> للعرض فقط —
+      <b>لا يطلب إذن تعديل ولا يحفظ أي شيء</b> في ملفاتك على الون درايف. اختر عدة ملفات دفعة واحدة:
+      <ul style="margin:6px 0">
+        <li>📗 بيانات المدرسة · 🟢 سجل الحضور · ⚠️ سجل المخالفات · 📋 سجل الغياب (Excel)</li>
+        <li>📅 ملف التقويم · ⭐ ملفات المعلمين nojoom_data_… (JSON)</li></ul></div>
+    <div class="pl-row" style="margin-top:12px">
+      <button class="btn btn-primary" onclick="pvImport('files')">📄 اختيار ملفات</button>
+      ${dirOk ? '<button class="btn" onclick="pvImport(\'dir\')">📁 اختيار مجلد</button>' : ''}
+      <button class="btn" onclick="portalFolders()">→ رجوع</button>
+    </div>
+    ${dirOk ? '' : '<div style="font-size:12px;color:#8a5a00;margin-top:8px">متصفح هذا الجهاز لا يدعم اختيار مجلد كامل — اختر الملفات نفسها (يمكن تحديد عدة ملفات معاً).</div>'}`);
+}
+/* يغلّف File عادياً ليشبه مقبض الملف (للمتصفحات التي لا تدعم showOpenFilePicker) */
+function pvWrapFile(f){ return { kind:'file', name:f.name, _file:f, getFile: async () => f, queryPermission: async () => 'granted', requestPermission: async () => 'granted' }; }
+function pvInputPick(dir){
+  return new Promise(resolve => {
+    const inp = document.createElement('input'); inp.type = 'file'; inp.multiple = true; inp.accept = '.xlsx,.json';
+    if(dir) inp.webkitdirectory = true;
+    inp.onchange = () => resolve([...inp.files].map(pvWrapFile)); inp.oncancel = () => resolve([]);
+    inp.click();
+  });
+}
+async function pvWalk(dir, out, depth, prefix){
+  if(depth > 4) return;
+  for await (const [name, h] of dir.entries()){
+    if(h.kind === 'file'){ if(!name.startsWith('~$') && /\.(xlsx|json)$/i.test(name)) { h._path = prefix + name; out.push(h); } }
+    else if(!/^nojoom_backup/i.test(name)) await pvWalk(h, out, depth + 1, prefix + name + '/');
+  }
+}
+async function pvImport(kind){
+  let items = [], dirHandle = null;
+  try{
+    if(kind === 'dir' && typeof window.showDirectoryPicker === 'function'){
+      dirHandle = await window.showDirectoryPicker({ id:'razi-phone-view', mode:'read' });
+      await pvWalk(dirHandle, items, 0, '');
+    } else if(typeof window.showOpenFilePicker === 'function'){
+      items = await window.showOpenFilePicker({ id:'razi-phone-view', multiple:true, types:[{ description:'ملفات البوابة ونجوم مدرستي', accept:{
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':['.xlsx'], 'application/json':['.json'] } }] });
+    } else items = await pvInputPick(kind === 'dir');
+  }catch(e){
+    if(e && e.name === 'AbortError') return pvMenu();
+    try{ items = await pvInputPick(kind === 'dir'); }catch(_){ return alert('تعذّر الاختيار: ' + (e.message || e)); }
+  }
+  if(!items.length) return pvMenu();
+  raziSetRO(true);
+  const real = items.filter(h => !h._file);
+  try{ await pvIdb('put', 'handles', dirHandle ? [dirHandle] : real); }catch(e){}
+  const rep = await pvProcess(items);
+  try{ await pvIdb('put', 'at', Date.now()); }catch(e){}
+  await portalFolders();
+  const ov = document.getElementById('plModal');
+  if(ov && ov.firstElementChild) ov.firstElementChild.insertAdjacentHTML('afterbegin', `<div class="pv-bar" style="background:#ecfdf5;border-color:#86efac;color:#065f46">✅ ${rep}</div>`);
+}
+async function pvProcess(items){
+  const done = [], teachers = [], skipped = [];
+  let central = null;
+  for(const h of items){
+    const nm = h.name || '';
+    try{
+      if(/\.json$/i.test(nm)){
+        const f = await h.getFile(); const txt = await f.text();
+        let d = null; try{ d = JSON.parse(txt); }catch(e){}
+        if(d && Array.isArray(d.classes)){ teachers.push({ path: h._path || nm, modified: f.lastModified, text: txt }); continue; }
+        const cfg = classifyPickedFile(h) || COMPANION_FILES.find(c => c.key === 'calendar');
+        if(h._file){ await cmpReadAndShare(cfg, h); } else { companionHandles[cfg.key] = h; try{ await cmpSaveHandle(cfg.key, h); }catch(e){} await cmpReadAndShare(cfg, h); }
+        done.push('📅 ' + cfg.label);
+      } else if(/\.xlsx$/i.test(nm)){
+        if(/today_attendance/i.test(nm)){ skipped.push(nm); continue; }
+        const cfg = classifyPickedFile(h);
+        if(cfg){
+          if(h._file){ await cmpReadAndShare(cfg, h); } else { companionHandles[cfg.key] = h; try{ await cmpSaveHandle(cfg.key, h); }catch(e){} await cmpReadAndShare(cfg, h); }
+          done.push(cfg.label);
+        } else if(!central || /بيانات.?المدرسة/.test(nm)) central = h;
+      }
+    }catch(e){ skipped.push(nm); }
+  }
+  if(central){
+    const f = await central.getFile(); const buf = await f.arrayBuffer();
+    loadWorkbookFromArrayBuffer(buf, f.name);
+    if(central._file){ afterWorkbookLoaded(f.name, null, buf); }
+    else { linkedHandle = central; try{ await idxSaveHandle(central); }catch(e){} afterWorkbookLoaded(f.name, central, buf); if(typeof startAutoRefreshTimer === 'function') startAutoRefreshTimer(); }
+    done.unshift('بيانات المدرسة');
+  }
+  if(teachers.length){ try{ await pvIdb('put', 'files', teachers); }catch(e){} done.push('⭐ ' + teachers.length + ' ملف معلم (نجوم مدرستي)'); }
+  return 'تم الاستيراد للعرض: ' + (done.join('، ') || 'لا شيء') + (skipped.length ? ' — تم تخطي: ' + skipped.join('، ') : '');
+}
+async function pvRefresh(){
+  let hs = []; try{ hs = (await pvIdb('get', 'handles')) || []; }catch(e){}
+  if(!hs.length) return pvMenu();             // استيراد سابق بدون مقابض دائمة (مثل الآيفون) — يُعاد الاختيار
+  const items = [];
+  for(const h of hs){
+    try{
+      if((await h.queryPermission({ mode:'read' })) !== 'granted' && (await h.requestPermission({ mode:'read' })) !== 'granted') continue;
+      if(h.kind === 'directory') await pvWalk(h, items, 0, ''); else items.push(h);
+    }catch(e){}
+  }
+  if(!items.length) return pvMenu();
+  const rep = await pvProcess(items);
+  try{ await pvIdb('put', 'at', Date.now()); }catch(e){}
+  await portalFolders();
+  const ov = document.getElementById('plModal');
+  if(ov && ov.firstElementChild) ov.firstElementChild.insertAdjacentHTML('afterbegin', `<div class="pv-bar" style="background:#ecfdf5;border-color:#86efac;color:#065f46">🔄 ${rep}</div>`);
+}
+async function pvEnd(){
+  if(!confirm('إنهاء وضع العرض فقط على هذا الجهاز؟\n\nستُحذف نسخ ملفات المعلمين المستوردة من هذا الجهاز، وسيعود الربط العادي (قراءة وتعديل).')) return;
+  try{ await pvIdb('delete', 'files'); await pvIdb('delete', 'handles'); await pvIdb('delete', 'at'); }catch(e){}
+  raziSetRO(false);
+  portalFolders();
+}
+
 /* ===== ملفات الربط: الحالة + البرامج التي تقرأ/تكتب + شرح عند تمرير الماوس ===== */
 const PL_FILES = {
   central:   { icon: '📗', label: 'بيانات المدرسة', ex: '….xlsx', r: ['البوابة', 'نجوم مدرستي', 'لوحة الإدارة', 'برنامج الحضور', 'الجلوس', 'واتساب', 'مرصاد'], w: ['البوابة (الإدارة)'],
@@ -1492,7 +1649,7 @@ async function plHandleDrop(hp) {
   try {
     for (const h of await hp) {
       const nm = h.name || '', low = nm.toLowerCase();
-      if (h.kind === 'directory') { if (await FL.perm(h, true, 'readwrite') || await FL.perm(h, true, 'read')) { await FL.addHandle(h); done.push('📁 ' + nm); } else warn.push(nm + ': لم يُمنح الإذن'); continue; }
+      if (h.kind === 'directory') { if (await FL.perm(h, true, raziRW()) || await FL.perm(h, true, 'read')) { await FL.addHandle(h); done.push('📁 ' + nm); } else warn.push(nm + ': لم يُمنح الإذن'); continue; }
       if (/today_attendance/i.test(low)) { warn.push('⚡ ' + nm + ': يُقرأ من مجلده — أفلت المجلد الذي يضم «بيانات المدرسة» وهذا الملف'); continue; }
       if (/\.json$/i.test(low) && /^nojoom/i.test(low)) {
         if (admin) { warn.push(nm + ': ملفات المعلمين تُقرأ من مجلداتهم — أفلت المجلد'); continue; }
@@ -1585,13 +1742,15 @@ function plChecklist(central, st, tf) {
 // شرح خطوات تجهيز المجلدات (اختصار OneDrive + مزامنة) ثم اختيار المجلدين
 function plGuide(fromMain) {
   if (plRole() === 'admin') return plModal(`<h3 style="margin:0 0 6px">🔗 ربط ملفات الإدارة — مرة واحدة على هذا الجهاز</h3>
+    ${pvBarHTML()}
     <div style="font-size:13px;line-height:1.9">اربط المجلد الرئيسي على OneDrive (المزامَن على جهازك) الذي يضم:
       <ul style="margin:4px 0;padding-inline-start:22px"><li>مجلد <b>«بيانات المدرسة»</b></li><li>مجلدات <b>المعلمين</b> (ملفات نجوم مدرستي)</li><li><b>سجل الحضور</b> و<b>سجل الغياب</b> و<b>سجل المخالفات</b> و<b>ملف التقويم</b></li></ul>
       يمكنك ربط أكثر من مجلد. البوابة تتعرّف على كل ملف من اسمه وتربطه تلقائياً، وأي ملف خارج المجلدات تربطه من «📎 ربط ملفات يدوياً».</div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+    <div class="pl-row" style="margin-top:12px">
       <button class="btn btn-primary" onclick="plAdd()">📂 اختيار مجلد</button>
       <button class="btn" onclick="plPickFiles()">📎 ربط ملفات يدوياً</button>
       ${fromMain ? '<button class="btn" onclick="portalFolders()">↩ رجوع</button>' : ''}
+      <button class="btn pl-ico" onclick="pvMenu()" title="📱 استيراد للعرض فقط (للهاتف) — قراءة ملفات البوابة ونجوم مدرستي بدون أي حفظ">📱</button>
       <button class="btn" onclick="document.getElementById('plModal').remove()">إغلاق</button></div>
     ${plDropZoneHTML()}`), plBindDrop();
   plModal(`<h3 style="margin:0 0 6px">📁 ربط مجلداتك — مرة واحدة على هذا الجهاز</h3>
@@ -1613,7 +1772,7 @@ function plGuide(fromMain) {
         <li>اختر اسمك من القائمة واضغط <b>💾 حفظ</b>.</li>
       </ol>
     </div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+    <div class="pl-row" style="margin-top:12px">
       <button class="btn btn-primary" onclick="plAdd()">📂 ابدأ: اختيار المجلد الأول</button>
       ${fromMain ? '<button class="btn" onclick="portalFolders()">↩ رجوع</button>' : ''}
       <button class="btn" onclick="document.getElementById('plModal').remove()">إغلاق</button>
@@ -1740,7 +1899,7 @@ async function plAutoLinkCentral(central) {
   if (!central || typeof linkedHandle === 'undefined') return false;
   if (await plSame(linkedHandle, central.handle)) return true;
   try {
-    const mode = plRole() === 'admin' ? 'readwrite' : 'read';
+    const mode = plRole() === 'admin' && !window.RAZI_RO ? 'readwrite' : 'read';
     if ((await central.handle.queryPermission({ mode })) !== 'granted') return false;
     linkedHandle = central.handle;
     await idxSaveHandle(central.handle);
@@ -1769,7 +1928,7 @@ async function plPickFiles() {
       const cfg = classifyPickedFile(h);
       if (cfg) await linkCompanionHandle(cfg, h);
       else if (/\.xlsx$/i.test(h.name)) {
-        if ((await h.requestPermission({ mode: 'readwrite' })) !== 'granted') continue;
+        if ((await h.requestPermission({ mode: raziRW() })) !== 'granted') continue;
         linkedHandle = h; await idxSaveHandle(h); await readHandleAndLoad(h);
         if (typeof startAutoRefreshTimer === 'function') startAutoRefreshTimer();
       }
@@ -2112,7 +2271,6 @@ function ttpApply() {
       <button class="link-btn" id="unlinkBtn" title="فك الربط التلقائي" onclick="onUnlinkBtnClick()" style="display:none!important;">✖</button>
       <input type="file" id="fileInput" accept=".xlsx" onchange="handleFile(event)" style="display:none;">
       <button class="btn btn-primary" id="saveToLinkBtn" title="حفظ التعديلات في الملف المرتبط" onclick="saveToLinkedFile(true)" style="display:none;">💾 حفظ</button>
-      <button class="btn btn-accent" id="exportBtn" disabled onclick="exportWorkbook()" style="display:none;">⬇ تنزيل نسخة محدثة</button>
       <button class="btn" id="plHdrBtn" onclick="portalFolders()" title="ربط الملفات">🔗 الربط</button>
       <button class="btn njfs" onclick="njPageFs()" title="ملء الشاشة" style="padding:8px 10px;border-radius:50%;">⛶</button>
       <button class="btn" id="ptTourBtn" title="جولة تعريفية" onclick="ptTourMenu(this)" style="padding:8px 12px;border-radius:50%;font-weight:800;">❓</button>
@@ -2266,7 +2424,10 @@ function ttpApply() {
   <div id="managementView">
 <div class="mg-head">
   <div class="mg-title"><span class="mg-ico">🗂️</span><div><b>إدارة بيانات المدرسة</b><small>مصدر واحد لكل برامج البوابة — أي تعديل هنا يصل لجميع البرامج</small></div></div>
-  <a href="javascript:void(0)" onclick="showView('portal')" class="back-home-btn mg-back">→ الرئيسية</a>
+  <div class="mg-acts">
+    <button class="btn btn-accent admin-only" id="exportBtn" disabled onclick="openExportModal()" title="تنزيل نسخة من البيانات (Excel / CSV / JSON / JS)">⬇ تنزيل نسخة</button>
+    <a href="javascript:void(0)" onclick="showView('portal')" class="back-home-btn mg-back">→ الرئيسية</a>
+  </div>
 </div>
 <div class="tabs mg-tabs" id="tabs" style="display:none;">
   <button class="tab active" data-tab="info"><span class="ti">🏫</span>بيانات المدرسة</button>
@@ -2385,6 +2546,50 @@ function ttpApply() {
   </div>
 </div>
 
+
+<!-- ⬇ تنزيل نسخة من البيانات (للإدارة) -->
+<div class="modal-overlay" id="exportModal">
+  <div class="modal" style="max-width:620px;">
+    <div class="modal-head"><h3>⬇ تنزيل نسخة من بيانات المدرسة</h3><button class="modal-close" onclick="closeModal('exportModal')">×</button></div>
+    <div id="exportBody">
+      <div class="ex-sec"><b>1) نوع النسخة</b><div class="ex-opts">
+        <label><input type="radio" name="exKind" value="real" checked> ✅ حقيقية</label>
+        <label><input type="radio" name="exKind" value="demo"> 🧪 تجريبية (أسماء وأرقام وهمية)</label>
+        <label><input type="radio" name="exKind" value="empty"> 📄 فارغة (قالب بالأعمدة فقط)</label>
+      </div><div class="ex-note" id="exKindNote"></div></div>
+      <div class="ex-sec"><b>2) الصيغة</b><div class="ex-opts">
+        <label><input type="radio" name="exFmt" value="xlsx" checked> 📗 Excel</label>
+        <label><input type="radio" name="exFmt" value="csv"> 📄 CSV</label>
+        <label><input type="radio" name="exFmt" value="json"> { } JSON</label>
+        <label><input type="radio" name="exFmt" value="js"> 📜 JS</label>
+      </div></div>
+      <div class="ex-sec" id="exCsvSec"><b>الجدول المطلوب (CSV)</b><div class="ex-opts">
+        <label><input type="radio" name="exCsv" value="students" checked> 🎒 الطلاب</label>
+        <label><input type="radio" name="exCsv" value="teachers"> 👨‍🏫 المعلمون</label>
+        <label><input type="radio" name="exCsv" value="admins"> 🧑‍💼 الإداريون</label>
+      </div></div>
+      <div class="ex-sec" id="exJsPreset"><b>نوع ملف JS</b><div class="ex-opts">
+        <label><input type="radio" name="exJs" value="full" checked> 🗂️ بيانات المدرسة (أختار المحتوى)</label>
+        <label><input type="radio" name="exJs" value="wa"> 📲 ملف السحب السريع للواتساب (students-data.js)</label>
+      </div></div>
+      <div class="ex-sec" id="exPartsSec"><b>المحتوى</b><div class="ex-opts">
+        <label><input type="checkbox" class="exPart" value="classes" checked> 🏫 الشعب</label>
+        <label><input type="checkbox" class="exPart" value="students" checked> 🎒 الطلاب</label>
+        <label><input type="checkbox" class="exPart" value="teachers" checked> 👨‍🏫 المعلمون</label>
+        <label><input type="checkbox" class="exPart" value="subjects" checked> 📚 المواد</label>
+      </div></div>
+      <div class="ex-sec" id="exPrivSec"><b>3) البيانات الحساسة</b><div class="ex-opts">
+        <label><input type="checkbox" id="exPhones"> 📞 أرقام التواصل والإيميلات</label>
+        <label><input type="checkbox" id="exAccounts"> 🔑 حسابات الطلاب (LMS / ALEF وكلمات المرور)</label>
+      </div><div class="ex-note">افتراضياً تُستبعد الأرقام والحسابات — فعّلها فقط عند الحاجة.</div></div>
+      <div class="ex-sec" id="exClsSec"><b>الشعب المشمولة <a href="javascript:void(0)" onclick="exAllCls(true)" style="font-weight:400;font-size:12px">الكل</a> · <a href="javascript:void(0)" onclick="exAllCls(false)" style="font-weight:400;font-size:12px">لا شيء</a></b><div class="ex-opts ex-cls" id="exClsList"></div></div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn" onclick="closeModal('exportModal')">إلغاء</button>
+      <button class="btn btn-primary" onclick="runExport()">⬇ تنزيل</button>
+    </div>
+  </div>
+</div>
 
 <!-- Add teacher: full details in one shot -->
 <div class="modal-overlay" id="addTeacherModal">
@@ -2533,11 +2738,9 @@ function showView(view){
   const portal = document.getElementById('portalView');
   const mgmt = document.getElementById('managementView');
   const guide = document.getElementById('guideView');
-  const exportBtn = document.getElementById('exportBtn');
   portal.style.display = view === 'portal' ? 'block' : 'none';
   mgmt.style.display = view === 'management' ? 'block' : 'none';
   guide.style.display = view === 'guide' ? 'block' : 'none';
-  exportBtn.style.display = view === 'management' ? 'inline-block' : 'none';
   if(view === 'guide' && !guide.dataset.built){ buildGuideView(); guide.dataset.built = '1'; }
 }
 
@@ -5091,6 +5294,178 @@ function printClassSchedules(){
 }
 
 /* ---------- تصدير نسخة جديدة ---------- */
+/* ================= ⬇ تنزيل نسخة (حقيقية / تجريبية / فارغة) — للإدارة فقط ================= */
+const EX_PHONE_RE = /تواصل|هاتف|جوال|موبايل|واتس|phone|mobile|whats/i;
+const EX_MAIL_RE  = /mail|بريد|ايميل|إيميل/i;
+const EX_ACC_RE   = /password|كلمة|account|حساب|lms|alef/i;
+function exIsAcc(h){ return EX_ACC_RE.test(h) && !EX_PHONE_RE.test(h); }
+function exIsPhone(h){ return EX_PHONE_RE.test(h) && !exIsAcc(h); }
+function exIsMail(h){ return EX_MAIL_RE.test(h) && !exIsAcc(h); }
+function openExportModal(){
+  if(document.body.classList.contains('role-teacher')){ setStatus('❌ تنزيل النسخ للإدارة فقط.'); return; }
+  if(!state.students.length && !state.teachers.length){ setStatus('⚠️ لا توجد بيانات — اربط ملف بيانات المدرسة أولاً.'); return; }
+  const box = document.getElementById('exClsList');
+  box.innerHTML = state.schoolClasses.slice().sort().map(c => '<label><input type="checkbox" class="exCls" value="'+c+'" checked> '+codeToDisplay(c)+'</label>').join('');
+  document.getElementById('exPhones').checked = false; document.getElementById('exAccounts').checked = false;   // الحساسة دائماً مُطفأة عند الفتح
+  document.querySelectorAll('#exportModal input').forEach(i => { i.onchange = exSync; });
+  exSync();
+  document.getElementById('exportModal').classList.add('open');
+}
+function exAllCls(v){ document.querySelectorAll('.exCls').forEach(i => i.checked = v); }
+function exVal(n){ const x = document.querySelector('input[name="'+n+'"]:checked'); return x ? x.value : ''; }
+function exSync(){
+  const fmt = exVal('exFmt'), kind = exVal('exKind'), jsP = exVal('exJs');
+  const show = (id, v) => { document.getElementById(id).style.display = v ? '' : 'none'; };
+  show('exCsvSec', fmt === 'csv');
+  show('exJsPreset', fmt === 'js');
+  show('exPartsSec', (fmt === 'js' && jsP === 'full') || fmt === 'json');
+  show('exPrivSec', kind !== 'empty' && !(fmt === 'js' && jsP === 'wa'));
+  show('exClsSec', kind !== 'empty');
+  document.getElementById('exKindNote').innerHTML = {
+    real: 'البيانات الفعلية كما هي — للاحتفاظ بنسخة أو للاستخدام داخل المدرسة.',
+    demo: 'نفس هيكل المدرسة (الشعب، الجداول، المواد، التقويم) لكن <b>كل الأسماء والأرقام والحسابات وهمية</b> — مناسبة لإرسالها للذكاء الاصطناعي أو للتجربة.',
+    empty: 'قالب فارغ: نفس الأعمدة والصفوف والتقويم بدون أي طالب أو معلم أو إداري.'
+  }[kind];
+}
+/* ---- مولّد بيانات وهمية ثابت (نفس الشخص يأخذ نفس الاسم الوهمي داخل الملف) ---- */
+const EX_FN = ['أحمد','محمد','سالم','خالد','سعيد','راشد','حمدان','سيف','عبدالله','عمر','يوسف','علي','حمد','مبارك','سلطان','ماجد','فيصل','زايد','منصور','هزاع','جاسم','ناصر','طارق','بدر','مايد','عيسى','ذياب','غانم','حارب','مروان'];
+const EX_LN = ['الكعبي','المزروعي','الشامسي','النعيمي','الظاهري','العامري','السويدي','المهيري','الهاملي','الكتبي','الزعابي','البلوشي','الحمادي','المنصوري','الطنيجي','الرميثي'];
+const EX_EN = ['Ahmed','Mohammed','Salem','Khaled','Saeed','Rashed','Hamdan','Saif','Abdulla','Omar','Yousef','Ali','Hamad','Mubarak','Sultan','Majed','Faisal','Zayed','Mansour','Hazza','Jassim','Nasser','Tariq','Badr','Maid','Eisa','Theyab','Ghanem','Hareb','Marwan'];
+const EX_TF = ['أ. سامر','أ. وليد','أ. هشام','أ. باسل','أ. رامي','أ. نادر','أ. عادل','أ. كريم','أ. مازن','أ. إياد','أ. حسام','أ. زياد','أ. أنس','أ. معاذ','أ. فادي','أ. شادي','أ. لؤي','أ. عمار','أ. جميل','أ. نبيل'];
+const EX_TL = ['التجريبي','النموذجي','المثالي','الافتراضي','المعلم','الأستاذ'];
+const EX_AD = ['المديرة (تجريبي)','نائب المدير (تجريبي)','الأخصائي الاجتماعي (تجريبي)','منسق الشؤون الأكاديمية (تجريبي)','سكرتير المدرسة (تجريبي)','أمين المكتبة (تجريبي)','فني المختبر (تجريبي)','المرشد الأكاديمي (تجريبي)'];
+function exDemoStudent(i){ const f = i % EX_FN.length, m = (i*7+3) % EX_FN.length, l = (i*5+1) % EX_LN.length;
+  const id = String(20990000000 + i*37 + 101);
+  return { ar: EX_FN[f]+' '+EX_FN[m]+' '+EX_LN[l], en: EX_EN[f]+' '+EX_EN[m]+' Demo', id }; }
+function exDemoPhone(i){ return '9715000' + String(10000 + i*13 % 89999).padStart(5,'0'); }
+/* ينتج نسخة منقّاة من state حسب الخيارات */
+function exPrepare(opt){
+  const kind = opt.kind, cls = new Set(opt.classes || state.schoolClasses);
+  const keepPh = kind === 'empty' || opt.phones, keepAcc = kind === 'empty' || opt.accounts;   // القالب الفارغ يحتفظ بكل الأعمدة
+  const dropCol = h => (!keepPh && (exIsPhone(h) || exIsMail(h))) || (!keepAcc && exIsAcc(h));
+  const stH = state.studentHeaders.filter(h => !dropCol(h) || /^الصف$/.test(h));
+  const adH = state.adminHeaders.filter(h => !dropCol(h));
+  const tH  = state.teacherHeaders.filter(h => !dropCol(h) || DAYS.includes(h) || h === 'الصفوف');
+  const clone = o => JSON.parse(JSON.stringify(o));
+  let students = kind === 'empty' ? [] : state.students.filter(s => cls.has(String(s['الصف'] || ''))).map(clone);
+  let teachers = kind === 'empty' ? [] : state.teachers.map(clone);
+  let admins   = kind === 'empty' ? [] : state.admins.map(clone);
+  const info = clone(state.schoolInfo || {});
+  if(kind === 'demo'){
+    students.forEach((s, i) => {
+      const d = exDemoStudent(i);
+      Object.keys(s).forEach(h => {
+        if(/^اسم الطالب$/.test(h)) s[h] = d.ar + ' (' + d.id + ')';
+        else if(/NAME IN ARABIC/i.test(h)) s[h] = d.ar;
+        else if(/NAME IN ENGLISH|english/i.test(h)) s[h] = d.en;
+        else if(/رقم الطالب|student.?id|^id$|الرقم الوطني|هوية|eid/i.test(h)) s[h] = d.id;
+        else if(exIsPhone(h)) s[h] = s[h] ? exDemoPhone(i) : '';
+        else if(/password|كلمة/i.test(h)) s[h] = s[h] ? 'Demo@1234' : '';
+        else if(exIsAcc(h)) s[h] = s[h] ? d.id + '@demo.account' : '';
+        else if(exIsMail(h)) s[h] = s[h] ? 'stu' + d.id + '@demo.school' : '';
+      });
+    });
+    teachers.forEach((t, i) => {
+      const nm = EX_TF[i % EX_TF.length] + ' ' + EX_TL[Math.floor(i / EX_TF.length) % EX_TL.length];
+      Object.keys(t).forEach(h => {
+        if(h.startsWith('_')) return;
+        if(/اسم/.test(h)) t[h] = nm;
+        else if(/اوراكل|أوراكل|oracle|الرقم الوظيفي/i.test(h)) t[h] = String(300000 + i);
+        else if(exIsPhone(h)) t[h] = t[h] ? exDemoPhone(5000 + i) : '';
+        else if(exIsMail(h)) t[h] = t[h] ? 'teacher' + (i+1) + '@demo.school' : '';
+      });
+    });
+    admins.forEach((a, i) => {
+      Object.keys(a).forEach(h => {
+        if(h.startsWith('_')) return;
+        if(/اسم/.test(h)) a[h] = EX_AD[i % EX_AD.length];
+        else if(/اوراكل|أوراكل|oracle|الرقم الوظيفي/i.test(h)) a[h] = String(100000 + i);
+        else if(exIsPhone(h)) a[h] = a[h] ? exDemoPhone(8000 + i) : '';
+        else if(exIsMail(h)) a[h] = a[h] ? 'admin' + (i+1) + '@demo.school' : '';
+      });
+    });
+    Object.keys(info).forEach(h => {
+      if(/اسم المدرسة/.test(h)) info[h] = 'مدرسة تجريبية';
+      else if(/مدير|مديرة/.test(h)) info[h] = 'مدير المدرسة (تجريبي)';
+      else if(exIsPhone(h) || exIsMail(h)) info[h] = '';
+    });
+  }
+  const strip = (rows, hs) => rows.map(r => { const o = {}; Object.keys(r).forEach(k => { if(k.startsWith('_') || hs.includes(k)) o[k] = r[k]; }); return o; });
+  return { kind, students: strip(students, stH), teachers: strip(teachers, tH), admins: strip(admins, adH),
+           studentHeaders: stH, teacherHeaders: tH, adminHeaders: adH, schoolInfo: info,
+           extraSheets: kind === 'real' ? state.extraSheets : (state.extraSheets || []).filter(x => /توقيت/.test(x.name)) };
+}
+function exWithState(p, fn){
+  const keys = ['students','teachers','admins','studentHeaders','teacherHeaders','adminHeaders','schoolInfo','extraSheets'];
+  const saved = {}; keys.forEach(k => saved[k] = state[k]);
+  keys.forEach(k => state[k] = p[k]);
+  try{ return fn(); } finally { keys.forEach(k => state[k] = saved[k]); }
+}
+function exDownload(name, text, type){
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], {type}));
+  a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+function exStructured(p, parts){
+  const out = { meta: { school: p.schoolInfo['اسم المدرسة'] || '', copy: {real:'حقيقية', demo:'تجريبية (بيانات وهمية)', empty:'فارغة'}[p.kind], generated: new Date().toISOString().slice(0,10) } };
+  const clsList = state.schoolClasses.slice().sort();
+  const homeroom = {};
+  p.teachers.forEach(t => (t._homeroom || []).forEach(c => { homeroom[c] = t['اسم المعلم'] || ''; }));
+  if(parts.includes('classes')) out.classes = clsList.map(c => ({ code: c, name: codeToDisplay(c), homeroom: homeroom[c] || '', students: p.students.filter(s => String(s['الصف']) === c).length }));
+  if(parts.includes('students')) out.students = p.students.map(s => { const o = {}; p.studentHeaders.forEach(h => { if(h === 'الصف') o['الشعبة'] = codeToDisplay(String(s[h] || '')); else o[h] = s[h] ?? ''; }); return o; });
+  if(parts.includes('teachers')) out.teachers = p.teachers.map(t => { const o = {}; p.teacherHeaders.forEach(h => {
+      if(DAYS.includes(h)) o[h] = (t['_'+h] || []).map(x => x && x !== '0' ? codeToDisplay(String(x)) : '');
+      else if(h === 'الصفوف') o[h] = (t._classes || []).slice().sort().map(codeToDisplay);
+      else if(h === 'رائد الصف') o[h] = (t._homeroom || []).map(codeToDisplay);
+      else o[h] = t[h] ?? ''; }); return o; });
+  if(parts.includes('subjects')){
+    const m = {};
+    p.teachers.forEach(t => String(t['مادة التدريس'] || '').split(/[-،,\/]+/).map(x => x.trim()).filter(Boolean).forEach(sub => {
+      (m[sub] = m[sub] || { name: sub, teachers: [], classes: new Set() }).teachers.push(t['اسم المعلم'] || '');
+      (t._classes || []).forEach(c => m[sub].classes.add(codeToDisplay(c)));
+    }));
+    out.subjects = Object.values(m).map(x => ({ name: x.name, teachers: x.teachers, classes: [...x.classes].sort() }));
+  }
+  return out;
+}
+function runExport(){
+  const kind = exVal('exKind'), fmt = exVal('exFmt');
+  const classes = kind === 'empty' ? null : [...document.querySelectorAll('.exCls:checked')].map(i => i.value);
+  const opt = { kind, classes, phones: document.getElementById('exPhones').checked, accounts: document.getElementById('exAccounts').checked };
+  if(fmt === 'js' && exVal('exJs') === 'wa') opt.phones = true;
+  const p = exPrepare(opt);
+  const tag = {real:'', demo:'_تجريبية', empty:'_فارغة'}[kind];
+  const base = 'بيانات_المدرسة' + tag + '_' + todayStr();
+  let name = '';
+  if(fmt === 'xlsx'){
+    const wb = exWithState(p, () => buildWorkbook());
+    name = base + '.xlsx'; XLSX.writeFile(wb, name);
+  } else if(fmt === 'csv'){
+    const which = exVal('exCsv');
+    const wb = exWithState(p, () => buildWorkbook());
+    const sh = {students:'جميع الطلاب', teachers:'المعلمين والجداول', admins:'الاداريين'}[which];
+    name = base + '_' + {students:'الطلاب', teachers:'المعلمين', admins:'الإداريين'}[which] + '.csv';
+    exDownload(name, '﻿' + XLSX.utils.sheet_to_csv(wb.Sheets[sh]), 'text/csv;charset=utf-8');
+  } else {
+    if(fmt === 'js' && exVal('exJs') === 'wa'){
+      const rows = [];
+      p.students.forEach(s => { const ph = normalizePhoneUAE(s['رقم التواصل'] || ''); const raw = String(s['اسم الطالب'] || s['NAME IN ARABIC'] || '').trim();
+        const m = raw.match(/^(.*?)\s*\(([^()]+)\)$/); const nm = (m ? m[1] : raw).trim(); if(ph && nm) rows.push([codeToDisplay(String(s['الصف'] || '')), nm, ph]); });
+      name = kind === 'real' ? 'students-data.js' : 'students-data' + tag + '.js';
+      exDownload(name, '/* ملف السحب السريع — نسخة ' + ({real:'حقيقية',demo:'تجريبية',empty:'فارغة'}[kind]) + ' — يُنشأ من بوابة الرازي الذكية (الصف، الاسم، رقم الواتساب) */\nwindow.RAZI_QUICK_STUDENTS = ' + JSON.stringify(rows).replace(/\],\[/g, '],\n[') + ';\n', 'application/javascript;charset=utf-8');
+    } else {
+      const parts = [...document.querySelectorAll('.exPart:checked')].map(i => i.value);
+      if(!parts.length){ alert('اختر محتوى واحداً على الأقل.'); return; }
+      const data = exStructured(p, parts);
+      if(fmt === 'json'){ name = base + '.json'; exDownload(name, JSON.stringify(data, null, 2), 'application/json;charset=utf-8'); }
+      else { name = base + '.js'; exDownload(name, '/* بيانات المدرسة — نسخة ' + data.meta.copy + ' — بوابة الرازي الذكية */\nwindow.RAZI_SCHOOL_DATA = ' + JSON.stringify(data, null, 1) + ';\n', 'application/javascript;charset=utf-8'); }
+    }
+  }
+  closeModal('exportModal');
+  setStatus('✅ تم تنزيل نسخة ' + ({real:'حقيقية',demo:'تجريبية',empty:'فارغة'}[kind]) + ': <b>' + name + '</b>' + (kind === 'real' && (opt.phones || opt.accounts) ? ' — ⚠️ تحتوي بيانات حساسة، لا ترسلها خارج المدرسة.' : ''));
+}
+
 function exportWorkbook(){
   const wb = XLSX.utils.book_new();
 
@@ -5173,7 +5548,6 @@ function afterWorkbookLoaded(fileName, handle, buf){
       : ' — ⚠️ تعذّرت مشاركتها مع باقي البرامج (الملف كبير على مساحة المتصفح المحلية).';
   }
   setStatus(label + sharedNote);
-  document.getElementById('exportBtn').style.display = '';
   document.getElementById('exportBtn').disabled = false;
   if(handle){
     document.getElementById('saveToLinkBtn').style.display = '';
@@ -5201,7 +5575,7 @@ async function silentRefreshFromLinkedFile(){
   // لو فيه تعديلات لم تُحفظ (مثلاً فشل الحفظ لأن الملف مفتوح في Excel) نحاول حفظها أولاً بدل قراءة القرص
   if(hasUnsavedChanges){ saveToLinkedFile(false); return; }
   try{
-    const perm = await linkedHandle.queryPermission({mode:'readwrite'});
+    const perm = await linkedHandle.queryPermission({mode:raziRW()});
     if(perm !== 'granted') return; // لا نطلب صلاحية بدون نقرة مستخدم أثناء الفحص الدوري التلقائي
     const file = await linkedHandle.getFile();
     const buf = await file.arrayBuffer();
@@ -5240,9 +5614,9 @@ async function manualRefreshNow(){
   if(hasUnsavedChanges && !confirm('لديك تعديلات لم تُحفظ في الملف بعد، وستُفقد إذا حمّلت نسخة القرص. هل تريد المتابعة؟')) return;
   setStatus('جاري التحقق من تحديثات بالملف المرتبط...');
   try{
-    let perm = await linkedHandle.queryPermission({mode:'readwrite'});
+    let perm = await linkedHandle.queryPermission({mode:raziRW()});
     if(perm !== 'granted'){
-      perm = await linkedHandle.requestPermission({mode:'readwrite'});
+      perm = await linkedHandle.requestPermission({mode:raziRW()});
       if(perm !== 'granted'){ setStatus('⚠️ لم تُمنح صلاحية الوصول للملف.'); return; }
     }
     const file = await linkedHandle.getFile();
@@ -5467,9 +5841,9 @@ async function onLinkBtnClick(){
   if(linkedHandle){
     // تحديث/إعادة تفعيل — يطلب الصلاحية فقط، بدون فتح منتقي ملفات جديد، ويحدّث كل الملفات المرتبطة معاً
     try{
-      let perm = await linkedHandle.queryPermission({mode:'readwrite'});
+      let perm = await linkedHandle.queryPermission({mode:raziRW()});
       if(perm !== 'granted'){
-        perm = await linkedHandle.requestPermission({mode:'readwrite'});
+        perm = await linkedHandle.requestPermission({mode:raziRW()});
         if(perm !== 'granted'){ setStatus('⚠️ لم تُمنح الصلاحية.'); return; }
         idxSetLinkBtn('🔄', 'مرتبط — اضغط للتحديث (بيانات المدرسة + الحضور + المخالفات + التقويم)');
         startAutoRefreshTimer();
@@ -5511,7 +5885,7 @@ async function onLinkBtnClick(){
       }
     }
     if(schoolHandle){
-      const perm = await schoolHandle.requestPermission({mode:'readwrite'});
+      const perm = await schoolHandle.requestPermission({mode:raziRW()});
       if(perm !== 'granted'){ setStatus('⚠️ لم تُمنح صلاحية ملف بيانات المدرسة.'); return; }
       linkedHandle = schoolHandle;
       await idxSaveHandle(schoolHandle);
@@ -5795,6 +6169,7 @@ async function saveToLinkedFile(manual){
     return false;
   }
   if(isSavingToLinked){ saveQueued = true; return false; }
+  if(window.RAZI_RO){ setStatus('🔒 هذا الجهاز في وضع <b>القراءة فقط</b> — لا يُكتب أي شيء في ملف بيانات المدرسة من هنا.'); return false; }
   isSavingToLinked = true;
   updateSaveBtnIndicator();
   try{
@@ -6003,7 +6378,7 @@ async function initAutoLink(){
   if(!handle) return;
   linkedHandle = handle;
   try{
-    const perm = await handle.queryPermission({mode:'readwrite'});
+    const perm = await handle.queryPermission({mode:raziRW()});
     if(perm === 'granted'){
       idxSetLinkBtn('🔄', 'مرتبط — اضغط للتحديث (بيانات المدرسة + الحضور + المخالفات + التقويم)');
       document.getElementById('unlinkBtn').style.display = '';
