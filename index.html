@@ -420,8 +420,8 @@
     display:none !important;
   }
   /* 🔒 وضع القراءة فقط على هذا الجهاز (الهاتف) */
-  body.ro-device #managementView input, body.ro-device #managementView select, body.ro-device #managementView textarea{ pointer-events:none; opacity:.8; }
-  body.ro-device #managementView button:not(.tab):not(.back-home-btn):not(#exportBtn):not(.njfs-t){ display:none !important; }
+  body.ro-device #managementView input:not(#exportModal input), body.ro-device #managementView select, body.ro-device #managementView textarea{ pointer-events:none; opacity:.8; }
+  body.ro-device #managementView button:not(.tab):not(.back-home-btn):not(#exportBtn):not(.njfs-t):not(#exportModal button){ display:none !important; }
   body.ro-device #saveToLinkBtn{ display:none !important; }
   body.ro-device #statusLine::before{ content:'📱 عرض فقط — لا يُحفظ شيء من هذا الجهاز'; display:inline-block; margin-inline-end:8px; padding:2px 10px; border-radius:20px; background:#fff7e0; border:1px solid #f0c24b; color:#8a5a00; font-weight:800; font-size:12px; }
   .pl-row{ display:flex; gap:6px; flex-wrap:nowrap; overflow-x:auto; align-items:center; scrollbar-width:thin; padding-bottom:2px; }
@@ -1475,7 +1475,24 @@ async function portalFolders(interactive) {
    بصلاحية «قراءة» فقط — لا تظهر رسالة Save changes، ولا يُكتب شيء في أي ملف.
    ملفات المعلمين تُحفظ نسختها على هذا الجهاز (IndexedDB: raziPhoneView) لتقرأها لوحة نجوم مدرستي. */
 const PV_DB = 'raziPhoneView';
-function pvBarHTML(){ return window.RAZI_RO ? `<div class="pv-bar">📱 <b>وضع العرض فقط مفعّل</b> — تُقرأ الملفات ولا يُحفظ شيء من هذا الجهاز.<span style="flex:1"></span><button class="btn" style="padding:3px 10px" onclick="pvRefresh()">🔄 تحديث</button><button class="btn" style="padding:3px 10px" onclick="pvEnd()">✖ إنهاء</button></div>` : ''; }
+function pvList(){ try{ return JSON.parse(localStorage.getItem('raziPhoneViewList') || '{}'); }catch(e){ return {}; } }
+async function pvListUpdate(centralName, comps, teachers){
+  const L = pvList(); L.comps = Object.assign({}, L.comps || {}, comps || {});
+  if(centralName) L.central = centralName;
+  let n = 0; try{ n = ((await pvIdb('get', 'files')) || []).length; }catch(e){ n = (L.teachers || 0) + (teachers || []).length; }
+  L.teachers = n; L.at = Date.now();
+  try{ localStorage.setItem('raziPhoneViewList', JSON.stringify(L)); }catch(e){}
+}
+function pvBarHTML(){
+  if(!window.RAZI_RO) return '';
+  const L = pvList(), lab = {attendance:'🟢 سجل الحضور', behavior:'⚠️ سجل المخالفات', calendar:'📅 التقويم', absenceLog:'📋 سجل الغياب'};
+  const items = [];
+  items.push(L.central ? '📗 بيانات المدرسة ✅' : '📗 بيانات المدرسة —');
+  Object.keys(lab).forEach(k => { if((L.comps || {})[k]) items.push(lab[k] + ' ✅'); });
+  items.push('⭐ ملفات المعلمين: ' + (L.teachers || 0));
+  return `<div class="pv-bar">📱 <b>وضع العرض فقط</b> — لا يُحفظ شيء من هذا الجهاز.<span style="flex:1"></span><button class="btn" style="padding:3px 10px" onclick="pvMenu()" title="استيراد ملف آخر (يُضاف للموجود)">➕</button><button class="btn" style="padding:3px 10px" onclick="pvRefresh()">🔄 تحديث</button><button class="btn" style="padding:3px 10px" onclick="pvEnd()">✖ إنهاء</button>
+    <div style="flex-basis:100%;font-size:12px;display:flex;gap:6px;flex-wrap:wrap">${items.map(x => '<span style="background:#fff;border:1px solid #f0c24b;border-radius:20px;padding:1px 9px">' + x + '</span>').join('')}</div></div>`;
+}
 function pvDb(){ return new Promise((res, rej) => { const r = indexedDB.open(PV_DB, 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
 async function pvIdb(op, key, val){ const db = await pvDb(); return new Promise((res, rej) => { const tx = db.transaction('kv', op === 'get' ? 'readonly' : 'readwrite'); const st = tx.objectStore('kv');
   const q = op === 'get' ? st.get(key) : op === 'put' ? st.put(val, key) : st.delete(key); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }); }
@@ -1483,7 +1500,7 @@ function pvMenu(){
   const dirOk = typeof window.showDirectoryPicker === 'function';
   plModal(`<h3 style="margin:0 0 6px">📱 استيراد للعرض فقط</h3>
     <div style="font-size:13px;line-height:1.8;color:var(--ink-soft,#555)">مناسب للهاتف: يقرأ ملفات <b>البوابة</b> و<b>نجوم مدرستي</b> للعرض فقط —
-      <b>لا يطلب إذن تعديل ولا يحفظ أي شيء</b> في ملفاتك على الون درايف. اختر عدة ملفات دفعة واحدة:
+      <b>لا يطلب إذن تعديل ولا يحفظ أي شيء</b> في ملفاتك على الون درايف. اختر عدة ملفات دفعة واحدة، أو ملفاً ملفاً من مجلدات مختلفة — <b>كل استيراد يُضاف لما قبله</b>:
       <ul style="margin:6px 0">
         <li>📗 بيانات المدرسة · 🟢 سجل الحضور · ⚠️ سجل المخالفات · 📋 سجل الغياب (Excel)</li>
         <li>📅 ملف التقويم · ⭐ ملفات المعلمين nojoom_data_… (JSON)</li></ul></div>
@@ -1528,7 +1545,11 @@ async function pvImport(kind){
   if(!items.length) return pvMenu();
   raziSetRO(true);
   const real = items.filter(h => !h._file);
-  try{ await pvIdb('put', 'handles', dirHandle ? [dirHandle] : real); }catch(e){}
+  try{                                          // يُضاف للمربوط سابقاً (لا يستبدله)
+    const old = (await pvIdb('get', 'handles')) || [], add = dirHandle ? [dirHandle] : real, out = old.slice();
+    for(const h of add){ let dup = false; for(const x of out){ try{ if(x.kind === h.kind && await x.isSameEntry(h)) { dup = true; break; } }catch(e){} } if(!dup) out.push(h); }
+    await pvIdb('put', 'handles', out);
+  }catch(e){}
   const rep = await pvProcess(items);
   try{ await pvIdb('put', 'at', Date.now()); }catch(e){}
   await portalFolders();
@@ -1536,7 +1557,7 @@ async function pvImport(kind){
   if(ov && ov.firstElementChild) ov.firstElementChild.insertAdjacentHTML('afterbegin', `<div class="pv-bar" style="background:#ecfdf5;border-color:#86efac;color:#065f46">✅ ${rep}</div>`);
 }
 async function pvProcess(items){
-  const done = [], teachers = [], skipped = [];
+  const done = [], teachers = [], skipped = [], comps = {};
   let central = null;
   for(const h of items){
     const nm = h.name || '';
@@ -1547,13 +1568,13 @@ async function pvProcess(items){
         if(d && Array.isArray(d.classes)){ teachers.push({ path: h._path || nm, modified: f.lastModified, text: txt }); continue; }
         const cfg = classifyPickedFile(h) || COMPANION_FILES.find(c => c.key === 'calendar');
         if(h._file){ await cmpReadAndShare(cfg, h); } else { companionHandles[cfg.key] = h; try{ await cmpSaveHandle(cfg.key, h); }catch(e){} await cmpReadAndShare(cfg, h); }
-        done.push('📅 ' + cfg.label);
+        done.push('📅 ' + cfg.label); comps[cfg.key] = nm;
       } else if(/\.xlsx$/i.test(nm)){
         if(/today_attendance/i.test(nm)){ skipped.push(nm); continue; }
         const cfg = classifyPickedFile(h);
         if(cfg){
           if(h._file){ await cmpReadAndShare(cfg, h); } else { companionHandles[cfg.key] = h; try{ await cmpSaveHandle(cfg.key, h); }catch(e){} await cmpReadAndShare(cfg, h); }
-          done.push(cfg.label);
+          done.push(cfg.label); comps[cfg.key] = nm;
         } else if(!central || /بيانات.?المدرسة/.test(nm)) central = h;
       }
     }catch(e){ skipped.push(nm); }
@@ -1561,13 +1582,29 @@ async function pvProcess(items){
   if(central){
     const f = await central.getFile(); const buf = await f.arrayBuffer();
     loadWorkbookFromArrayBuffer(buf, f.name);
+    try{ await pvIdb('put', 'central', { name: f.name, buf: buf.slice(0) }); }catch(e){}
     if(central._file){ afterWorkbookLoaded(f.name, null, buf); }
     else { linkedHandle = central; try{ await idxSaveHandle(central); }catch(e){} afterWorkbookLoaded(f.name, central, buf); if(typeof startAutoRefreshTimer === 'function') startAutoRefreshTimer(); }
     done.unshift('بيانات المدرسة');
   }
-  if(teachers.length){ try{ await pvIdb('put', 'files', teachers); }catch(e){} done.push('⭐ ' + teachers.length + ' ملف معلم (نجوم مدرستي)'); }
+  if(teachers.length){
+    try{ const old = (await pvIdb('get', 'files')) || []; const paths = new Set(teachers.map(t => t.path)); await pvIdb('put', 'files', old.filter(x => !paths.has(x.path)).concat(teachers)); }catch(e){}
+    done.push('⭐ ' + teachers.length + ' ملف معلم (نجوم مدرستي)');
+  }
+  pvListUpdate(central && central.name, comps, teachers);
   return 'تم الاستيراد للعرض: ' + (done.join('، ') || 'لا شيء') + (skipped.length ? ' — تم تخطي: ' + skipped.join('، ') : '');
 }
+/* عند فتح البوابة في وضع العرض: تُحمَّل آخر نسخة مستوردة من بيانات المدرسة (إن لم يُحمَّل ملف مرتبط) */
+async function pvBootLoad(){
+  if(!window.RAZI_RO) return;
+  await new Promise(r => setTimeout(r, 1500));
+  if(state.students.length || linkedHandle) return;
+  try{
+    const c = await pvIdb('get', 'central');
+    if(c && c.buf){ loadWorkbookFromArrayBuffer(c.buf, c.name); afterWorkbookLoaded(c.name, null, null); setStatus('📱 عرض فقط — آخر نسخة مستوردة: <b>' + c.name + '</b> (🔄 تحديث من نافذة الربط)'); }
+  }catch(e){}
+}
+document.addEventListener('DOMContentLoaded', pvBootLoad);
 async function pvRefresh(){
   let hs = []; try{ hs = (await pvIdb('get', 'handles')) || []; }catch(e){}
   if(!hs.length) return pvMenu();             // استيراد سابق بدون مقابض دائمة (مثل الآيفون) — يُعاد الاختيار
@@ -1587,7 +1624,7 @@ async function pvRefresh(){
 }
 async function pvEnd(){
   if(!confirm('إنهاء وضع العرض فقط على هذا الجهاز؟\n\nستُحذف نسخ ملفات المعلمين المستوردة من هذا الجهاز، وسيعود الربط العادي (قراءة وتعديل).')) return;
-  try{ await pvIdb('delete', 'files'); await pvIdb('delete', 'handles'); await pvIdb('delete', 'at'); }catch(e){}
+  try{ await pvIdb('delete', 'files'); await pvIdb('delete', 'handles'); await pvIdb('delete', 'central'); await pvIdb('delete', 'at'); localStorage.removeItem('raziPhoneViewList'); }catch(e){}
   raziSetRO(false);
   portalFolders();
 }
