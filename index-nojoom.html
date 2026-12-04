@@ -14720,7 +14720,18 @@ async function npPending() { const b = await npGetBase(); if (!b) return { b: nu
 async function npOpenRead() {
   if (typeof linkedJsonHandle !== 'undefined' && linkedJsonHandle) return alert('هذا الجهاز مرتبط بملفك ويحفظ فيه مباشرة — لا حاجة لفتحه للقراءة.\nاستخدم 📋 لصق لاستقبال تعديلات الهاتف.');
   const p = await npPending();
-  if (p.n && !confirm('⚠️ لديك ' + p.n + ' تعديلاً على هذا الجهاز لم تُنسخ بعد.\nفتح ملف جديد يستبدلها.\n\nانسخها أولاً (⧉)، أو اضغط «موافق» للاستبدال.')) return;
+  if (p.n && !npOpenRead._pick && !confirm('⚠️ لديك ' + p.n + ' تعديلاً على هذا الجهاز لم تُنسخ بعد.\nفتح ملف جديد يستبدلها.\n\nانسخها أولاً (⧉)، أو اضغط «موافق» للاستبدال.')) return;
+  // ملفات نجوم مدرستي المستوردة من البوابة (📱 عرض فقط) على نفس الجهاز ⇐ تُعرض للاختيار مباشرة
+  let pv = []; try { pv = await new Promise(res => { const r = indexedDB.open('raziPhoneView', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv');
+    r.onsuccess = () => { try { const q = r.result.transaction('kv', 'readonly').objectStore('kv').get('files'); q.onsuccess = () => res(q.result || []); q.onerror = () => res([]); } catch (e) { res([]); } }; r.onerror = () => res([]); }); } catch (e) {}
+  if (pv.length && !npOpenRead._pick) {
+    window.__NP_PV = pv;
+    const nm = x => { try { const d = JSON.parse(x.text); return (d.schoolInfo && d.schoolInfo.teacher) || x.path; } catch (e) { return x.path; } };
+    return openModal(`<div class="modal-title">📖 فتح ملفي للقراءة</div>
+      <div style="font-size:12.5px;color:var(--text-muted);margin-bottom:8px">ملفات مستوردة من البوابة على هذا الجهاز:</div>
+      <div style="display:flex;flex-direction:column;gap:6px">${pv.map((x, i) => `<button class="btn btn-ghost" style="justify-content:flex-start" onclick="closeModalForce();npOpenText(window.__NP_PV[${i}].text, window.__NP_PV[${i}].path)">⭐ ${npEsc(nm(x))} <span style="font-size:11px;opacity:.7">${npEsc(new Date(x.modified).toLocaleString('ar'))}</span></button>`).join('')}</div>
+      <div class="modal-actions"><button class="btn btn-ghost" onclick="closeModalForce();npOpenRead._pick=1;npOpenRead().finally(()=>{npOpenRead._pick=0})">📂 اختيار ملف آخر</button><button class="btn btn-ghost" onclick="closeModalForce()">إغلاق</button></div>`);
+  }
   const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.json,application/json';
   inp.onchange = () => {
     const f = inp.files[0]; if (!f) return;
@@ -14738,6 +14749,12 @@ async function npOpenRead() {
   inp.click();
 }
 
+async function npOpenText(text, name) {
+  let d; try { d = JSON.parse(text); } catch (e) { return alert('الملف ليس ملف نجوم مدرستي صالحاً.'); }
+  if (!d || !Array.isArray(d.classes)) return alert('الملف ليس ملف نجوم مدرستي.');
+  npLoadFull(d); await npSetBase('read:' + name);
+  toast('📖 فُتح ملفك للقراءة — سجّل عادي ثم انسخ التعديلات', '📖');
+}
 /* فتح كامل: الملف هو المرجع — يستبدل بيانات هذا الجهاز بمحتوى الملف كما هو */
 function npLoadFull(d) {
   const keep = ['classes', 'assessments', 'sessions', 'seating', 'archivedStudents', 'archivedClasses', 'rosterMeta', 'marsadReview', 'schoolInfo'];
