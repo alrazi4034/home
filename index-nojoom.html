@@ -1560,6 +1560,11 @@ html body .pg-wk tbody td.pg-wk-n{background:color-mix(in srgb,var(--accent) 9%,
 .pg-as-menu small{color:var(--text-muted);margin-inline-start:auto;font-size:10px}
 @media print{.pg-as{display:none}}
 
+/* ⧉ 📋 نقل التعديلات بين الأجهزة */
+.np-row{ display:flex; gap:8px; justify-content:center; margin:0 0 12px; }
+.np-ico{ position:relative; width:52px; height:44px; padding:0 !important; display:inline-flex; align-items:center; justify-content:center; font-size:20px; border-radius:12px; }
+.np-badge{ position:absolute; top:-6px; left:-6px; min-width:18px; height:18px; padding:0 4px; border-radius:9px; background:var(--absent,#e53e3e); color:#fff; font-size:10.5px; font-weight:800; line-height:18px; }
+
 </style>
 </head>
 <body>
@@ -2910,6 +2915,11 @@ function showFileMenu(){
   // ⚠️ حماية البيانات: الخيارات التي تستبدل أو تمسح بيانات المعلم مقفلة برمز المسؤول
   openModal(`
     <div class="modal-title">📁 الملف والنسخ الاحتياطية</div>
+    <div class="np-row" title="نقل التعديلات بين الأجهزة بدون ربط (للهاتف)">
+      <button class="btn btn-ghost np-ico" onclick="closeModalForce();npOpenRead()" title="📖 فتح ملفي للقراءة على هذا الجهاز (الهاتف) — يحفظ نسخة أصل لتتبّع التعديلات">📖</button>
+      <button class="btn btn-ghost np-ico" onclick="closeModalForce();npCopyDialog()" title="نسخ التعديلات — رمز يحمل ما سجّلته هنا لتلصقه على جهازك المرتبط"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><span id="npBadge" class="np-badge" style="display:none"></span></button>
+      <button class="btn btn-ghost np-ico" onclick="closeModalForce();npPasteDialog()" title="لصق التعديلات — يعرض ما تم على الجهاز الآخر ثم يطبّقه ويحفظه"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M12 11v6M9 14l3 3 3-3"/></svg></button>
+    </div>
     <div style="font-size:12px;color:var(--text-muted);margin:-4px 0 10px;line-height:1.7">بياناتك تُحفظ تلقائياً في ملفك المرتبط. هنا تنزّل نسخة احتياطية أو تدمج ملفاً قديماً (بدون حذف أي شيء).</div>
     <div class="modal-actions" style="flex-direction:column;gap:10px">
       <button class="btn btn-success" style="width:100%;justify-content:flex-start;gap:10px" onclick="closeModalForce();exportToExcel()">
@@ -2927,7 +2937,7 @@ function showFileMenu(){
           <button class="btn btn-ghost" style="width:100%;justify-content:flex-start;color:var(--absent)" onclick="closeModalForce();if(adminCodeOk('تصفير بيانات المعلم (مسح نهائي)'))clearAllData()">🔒 تصفير بيانات <span style="font-size:11px;opacity:.75">(مسح نهائي)</span></button>
         </div></details>
       <button class="btn btn-ghost" onclick="closeModalForce()">إغلاق</button>
-    </div>`);
+    </div>`);  if (typeof npRefreshBadge === 'function') npRefreshBadge();
 }
 
 </script>
@@ -14536,6 +14546,398 @@ function mergeOldApply() {
   if (typeof renderStudentList === 'function') renderStudentList();
   toast(`تم دمج بيانات ${n} طالب${addA ? ' و' + addA + ' تقييم' : ''}${MO_FIX ? ' — وأُصلحت مشاركات مكررة لـ ' + MO_FIX + ' طالب' : ''} ✅`, '📥');
 }
+
+</script>
+<script>/* ===== nojoom/js/14f-phone-patch.js ===== */
+/* 14f-phone-patch.js — نقل التعديلات بين الأجهزة بالنسخ واللصق (بدون ربط ملفات)
+   الفكرة: جهاز بلا ربط (الهاتف مثلاً) يفتح ملف المعلم «للقراءة» فتُحفظ نسخة أصل.
+   بعد التسجيل: ⧉ نسخ ⇐ رمز مضغوط (NJ1.…) فيه «الفرق» عن نسخة الأصل فقط + خلاصة مفهومة.
+   على الجهاز المرتبط (اللابتوب): 📋 لصق ⇐ معاينة التعديلات ⇐ تطبيق وحفظ في الملف.
+   - المطابقة بالأسماء لا بالأرقام الداخلية: الشعبة باسمها، الطالب برقمه (sid) ثم باسمه، التقييم باسمه وتاريخه.
+   - اللصق «آمن للتكرار»: الإضافات بدون تكرار، والعدادات (المشاركة/المكافأة) تُحسب بالفرق عمّا طُبّق سابقاً من نفس السلسلة.
+   - التعارض = نفس القيمة غُيّرت على الجهازين لقيم مختلفة (مثل حاضر/غائب) ⇐ يُطبَّق تعديل الرمز ويُذكر الاسم. */
+
+const NP_DB = 'njPatchDB';
+const NP_ADD = new Set(['participation', '_manualBonus']);          // عدادات تُجمع بالفرق
+const NP_ADD_PARENT = new Set(['_dailyPart', '_dailyDeduct']);       // قيم رقمية داخلها تُجمع بالفرق
+const NP_SKIP_STU = new Set(['id', 'points', 'present', 'absent', '_basePoints']);   // تُعاد حسابها
+const NP_SKIP_ASM = new Set(['id', 'classIds', 'scores', 'awardedPoints']);
+
+function npDb() { return new Promise((res, rej) => { const r = indexedDB.open(NP_DB, 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
+async function npIdb(op, key, val) {
+  const db = await npDb();
+  return new Promise((res, rej) => { const tx = db.transaction('kv', op === 'get' ? 'readonly' : 'readwrite'); const st = tx.objectStore('kv');
+    const q = op === 'get' ? st.get(key) : op === 'put' ? st.put(val, key) : st.delete(key); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
+}
+const npEsc = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const npNorm = s => String(s || '').replace(/\s*\([^()]*\)\s*$/, '').replace(/[ً-ْـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/\s+/g, ' ').trim();
+function npSkey(s) { const sid = s.sid || (String(s.name || '').match(/\(([^()]*\d[^()]*)\)\s*$/) || [])[1] || ''; return sid ? 'i:' + String(sid).trim() : 'n:' + npNorm(s.name); }
+function npAkey(a) { return (a.name || '') + '|' + (a.date || '') + '|' + (a.maxScore == null ? '' : a.maxScore); }
+function npStable(v) {
+  if (Array.isArray(v)) return '[' + v.map(npStable).join(',') + ']';
+  if (v && typeof v === 'object') return '{' + Object.keys(v).filter(k => k !== 'termWeek').sort().map(k => JSON.stringify(k) + ':' + npStable(v[k])).join(',') + '}';
+  return JSON.stringify(v === undefined ? null : v);
+}
+const npIsObj = v => v && typeof v === 'object' && !Array.isArray(v);
+
+/* ---------- الصورة الموحّدة (بالأسماء) ---------- */
+function npNormalize(st) {
+  st = st || state;
+  const idToKey = {}, cls = {};
+  (st.classes || []).forEach(c => {
+    const stu = {};
+    (c.students || []).forEach(s => {
+      const k = npSkey(s); idToKey[s.id] = k;
+      const o = {}; Object.keys(s).forEach(f => { if (!NP_SKIP_STU.has(f)) o[f] = s[f]; });
+      stu[k] = o;
+    });
+    cls[c.name] = { _savedDates: c._savedDates || [], _savedPeriods: c._savedPeriods || {}, stu };
+  });
+  const clsName = {}; (st.classes || []).forEach(c => { clsName[c.id] = c.name; });
+  const asm = {};
+  (st.assessments || []).forEach(a => {
+    const o = {}; Object.keys(a).forEach(f => { if (!NP_SKIP_ASM.has(f)) o[f] = a[f]; });
+    o.classes = (a.classIds || []).map(id => clsName[id]).filter(Boolean).sort();
+    o.scores = {}; Object.entries(a.scores || {}).forEach(([sid, v]) => { if (idToKey[sid]) o.scores[idToKey[sid]] = v; });
+    o.awardedPoints = {}; Object.entries(a.awardedPoints || {}).forEach(([sid, v]) => { if (idToKey[sid]) o.awardedPoints[idToKey[sid]] = v; });
+    asm[npAkey(a)] = o;
+  });
+  return JSON.parse(JSON.stringify({ cls, asm }));
+}
+
+/* ---------- الفرق ---------- */
+function npDiff(b, c, key, parentKey) {
+  const addK = NP_ADD.has(key) || NP_ADD_PARENT.has(parentKey);
+  if (b == null && npIsObj(c)) b = {}; else if (c == null && npIsObj(b)) c = {};
+  if (b == null && Array.isArray(c)) b = []; else if (c == null && Array.isArray(b)) c = [];
+  if (addK && b == null && typeof c === 'number') b = 0;
+  if (npStable(b) === npStable(c)) return null;
+  if (Array.isArray(b) && Array.isArray(c)) {
+    const bk = new Map(b.map(x => [npStable(x), x])), ck = new Map(c.map(x => [npStable(x), x]));
+    const a = [...ck.keys()].filter(k => !bk.has(k)).map(k => ck.get(k)), r = [...bk.keys()].filter(k => !ck.has(k)).map(k => bk.get(k));
+    return (a.length || r.length) ? { a, r } : null;
+  }
+  if (npIsObj(b) && npIsObj(c)) {
+    const o = {};
+    new Set([...Object.keys(b), ...Object.keys(c)]).forEach(k => { const d = npDiff(b[k], c[k], k, key); if (d) o[k] = d; });
+    return Object.keys(o).length ? { o } : null;
+  }
+  if (typeof b === 'number' && typeof c === 'number' && addK) return { n: c - b };
+  if (c === undefined) return { d: 1, f: b };
+  return { s: c, f: b === undefined ? null : b };
+}
+function npOps(base) { return npDiff(base, npNormalize()); }
+
+/* ---------- العدّ والخلاصة ---------- */
+const NP_DAY = d => { const m = String(d || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? (+m[3]) + '/' + (+m[2]) : String(d || ''); };
+const NP_ATT = { present: 'حاضر', absent: 'غائب', late: 'متأخر', unmarked: 'غير محدد', excused: 'بعذر' };
+function npStuLines(op) {
+  const L = [], o = op.o || {};
+  const arr = (k, add, rem) => { const x = o[k]; if (!x || !x.a) return; if (x.a.length) L.push(add + ': ' + x.a.map(NP_DAY).join('، ')); if (x.r.length) L.push(rem + ': ' + x.r.map(NP_DAY).join('، ')); };
+  arr('absenceDates', 'غياب', 'إلغاء غياب'); arr('lateDates', 'تأخر', 'إلغاء تأخر');
+  if (o.participation && o.participation.n) L.push('مشاركة ' + (o.participation.n > 0 ? '+' : '') + o.participation.n);
+  if (o._manualBonus && o._manualBonus.n) L.push('مكافأة ' + (o._manualBonus.n > 0 ? '+' : '') + o._manualBonus.n);
+  if (o._todayAtt && 's' in o._todayAtt) L.push('حضور الحصة: ' + (NP_ATT[o._todayAtt.s] || o._todayAtt.s));
+  if (o._todayLate && 's' in o._todayLate && o._todayLate.s) L.push('تأخر في الحصة');
+  if (o._prevAtt && o._prevAtt.o) Object.entries(o._prevAtt.o).forEach(([d, x]) => { if ('s' in x) L.push('حضور ' + NP_DAY(d) + ': ' + (NP_ATT[x.s] || x.s)); });
+  if (o._dailyDeduct && o._dailyDeduct.o) Object.entries(o._dailyDeduct.o).forEach(([d, x]) => { if (x.n) L.push('خصم ' + x.n + ' (' + NP_DAY(d) + ')'); });
+  if (o.pointsLog && o.pointsLog.a) {
+    const g = {}; o.pointsLog.a.forEach(e => { const t = e.type === 'participation' ? 'مشاركة' : e.type === 'deduct' ? 'خصم' : e.type === 'assessment' ? 'تقييم' : e.type === 'attendance' ? 'حضور' : (e.type || 'نقاط'); const k = t + ' ' + NP_DAY(e.date); g[k] = (g[k] || 0) + (+e.pts || 0); });
+    Object.entries(g).forEach(([k, v]) => L.push('سجل ' + k + ': ' + (v > 0 ? '+' : '') + v));
+    if (o.pointsLog.r.length) L.push('حذف ' + o.pointsLog.r.length + ' من سجل النقاط');
+  }
+  if (o.behaviorNotes && o.behaviorNotes.a) {
+    o.behaviorNotes.a.forEach(n => L.push('ملاحظة: ' + String(n.text || '').slice(0, 60) + (n.points ? ' (' + (n.points > 0 ? '+' : '') + n.points + ')' : '')));
+    if (o.behaviorNotes.r.length) L.push('حذف/تعديل ' + o.behaviorNotes.r.length + ' ملاحظة');
+  }
+  const known = new Set(['absenceDates', 'lateDates', 'participation', '_manualBonus', '_todayAtt', '_todayLate', '_prevAtt', '_dailyDeduct', '_dailyPart', 'pointsLog', 'behaviorNotes', '_mPart', '_mBonus']);
+  const other = Object.keys(o).filter(k => !known.has(k));
+  if (other.length) L.push('تعديل: ' + other.map(k => ({ parentPhone: 'رقم ولي الأمر', deductReasons: 'أسباب الخصم', remedialLog: 'سجل العلاج', govAccount: 'حساب البوابة', alifAccount: 'حساب ألف', name: 'الاسم', sid: 'الرقم' }[k] || k)).join('، '));
+  return L;
+}
+function npSummary(ops, nameOf) {
+  const out = []; let n = 0;
+  if (!ops || !ops.o) return { html: '<div style="color:var(--text-muted)">لا توجد تعديلات.</div>', n: 0, text: '' };
+  const txt = [];
+  const cls = (ops.o.cls && ops.o.cls.o) || {};
+  Object.entries(cls).forEach(([cn, cop]) => {
+    const rows = [];
+    if (cop.s) { rows.push('<li>شعبة جديدة بكامل طلابها</li>'); n++; }
+    const co = cop.o || {};
+    if (co._savedDates && co._savedDates.a && co._savedDates.a.length) { rows.push('<li>💾 حفظ حصص: ' + co._savedDates.a.map(NP_DAY).join('، ') + '</li>'); n++; }
+    Object.entries((co.stu && co.stu.o) || {}).forEach(([sk, sop]) => {
+      const nm = (nameOf && nameOf(cn, sk)) || (sop.s && sop.s.name) || sk.replace(/^[in]:/, '');
+      const L = sop.s ? ['طالب جديد (غير موجود في الجهاز الآخر)'] : npStuLines(sop);
+      if (!L.length) return;
+      n += L.length;
+      rows.push('<li><b>' + npEsc(nm) + '</b>: ' + L.map(npEsc).join(' · ') + '</li>');
+      txt.push(cn + ' — ' + nm + ': ' + L.join(' · '));
+    });
+    if (rows.length) out.push('<div style="margin-top:6px"><b>🏫 ' + npEsc(cn) + '</b><ul style="margin:2px 0;padding-inline-start:20px">' + rows.join('') + '</ul></div>');
+  });
+  const asm = (ops.o.asm && ops.o.asm.o) || {};
+  const ar = [];
+  Object.entries(asm).forEach(([ak, aop]) => {
+    const nm = ak.split('|')[0];
+    if (aop.s) { ar.push('<li>تقييم جديد: <b>' + npEsc(nm) + '</b> (' + Object.keys(aop.s.scores || {}).length + ' درجة)</li>'); n++; return; }
+    if (aop.d) return;
+    const sc = aop.o && aop.o.scores && aop.o.scores.o ? Object.keys(aop.o.scores.o).length : 0;
+    ar.push('<li>' + npEsc(nm) + ': ' + (sc ? sc + ' درجة' : 'تعديل بيانات التقييم') + '</li>'); n += sc || 1;
+  });
+  if (ar.length) out.push('<div style="margin-top:6px"><b>📝 التقييمات</b><ul style="margin:2px 0;padding-inline-start:20px">' + ar.join('') + '</ul></div>');
+  return { html: out.join('') || '<div style="color:var(--text-muted)">لا توجد تعديلات.</div>', n, text: txt.join('\n') };
+}
+
+/* ---------- الترميز ---------- */
+async function npEncode(obj) {
+  const raw = new TextEncoder().encode(JSON.stringify(obj));
+  let bytes = raw, pre = 'NJ0.';
+  if (typeof CompressionStream === 'function') { bytes = new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()); pre = 'NJ1.'; }
+  let bin = ''; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return pre + btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+async function npDecode(code) {
+  const m = String(code || '').replace(/\s+/g, '').match(/NJ([01])\.([A-Za-z0-9_-]+)/);
+  if (!m) throw new Error('لم يُعثر على رمز تعديلات (يبدأ بـ NJ1.)');
+  let b = m[2].replace(/-/g, '+').replace(/_/g, '/'); while (b.length % 4) b += '=';
+  const bin = atob(b); let bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  if (m[1] === '1') { if (typeof DecompressionStream !== 'function') throw new Error('هذا المتصفح لا يدعم فك الضغط — استخدم Chrome أو Edge'); bytes = new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()); }
+  const p = JSON.parse(new TextDecoder().decode(bytes));
+  if (!p || p.v !== 1 || !p.ops) throw new Error('رمز غير صالح');
+  return p;
+}
+
+/* ---------- نسخة الأصل ---------- */
+async function npGetBase() { try { return await npIdb('get', 'base'); } catch (e) { return null; } }
+async function npSetBase(why) {
+  const b = { chain: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), at: new Date().toISOString(), why: why || '', n: npNormalize() };
+  try { await npIdb('put', 'base', b); } catch (e) {}
+  return b;
+}
+async function npPending() { const b = await npGetBase(); if (!b) return { b: null, ops: null, n: 0 }; const ops = npOps(b.n); return { b, ops, n: ops ? npSummary(ops).n : 0 }; }
+
+/* ---------- 📖 فتح ملفي للقراءة (للأجهزة غير المرتبطة) ---------- */
+async function npOpenRead() {
+  if (typeof linkedJsonHandle !== 'undefined' && linkedJsonHandle) return alert('هذا الجهاز مرتبط بملفك ويحفظ فيه مباشرة — لا حاجة لفتحه للقراءة.\nاستخدم 📋 لصق لاستقبال تعديلات الهاتف.');
+  const p = await npPending();
+  if (p.n && !confirm('⚠️ لديك ' + p.n + ' تعديلاً على هذا الجهاز لم تُنسخ بعد.\nفتح ملف جديد يستبدلها.\n\nانسخها أولاً (⧉)، أو اضغط «موافق» للاستبدال.')) return;
+  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.json,application/json';
+  inp.onchange = () => {
+    const f = inp.files[0]; if (!f) return;
+    const rd = new FileReader();
+    rd.onload = async () => {
+      let d; try { d = JSON.parse(String(rd.result)); } catch (e) { return alert('الملف ليس ملف نجوم مدرستي صالحاً.'); }
+      if (!d || !Array.isArray(d.classes)) return alert('الملف ليس ملف نجوم مدرستي (لا يحتوي صفوفاً).');
+      try { npLoadFull(d); } catch (e) { return alert('تعذّرت القراءة: ' + e.message); }
+      await npSetBase('read:' + f.name);
+      try { localStorage.setItem('njReadFile', f.name + '|' + new Date(f.lastModified).toISOString()); } catch (e) {}
+      toast('📖 فُتح ملفك للقراءة — سجّل عادي ثم انسخ التعديلات ⧉', '📖');
+    };
+    rd.readAsText(f, 'UTF-8');
+  };
+  inp.click();
+}
+
+/* فتح كامل: الملف هو المرجع — يستبدل بيانات هذا الجهاز بمحتوى الملف كما هو */
+function npLoadFull(d) {
+  const keep = ['classes', 'assessments', 'sessions', 'seating', 'archivedStudents', 'archivedClasses', 'rosterMeta', 'marsadReview', 'schoolInfo'];
+  const def = { classes: [], assessments: [], sessions: [], seating: {}, archivedStudents: [], archivedClasses: [], rosterMeta: null, marsadReview: {} };
+  keep.forEach(k => { if (d[k] !== undefined) state[k] = JSON.parse(JSON.stringify(d[k])); else if (k in def) state[k] = def[k]; });
+  state.activeClass = (state.classes.find(c => c.id === d.activeClass) || state.classes[0] || {}).id || null;
+  const today = typeof _today === 'function' ? _today() : new Date().toISOString().slice(0, 10);
+  state.classes.forEach(c => { c._savedDates = c._savedDates || []; c._savedPeriods = c._savedPeriods || {}; (c.students || []).forEach(st => {
+    st.absenceDates = st.absenceDates || []; st.lateDates = st.lateDates || []; st._prevAtt = st._prevAtt || {}; st.behaviorNotes = st.behaviorNotes || [];
+    if (d._attDate !== today) { st._todayAtt = st._prevAtt[today] || 'unmarked'; st._todayLate = st._todayAtt === 'present' && st.lateDates.includes(today); }
+  }); });
+  if (typeof recalcAllTermWeeks === 'function') recalcAllTermWeeks();
+  state.classes.forEach(c => c.students.forEach(st => { try { recomputeWithAssessments(c, st); } catch (e) {} }));
+  save();
+  try { const si = state.schoolInfo || {}; renderSchoolInfoBar(si.subject, si.teacher, si.schoolName); } catch (e) {}
+  try { renderClassTabs(); renderStudentList(); renderClasses(); updateLeaderboard(); updateReportSelects(); } catch (e) {}
+}
+
+/* ---------- ⧉ نسخ التعديلات ---------- */
+let NP_LAST = '';
+async function npCopyDialog() {
+  let b = await npGetBase();
+  if (!b) { b = await npSetBase('auto'); return alert('بدأ تتبّع التعديلات الآن على هذا الجهاز.\nأي تسجيل من الآن سيظهر هنا للنسخ.'); }
+  const ops = npOps(b.n);
+  const nameOf = (cn, sk) => { const c = state.classes.find(x => x.name === cn); const s = c && c.students.find(x => npSkey(x) === sk); return s ? s.name : ''; };
+  const sm = npSummary(ops, nameOf);
+  if (!sm.n) return openModal(`<div class="modal-title">⧉ نسخ التعديلات</div><div style="font-size:13px;line-height:1.9">لا توجد تعديلات منذ ${npEsc(new Date(b.at).toLocaleString('ar'))}.</div>
+    <div class="modal-actions"><button class="btn btn-ghost" onclick="closeModalForce()">إغلاق</button></div>`);
+  const si = (typeof getSchoolInfo === 'function' ? getSchoolInfo() : state.schoolInfo) || {};
+  const dev = typeof njDevice === 'function' ? njDevice() : { name: '' };
+  const names = {};
+  Object.entries((ops.o && ops.o.cls && ops.o.cls.o) || {}).forEach(([cn, cop]) => Object.keys((cop.o && cop.o.stu && cop.o.stu.o) || {}).forEach(sk => { const nm = nameOf(cn, sk); if (nm) names[cn + '|' + sk] = nm; }));
+  const code = await npEncode({ v: 1, chain: b.chain, at: new Date().toISOString(), from: b.at, dev: dev.name, teacher: si.teacher || '', names, ops });
+  NP_LAST = code;
+  openModal(`<div class="modal-title">⧉ نسخ التعديلات — ${sm.n} تعديل</div>
+    <div style="font-size:12px;color:var(--text-muted);margin-bottom:6px">منذ ${npEsc(new Date(b.at).toLocaleString('ar'))} · انسخ الرمز وأرسله لنفسك (واتساب/ملاحظات)، ثم الصقه في نجوم مدرستي على اللابتوب: 📁 ⇐ 📋</div>
+    <div style="max-height:230px;overflow:auto;border:1px solid var(--border);border-radius:10px;padding:6px 10px;font-size:12.5px;line-height:1.8">${sm.html}</div>
+    <textarea readonly id="npCode" style="width:100%;height:58px;margin-top:8px;font-size:11px;direction:ltr;border-radius:8px;padding:6px" onclick="this.select()">${npEsc(code)}</textarea>
+    <div style="font-size:11px;color:var(--text-muted)">الرمز «تراكمي»: يحمل كل التعديلات منذ فتح الملف، ولصقه أكثر من مرة لا يكرر شيئاً.</div>
+    <div class="modal-actions" style="flex-wrap:nowrap">
+      <button class="btn btn-primary" style="flex:1" onclick="npCopyNow()">⧉ نسخ الرمز</button>
+      ${navigator.share ? '<button class="btn btn-success" onclick="npShareNow()" title="مشاركة (واتساب…)">📤</button>' : ''}
+      <button class="btn btn-ghost" onclick="closeModalForce()">إغلاق</button>
+    </div>`);
+}
+async function npCopyNow() {
+  const t = document.getElementById('npCode');
+  try { await navigator.clipboard.writeText(NP_LAST); } catch (e) { t.select(); try { document.execCommand('copy'); } catch (_) {} }
+  npMarkCopied();
+  toast('تم نسخ رمز التعديلات ✅ — الصقه على اللابتوب', '⧉');
+}
+async function npShareNow() {
+  try { await navigator.share({ title: 'تعديلات نجوم مدرستي', text: NP_LAST }); npMarkCopied(); } catch (e) {}
+}
+
+async function npMarkCopied() { const p = await npPending(); try { localStorage.setItem('njPatchCopiedN', (p.b ? p.b.chain : '') + ':' + p.n); } catch (e) {} npRefreshBadge(); }
+
+/* ---------- 📋 لصق التعديلات ---------- */
+let NP_IN = null;
+async function npPasteDialog() {
+  let clip = ''; try { clip = await navigator.clipboard.readText(); } catch (e) {}
+  openModal(`<div class="modal-title">📋 لصق التعديلات</div>
+    <div style="font-size:12px;color:var(--text-muted);margin-bottom:6px">الصق الرمز المنسوخ من الجهاز الآخر (يبدأ بـ NJ1.)</div>
+    <textarea id="npIn" style="width:100%;height:80px;font-size:11px;direction:ltr;border-radius:8px;padding:6px" placeholder="NJ1.…">${/NJ[01]\./.test(clip) ? npEsc(clip) : ''}</textarea>
+    <div id="npPrev" style="margin-top:8px"></div>
+    <div class="modal-actions" style="flex-wrap:nowrap">
+      <button class="btn btn-primary" style="flex:1" id="npApplyBtn" onclick="npPreview()">👁️ معاينة</button>
+      <button class="btn btn-ghost" onclick="NP_IN=null;closeModalForce()">إغلاق</button>
+    </div>`);
+  if (/NJ[01]\./.test(clip)) npPreview();
+}
+async function npPreview() {
+  const box = document.getElementById('npPrev');
+  try { NP_IN = await npDecode(document.getElementById('npIn').value); } catch (e) { NP_IN = null; box.innerHTML = '<div style="color:var(--absent)">❌ ' + npEsc(e.message) + '</div>'; return; }
+  const p = NP_IN;
+  const sm = npSummary(p.ops, (cn, sk) => (p.names || {})[cn + '|' + sk] || '');
+  const dry = npApply(JSON.parse(JSON.stringify(state)), p, true);
+  const si = (typeof getSchoolInfo === 'function' ? getSchoolInfo() : state.schoolInfo) || {};
+  const other = p.teacher && si.teacher && npNorm(p.teacher) !== npNorm(si.teacher);
+  box.innerHTML = `<div style="font-size:12px;color:var(--text-muted)">📱 <bdi>${npEsc(p.dev || 'جهاز آخر')}</bdi> · 🕒 <bdi>${npEsc(new Date(p.at).toLocaleString('ar'))}</bdi>${p.teacher ? ' · 👤 <bdi>' + npEsc(p.teacher) + '</bdi>' : ''}</div>
+    ${other ? '<div style="color:var(--absent);font-weight:800;margin:4px 0">⚠️ الرمز من ملف معلم آخر (' + npEsc(p.teacher) + ')!</div>' : ''}
+    ${dry.again ? '<div style="color:#b7791f;margin:4px 0">ℹ️ هذا الرمز طُبّق سابقاً — إعادة التطبيق لا تكرر شيئاً.</div>' : ''}
+    <div style="max-height:230px;overflow:auto;border:1px solid var(--border);border-radius:10px;padding:6px 10px;font-size:12.5px;line-height:1.8">${sm.html}</div>
+    ${dry.conflicts.length ? '<div style="margin-top:6px;color:#b7791f;font-size:12.5px"><b>⚠️ تعارض (' + dry.conflicts.length + '):</b> قيم غُيّرت هنا وفي الجهاز الآخر — سيُطبَّق تعديل الرمز:<br>' + dry.conflicts.slice(0, 12).map(npEsc).join('<br>') + '</div>' : ''}
+    ${dry.missing.length ? '<div style="margin-top:6px;color:var(--absent);font-size:12.5px"><b>غير موجود هنا (لن يُطبَّق):</b> ' + dry.missing.slice(0, 12).map(npEsc).join('، ') + '</div>' : ''}`;
+  const btn = document.getElementById('npApplyBtn');
+  btn.textContent = '✔ تطبيق وحفظ'; btn.onclick = npApplyNow;
+}
+function npApplyNow() {
+  if (!NP_IN) return;
+  const r = npApply(state, NP_IN, false);
+  if (typeof recalcAllTermWeeks === 'function') recalcAllTermWeeks();
+  state.classes.forEach(c => c.students.forEach(s => { try { recomputeWithAssessments(c, s); } catch (e) {} }));
+  NP_IN = null;
+  closeModalForce();
+  save();
+  try { renderClassTabs(); renderStudentList(); renderClasses(); updateLeaderboard(); updateReportSelects(); } catch (e) {}
+  npSetBase('paste');                       // ما لُصق لا يُعاد نسخه من هذا الجهاز
+  toast('تم تطبيق ' + r.applied + ' تعديل' + (r.conflicts.length ? ' — ' + r.conflicts.length + ' تعارض' : '') + ' ✅', '📋');
+}
+
+/* ---------- التطبيق ---------- */
+function npApply(S, p, dry) {
+  const rep = { applied: 0, conflicts: [], missing: [], again: false };
+  S.rosterMeta = S.rosterMeta || {};
+  const chains = S.rosterMeta.njChains = Object.assign({}, S.rosterMeta.njChains || {});
+  const ch = chains[p.chain] = Object.assign({}, chains[p.chain] || {});
+  if (ch._at && ch._at >= p.at) rep.again = true;
+  const idOf = {}, skOf = {};
+  (S.classes || []).forEach(c => (c.students || []).forEach(s => { skOf[s.id] = npSkey(s); }));
+  const findStu = (cn, sk) => {
+    const c = (S.classes || []).find(x => x.name === cn);
+    let s = c && c.students.find(x => npSkey(x) === sk);
+    if (!s && sk.startsWith('i:')) for (const c2 of S.classes) { s = c2.students.find(x => npSkey(x) === sk); if (s) return { c: c2, s }; }
+    if (!s && c) { const nm = sk.startsWith('n:') ? sk.slice(2) : ''; if (nm) s = c.students.find(x => npNorm(x.name) === nm); }
+    return s ? { c, s } : null;
+  };
+  // تطبيق عام على كائن
+  const ap = (obj, key, op, path, label) => {
+    const cur = obj[key];
+    if (op.a) {
+      const arr = Array.isArray(cur) ? cur.slice() : [];
+      const rm = new Set(op.r.map(npStable));
+      let out = arr.filter(x => !rm.has(npStable(x)));
+      const have = new Set(out.map(npStable));
+      op.a.forEach(x => { if (!have.has(npStable(x))) { out.push(JSON.parse(JSON.stringify(x))); have.add(npStable(x)); } });
+      if (out.length && out.every(x => typeof x !== 'object')) out = [...new Set(out)].sort();
+      obj[key] = out; rep.applied += op.a.length + op.r.length; return;
+    }
+    if (op.o) { if (!npIsObj(cur)) obj[key] = {}; Object.entries(op.o).forEach(([k, sub]) => ap(obj[key], k, sub, path + '.' + k, label)); return; }
+    if ('n' in op) { const prev = ch[path] || 0; const inc = op.n - prev; obj[key] = (+cur || 0) + inc; ch[path] = op.n; if (inc) rep.applied++; return; }
+    if (op.d) { if (cur !== undefined && npStable(cur) !== npStable(op.f)) rep.conflicts.push(label + ': ' + key); delete obj[key]; rep.applied++; return; }
+    if ('s' in op) {
+      if (npStable(cur) === npStable(op.s)) return;
+      if (cur !== undefined && cur !== null && npStable(cur) !== npStable(op.f)) rep.conflicts.push(label + ' — ' + ({ _todayAtt: 'حضور الحصة', parentPhone: 'رقم ولي الأمر' }[key] || (/^\d{4}-\d{2}-\d{2}/.test(key) ? 'حضور ' + NP_DAY(key) : key)) + ': ' + (NP_ATT[cur] || npStable(cur)).toString().slice(0, 20) + ' ⇐ ' + (NP_ATT[op.s] || npStable(op.s)).toString().slice(0, 20));
+      obj[key] = JSON.parse(JSON.stringify(op.s)); rep.applied++;
+    }
+  };
+  const o = (p.ops && p.ops.o) || {};
+  Object.entries((o.cls && o.cls.o) || {}).forEach(([cn, cop]) => {
+    const c = (S.classes || []).find(x => x.name === cn);
+    if (!c) { rep.missing.push('الشعبة ' + cn); return; }
+    const co = cop.o || {};
+    if (co._savedDates) ap(c, '_savedDates', co._savedDates, 'c:' + cn + '._savedDates', cn);
+    if (co._savedPeriods) ap(c, '_savedPeriods', co._savedPeriods, 'c:' + cn + '._savedPeriods', cn);
+    Object.entries((co.stu && co.stu.o) || {}).forEach(([sk, sop]) => {
+      const hit = findStu(cn, sk);
+      if (!hit) { rep.missing.push((sop.s && sop.s.name) || sk.replace(/^[in]:/, '')); return; }
+      if (sop.s || sop.d) return;                         // إضافة/حذف طلاب تتم من القائمة المركزية فقط
+      Object.entries(sop.o || {}).forEach(([k, fop]) => ap(hit.s, k, fop, 's:' + sk + '.' + k, hit.s.name));
+    });
+  });
+  // التقييمات
+  S.assessments = S.assessments || [];
+  const keyToId = {}; (S.classes || []).forEach(c => c.students.forEach(s => { keyToId[npSkey(s)] = s.id; }));
+  const mapScores = obj => { const r = {}; Object.entries(obj || {}).forEach(([k, v]) => { if (keyToId[k] !== undefined) r[keyToId[k]] = v; }); return r; };
+  Object.entries((o.asm && o.asm.o) || {}).forEach(([ak, aop]) => {
+    let a = S.assessments.find(x => npAkey(x) === ak);
+    if (aop.d) return;
+    if (aop.s) {
+      if (!a) {
+        const src = aop.s; a = {}; Object.keys(src).forEach(k => { if (!['classes', 'scores', 'awardedPoints'].includes(k)) a[k] = src[k]; });
+        a.id = Date.now() + Math.floor(Math.random() * 1e6);
+        a.classIds = (src.classes || []).map(n => (S.classes.find(c => c.name === n) || {}).id).filter(x => x !== undefined);
+        a.scores = mapScores(src.scores); a.awardedPoints = mapScores(src.awardedPoints);
+        S.assessments.push(a); rep.applied++;
+      }
+      return;
+    }
+    if (!a) { rep.missing.push('التقييم ' + ak.split('|')[0]); return; }
+    Object.entries(aop.o || {}).forEach(([k, fop]) => {
+      if (k === 'scores' || k === 'awardedPoints') {
+        a[k] = a[k] || {};
+        Object.entries(fop.o || {}).forEach(([sk, vop]) => { const id = keyToId[sk]; if (id === undefined) { rep.missing.push(sk.replace(/^[in]:/, '')); return; } ap(a[k], String(id), vop, 'a:' + ak + '.' + k + '.' + sk, ak.split('|')[0]); });
+      } else if (k === 'classes') {
+        const names = (fop.a || []); names.forEach(n => { const c = S.classes.find(x => x.name === n); if (c && !(a.classIds || []).includes(c.id)) a.classIds = (a.classIds || []).concat(c.id); });
+      } else ap(a, k, fop, 'a:' + ak + '.' + k, ak.split('|')[0]);
+    });
+  });
+  ch._at = p.at > (ch._at || '') ? p.at : ch._at;
+  return rep;
+}
+
+/* ---------- عدّاد التعديلات غير المنسوخة + تذكير ---------- */
+async function npRefreshBadge() {
+  const el = document.getElementById('npBadge'); if (!el) return;
+  const p = await npPending();
+  el.textContent = p.n ? (p.n > 99 ? '99+' : p.n) : ''; el.style.display = p.n ? '' : 'none';
+}
+setTimeout(async () => {
+  try {
+    if (!state || !state.classes || !state.classes.length) return;
+    const b = await npGetBase();
+    if (!b) { await npSetBase('auto'); return; }
+    if (typeof linkedJsonHandle !== 'undefined' && linkedJsonHandle) return;      // الجهاز المرتبط يحفظ مباشرة
+    const p = await npPending();
+    let copied = ''; try { copied = localStorage.getItem('njPatchCopiedN') || ''; } catch (e) {}
+    if (p.n && copied !== b.chain + ':' + p.n) toast('📱 لديك ' + p.n + ' تعديلاً لم تُنقل — 📁 ⇐ ⧉ نسخ', '⚠️');
+  } catch (e) {}
+}, 4000);
 
 </script>
 <script>/* ===== nojoom/js/14b-session-tools.js ===== */

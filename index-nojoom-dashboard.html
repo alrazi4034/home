@@ -938,6 +938,10 @@ async function readSources(interactive) {
         await readJsonFiles(SRC.folder, '', RAW.files);
         RAW.names.folder = SRC.folder.name + ' — ' + RAW.files.length + ' ملف JSON'; status.folder = 'ok';
       } else status.folder = 'locked';
+    } else if ((RAW._pv = await dshPhoneViewFiles()).length) {          // 📱 ملفات مستوردة للعرض فقط من البوابة (الهاتف)
+      RAW.files = RAW._pv;
+      RAW.names.folder = '📱 استيراد للعرض فقط — ' + RAW.files.length + ' ملف JSON';
+      status.folder = 'ok';
     } else status.folder = 'none';
   } catch (e) { status.folder = 'error'; RAW.errors.push('مجلد المعلمين: ' + e.message); }
 
@@ -967,6 +971,35 @@ async function dshManageFolders() {
     <div class="muted" style="line-height:1.9;margin-bottom:8px">اربط مجلد «بيانات المدرسة» والمجلد الذي يضم مجلدات المعلمين (أو مجلدات المعلمين نفسها). نفس الربط يُستخدم في البوابة ونجوم مدرستي وبرنامج الغياب.</div>
     ${st.length ? st.map((x, i) => `<div class="row" style="margin-bottom:6px">📁 <b style="flex:1">${esc(x.name)}</b> ${x.ok ? '✅' : '🔒 يحتاج إذن'} <button class="btn sm" onclick="FL.remove(${i}).then(()=>{dshManageFolders();refreshAll(false)})">✖ إزالة</button></div>`).join('') : '<div class="muted">لا توجد مجلدات مربوطة.</div>'}
     <div class="actions"><button class="btn primary" onclick="closeModal();linkSource('folder')">➕ إضافة مجلد</button><button class="btn" onclick="closeModal();refreshAll(true)">🔄 تحديث وإذن القراءة</button><button class="btn" onclick="closeModal()">إغلاق</button></div>`);
+}
+
+/* 📱 ملفات المعلمين المستوردة من البوابة بوضع «عرض فقط» (IndexedDB: raziPhoneView).
+   إن كانت مقابض الملفات محفوظة وصلاحية القراءة ممنوحة تُقرأ النسخة الأحدث، وإلا النسخة المحفوظة وقت الاستيراد. */
+async function dshPhoneViewFiles() {
+  if (!window.indexedDB) return [];
+  const db = await new Promise(res => { const r = indexedDB.open('raziPhoneView', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => res(null); });
+  if (!db) return [];
+  const get = k => new Promise(res => { try { const q = db.transaction('kv', 'readonly').objectStore('kv').get(k); q.onsuccess = () => res(q.result); q.onerror = () => res(null); } catch (e) { res(null); } });
+  const saved = (await get('files')) || [];
+  const hs = (await get('handles')) || [];
+  const fresh = [];
+  const walk = async (dir, prefix, depth) => {
+    if (depth > 4) return;
+    for await (const [name, h] of dir.entries()) {
+      if (h.kind === 'file') { if (/\.json$/i.test(name)) { const f = await h.getFile(); const t = await f.text(); try { if (Array.isArray(JSON.parse(t).classes)) fresh.push({ path: prefix + name, modified: f.lastModified, text: t }); } catch (e) {} } }
+      else if (!/^nojoom_backup/i.test(name)) await walk(h, prefix + name + '/', depth + 1);
+    }
+  };
+  for (const h of hs) {
+    try {
+      if ((await h.queryPermission({ mode: 'read' })) !== 'granted') continue;
+      if (h.kind === 'directory') await walk(h, '', 0);
+      else if (/\.json$/i.test(h.name)) { const f = await h.getFile(); const t = await f.text(); try { if (Array.isArray(JSON.parse(t).classes)) fresh.push({ path: h.name, modified: f.lastModified, text: t }); } catch (e) {} }
+    } catch (e) {}
+  }
+  if (!fresh.length) return saved;
+  const paths = new Set(fresh.map(x => x.path));
+  return fresh.concat(saved.filter(x => !paths.has(x.path)));
 }
 
 </script>
