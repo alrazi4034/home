@@ -32,12 +32,39 @@
   // JS getDay(): 0=Sun..6=Sat -> school day index (null on weekend)
   var JSDAY_TO_INDEX = { 1: 0, 2: 1, 3: 2, 4: 3, 5: 4 };
 
+  // Exact portal subject labels (بوابة الرازي). Zero-count subjects are
+  // available/editable in settings without affecting the 36-lesson plan.
+  var PORTAL_SUBJECTS = [
+    'التربية الاسلامية', 'اللغة العربية', 'اللغة الانجليزية', 'اللغة الفرنسية',
+    'الرياضيات', 'العلوم', 'الدراسات الاجتماعية', 'الذكاء الاصطناعي والتكنولوجيا',
+    'التربية الرياضية', 'الفنون السمعية', 'الدراما', 'معلم التربية الخاصة', 'مدرب الجيوجتسو'
+  ];
   var DEFAULT_PLAN = {
-    'تربية إسلامية': 3, 'لغة عربية': 5, 'اجتماعيات/تربية أخلاقية': 3,
-    'لغة إنجليزية': 6, 'رياضيات': 7, 'علوم': 6,
-    'ذكاء اصطناعي وتكنولوجيا': 2, 'تربية رياضية': 2, 'فنون': 2
+    'التربية الاسلامية': 3, 'اللغة العربية': 5, 'الدراسات الاجتماعية': 3,
+    'اللغة الانجليزية': 6, 'اللغة الفرنسية': 0, 'الرياضيات': 7, 'العلوم': 6,
+    'الذكاء الاصطناعي والتكنولوجيا': 2, 'التربية الرياضية': 2,
+    'الفنون السمعية': 2, 'الدراما': 0, 'معلم التربية الخاصة': 0, 'مدرب الجيوجتسو': 0
   };
-  var ROLES = ['معلم', 'معلم احتياط', 'معلم مصادر', 'مدرب جيوجيتسو', 'تربية خاصة', 'دور آخر'];
+  var ROLES = ['معلم', 'معلم احتياط', 'معلم مصادر', 'مدرب الجيوجتسو', 'معلم التربية الخاصة', 'دور آخر'];
+  function canonicalSubject(v) {
+    var r = coreCall('canonicalSubject', [v]);
+    return (!r.missing && !r.error && r.value) ? r.value : String(v == null ? '' : v).trim();
+  }
+  function subjectAbbreviation(v) {
+    var r = coreCall('subjectAbbreviation', [v]);
+    return (!r.missing && !r.error && r.value) ? r.value : canonicalSubject(v);
+  }
+  function subjectAbbreviations(list) {
+    return canonicalSubjects(list).map(subjectAbbreviation);
+  }
+  function canonicalSubjects(list) {
+    var seen = {}, out = [];
+    splitList(list).forEach(function (x) {
+      var c = canonicalSubject(x);
+      if (c && !seen[c]) { seen[c] = 1; out.push(c); }
+    });
+    return out;
+  }
 
   /* ---------------- small utilities ---------------- */
   function $(sel, root) { return (root || document).querySelector(sel); }
@@ -146,8 +173,10 @@
     return {
       id: String(t.id != null ? t.id : (t.oracle != null ? t.oracle : (t.name || uid('t')))),
       name: t.name || t.teacherName || '',
-      dept: t.dept || t.department || '',
-      subjects: splitList(t.subjects != null ? t.subjects : (t.subject || [])),
+      dept: canonicalSubject(t.dept || t.department || ''),
+      subjects: canonicalSubjects(t.subjects != null ? t.subjects : (t.subject || [])),
+      subjectsOriginal: splitList(t.subjectsOriginal != null ? t.subjectsOriginal :
+        (t.subjects != null ? t.subjects : (t.subject || []))),
       classes: splitList(t.classes != null ? t.classes : (t.classCodes || [])).map(String),
       maxLoad: t.maxLoad != null && t.maxLoad !== '' ? num(t.maxLoad) : null,
       role: t.role || 'معلم',
@@ -203,13 +232,25 @@
   }
   function planEntries(state) {
     var plan = state && state.config ? state.config.plan : null;
-    if (Array.isArray(plan)) return plan.map(function (p) {
+    var raw = [];
+    if (Array.isArray(plan)) raw = plan.map(function (p) {
       return isObj(p) ? { subject: p.subject || p.name || '', count: num(p.count != null ? p.count : p.lessons) }
                       : { subject: String(p), count: 0 };
     }).filter(function (p) { return p.subject; });
-    if (isObj(plan) && Object.keys(plan).length)
-      return Object.keys(plan).map(function (s) { return { subject: s, count: num(plan[s]) }; });
-    return Object.keys(DEFAULT_PLAN).map(function (s) { return { subject: s, count: DEFAULT_PLAN[s] }; });
+    else if (isObj(plan) && Object.keys(plan).length)
+      raw = Object.keys(plan).map(function (k) { return { subject: k, count: num(plan[k]) }; });
+    else raw = Object.keys(DEFAULT_PLAN).map(function (k) { return { subject: k, count: DEFAULT_PLAN[k] }; });
+    // Adapt old/variant names to portal naming, merge duplicates, and keep
+    // every portal subject visible in settings (0 when unallocated).
+    var bySubject = {}, order = [];
+    PORTAL_SUBJECTS.forEach(function (name) { bySubject[name] = 0; order.push(name); });
+    raw.forEach(function (e) {
+      var c = canonicalSubject(e.subject);
+      if (!c) return;
+      if (bySubject[c] == null) { bySubject[c] = 0; order.push(c); }
+      bySubject[c] += Math.max(0, num(e.count));
+    });
+    return order.map(function (name) { return { subject: name, count: bySubject[name] }; });
   }
   function writePlan(state, entries) {
     if (Array.isArray(state.config.plan))
@@ -315,6 +356,8 @@
   function ensureShape(s) {
     var base = fallbackState();
     if (!isObj(s)) return base;
+    var mig = coreCall('migrateStateSubjects', [s]);
+    if (!mig.missing && !mig.error && isObj(mig.value)) s = mig.value;
     var out = Object.assign(base, s);
     out.config = Object.assign(base.config, isObj(s.config) ? s.config : {});
     out.config.periodsPerDay = periodsArray(out);
@@ -801,7 +844,13 @@
       }
       if (s.meta) delete s.meta.dummy;
     }, 'portal-import');
-    toast('استُوردت بيانات البوابة: ' + classes.length + ' شعبة و' + teachers.length + ' معلماً. إعدادات الجدول الحالية محفوظة.');
+    var mappings = asArray(parsed.subjectMappings).filter(function (m) {
+      return m && m.input && m.subject && m.input !== m.subject;
+    });
+    var mappingNote = mappings.length
+      ? ' كُيّفت أسماء مواد: ' + mappings.map(function (m) { return m.input + ' ← ' + m.subject; }).join('، ') + '.'
+      : '';
+    toast('استُوردت بيانات البوابة: ' + classes.length + ' شعبة و' + teachers.length + ' معلماً. إعدادات الجدول الحالية محفوظة.' + mappingNote);
     return true;
   }
 
@@ -1137,19 +1186,25 @@
       }, extra || {});
     }
     s.teachers = [
-      teacher('معلم الإسلامية أ', 'تربية إسلامية', ['تربية إسلامية'], ['51', '52', '61', '62', '71', '81']),
-      teacher('معلم العربية أ', 'لغة عربية', ['لغة عربية'], ['51', '52', '61']),
-      teacher('معلم العربية ب', 'لغة عربية', ['لغة عربية'], ['62', '71', '81']),
-      teacher('معلم الاجتماعيات أ', 'اجتماعيات', ['اجتماعيات/تربية أخلاقية'], ['51', '52', '61', '62', '71', '81']),
-      teacher('معلم الإنجليزية أ', 'لغة إنجليزية', ['لغة إنجليزية'], ['51', '52', '61']),
-      teacher('معلم الإنجليزية ب', 'لغة إنجليزية', ['لغة إنجليزية'], ['62', '71', '81']),
-      teacher('معلم الرياضيات أ', 'رياضيات', ['رياضيات'], ['51', '52', '61']),
-      teacher('معلم الرياضيات ب', 'رياضيات', ['رياضيات'], ['62', '71', '81']),
-      teacher('معلم العلوم أ', 'علوم', ['علوم'], ['51', '52', '61']),
-      teacher('معلم العلوم ب', 'علوم', ['علوم'], ['62', '71', '81']),
-      teacher('معلم التكنولوجيا أ', 'تكنولوجيا', ['ذكاء اصطناعي وتكنولوجيا'], classCodes.slice()),
-      teacher('معلم الرياضية أ', 'تربية رياضية', ['تربية رياضية'], classCodes.slice()),
-      teacher('معلم الفنون أ', 'فنون', ['فنون'], classCodes.slice()),
+      teacher('معلم الإسلامية أ', 'التربية الاسلامية', ['التربية الاسلامية'], ['51', '52', '61', '62', '71', '81']),
+      teacher('معلم العربية أ', 'اللغة العربية', ['اللغة العربية'], ['51', '52', '61']),
+      teacher('معلم العربية ب', 'اللغة العربية', ['اللغة العربية'], ['62', '71', '81']),
+      teacher('معلم الاجتماعيات أ', 'الدراسات الاجتماعية', ['الدراسات الاجتماعية'], ['51', '52', '61', '62', '71', '81']),
+      teacher('معلم الإنجليزية أ', 'اللغة الانجليزية', ['اللغة الانجليزية'], ['51', '52', '61']),
+      teacher('معلم الإنجليزية ب', 'اللغة الانجليزية', ['اللغة الانجليزية'], ['62', '71', '81']),
+      teacher('معلم الرياضيات أ', 'الرياضيات', ['الرياضيات'], ['51', '52', '61']),
+      teacher('معلم الرياضيات ب', 'الرياضيات', ['الرياضيات'], ['62', '71', '81']),
+      teacher('معلم العلوم أ', 'العلوم', ['العلوم'], ['51', '52', '61']),
+      teacher('معلم العلوم ب', 'العلوم', ['العلوم'], ['62', '71', '81']),
+      teacher('معلم التكنولوجيا أ', 'الذكاء الاصطناعي والتكنولوجيا', ['الذكاء الاصطناعي والتكنولوجيا'], classCodes.slice()),
+      teacher('معلم الرياضية أ', 'التربية الرياضية', ['التربية الرياضية'], classCodes.slice()),
+      teacher('معلم الفنون أ', 'الفنون السمعية', ['الفنون السمعية'], classCodes.slice()),
+      teacher('معلم الفرنسية أ', 'اللغة الفرنسية', ['اللغة الفرنسية'], classCodes.slice()),
+      teacher('معلم الدراما أ', 'الدراما', ['الدراما'], classCodes.slice()),
+      teacher('معلم التربية الخاصة أ', 'معلم التربية الخاصة', ['معلم التربية الخاصة'], [], {
+        role: 'معلم التربية الخاصة',
+        formalLessons: [{ day: 1, period: 3, classId: '52', label: 'معلم التربية الخاصة (شكلية)' }]
+      }),
       teacher('معلم الاحتياط أ', 'احتياط', [], [], { role: 'معلم احتياط', maxLoad: 25 }),
       teacher('معلم المصادر أ', 'مصادر', [], [], {
         role: 'معلم مصادر',
@@ -1159,12 +1214,12 @@
         ]
       }),
       teacher('مدرب الجيوجيتسو أ', 'رياضة', [], [], {
-        role: 'مدرب جيوجيتسو',
-        formalLessons: [{ day: 3, period: 6, classId: '71', label: 'جيوجيتسو (شكلية)' }]
+        role: 'مدرب الجيوجتسو', subjects: ['مدرب الجيوجتسو'],
+        formalLessons: [{ day: 3, period: 6, classId: '71', label: 'مدرب الجيوجتسو (شكلية)' }]
       })
     ];
     s.freeConditions = [{
-      id: uid('free'), scope: 'depts', targets: ['لغة عربية', 'اجتماعيات'],
+      id: uid('free'), scope: 'depts', targets: ['اللغة العربية', 'الدراسات الاجتماعية'],
       days: [2], periods: [4]
     }];
     s.vacancy = { subject: '', total: 0, allocations: {}, reducedPlan: null };
@@ -1177,6 +1232,81 @@
   /* ---------------- grid renderer (shared) ----------------
      rows: [{label, cellsByDayPeriod: {'mon:1': cellHtmlOrCell}}] OR
      use buildGrid({rowLabel, rowKeys, cells, cellHtml}) */
+
+  /*
+   * Teacher-row view: صف لكل معلم × عمود لكل حصة في الأيام الخمسة (36 عموداً
+   * افتراضياً)، والخلية تحمل الشعبة (5/1). Day group headers span periods;
+   * sticky day/period headers + sticky teacher column; A3 print friendly.
+   * Data comes from TT.teacherRowsView (core) with a local fallback.
+   */
+  function teacherRowsData() {
+    var r = coreCall('teacherRowsView', [App.state]);
+    if (!r.missing && !r.error && Array.isArray(r.value)) return r.value;
+    var periods = periodsArray(App.state), loads = teacherLoads(App.state);
+    var cells = normalizeCells(App.state.timetable && App.state.timetable.cells);
+    return App.state.teachers.map(function (t) {
+      var rowCells = [];
+      DAY_DEFS.forEach(function (d, di) {
+        for (var p = 1; p <= periods[di]; p++) {
+          var cell = cells.filter(function (c) {
+            return c.day === di && c.period === p && String(c.teacherId) === String(t.id) && !c.formal;
+          })[0] || null;
+          rowCells.push({
+            day: di, dayName: d.name, period: p,
+            classId: cell ? cell.classId : '', label: cell ? classLabel(cell.classId) : '',
+            subject: cell ? canonicalSubject(cell.subject) : '',
+            formal: false, formalLabel: '', vacancy: !!(cell && cell.vacancy), empty: !cell
+          });
+        }
+      });
+      return {
+        teacherId: t.id, name: t.name, dept: canonicalSubject(t.dept || ''),
+        subjects: canonicalSubjects(t.subjects), subject: canonicalSubjects(t.subjects).join('، '),
+        subjectAbbreviations: subjectAbbreviations(t.subjects),
+        role: t.role || '', load: loads[t.id] || { total: 0, base: 0, vacancy: 0, formal: 0 },
+        cells: rowCells
+      };
+    });
+  }
+  function teacherRowsHTML(cellAttrsFn) {
+    var periods = periodsArray(App.state);
+    var rows = teacherRowsData();
+    var head1 = '<tr><th class="start sticky-col" rowspan="2">المعلم</th>' +
+      DAY_DEFS.map(function (d, di) {
+        return '<th class="day-group" colspan="' + periods[di] + '">' + esc(d.name) + '</th>';
+      }).join('') + '</tr>';
+    var head2 = '<tr>' + DAY_DEFS.map(function (d, di) {
+      var out = '';
+      for (var p = 1; p <= periods[di]; p++) out += '<th class="period-head">' + p + '</th>';
+      return out;
+    }).join('') + '</tr>';
+    var body = rows.map(function (r) {
+      var load = r.load || {};
+      var abbr = (r.subjectAbbreviations && r.subjectAbbreviations.length)
+        ? r.subjectAbbreviations.join('، ') : subjectAbbreviations(r.subjects || []).join('، ');
+      var header = '<th class="start sticky-col teacher-head" title="' + esc(r.subject || r.dept || r.role || '') + '">' + esc(r.name) +
+        '<span class="teacher-meta">' + esc(abbr || subjectAbbreviation(r.dept || '') || r.role || '') +
+        ' • النصاب ' + num(load.total) +
+        (num(load.vacancy) ? ' (منه سد شاغر ' + num(load.vacancy) + ')' : '') +
+        (num(load.formal) ? ' • شكلية ' + num(load.formal) : '') + '</span></th>';
+      var tds = r.cells.map(function (c) {
+        if (c.empty) return '<td class="cell empty-cell teacher-cell">—</td>';
+        var cls = 'cell teacher-cell' + (c.formal ? ' formal' : '') + (c.vacancy ? ' vacancy' : '');
+        var attrs = cellAttrsFn ? (cellAttrsFn(c, r) || '') : '';
+        var title = esc((c.subject || '') + ' — شعبة ' + c.label + ' — ' + c.dayName + ' الحصة ' + c.period +
+          (c.vacancy ? ' (سد شاغر)' : '') + (c.formal ? ' (شكلية)' : ''));
+        var extra = (c.vacancy ? '<span class="cell-tag">سد شاغر</span>' : '') +
+          (c.formal ? '<span class="cell-tag">شكلية</span>' : '') +
+          (!c.formal && c.formalLabel ? '<span class="cell-tag">+ مجموعة ' + esc(c.formalLabel) + '</span>' : '');
+        return '<td class="' + cls + '"' + (attrs ? ' ' + attrs : '') + ' title="' + title + '">' +
+          '<span class="section-label">' + esc(c.label) + '</span>' + extra + '</td>';
+      }).join('');
+      return '<tr>' + header + tds + '</tr>';
+    }).join('');
+    return '<div class="table-wrap teacher-rows-wrap"><table class="tt-grid teacher-rows">' +
+      '<thead>' + head1 + head2 + '</thead><tbody>' + body + '</tbody></table></div>';
+  }
+
   function gridHTML(opts) {
     var periods = periodsArray(App.state);
     var maxP = Math.max.apply(null, periods);
@@ -1213,8 +1343,9 @@
     var attrs = opts.attrs ? ' ' + opts.attrs : '';
     var who = opts.who != null ? opts.who : App.teacherName(cell.teacherId);
     var extra = cell.status === 'cover' ? ' (احتياط)' : cell.status === 'swap' ? ' (تبديل)' : cell.status === 'cancel' ? ' (ملغاة)' : '';
-    return '<td class="' + cls + '"' + attrs + ' title="' + esc(cell.note || '') + '">' +
-      '<span class="subject">' + esc(cell.subject || 'حصة') + extra + '</span>' +
+    var fullSubject = canonicalSubject(cell.subject || 'حصة');
+    return '<td class="' + cls + '"' + attrs + ' title="' + esc(fullSubject + (cell.note ? ' — ' + cell.note : '')) + '">' +
+      '<span class="subject">' + esc(subjectAbbreviation(fullSubject)) + extra + '</span>' +
       '<span class="who">' + esc(who) + (cell.formal ? ' • شكلية' : '') + '</span></td>';
   }
 
@@ -1261,8 +1392,11 @@
   App.printPage = printPage; App.toggleFullscreen = toggleFullscreen;
   App.loadDummyData = loadDummyData; App.dummyState = dummyState; App.saveToJsonFile = saveToJsonFile;
   App.linkJsonFile = linkJsonFile; App.loadFromJsonFile = loadFromJsonFile;
+  App.teacherRowsData = teacherRowsData; App.teacherRowsHTML = teacherRowsHTML;
+  App.canonicalSubject = canonicalSubject; App.canonicalSubjects = canonicalSubjects;
+  App.subjectAbbreviation = subjectAbbreviation; App.subjectAbbreviations = subjectAbbreviations;
   App.gridHTML = gridHTML; App.cellLookup = cellLookup; App.defaultCellHTML = defaultCellHTML;
-  App.ROLES = ROLES; App.DEFAULT_PLAN = DEFAULT_PLAN; App.DAY_DEFS = DAY_DEFS;
+  App.ROLES = ROLES; App.DEFAULT_PLAN = DEFAULT_PLAN; App.PORTAL_SUBJECTS = PORTAL_SUBJECTS; App.DAY_DEFS = DAY_DEFS;
   App.ensureShape = ensureShape; App.defaultState = defaultState;
 
   window.RaziTTApp = App;

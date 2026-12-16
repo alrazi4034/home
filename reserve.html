@@ -322,7 +322,7 @@
           : (chosenSub && chosenSub.exceptional ? 'exceptional' : '');
         return '<tr class="' + rowCls + '" data-proposal-row="' + i + '">' +
           '<td>' + p.period + '</td><td>' + esc(App.classLabel(p.classId)) + '</td>' +
-          '<td class="start">' + esc(p.subject) + '</td>' +
+          '<td class="start" title="' + esc(p.subject) + '">' + esc(App.subjectAbbreviation(p.subject)) + '</td>' +
           '<td class="start">' + esc(App.teacherName(p.absentTeacherId)) + '</td>' +
           '<td class="start">' + (subs.length
             ? '<select data-proposal-select="' + i + '" aria-label="اختيار البديل">' + options + '</select>' +
@@ -406,16 +406,16 @@
     var lines = ['<p>' + esc(prop.reason || 'تبديل مقترح') + '</p>'];
     lines.push('<div class="table-wrap"><table><thead><tr><th class="start">من يغطي</th><th class="start">الحصة</th><th>اليوم</th><th>الحصة</th><th>الشعبة</th></tr></thead><tbody>');
     lines.push('<tr><td class="start">' + esc(App.teacherName(prop.coverTeacherId)) + '</td>' +
-      '<td class="start">' + esc(prop.subject) + ' (حصة الغائب ' + esc(App.teacherName(prop.absentTeacherId)) + ')</td>' +
+      '<td class="start" title="' + esc(prop.subject) + '">' + esc(App.subjectAbbreviation(prop.subject)) + ' (حصة الغائب ' + esc(App.teacherName(prop.absentTeacherId)) + ')</td>' +
       '<td>' + esc(App.dayName(prop.day)) + '</td><td>' + prop.period + '</td><td>' + esc(App.classLabel(prop.classId)) + '</td></tr>');
     if (prop.swapWith) {
       lines.push('<tr><td class="start">' + esc(App.teacherName(prop.absentTeacherId)) + '</td>' +
-        '<td class="start">' + esc(prop.swapWith.subject) + ' (حصة ' + esc(App.teacherName(prop.swapWith.teacherId)) + ')</td>' +
+        '<td class="start" title="' + esc(prop.swapWith.subject) + '">' + esc(App.subjectAbbreviation(prop.swapWith.subject)) + ' (حصة ' + esc(App.teacherName(prop.swapWith.teacherId)) + ')</td>' +
         '<td>' + esc(App.dayName(prop.swapWith.day)) + '</td><td>' + prop.swapWith.period + '</td><td>' + esc(App.classLabel(prop.swapWith.classId)) + '</td></tr>');
     }
     (prop.chain || []).forEach(function (step) {
       lines.push('<tr><td class="start">' + esc(App.teacherName(step.teacherId)) + '</td>' +
-        '<td class="start">' + esc(step.subject || 'حصة في السلسلة') + '</td>' +
+        '<td class="start" title="' + esc(step.subject || '') + '">' + esc(step.subject ? App.subjectAbbreviation(step.subject) : 'حصة في السلسلة') + '</td>' +
         '<td>' + esc(App.dayName(step.day != null ? step.day : prop.day)) + '</td><td>' + (step.period || '') + '</td>' +
         '<td>' + esc(App.classLabel(step.toClassId || step.classId || '')) + '</td></tr>');
     });
@@ -537,7 +537,7 @@
         '<th class="start">المادة</th><th>النوع</th><th class="start">الغائب</th><th class="start">البديل</th><th></th></tr></thead><tbody>' +
         events.map(function (ev) {
           return '<tr><td>' + esc(ev.date || '—') + '</td><td>' + esc(App.dayName(ev.day)) + '</td><td>' + ev.period + '</td>' +
-            '<td>' + esc(App.classLabel(ev.classId)) + '</td><td class="start">' + esc(ev.subject || '') + '</td>' +
+            '<td>' + esc(App.classLabel(ev.classId)) + '</td><td class="start" title="' + esc(ev.subject || '') + '">' + esc(App.subjectAbbreviation(ev.subject || '')) + '</td>' +
             '<td>' + esc(typeNames[ev.type] || ev.type) +
               (ev.swapWith ? '<br><small>مقابل ' + esc(App.dayName(ev.swapWith.day)) + ' حصة ' + ev.swapWith.period + '</small>' : '') + '</td>' +
             '<td class="start">' + esc(App.teacherName(ev.absentTeacherId)) + '</td>' +
@@ -604,9 +604,9 @@
         var tag = main.status === 'cover' ? ' (احتياط)' : main.status === 'swap' ? ' (تبديل)'
           : main.status === 'cancel' ? ' (ملغاة)' : '';
         return '<td class="' + cls + '" title="' + esc(main.note || '') + '">' +
-          '<span class="subject">' + esc(main.subject || 'حصة') + tag + '</span>' +
+          '<span class="subject" title="' + esc(main.subject || 'حصة') + '">' + esc(App.subjectAbbreviation(main.subject || 'حصة')) + tag + '</span>' +
           '<span class="who">' + esc(App.teacherName(main.teacherId)) + '</span>' +
-          (formal ? '<span class="who">📌 ' + esc(formal.subject) + ' — ' + esc(App.teacherName(formal.teacherId)) + ' (شكلية)</span>' : '') +
+          (formal ? '<span class="who" title="' + esc(formal.subject) + '">📌 ' + esc(App.subjectAbbreviation(formal.subject)) + ' — ' + esc(App.teacherName(formal.teacherId)) + ' (شكلية)</span>' : '') +
           '</td>';
       }).join('');
       return '<tr><td class="day-head">شعبة ' + esc(App.classLabel(cid)) + '</td>' + tds + '</tr>';

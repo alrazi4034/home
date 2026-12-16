@@ -158,8 +158,9 @@
       <div class="btn-row no-print">
         <label for="viewMode">طريقة العرض</label>
         <select id="viewMode">
+          <option value="teacherRows" selected>صف لكل معلم (كل الأيام والحصص)</option>
           <option value="class">حسب الشعبة</option>
-          <option value="teacher">حسب المعلم</option>
+          <option value="teacher">حسب المعلم (يوماً بيوم)</option>
           <option value="master">الشبكة الشاملة (كل الشعب)</option>
         </select>
         <select id="viewEntity" aria-label="اختيار الشعبة أو المعلم"></select>
@@ -172,6 +173,8 @@
       <div id="viewStatus"></div>
       <div class="legend">
         <span><span class="sw" style="background:#f5f3ff"></span>حصة شكلية (مجموعة/دعم)</span>
+        <span><span class="sw" style="background:#fef3c7"></span>حصة سد شاغر</span>
+        <span>عرض «صف لكل معلم»: صف لكل معلم وعمود لكل حصة في الأيام الخمسة، والخلية هي الشعبة.</span>
         <span>انقر أي حصة لتعديلها يدوياً (نقل/مبادلة/تغيير معلم) مع معاينة قبل الاعتماد.</span>
       </div>
       <div id="viewGrid"></div>
@@ -725,7 +728,7 @@
       (issues.length ? '<div class="alert warn">قبل التوليد: ' + esc(issues.join('؛ ')) + '. استورد من البوابة أو عبّئ البيانات الوهمية للتجربة.</div>' : '') +
       (unassigned.length
         ? '<div class="alert warn">حصص بلا إسناد قبل التوليد:<ul>' + unassigned.map(function (u) {
-            return '<li>' + esc(App.classLabel(u.classId)) + ' — ' + esc(u.subject) + ' × ' + u.count + ': ' + esc(u.reason || '') + '</li>';
+            return '<li>' + esc(App.classLabel(u.classId)) + ' — <span title="' + esc(u.subject) + '">' + esc(App.subjectAbbreviation(u.subject)) + '</span> × ' + u.count + ': ' + esc(u.reason || '') + '</li>';
           }).join('') + '</ul></div>'
         : '');
     $('#genResult').innerHTML = statusBanner();
@@ -734,7 +737,7 @@
       ? '<h3>حصص بلا توزيع وأسبابها</h3><div class="table-wrap"><table><thead><tr>' +
         '<th>الشعبة</th><th class="start">المادة</th><th class="start">المعلم</th><th>العدد</th><th class="start">السبب/القيد</th></tr></thead><tbody>' +
         unplaced.map(function (u) {
-          return '<tr><td>' + esc(App.classLabel(u.classId)) + '</td><td class="start">' + esc(u.subject) + '</td>' +
+          return '<tr><td>' + esc(App.classLabel(u.classId)) + '</td><td class="start" title="' + esc(u.subject) + '">' + esc(App.subjectAbbreviation(u.subject)) + '</td>' +
             '<td class="start">' + esc(u.teacherId ? App.teacherName(u.teacherId) : '—') + '</td><td>' + App.num(u.count, 1) + '</td>' +
             '<td class="start">' + esc(u.reason || 'قيود الجدول منعت الإسناد') + '</td></tr>';
         }).join('') + '</tbody></table></div>'
@@ -812,11 +815,20 @@
       return '<option value="' + esc(e.value) + '">' + esc(e.label) + '</option>';
     }).join('');
     if (entities.some(function (e) { return String(e.value) === prev; })) entitySel.value = prev;
-    entitySel.style.display = mode === 'master' ? 'none' : '';
+    entitySel.style.display = (mode === 'master' || mode === 'teacherRows') ? 'none' : '';
     $('#viewStatus').innerHTML = statusBanner();
     var cells = allDisplayCells();
-    if (!cells.length) { $('#viewGrid').innerHTML = '<div class="empty">لا جدول بعد. ولّد الجدول أولاً أو عبّئ البيانات الوهمية.</div>'; return; }
-    if (mode === 'master') {
+    if (!cells.length && mode !== 'teacherRows') { $('#viewGrid').innerHTML = '<div class="empty">لا جدول بعد. ولّد الجدول أولاً أو عبّئ البيانات الوهمية.</div>'; return; }
+    if (mode === 'teacherRows') {
+      $('#viewGrid').innerHTML = App.teacherRowsHTML(function (c, r) {
+        if (c.empty || c.formal) return '';
+        var idx = cellIndexInState({
+          day: c.day, period: c.period, classId: c.classId,
+          teacherId: r.teacherId, subject: c.subject
+        });
+        return idx >= 0 ? 'data-edit-cell="' + idx + '" title="انقر لتعديل هذه الحصة يدوياً"' : '';
+      });
+    } else if (mode === 'master') {
       $('#viewGrid').innerHTML = gridFor(s.classes.map(function (c) {
         return { label: 'شعبة ' + App.classLabel(c), lookup: App.cellLookup(cells, function (x) { return String(x.classId) === String(c); }) };
       }), function (cell) { return App.teacherName(cell.teacherId); });
