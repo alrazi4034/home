@@ -342,7 +342,7 @@
     return {
       version: 1, updatedAt: new Date().toISOString(),
       config: {
-        maxLoad: 25, plan: clone(DEFAULT_PLAN),
+        maxLoad: 25, targetLoad: 20, plan: clone(DEFAULT_PLAN),
         periodsPerDay: [8, 8, 8, 8, 4],
         ranking: 'leastCovers'
       },
@@ -362,6 +362,7 @@
     out.config = Object.assign(base.config, isObj(s.config) ? s.config : {});
     out.config.periodsPerDay = periodsArray(out);
     out.config.ranking = rankingMode(out);
+    out.config.targetLoad = num(out.config.targetLoad) > 0 ? num(out.config.targetLoad) : 20;
     out.classes = asArray(s.classes).map(normalizeClass).filter(Boolean)
       .filter(function (c, i, a) { return a.indexOf(c) === i; });
     out.teachers = asArray(s.teachers).map(normalizeTeacher);
@@ -1307,6 +1308,55 @@
       '<thead>' + head1 + head2 + '</thead><tbody>' + body + '</tbody></table></div>';
   }
 
+
+  /* ---------------- staffing needs (احتياج المدرسة من المعلمين) ---------------- */
+  function staffingNeedsData(targetLoad) {
+    var r = coreCall('staffingNeeds', [App.state, targetLoad]);
+    if (!r.missing && !r.error && r.value && Array.isArray(r.value.rows)) return r.value;
+    return null;
+  }
+  function staffingNeedsHTML() {
+    var need = staffingNeedsData();
+    if (!need) return '<div class="empty">تعذّر حساب احتياج المعلمين؛ وحدة الجدول الأساسية غير محمّلة.</div>';
+    var t = need.totals;
+    var kpis = '<div class="kpi-row">' +
+      '<div class="kpi"><span class="num">' + t.demand + '</span><span class="lbl">حصة طلب أسبوعي</span></div>' +
+      '<div class="kpi"><span class="num">' + t.currentTeachers + '</span><span class="lbl">معلم حالي</span></div>' +
+      '<div class="kpi"><span class="num">' + t.requiredAtTarget + '</span><span class="lbl">مطلوب بالنصاب المستهدف (' + need.targetLoad + ')</span></div>' +
+      '<div class="kpi"><span class="num">' + t.requiredAtMax + '</span><span class="lbl">مطلوب بالحد الأقصى (' + need.maxLoad + ')</span></div>' +
+      '<div class="kpi"><span class="num">' + t.deficitTeachers + '</span><span class="lbl">عجز في مواد محددة</span></div>' +
+      '<div class="kpi"><span class="num">' + t.uncoveredPeriods + '</span><span class="lbl">حصة بلا تغطية</span></div>' +
+      '</div>';
+    var head = '<tr><th class="start">المادة</th><th>حصص/شعبة</th><th>الشعب</th><th>الطلب الأسبوعي</th>' +
+      '<th>الحاليون</th><th>الطاقة بالحد الأقصى</th><th>متوسط النصاب الحالي</th>' +
+      '<th>المطلوب بالحد الأقصى</th><th>المطلوب بالمستهدف</th><th>العجز/الفائض</th>' +
+      '<th>بلا تغطية</th><th>الحالة</th><th class="start">التوصية</th></tr>';
+    var body = need.rows.map(function (r) {
+      var cls = r.uncoveredPeriods > 0 ? 'needs-decision' : r.deficit > 0 ? 'exceptional' : r.demand === 0 ? 'staffing-zero' : '';
+      var gap = r.demand === 0 ? '—' : r.gapAtTarget > 0 ? 'ينقص ' + r.gapAtTarget
+        : r.gapAtTarget < 0 ? 'فائض ' + (-r.gapAtTarget) : 'كافٍ';
+      var badge = r.uncoveredPeriods > 0 ? 'err' : r.deficit > 0 ? 'warn' : r.demand === 0 ? 'info' : 'ok';
+      return '<tr' + (cls ? ' class="' + cls + '"' : '') + '>' +
+        '<td class="start" title="' + esc(r.subject) + '"><b>' + esc(r.abbreviation) + '</b></td>' +
+        '<td>' + r.periodsPerClass + '</td><td>' + r.classCount + '</td><td><b>' + r.demand + '</b></td>' +
+        '<td>' + r.currentTeachers + '</td><td>' + r.capacityAtMax + '</td>' +
+        '<td>' + (r.averageLoad == null ? '—' : r.averageLoad) + '</td>' +
+        '<td>' + r.requiredAtMax + '</td><td><b>' + r.requiredAtTarget + '</b></td>' +
+        '<td>' + esc(gap) + '</td><td>' + r.uncoveredPeriods + '</td>' +
+        '<td><span class="badge ' + badge + '">' + esc(r.status) + '</span></td>' +
+        '<td class="start staffing-rec">' + esc(r.recommendation) + '</td></tr>';
+    }).join('');
+    var total = '<tr class="total-row"><td class="start">الإجمالي</td><td>—</td><td>' + t.classCount + '</td>' +
+      '<td>' + t.demand + '</td><td>' + t.currentTeachers + '</td><td>' + t.capacityAtMax + '</td><td>—</td>' +
+      '<td>' + t.requiredAtMax + '</td><td>' + t.requiredAtTarget + '</td>' +
+      '<td>عجز ' + t.deficitTeachers + ' / فائض ' + t.surplusTeachers + '</td>' +
+      '<td>' + t.uncoveredPeriods + '</td><td></td>' +
+      '<td class="start staffing-rec">العجز والفائض في مواد مختلفة فلا يلغي أحدهما الآخر. ' +
+      'معلمو مواد بلا طلب في الخطة (دعم/أدوار): ' + t.zeroDemandTeachers + '.</td></tr>';
+    return kpis + '<div class="table-wrap staffing-wrap"><table class="staffing-table"><thead>' + head +
+      '</thead><tbody>' + body + total + '</tbody></table></div>';
+  }
+
   function gridHTML(opts) {
     var periods = periodsArray(App.state);
     var maxP = Math.max.apply(null, periods);
@@ -1393,6 +1443,7 @@
   App.loadDummyData = loadDummyData; App.dummyState = dummyState; App.saveToJsonFile = saveToJsonFile;
   App.linkJsonFile = linkJsonFile; App.loadFromJsonFile = loadFromJsonFile;
   App.teacherRowsData = teacherRowsData; App.teacherRowsHTML = teacherRowsHTML;
+  App.staffingNeedsData = staffingNeedsData; App.staffingNeedsHTML = staffingNeedsHTML;
   App.canonicalSubject = canonicalSubject; App.canonicalSubjects = canonicalSubjects;
   App.subjectAbbreviation = subjectAbbreviation; App.subjectAbbreviations = subjectAbbreviations;
   App.gridHTML = gridHTML; App.cellLookup = cellLookup; App.defaultCellHTML = defaultCellHTML;

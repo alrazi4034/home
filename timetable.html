@@ -13,6 +13,7 @@
   <nav class="tabs no-print" id="mainTabs" aria-label="أقسام الجدول">
     <button type="button" class="tab-btn active" data-tab="settings">⚙️ الإعدادات</button>
     <button type="button" class="tab-btn" data-tab="people">👥 الشعب والمعلمون</button>
+    <button type="button" class="tab-btn" data-tab="staffing">🧑‍🏫 احتياج المعلمين</button>
     <button type="button" class="tab-btn" data-tab="free">🕐 شروط التفريغ</button>
     <button type="button" class="tab-btn" data-tab="vacancy">🧩 الشواغر</button>
     <button type="button" class="tab-btn" data-tab="generate">🗓️ توليد الجدول</button>
@@ -78,6 +79,27 @@
         <span class="muted" id="teacherCount"></span>
       </div>
       <div id="teacherTable"></div>
+    </div>
+  </section>
+
+  <!-- ===== احتياج المدرسة من المعلمين ===== -->
+  <section class="tab-panel" id="panel-staffing">
+    <div class="card">
+      <h2>🧑‍🏫 احتياج المدرسة من المعلمين</h2>
+      <p class="muted">يُحسب الاحتياج لكل مادة من خطة الحصص الأسبوعية × عدد الشعب، ويقارَن بالمعلمين الحاليين
+      المسندة إليهم المادة. «المطلوب» = الطلب ÷ النصاب مقرباً لأعلى. العجز والفائض محسوبان عند النصاب
+      المستهدف العادل، ويظهر بجانبهما الاحتياج عند الحد الأقصى للنصاب من الإعدادات. المواد بلا حصص في الخطة
+      (مثل التربية الخاصة والجيوجتسو) تظهر منفصلة لأن معلميها قد يخدمون الدعم والأدوار الخاصة.</p>
+      <div class="btn-row no-print">
+        <label for="staffingTargetLoad">النصاب المستهدف العادل (حصة أسبوعياً)</label>
+        <input type="number" id="staffingTargetLoad" min="1" max="40" step="1" style="width:90px"
+               title="يُحفظ في إعدادات البرنامج ويُستخدم لحساب الاحتياج">
+        <span class="spacer"></span>
+        <button type="button" class="btn small" id="staffingExcel" title="تصدير الجدول واحتياج المعلمين إلى Excel">📗 Excel</button>
+        <button type="button" class="btn small" id="staffingPrintA4" title="طباعة احتياج المعلمين A4 أفقي">🖨️ طباعة A4</button>
+        <button type="button" class="btn small" id="staffingPrintA3" title="طباعة احتياج المعلمين A3 أفقي">🖨️ طباعة A3</button>
+      </div>
+      <div id="staffingTable"></div>
     </div>
   </section>
 
@@ -518,6 +540,24 @@
       }
     });
   }
+
+
+  /* ---------- احتياج المدرسة من المعلمين ---------- */
+  function renderStaffing() {
+    var target = S().config.targetLoad;
+    $('#staffingTargetLoad').value = App.num(target) > 0 ? target : 20;
+    $('#staffingTable').innerHTML = (!S().classes.length && !S().teachers.length)
+      ? '<div class="empty">لا شعب ولا معلمون بعد. استورد من البوابة أو أدخل الشعب والمعلمين أولاً، وسيُحسب الاحتياج تلقائياً.</div>'
+      : App.staffingNeedsHTML();
+  }
+  $('#staffingTargetLoad').addEventListener('change', function () {
+    var v = Math.max(1, Math.min(40, App.num(this.value, 20)));
+    App.update(function (s) { s.config.targetLoad = v; }, 'staffing');
+    App.toast('حُفظ النصاب المستهدف (' + v + ' حصة) وأُعيد حساب احتياج المعلمين.');
+  });
+  $('#staffingExcel').addEventListener('click', function () { App.exportTimetableExcel(); });
+  $('#staffingPrintA4').addEventListener('click', function () { App.printPage('A4', $('#panel-staffing')); });
+  $('#staffingPrintA3').addEventListener('click', function () { App.printPage('A3', $('#panel-staffing')); });
 
   /* ---------- شروط التفريغ ---------- */
   function renderFreeTargets() {
@@ -1006,7 +1046,7 @@
 
   /* ---------- render all ---------- */
   function renderAll() {
-    renderSettings(); renderClasses(); renderTeachers(); renderFree();
+    renderSettings(); renderClasses(); renderTeachers(); renderStaffing(); renderFree();
     renderVacancy(); renderGenerate(); renderView(); renderEdit(); renderExport();
   }
   App.onChange(renderAll);

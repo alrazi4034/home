@@ -187,3 +187,16 @@ table.teacher-rows td.cell.formal .section-label{color:#6d28d9}
   table.teacher-rows .teacher-meta{font-size:7.5px}
   table.teacher-rows .cell-tag{font-size:6.5px}
 }
+
+/* ---------- Staffing needs (احتياج المدرسة من المعلمين) ---------- */
+.staffing-wrap{overflow:auto}
+table.staffing-table{min-width:1180px}
+table.staffing-table td.staffing-rec{min-width:260px;text-align:right;font-size:.86rem;color:#334155}
+table.staffing-table tr.staffing-zero td{color:var(--muted);background:#f8fafb}
+@media print{
+  .staffing-wrap{overflow:visible}
+  table.staffing-table{min-width:0;font-size:9.5px}
+  table.staffing-table td.staffing-rec{min-width:0;font-size:8.5px}
+  table.staffing-table tr.exceptional td,table.staffing-table tr.needs-decision td,
+  table.staffing-table tr.total-row td{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
