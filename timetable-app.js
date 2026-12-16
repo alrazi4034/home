@@ -1,0 +1,1269 @@
+/* ============================================================
+   Al-Razi Timetable — shared UI/data layer (timetable-app.js)
+   Used by timetable.html and reserve.html.
+   Domain logic lives in timetable-core.js (global TT).
+   This file: state load/save, draft autosave, timetable.json
+   companion file (File System Access + IndexedDB handle),
+   portal (datalink.js) import/export, Excel export, print,
+   fullscreen, modal/toast, dummy data, shape adapters.
+   ============================================================ */
+(function () {
+  'use strict';
+
+  var DRAFT_KEY = 'raziTimetableDraft';
+  var IDB_NAME = 'razi-timetable-link';
+  var IDB_STORE = 'handles';
+  var IDB_KEY = 'timetableJson';
+
+  var DAY_DEFS = [
+    { id: 'mon', name: 'الاثنين', en: 'Monday' },
+    { id: 'tue', name: 'الثلاثاء', en: 'Tuesday' },
+    { id: 'wed', name: 'الأربعاء', en: 'Wednesday' },
+    { id: 'thu', name: 'الخميس', en: 'Thursday' },
+    { id: 'fri', name: 'الجمعة', en: 'Friday' }
+  ];
+  // Canonical day in state/cells/events is an integer 0..4 (Mon..Fri),
+  // matching timetable-core.js. DAY_DEFS[i].id is only a UI key.
+  var DAY_ALIASES = {};
+  DAY_DEFS.forEach(function (d, i) {
+    DAY_ALIASES[d.id] = i; DAY_ALIASES[d.name] = i;
+    DAY_ALIASES[d.en.toLowerCase()] = i; DAY_ALIASES[String(i)] = i;
+  });
+  // JS getDay(): 0=Sun..6=Sat -> school day index (null on weekend)
+  var JSDAY_TO_INDEX = { 1: 0, 2: 1, 3: 2, 4: 3, 5: 4 };
+
+  var DEFAULT_PLAN = {
+    'تربية إسلامية': 3, 'لغة عربية': 5, 'اجتماعيات/تربية أخلاقية': 3,
+    'لغة إنجليزية': 6, 'رياضيات': 7, 'علوم': 6,
+    'ذكاء اصطناعي وتكنولوجيا': 2, 'تربية رياضية': 2, 'فنون': 2
+  };
+  var ROLES = ['معلم', 'معلم احتياط', 'معلم مصادر', 'مدرب جيوجيتسو', 'تربية خاصة', 'دور آخر'];
+
+  /* ---------------- small utilities ---------------- */
+  function $(sel, root) { return (root || document).querySelector(sel); }
+  function $all(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function clone(o) { return o == null ? o : JSON.parse(JSON.stringify(o)); }
+  function uid(prefix) { return (prefix || 'id') + '-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7); }
+  function num(v, dflt) { var n = Number(v); return isFinite(n) ? n : (dflt || 0); }
+  function isObj(o) { return o && typeof o === 'object' && !Array.isArray(o); }
+  function asArray(v) { if (Array.isArray(v)) return v; if (v == null) return []; return [v]; }
+  function splitList(v) {
+    if (Array.isArray(v)) return v.map(function (x) { return String(x).trim(); }).filter(Boolean);
+    return String(v == null ? '' : v).split(/[,،;\n]/).map(function (x) { return x.trim(); }).filter(Boolean);
+  }
+  function fmtTime(iso) {
+    if (!iso) return '';
+    try {
+      var d = new Date(iso);
+      return d.toLocaleDateString('ar-EG') + ' ' + d.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
+    } catch (e) { return String(iso); }
+  }
+  function todayISO() {
+    var d = new Date();
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+  function dayIndexOfDate(iso) {
+    if (!iso) return null;
+    var p = String(iso).split('-'); if (p.length !== 3) return null;
+    var d = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
+    var v = JSDAY_TO_INDEX[d.getDay()];
+    return v == null ? null : v;
+  }
+  function weekIdOfDate(iso) {
+    // ISO-8601 week id, e.g. 2026-W51
+    var p = String(iso || todayISO()).split('-');
+    var d = new Date(Date.UTC(Number(p[0]), Number(p[1]) - 1, Number(p[2])));
+    var dayNum = (d.getUTCDay() + 6) % 7;
+    d.setUTCDate(d.getUTCDate() - dayNum + 3);
+    var firstThu = new Date(Date.UTC(d.getUTCFullYear(), 0, 4));
+    var fDay = (firstThu.getUTCDay() + 6) % 7;
+    firstThu.setUTCDate(firstThu.getUTCDate() - fDay + 3);
+    var week = 1 + Math.round((d - firstThu) / (7 * 24 * 3600 * 1000));
+    return d.getUTCFullYear() + '-W' + String(week).padStart(2, '0');
+  }
+
+  /* ---------------- TT core access + adapters ----------------
+     The core (timetable-core.js, global TT) owns all domain rules.
+     Adapters below tolerate reasonable shape variants so the UI
+     keeps working if the core returns e.g. a map instead of a list. */
+  function core() { return (typeof window !== 'undefined' && window.TT) || null; }
+  function coreCall(name, args) {
+    var TT = core();
+    if (!TT || typeof TT[name] !== 'function') return { missing: true, value: null };
+    try { return { missing: false, value: TT[name].apply(TT, args || []) }; }
+    catch (e) { return { missing: false, error: e, value: null }; }
+  }
+  function days() {
+    var TT = core();
+    var names = (TT && (TT.DAYS || (TT.CONFIG && TT.CONFIG.DAYS))) || null;
+    return DAY_DEFS.map(function (d, i) {
+      return { index: i, id: d.id, name: (names && names[i]) || d.name };
+    });
+  }
+  // Any day representation -> integer 0..4 (or null).
+  function dayKey(v) {
+    if (v == null || v === '') return null;
+    if (typeof v === 'number') return (v >= 0 && v <= 4) ? Math.floor(v) : null;
+    var s = String(v).trim();
+    if (DAY_ALIASES[s] != null) return DAY_ALIASES[s];
+    var low = DAY_ALIASES[s.toLowerCase()];
+    return low != null ? low : null;
+  }
+  function dayName(v) {
+    var i = dayKey(v);
+    return i == null ? String(v == null ? '' : v) : DAY_DEFS[i].name;
+  }
+  function classLabel(code) {
+    var r = coreCall('classLabel', [code]);
+    if (!r.missing && !r.error && r.value) return String(r.value);
+    var s = String(code == null ? '' : code).trim();
+    if (/^\d{2,}$/.test(s)) return s.slice(0, -1) + '/' + s.slice(-1); // 51 -> 5/1
+    return s;
+  }
+  function classIdOf(c) {
+    if (c == null) return '';
+    if (isObj(c)) return String(c.id != null ? c.id : (c.code != null ? c.code : (c.classId != null ? c.classId : '')));
+    return String(c);
+  }
+  // Canonical class in state is its code string, e.g. '51' (= 5/1).
+  function normalizeClass(c) { return classIdOf(c); }
+  function classInfo(c) {
+    var id = classIdOf(c);
+    return {
+      id: id, code: id,
+      grade: /^\d{2,}$/.test(id) ? Number(id.slice(0, -1)) : '',
+      section: /^\d{2,}$/.test(id) ? Number(id.slice(-1)) : '',
+      label: classLabel(id)
+    };
+  }
+  function normalizeTeacher(t) {
+    t = isObj(t) ? t : { name: String(t) };
+    return {
+      id: String(t.id != null ? t.id : (t.oracle != null ? t.oracle : (t.name || uid('t')))),
+      name: t.name || t.teacherName || '',
+      dept: t.dept || t.department || '',
+      subjects: splitList(t.subjects != null ? t.subjects : (t.subject || [])),
+      classes: splitList(t.classes != null ? t.classes : (t.classCodes || [])).map(String),
+      maxLoad: t.maxLoad != null && t.maxLoad !== '' ? num(t.maxLoad) : null,
+      role: t.role || 'معلم',
+      vacancyEligible: t.vacancyEligible !== false,
+      oracle: t.oracle || t.oracleNo || '',
+      phone: t.phone || t.contact || '',
+      homeroom: t.homeroom || t.classTeacherOf || '',
+      formalLessons: asArray(t.formalLessons).map(normalizeFormal)
+    };
+  }
+  function normalizeFormal(f) {
+    f = isObj(f) ? f : {};
+    return {
+      day: dayKey(f.day) == null ? 0 : dayKey(f.day), period: num(f.period, 1),
+      classId: String(f.classId != null ? f.classId : (f.classCode || '')),
+      label: f.label || f.subject || 'حصة شكلية'
+    };
+  }
+  // Canonical cell: {day:0..4, period:1, classId:'51', teacherId, subject, formal?, vacancy?}
+  function normalizeCell(c, keyHint) {
+    if (!isObj(c)) return null;
+    var day = dayKey(c.day != null ? c.day : c.dayId);
+    var period = num(c.period != null ? c.period : c.slot, 0);
+    var classId = c.classId != null ? c.classId : (c.classCode != null ? c.classCode : c['class']);
+    if (keyHint && (day == null || !period || classId == null)) {
+      var parts = String(keyHint).split(/[:|_-]/);
+      parts.forEach(function (p) {
+        if (day == null && dayKey(p) != null) day = dayKey(p);
+        else if (!period && /^\d{1,2}$/.test(p) && Number(p) <= 12) period = Number(p);
+        else if (classId == null && p) classId = p;
+      });
+    }
+    if (day == null || !period) return null;
+    return {
+      day: day, period: period,
+      classId: classId == null ? '' : String(classId),
+      teacherId: c.teacherId != null ? String(c.teacherId) : (c.teacher != null ? String(c.teacher) : ''),
+      subject: c.subject || c.label || '',
+      formal: !!c.formal, vacancy: !!c.vacancy,
+      status: c.status || null, // cover | swap | cancel (day view)
+      note: c.note || c.reason || ''
+    };
+  }
+  function normalizeCells(cells) {
+    var out = [];
+    if (Array.isArray(cells)) cells.forEach(function (c) { var n = normalizeCell(c); if (n) out.push(n); });
+    else if (isObj(cells)) Object.keys(cells).forEach(function (k) {
+      var v = cells[k];
+      if (Array.isArray(v)) v.forEach(function (c) { var n = normalizeCell(c, k); if (n) out.push(n); });
+      else { var n2 = normalizeCell(v, k); if (n2) out.push(n2); }
+    });
+    return out;
+  }
+  function planEntries(state) {
+    var plan = state && state.config ? state.config.plan : null;
+    if (Array.isArray(plan)) return plan.map(function (p) {
+      return isObj(p) ? { subject: p.subject || p.name || '', count: num(p.count != null ? p.count : p.lessons) }
+                      : { subject: String(p), count: 0 };
+    }).filter(function (p) { return p.subject; });
+    if (isObj(plan) && Object.keys(plan).length)
+      return Object.keys(plan).map(function (s) { return { subject: s, count: num(plan[s]) }; });
+    return Object.keys(DEFAULT_PLAN).map(function (s) { return { subject: s, count: DEFAULT_PLAN[s] }; });
+  }
+  function writePlan(state, entries) {
+    if (Array.isArray(state.config.plan))
+      state.config.plan = entries.map(function (e) { return { subject: e.subject, count: e.count }; });
+    else {
+      var o = {}; entries.forEach(function (e) { o[e.subject] = e.count; });
+      state.config.plan = o;
+    }
+  }
+  // Canonical periodsPerDay is an array [8,8,8,8,4] (Mon..Fri).
+  function periodsArray(state) {
+    var ppd = state && state.config ? state.config.periodsPerDay : null;
+    return DAY_DEFS.map(function (d, i) {
+      var v = null;
+      if (Array.isArray(ppd)) v = ppd[i];
+      else if (isObj(ppd)) v = ppd[d.id] != null ? ppd[d.id] : (ppd[d.name] != null ? ppd[d.name] : ppd[i]);
+      return v == null ? (i === 4 ? 4 : 8) : num(v);
+    });
+  }
+  function writePeriods(state, arr) {
+    state.config.periodsPerDay = DAY_DEFS.map(function (d, i) { return num(arr[i]); });
+  }
+  function rankingMode(state) {
+    var r = state && state.config ? state.config.ranking : null;
+    var s = isObj(r) ? (r.mode || r.by || '') : (r || '');
+    return /load|total|نصاب/i.test(String(s)) ? 'leastTotal' : 'leastCovers';
+  }
+  function writeRanking(state, mode) {
+    if (isObj(state.config.ranking)) state.config.ranking.mode = mode;
+    else state.config.ranking = mode;
+  }
+  function normalizeLoads(raw) {
+    // -> { teacherId: {base, vacancy, formal, total, maxLoad} }
+    var out = {};
+    function put(id, v) {
+      if (!id || !isObj(v)) return;
+      var base = num(v.base != null ? v.base : (v.teaching != null ? v.teaching : v.lessons));
+      var vacancy = num(v.vacancy != null ? v.vacancy : v.vacancyLessons);
+      var formal = num(v.formal != null ? v.formal : v.formalLessons);
+      out[String(id)] = {
+        base: base, vacancy: vacancy, formal: formal,
+        adjustment: num(v.adjustment != null ? v.adjustment : v.adjust),
+        total: v.total != null ? num(v.total) : base + vacancy,
+        maxLoad: v.maxLoad != null ? num(v.maxLoad) : (v.max != null ? num(v.max) : null)
+      };
+    }
+    if (Array.isArray(raw)) raw.forEach(function (r) { if (isObj(r)) put(r.teacherId != null ? r.teacherId : r.id, r); });
+    else if (isObj(raw)) Object.keys(raw).forEach(function (k) {
+      if (typeof raw[k] === 'number') out[k] = { base: raw[k], vacancy: 0, formal: 0, adjustment: 0, total: raw[k], maxLoad: null };
+      else put(k, raw[k]);
+    });
+    return out;
+  }
+  function teacherLoads(state) {
+    var r = coreCall('teacherLoads', [state]);
+    if (!r.missing && !r.error && r.value) return normalizeLoads(r.value);
+    // Fallback estimate from cells + vacancy allocations (display only)
+    var out = {};
+    state.teachers.forEach(function (t) {
+      out[t.id] = { base: 0, vacancy: 0, formal: (t.formalLessons || []).length, adjustment: num((state.loadAdjustments || {})[t.id]), total: 0, maxLoad: t.maxLoad };
+    });
+    normalizeCells(state.timetable && state.timetable.cells).forEach(function (c) {
+      if (out[c.teacherId] && !c.formal) out[c.teacherId].base++;
+    });
+    var alloc = (state.vacancy && state.vacancy.allocations) || {};
+    Object.keys(alloc).forEach(function (id) { if (out[id]) out[id].vacancy = num(alloc[id]); });
+    Object.keys(out).forEach(function (id) { out[id].total = out[id].base + out[id].vacancy + out[id].adjustment; });
+    return out;
+  }
+  function errorList(raw) {
+    if (!raw) return [];
+    var list = raw.errors || raw.conflicts || raw.problems || raw.violations || raw;
+    return asArray(list).map(function (e) {
+      if (typeof e === 'string') return e;
+      if (isObj(e)) return e.message || e.reason || e.text || JSON.stringify(e);
+      return String(e);
+    }).filter(Boolean);
+  }
+  function resultOk(raw) {
+    if (!isObj(raw)) return raw !== false;
+    if (raw.ok != null) return !!raw.ok;
+    if (raw.valid != null) return !!raw.valid;
+    if (raw.allowed != null) return !!raw.allowed;
+    return errorList(raw).length === 0;
+  }
+
+  /* ---------------- state ---------------- */
+  function fallbackState() {
+    return {
+      version: 1, updatedAt: new Date().toISOString(),
+      config: {
+        maxLoad: 25, plan: clone(DEFAULT_PLAN),
+        periodsPerDay: [8, 8, 8, 8, 4],
+        ranking: 'leastCovers'
+      },
+      classes: [], teachers: [], freeConditions: [],
+      vacancy: { subject: '', total: 0, allocations: {}, reducedPlan: null },
+      loadAdjustments: {},
+      timetable: { cells: [], generatedAt: null, complete: false, unplaced: [] },
+      absence: { records: [], cancellations: [], events: [] }
+    };
+  }
+  function ensureShape(s) {
+    var base = fallbackState();
+    if (!isObj(s)) return base;
+    var out = Object.assign(base, s);
+    out.config = Object.assign(base.config, isObj(s.config) ? s.config : {});
+    out.config.periodsPerDay = periodsArray(out);
+    out.config.ranking = rankingMode(out);
+    out.classes = asArray(s.classes).map(normalizeClass).filter(Boolean)
+      .filter(function (c, i, a) { return a.indexOf(c) === i; });
+    out.teachers = asArray(s.teachers).map(normalizeTeacher);
+    out.freeConditions = asArray(s.freeConditions);
+    out.vacancy = Object.assign(base.vacancy, isObj(s.vacancy) ? s.vacancy : {});
+    if (!isObj(out.vacancy.allocations)) {
+      var alloc = {};
+      asArray(out.vacancy.allocations).forEach(function (a) {
+        if (isObj(a)) alloc[String(a.teacherId != null ? a.teacherId : a.id)] = num(a.lessons != null ? a.lessons : a.count);
+      });
+      out.vacancy.allocations = alloc;
+    }
+    out.loadAdjustments = isObj(s.loadAdjustments) ? s.loadAdjustments : {};
+    out.timetable = Object.assign(base.timetable, isObj(s.timetable) ? s.timetable : {});
+    out.absence = Object.assign(base.absence, isObj(s.absence) ? s.absence : {});
+    out.absence.records = asArray(out.absence.records);
+    out.absence.cancellations = asArray(out.absence.cancellations);
+    out.absence.events = asArray(out.absence.events);
+    return out;
+  }
+  function defaultState() {
+    var r = coreCall('defaultState', []);
+    if (!r.missing && !r.error && isObj(r.value)) return ensureShape(r.value);
+    return fallbackState();
+  }
+
+  var App = {
+    state: null,
+    meta: { draftSavedAt: null, fileName: null, fileMeta: null, fileWrittenAt: null, linked: false },
+    listeners: [],
+    portal: { workbook: null, teacherRows: null, headers: null, fileName: null },
+    onChange: function (fn) { App.listeners.push(fn); },
+    emit: function (label) {
+      App.listeners.forEach(function (fn) { try { fn(App.state, label); } catch (e) { console.error(e); } });
+      renderStatus();
+    },
+    // Mutate state, autosave draft (localStorage), notify pages.
+    update: function (mutator, label) {
+      if (typeof mutator === 'function') mutator(App.state);
+      App.state.updatedAt = new Date().toISOString();
+      saveDraft();
+      App.emit(label || 'update');
+    },
+    replaceState: function (s, label) {
+      App.state = ensureShape(s);
+      App.state.updatedAt = new Date().toISOString();
+      saveDraft();
+      App.emit(label || 'replace');
+    },
+    teacherById: function (id) {
+      return App.state.teachers.filter(function (t) { return String(t.id) === String(id); })[0] || null;
+    },
+    teacherName: function (id) {
+      var t = App.teacherById(id);
+      return t ? t.name : (id ? String(id) : '—');
+    },
+    cells: function () { return normalizeCells(App.state.timetable && App.state.timetable.cells); },
+    setCells: function (cells, extra) {
+      App.state.timetable.cells = normalizeCells(cells);
+      if (extra) Object.assign(App.state.timetable, extra);
+    }
+  };
+
+  /* ---------------- draft (localStorage, shared by both pages) ---------------- */
+  function saveDraft() {
+    try {
+      var payload = null;
+      var r = coreCall('makeDraft', [App.state]);
+      if (!r.missing && !r.error && isObj(r.value) && isObj(r.value.state)) {
+        var draftObj = r.value;
+        draftObj.fileMeta = App.meta.fileMeta;
+        draftObj.fileName = App.meta.fileName;
+        payload = JSON.stringify(draftObj);
+      }
+      if (!payload) payload = JSON.stringify({
+        kind: 'razi-timetable-draft', savedAt: new Date().toISOString(),
+        fileMeta: App.meta.fileMeta, fileName: App.meta.fileName, state: App.state
+      });
+      localStorage.setItem(DRAFT_KEY, payload);
+      App.meta.draftSavedAt = new Date().toISOString();
+    } catch (e) {
+      toast('تعذّر حفظ المسودة محلياً: ' + e.message, 'err');
+    }
+  }
+  function loadDraft() {
+    var raw = null;
+    try { raw = localStorage.getItem(DRAFT_KEY); } catch (e) { /* ignore */ }
+    if (!raw) return null;
+    var parsed = null, rawObj = null;
+    try { rawObj = JSON.parse(raw); } catch (e) { /* handled below */ }
+    var r = coreCall('parseDraft', [raw]);
+    if (!r.missing && !r.error && r.value) parsed = r.value;
+    if (!parsed) parsed = rawObj;
+    if (parsed && rawObj) { // TT.parseDraft returns {savedAt,state}; keep our file meta
+      if (parsed.fileMeta == null) parsed.fileMeta = rawObj.fileMeta || null;
+      if (parsed.fileName == null) parsed.fileName = rawObj.fileName || null;
+    }
+    if (typeof parsed === 'string') { try { parsed = JSON.parse(parsed); } catch (e) { return null; } }
+    var state = parsed.state || parsed;
+    if (!isObj(state) || (!state.config && !state.teachers && !state.classes)) return null;
+    return {
+      state: ensureShape(state),
+      savedAt: parsed.savedAt || (parsed.meta && parsed.meta.savedAt) || null,
+      fileMeta: parsed.fileMeta || (parsed.meta && parsed.meta.fileMeta) || null,
+      fileName: parsed.fileName || (parsed.meta && parsed.meta.fileName) || null
+    };
+  }
+
+  /* ---------------- toast + modal ---------------- */
+  function toast(msg, kind) {
+    var box = $('#toastBox');
+    if (!box) { box = document.createElement('div'); box.id = 'toastBox'; document.body.appendChild(box); }
+    var t = document.createElement('div');
+    t.className = 'toast' + (kind ? ' ' + kind : '');
+    t.textContent = msg;
+    box.appendChild(t);
+    setTimeout(function () { t.remove(); }, kind === 'err' ? 7000 : 4200);
+  }
+  // modal({title, bodyHTML, wide, actions:[{label,kind,value}]}) -> Promise<value|null>
+  // onOpen(rootEl, close) optional for wiring inputs inside the modal.
+  function modal(opts) {
+    return new Promise(function (resolve) {
+      var back = document.createElement('div');
+      back.className = 'modal-backdrop';
+      var actions = (opts.actions && opts.actions.length) ? opts.actions : [{ label: 'إغلاق', value: 'close' }];
+      back.innerHTML = '<div class="modal' + (opts.wide ? ' wide' : '') + '" role="dialog" aria-modal="true">' +
+        '<h3>' + esc(opts.title || '') + '</h3><div class="modal-body">' + (opts.bodyHTML || '') + '</div>' +
+        '<div class="modal-actions">' + actions.map(function (a, i) {
+          return '<button type="button" class="btn ' + (a.kind || '') + '" data-act="' + i + '">' + esc(a.label) + '</button>';
+        }).join('') + '</div></div>';
+      document.body.appendChild(back);
+      function close(v) { back.remove(); document.removeEventListener('keydown', onKey); resolve(v); }
+      function onKey(e) { if (e.key === 'Escape') close(null); }
+      document.addEventListener('keydown', onKey);
+      back.addEventListener('mousedown', function (e) { if (e.target === back) close(null); });
+      $all('[data-act]', back).forEach(function (btn) {
+        btn.addEventListener('click', function () { close(actions[Number(btn.getAttribute('data-act'))].value); });
+      });
+      if (opts.onOpen) opts.onOpen($('.modal', back), close);
+      var first = $('.modal-actions .btn.primary', back) || $('.modal-actions .btn', back);
+      if (first) first.focus();
+    });
+  }
+  function confirmDialog(title, bodyHTML, okLabel) {
+    return modal({
+      title: title, bodyHTML: bodyHTML,
+      actions: [
+        { label: okLabel || 'تأكيد', kind: 'primary', value: true },
+        { label: 'إلغاء', value: false }
+      ]
+    }).then(function (v) { return v === true; });
+  }
+
+  /* ---------------- IndexedDB handle store ---------------- */
+  function idb() {
+    return new Promise(function (resolve, reject) {
+      if (!window.indexedDB) return reject(new Error('IndexedDB غير مدعوم في هذا المتصفح'));
+      var req = indexedDB.open(IDB_NAME, 1);
+      req.onupgradeneeded = function () { req.result.createObjectStore(IDB_STORE); };
+      req.onsuccess = function () { resolve(req.result); };
+      req.onerror = function () { reject(req.error); };
+    });
+  }
+  function idbSet(key, val) {
+    return idb().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction(IDB_STORE, 'readwrite');
+        tx.objectStore(IDB_STORE).put(val, key);
+        tx.oncomplete = function () { resolve(); };
+        tx.onerror = function () { reject(tx.error); };
+      });
+    });
+  }
+  function idbGet(key) {
+    return idb().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var req = db.transaction(IDB_STORE, 'readonly').objectStore(IDB_STORE).get(key);
+        req.onsuccess = function () { resolve(req.result || null); };
+        req.onerror = function () { reject(req.error); };
+      });
+    });
+  }
+  function fsaSupported() {
+    return typeof window.showOpenFilePicker === 'function' && typeof window.showSaveFilePicker === 'function';
+  }
+  var jsonHandle = null; // FileSystemFileHandle for timetable.json
+
+  function fileMetaOf(file) {
+    return file ? { name: file.name, size: file.size, lastModified: file.lastModified } : null;
+  }
+  function externallyChanged(oldMeta, newMeta) {
+    if (!oldMeta || !newMeta) return false;
+    var r = coreCall('externalChange', [{ fileLastModified: oldMeta.lastModified }, newMeta]);
+    if (!r.missing && !r.error && typeof r.value === 'boolean' && r.value) return true;
+    return oldMeta.lastModified !== newMeta.lastModified || oldMeta.size !== newMeta.size;
+  }
+  function permission(handle, write) {
+    if (!handle || !handle.queryPermission) return Promise.resolve(true);
+    var opts = { mode: write ? 'readwrite' : 'read' };
+    return handle.queryPermission(opts).then(function (p) {
+      if (p === 'granted') return true;
+      if (handle.requestPermission) return handle.requestPermission(opts).then(function (p2) { return p2 === 'granted'; });
+      return false;
+    }).catch(function () { return false; });
+  }
+  function rememberHandle(handle, meta) {
+    jsonHandle = handle;
+    App.meta.linked = !!handle;
+    App.meta.fileName = handle ? handle.name : App.meta.fileName;
+    if (meta) App.meta.fileMeta = meta;
+    if (handle) idbSet(IDB_KEY, { handle: handle, meta: App.meta.fileMeta }).catch(function () { /* non-fatal */ });
+    renderStatus();
+  }
+  function restoreHandle() {
+    return idbGet(IDB_KEY).then(function (rec) {
+      if (rec && rec.handle) {
+        jsonHandle = rec.handle;
+        App.meta.linked = true;
+        App.meta.fileName = rec.handle.name || App.meta.fileName;
+        if (!App.meta.fileMeta && rec.meta) App.meta.fileMeta = rec.meta;
+      }
+      renderStatus();
+    }).catch(function () { /* no stored handle */ });
+  }
+
+  var FSA_UNSUPPORTED_MSG = 'هذا المتصفح لا يدعم ربط ملف محلي مباشرة (File System Access). ' +
+    'المسودة محفوظة محلياً في المتصفح، ويمكنك تنزيل ملف timetable.json ورفعه يدوياً بدلاً من الربط. لم يُكتب أي ملف.';
+
+  function linkJsonFile(create) {
+    if (!fsaSupported()) { toast(FSA_UNSUPPORTED_MSG, 'warn'); return Promise.resolve(false); }
+    var picker = create
+      ? window.showSaveFilePicker({
+          suggestedName: 'timetable.json',
+          types: [{ description: 'ملف بيانات الجدول JSON', accept: { 'application/json': ['.json'] } }]
+        })
+      : window.showOpenFilePicker({
+          multiple: false,
+          types: [{ description: 'ملف بيانات الجدول JSON', accept: { 'application/json': ['.json'] } }]
+        }).then(function (hs) { return hs[0]; });
+    return picker.then(function (handle) {
+      return handle.getFile().then(function (file) {
+        rememberHandle(handle, fileMetaOf(file));
+        toast(create
+          ? 'تم إنشاء/اختيار ملف ' + handle.name + '. لن يُكتب إليه إلا عند الضغط على «حفظ في الملف».'
+          : 'تم ربط ملف ' + handle.name + '. استخدم «تحميل من الملف» لقراءته، و«حفظ في الملف» للكتابة إليه.');
+        return true;
+      });
+    }).catch(function (e) {
+      if (e && e.name === 'AbortError') return false;
+      toast('تعذّر ربط الملف: ' + (e && e.message), 'err');
+      return false;
+    });
+  }
+
+  function loadFromJsonFile() {
+    if (!jsonHandle) {
+      return linkJsonFile(false).then(function (ok) { return ok ? loadFromJsonFile() : false; });
+    }
+    return permission(jsonHandle, false).then(function (granted) {
+      if (!granted) {
+        toast('رُفض إذن قراءة ملف timetable.json. المسودة المحلية محفوظة ولم يتغيّر شيء. أعد الربط أو ارفع الملف يدوياً.', 'err');
+        return false;
+      }
+      return jsonHandle.getFile();
+    }).then(function (file) {
+      if (!file) return false;
+      return file.text().then(function (text) {
+        var parsed;
+        try { parsed = JSON.parse(text); } catch (e) { toast('ملف JSON غير صالح: ' + e.message, 'err'); return false; }
+        var incoming = ensureShape(parsed.state || parsed);
+        var draftNewer = App.meta.draftSavedAt && incoming.updatedAt &&
+          new Date(App.meta.draftSavedAt) > new Date(incoming.updatedAt);
+        var body = '<p>سيُستبدل محتوى المسودة الحالية بمحتوى ملف <b>' + esc(file.name) + '</b>' +
+          (incoming.updatedAt ? ' (آخر تحديث فيه: ' + esc(fmtTime(incoming.updatedAt)) + ')' : '') + '.</p>' +
+          (draftNewer ? '<div class="alert warn">تنبيه: مسودتك المحلية أحدث من الملف. التحميل سيستبدل تعديلات لم تُحفظ في الملف بعد.</div>' : '');
+        return confirmDialog('تحميل من timetable.json', body, 'تحميل واستبدال المسودة').then(function (ok) {
+          if (!ok) return false;
+          App.meta.fileMeta = fileMetaOf(file);
+          App.meta.fileWrittenAt = null;
+          App.replaceState(incoming, 'load-file');
+          idbSet(IDB_KEY, { handle: jsonHandle, meta: App.meta.fileMeta }).catch(function () {});
+          toast('تم تحميل البيانات من ' + file.name + ' وحفظها كمسودة محلية.');
+          return true;
+        });
+      });
+    }).catch(function (e) {
+      toast('تعذّرت قراءة الملف: ' + (e && e.message) + '. لم يتغيّر شيء.', 'err');
+      return false;
+    });
+  }
+
+  // Manual save ONLY: writes timetable.json when the user clicks save.
+  function saveToJsonFile() {
+    if (!fsaSupported()) { toast(FSA_UNSUPPORTED_MSG, 'warn'); return Promise.resolve(false); }
+    if (!jsonHandle) {
+      return confirmDialog('لا يوجد ملف مرتبط',
+        '<p>لم يُربط ملف <code>timetable.json</code> بعد. اختر ملفاً موجوداً بجانب ملف بيانات المدرسة في المجلد المُزامَن، أو أنشئ ملفاً جديداً هناك، ثم اضغط «حفظ في الملف».</p>',
+        'ربط ملف موجود').then(function (ok) {
+          return ok ? linkJsonFile(false).then(function (linked) { return linked ? saveToJsonFile() : false; }) : false;
+        });
+    }
+    return permission(jsonHandle, true).then(function (granted) {
+      if (!granted) {
+        toast('رُفض إذن الكتابة إلى timetable.json. لم يُحفظ شيء في الملف؛ المسودة المحلية ما تزال محفوظة. أعد منح الإذن أو نزّل JSON يدوياً.', 'err');
+        return false;
+      }
+      return jsonHandle.getFile();
+    }).then(function (file) {
+      if (!file) return false;
+      var currentMeta = fileMetaOf(file);
+      var changed = externallyChanged(App.meta.fileMeta, currentMeta);
+      var plan = coreCall('savePlan', [{ fsaSupported: fsaSupported(), permission: 'granted', fileChanged: changed }]);
+      if (!plan.missing && !plan.error && typeof plan.value === 'string' &&
+          plan.value !== 'write' && plan.value !== 'warn-external') {
+        toast('أوقف النظام الحفظ (' + plan.value + '). المسودة المحلية محفوظة ولم يُكتب ملف.', 'warn');
+        return false;
+      }
+      var proceed = changed
+        ? confirmDialog('تغيّر الملف خارج البرنامج',
+            '<div class="alert warn">ملف <b>' + esc(file.name) + '</b> تغيّر منذ آخر مرة قرأه/كتبه البرنامج ' +
+            '(ربما من جهاز آخر عبر المزامنة). الكتابة الآن ستستبدل محتواه الحالي بالكامل.</div>' +
+            '<p>يُنصح بتحميل الملف أولاً ومراجعته. هل تريد الكتابة فوقه رغم ذلك؟</p>',
+            'الكتابة فوق الملف')
+        : Promise.resolve(true);
+      return proceed.then(function (ok) {
+        if (!ok) { toast('أُلغي الحفظ. لم يُكتب شيء إلى الملف.', 'warn'); return false; }
+        var text = JSON.stringify(App.state, null, 2);
+        return jsonHandle.createWritable().then(function (w) {
+          return w.write(text).then(function () { return w.close(); });
+        }).then(function () { return jsonHandle.getFile(); }).then(function (after) {
+          App.meta.fileMeta = fileMetaOf(after);
+          App.meta.fileWrittenAt = new Date().toISOString();
+          idbSet(IDB_KEY, { handle: jsonHandle, meta: App.meta.fileMeta }).catch(function () {});
+          saveDraft();
+          renderStatus();
+          toast('كُتب ملف ' + after.name + ' بنجاح. مزامنة Drive/OneDrive تتم خارج البرنامج ولم تُؤكَّد هنا.');
+          return true;
+        });
+      });
+    }).catch(function (e) {
+      toast('فشلت الكتابة إلى timetable.json: ' + (e && e.message) + '. لم يُدَّعَ الحفظ؛ المسودة المحلية محفوظة.', 'err');
+      return false;
+    });
+  }
+
+  function downloadBlob(blob, name) {
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url; a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+  }
+  function downloadJson() {
+    downloadBlob(new Blob([JSON.stringify(App.state, null, 2)], { type: 'application/json' }), 'timetable.json');
+    toast('تم تنزيل timetable.json. ضعه بجانب ملف بيانات المدرسة في المجلد المُزامَن يدوياً؛ هذا التنزيل وحده لا يعني أنه حُفظ في مكانه.');
+  }
+  function uploadJson(file) {
+    return file.text().then(function (text) {
+      var parsed = JSON.parse(text);
+      var incoming = ensureShape(parsed.state || parsed);
+      return confirmDialog('رفع ملف JSON',
+        '<p>سيُستبدل محتوى المسودة الحالية بمحتوى <b>' + esc(file.name) + '</b>.</p>', 'رفع واستبدال')
+        .then(function (ok) {
+          if (!ok) return false;
+          App.replaceState(incoming, 'upload-json');
+          toast('تم رفع البيانات وحفظها كمسودة محلية. لم يُكتب أي ملف مرتبط.');
+          return true;
+        });
+    }).catch(function (e) { toast('تعذّر قراءة ملف JSON: ' + e.message, 'err'); return false; });
+  }
+
+  /* ---------------- portal (datalink.js) import / export ----------------
+     Portal: alrazi4034/home, datalink.js exposes window.RaziLink with
+     tryAutoLink() / linkFile() / writeToLinkedFile(), linking
+     بيانات المدرسة.xlsx. Return shapes are probed defensively. */
+  var TEACHER_SHEET = 'المعلمين والجداول';
+  var DAY_COLUMNS = ['الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة'];
+
+  function xlsxReady() {
+    if (typeof window.XLSX === 'undefined') {
+      toast('مكتبة Excel (XLSX) لم تُحمَّل بعد. تحقق من الاتصال بالإنترنت ثم أعد المحاولة.', 'err');
+      return false;
+    }
+    return true;
+  }
+  function toArrayBuffer(v) {
+    if (!v) return Promise.resolve(null);
+    if (v instanceof ArrayBuffer) return Promise.resolve(v);
+    if (typeof Blob !== 'undefined' && v instanceof Blob) return v.arrayBuffer();
+    if (v.buffer instanceof ArrayBuffer) return Promise.resolve(v.buffer);
+    if (typeof v.getFile === 'function') return v.getFile().then(function (f) { return f.arrayBuffer(); });
+    if (v.handle) return toArrayBuffer(v.handle);
+    if (v.file) return toArrayBuffer(v.file);
+    if (v.data) return toArrayBuffer(v.data);
+    return Promise.resolve(null);
+  }
+  function raziLink() { return (typeof window !== 'undefined' && window.RaziLink) || null; }
+
+  function readPortalWorkbook(buffer, fileName, handle) {
+    var wb = window.XLSX.read(new Uint8Array(buffer), { type: 'array' });
+    var sheetName = wb.SheetNames.indexOf(TEACHER_SHEET) >= 0 ? TEACHER_SHEET
+      : wb.SheetNames.filter(function (n) { return /معلم/.test(n); })[0];
+    if (!sheetName) throw new Error('لم تُوجد ورقة «' + TEACHER_SHEET + '» في الملف');
+    var ws = wb.Sheets[sheetName];
+    var aoa = window.XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+    var headers = (aoa[0] || []).map(function (h) { return String(h).trim(); });
+    var teacherRows = window.XLSX.utils.sheet_to_json(ws, { defval: '' });
+    var schoolInfo = {};
+    var infoSheet = wb.SheetNames.filter(function (n) { return /تقويم/.test(n); })[0];
+    if (infoSheet) {
+      var infoRows = window.XLSX.utils.sheet_to_json(wb.Sheets[infoSheet], { defval: '' });
+      infoRows.forEach(function (row) {
+        Object.keys(row).forEach(function (k) {
+          if (schoolInfo[k] == null || schoolInfo[k] === '') schoolInfo[k] = row[k];
+        });
+      });
+      // Also scan raw grid for a 'صفوف المدرسة' label cell + neighbouring value.
+      var grid = window.XLSX.utils.sheet_to_json(wb.Sheets[infoSheet], { header: 1, defval: '' });
+      grid.forEach(function (row) {
+        row.forEach(function (cell, ci) {
+          if (String(cell).indexOf('صفوف المدرسة') >= 0 && schoolInfo['صفوف المدرسة'] == null) {
+            var below = grid[grid.indexOf(row) + 1] ? grid[grid.indexOf(row) + 1][ci] : null;
+            var neighbour = below != null && below !== '' ? below : (row[ci + 1] != null && row[ci + 1] !== '' ? row[ci + 1] : row[ci - 1]);
+            if (neighbour != null) schoolInfo['صفوف المدرسة'] = neighbour;
+          }
+        });
+      });
+    }
+    App.portal = { workbook: wb, sheetName: sheetName, teacherRows: teacherRows, headers: headers, aoa: aoa, fileName: fileName || 'بيانات المدرسة.xlsx', handle: handle || null };
+    return { schoolInfo: schoolInfo, teacherRows: teacherRows };
+  }
+
+  function mergePortalData(data) {
+    var r = coreCall('parsePortalData', [data]);
+    if (r.missing) { toast('وحدة الجدول الأساسية (timetable-core.js) غير محمّلة؛ تعذّر تفسير بيانات البوابة.', 'err'); return false; }
+    if (r.error) { toast('تعذّر تفسير بيانات البوابة: ' + r.error.message, 'err'); return false; }
+    var parsed = r.value || {};
+    var classes = asArray(parsed.classes).map(normalizeClass).filter(Boolean);
+    var teachers = asArray(parsed.teachers).map(normalizeTeacher);
+    if (!classes.length && !teachers.length) {
+      toast('لم تُستخرج شعب أو معلمون من ملف البوابة. تحقق من ورقة «' + TEACHER_SHEET + '».', 'warn');
+      return false;
+    }
+    App.update(function (s) {
+      // Merge classes/teachers; preserve timetable.json settings, plan,
+      // free conditions, vacancy and absence data already in the draft.
+      if (classes.length) s.classes = classes;
+      if (teachers.length) {
+        var prev = {};
+        s.teachers.forEach(function (t) { prev[t.id] = t; prev[t.name] = t; });
+        var rawByName = {};
+        (App.portal.teacherRows || []).forEach(function (row) {
+          rawByName[String(row['اسم المعلم'] || '').trim()] = row;
+        });
+        s.teachers = teachers.map(function (t) {
+          var raw = rawByName[t.name] || {};
+          if (!t.oracle) t.oracle = raw['رقم الاوراكل'] != null ? String(raw['رقم الاوراكل']) : '';
+          if (!t.phone) t.phone = raw['رقم التواصل'] != null ? String(raw['رقم التواصل']) : '';
+          if (!t.homeroom) t.homeroom = raw['رائد الصف'] != null ? String(raw['رائد الصف']) : '';
+          var old = prev[t.id] || prev[t.name];
+          if (old) { // keep local-only settings for the same teacher
+            t.role = old.role || t.role;
+            t.maxLoad = old.maxLoad != null ? old.maxLoad : t.maxLoad;
+            t.vacancyEligible = old.vacancyEligible;
+            if ((old.formalLessons || []).length) t.formalLessons = old.formalLessons;
+          } else {
+            // Portal rows carry no eligibility flag; default to eligible,
+            // adjustable per teacher in the UI.
+            t.vacancyEligible = true;
+            if (!t.role) t.role = 'معلم';
+          }
+          return t;
+        });
+      }
+      // Adopt portal timetable cells only when we have none yet.
+      var incomingCells = parsed.timetable && parsed.timetable.cells;
+      if (incomingCells && !(s.timetable.cells || []).length) {
+        s.timetable.cells = normalizeCells(incomingCells);
+        s.timetable.complete = false;
+      }
+      if (s.meta) delete s.meta.dummy;
+    }, 'portal-import');
+    toast('استُوردت بيانات البوابة: ' + classes.length + ' شعبة و' + teachers.length + ' معلماً. إعدادات الجدول الحالية محفوظة.');
+    return true;
+  }
+
+  function importFromPortal(manual) {
+    if (!xlsxReady()) return Promise.resolve(false);
+    var RL = raziLink();
+    if (!RL) {
+      toast('ملف ربط البوابة (datalink.js) غير متاح بجانب هذه الصفحة. ضع الصفحات داخل مجلد البوابة، أو استخدم البيانات الوهمية للتجربة.', 'warn');
+      return Promise.resolve(false);
+    }
+    // Portal datalink.js API (verified): tryAutoLink(onData) -> Promise<'linked'|'needs-gesture'|'none'|'unsupported'>,
+    // linkFile(onData,onError), reconnect(onData,onError); onData(arrayBuffer, fileName, handle).
+    return new Promise(function (resolve) {
+      var settled = false;
+      function done(v) { if (!settled) { settled = true; resolve(v); } }
+      function onData(buf, fileName, handle) {
+        try { done(mergePortalData(readPortalWorkbook(buf, fileName, handle))); }
+        catch (e) { toast('فشل الاستيراد من البوابة: ' + (e && e.message), 'err'); done(false); }
+      }
+      function askLink() {
+        confirmDialog('ربط ملف البوابة',
+          '<p>لم يُعثر على ربط سابق صالح لملف <b>بيانات المدرسة.xlsx</b>. اختر الملف من المجلد المُزامَن لربطه واستيراد الشعب والمعلمين.</p>',
+          'اختيار الملف').then(function (ok) {
+            if (!ok) return done(false);
+            RL.linkFile(onData, function (e) {
+              if (e && e.name === 'AbortError') return done(false);
+              toast('تعذّر ربط ملف البوابة: ' + (e && e.message), 'err'); done(false);
+            });
+          });
+      }
+      if (manual) {
+        // Prefer reconnecting the stored handle (permission prompt only); fall back to picker.
+        if (typeof RL.reconnect === 'function') {
+          RL.reconnect(onData, function () { RL.linkFile(onData, function (e) {
+            if (e && e.name === 'AbortError') return done(false);
+            toast('تعذّر ربط ملف البوابة: ' + (e && e.message), 'err'); done(false);
+          }); });
+        } else RL.linkFile(onData, function () { done(false); });
+        return;
+      }
+      Promise.resolve(RL.tryAutoLink(onData)).then(function (status) {
+        if (settled) return;
+        if (status === 'linked') return; // onData settles
+        if (status === 'unsupported') {
+          toast('المتصفح لا يدعم ربط الملفات (File System Access). استخدم Chrome/Edge، أو البيانات الوهمية للتجربة.', 'warn');
+          return done(false);
+        }
+        askLink(); // 'needs-gesture' | 'none'
+      }).catch(function () { if (!settled) askLink(); });
+    });
+  }
+
+  // Preview data for export-to-portal: per-teacher day columns, old vs new.
+  function portalExportPreview() {
+    var r = coreCall('portalDayColumns', [App.state]);
+    var cols = (!r.missing && !r.error && r.value) || null;
+    var byId = {};
+    if (Array.isArray(cols)) cols.forEach(function (row) {
+      if (isObj(row)) byId[String(row.teacherId != null ? row.teacherId : (row.id != null ? row.id : row.name))] = row;
+    });
+    else if (isObj(cols)) Object.keys(cols).forEach(function (k) { byId[k] = cols[k]; });
+    function newCol(teacher, dayId, dayNameAr) {
+      var row = byId[teacher.id] || byId[teacher.name] || byId[teacher.oracle];
+      if (!row) return null;
+      var v = row[dayId] != null ? row[dayId] : (row[DAY_DEFS[dayId].id] != null ? row[DAY_DEFS[dayId].id] : row[dayNameAr]);
+      if (Array.isArray(v)) return v.join('-');
+      return v == null ? null : String(v);
+    }
+    var oldRows = App.portal.teacherRows || [];
+    return App.state.teachers.map(function (t) {
+      var old = oldRows.filter(function (row) {
+        return String(row['اسم المعلم'] || '').trim() === t.name ||
+          (t.oracle && String(row['رقم الاوراكل'] || '').trim() === String(t.oracle));
+      })[0] || {};
+      var dayCells = DAY_DEFS.map(function (d) {
+        return { day: d.name, old: String(old[d.name] == null ? '' : old[d.name]), next: newCol(t, DAY_DEFS.indexOf(d), d.name) };
+      });
+      return { teacher: t, oldClasses: String(old['الصفوف'] == null ? '' : old['الصفوف']), newClasses: (t.classes || []).join('-'), days: dayCells };
+    });
+  }
+
+  function exportToPortal() {
+    if (!xlsxReady()) return Promise.resolve(false);
+    if (!App.portal.workbook) {
+      return confirmDialog('تصدير إلى البوابة',
+        '<p>لم يُستورد ملف البوابة في هذه الجلسة بعد. استورد أولاً حتى تُكتب أعمدة الأيام في الملف نفسه مع الحفاظ على بقية الأوراق والصفوف.</p>',
+        'استيراد الآن').then(function (ok) {
+          return ok ? importFromPortal(false).then(function (done) { return done ? exportToPortal() : false; }) : false;
+        });
+    }
+    var preview = portalExportPreview();
+    var changed = preview.filter(function (p) {
+      return p.days.some(function (d) { return d.next != null && d.next !== d.old; }) || p.newClasses !== p.oldClasses;
+    });
+    var body = '<p>ستُكتب أعمدة الأيام (الاثنين–الجمعة) وعمود «الصفوف» فقط في ورقة «' + esc(TEACHER_SHEET) +
+      '»؛ بقية الأوراق والصفوف والأعمدة تبقى كما هي. راجع الفروق ثم اعتمد:</p>' +
+      (changed.length
+        ? '<div class="table-wrap"><table><thead><tr><th class="start">المعلم</th><th>الصفوف</th>' +
+          DAY_COLUMNS.map(function (d) { return '<th>' + d + '</th>'; }).join('') + '</tr></thead><tbody>' +
+          changed.map(function (p) {
+            return '<tr><td class="start">' + esc(p.teacher.name) + '</td><td>' +
+              (p.newClasses !== p.oldClasses
+                ? '<span class="diff-old">' + esc(p.oldClasses || '—') + '</span> ← <span class="diff-new">' + esc(p.newClasses || '—') + '</span>'
+                : esc(p.newClasses || '—')) + '</td>' +
+              p.days.map(function (d) {
+                return '<td>' + (d.next != null && d.next !== d.old
+                  ? '<span class="diff-old">' + esc(d.old || '0') + '</span> ← <span class="diff-new">' + esc(d.next || '0') + '</span>'
+                  : esc(d.old || '0')) + '</td>';
+              }).join('') + '</tr>';
+          }).join('') + '</tbody></table></div>'
+        : '<div class="alert info">لا فروق بين الجدول الحالي وأعمدة الأيام في ملف البوابة المستورد.</div>');
+    return modal({
+      title: 'معاينة التصدير إلى البوابة', bodyHTML: body, wide: true,
+      actions: [
+        { label: 'اعتماد وكتابة في ملف البوابة', kind: 'primary', value: 'write' },
+        { label: 'تنزيل نسخة Excel محدّثة بدلاً من ذلك', value: 'download' },
+        { label: 'إلغاء', value: null }
+      ]
+    }).then(function (choice) {
+      if (!choice) return false;
+      return writePortalWorkbook(choice === 'download');
+    });
+  }
+
+  function writePortalWorkbook(forceDownload) {
+    try {
+      var wb = App.portal.workbook;
+      var headers = App.portal.headers;
+      var aoa = clone(App.portal.aoa);
+      // Core computes updated teacher rows; we apply them cell-by-cell
+      // onto the original sheet grid to preserve everything else.
+      var r = coreCall('applyToTeacherRows', [clone(App.portal.teacherRows), App.state]);
+      var updatedRows = (!r.missing && !r.error && Array.isArray(r.value)) ? r.value : null;
+      var preview = portalExportPreview();
+      var nameIdx = headers.indexOf('اسم المعلم');
+      var oracleIdx = headers.indexOf('رقم الاوراكل');
+      var classesIdx = headers.indexOf('الصفوف');
+      var dayIdx = DAY_COLUMNS.map(function (d) { return headers.indexOf(d); });
+      for (var i = 1; i < aoa.length; i++) {
+        var rowName = nameIdx >= 0 ? String(aoa[i][nameIdx] || '').trim() : '';
+        var rowOracle = oracleIdx >= 0 ? String(aoa[i][oracleIdx] || '').trim() : '';
+        var upd = updatedRows && updatedRows.filter(function (u) {
+          return String(u['اسم المعلم'] || '').trim() === rowName ||
+            (rowOracle && String(u['رقم الاوراكل'] || '').trim() === rowOracle);
+        })[0];
+        var prev = preview.filter(function (p) {
+          return p.teacher.name === rowName || (rowOracle && String(p.teacher.oracle) === rowOracle);
+        })[0];
+        if (!upd && !prev) continue;
+        DAY_COLUMNS.forEach(function (d, di) {
+          if (dayIdx[di] < 0) return;
+          var v = upd && upd[d] != null ? upd[d] : (prev ? prev.days[di].next : null);
+          if (v != null) aoa[i][dayIdx[di]] = Array.isArray(v) ? v.join('-') : v;
+        });
+        if (classesIdx >= 0) {
+          var cv = upd && upd['الصفوف'] != null ? upd['الصفوف'] : (prev ? prev.newClasses : null);
+          if (cv != null) aoa[i][classesIdx] = Array.isArray(cv) ? cv.join('-') : cv;
+        }
+      }
+      wb.Sheets[App.portal.sheetName] = window.XLSX.utils.aoa_to_sheet(aoa);
+      var out = window.XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+      var blob = new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+      var RL = raziLink();
+      if (!forceDownload && RL && typeof RL.writeToLinkedFile === 'function' && App.portal.handle) {
+        // Portal API: writeToLinkedFile(handle, arrayBuffer)
+        var outBuf = out instanceof ArrayBuffer ? out : new Uint8Array(out).buffer;
+        return Promise.resolve(RL.writeToLinkedFile(App.portal.handle, outBuf)).then(function () {
+          App.portal.aoa = aoa;
+          App.portal.teacherRows = window.XLSX.utils.sheet_to_json(wb.Sheets[App.portal.sheetName], { defval: '' });
+          toast('كُتب الجدول المعتمد في ملف البوابة المرتبط (أعمدة الأيام والصفوف فقط). مزامنة المجلد تتم خارج البرنامج.');
+          return true;
+        }).catch(function (e) {
+          toast('تعذّرت الكتابة إلى ملف البوابة المرتبط: ' + (e && e.message) + '. سأُنزّل نسخة محدّثة بدلاً من ذلك.', 'warn');
+          downloadBlob(blob, 'بيانات المدرسة.xlsx');
+          return true;
+        });
+      }
+      downloadBlob(blob, 'بيانات المدرسة.xlsx');
+      toast('تم تنزيل نسخة محدّثة من ملف بيانات المدرسة. استبدل بها الملف في المجلد المُزامَن يدوياً؛ لم تُكتب البوابة مباشرة.');
+      return Promise.resolve(true);
+    } catch (e) {
+      toast('فشل التصدير إلى البوابة: ' + e.message, 'err');
+      return Promise.resolve(false);
+    }
+  }
+
+  /* ---------------- Excel export (TT sheets) ---------------- */
+  function normalizeSheets(raw) {
+    var out = [];
+    function push(name, rows) {
+      if (!Array.isArray(rows)) return;
+      out.push({
+        name: String(name || 'ورقة').slice(0, 31),
+        rows: rows.map(function (r) {
+          if (Array.isArray(r)) return r;
+          if (isObj(r)) return Object.keys(r).map(function (k) { return r[k]; });
+          return [r];
+        })
+      });
+    }
+    if (Array.isArray(raw)) raw.forEach(function (s, i) {
+      if (isObj(s)) push(s.name || s.title || ('ورقة ' + (i + 1)), s.rows || s.data || s.aoa);
+    });
+    else if (isObj(raw)) Object.keys(raw).forEach(function (k) { push(k, raw[k]); });
+    return out.filter(function (s) { return s.rows.length; });
+  }
+  function exportSheetsToExcel(sheets, fileName) {
+    if (!xlsxReady()) return false;
+    var list = normalizeSheets(sheets);
+    if (!list.length) { toast('لا بيانات لتصديرها إلى Excel بعد.', 'warn'); return false; }
+    var wb = window.XLSX.utils.book_new();
+    list.forEach(function (s) {
+      var ws = window.XLSX.utils.aoa_to_sheet(s.rows);
+      ws['!views'] = [{ RTL: true }];
+      window.XLSX.utils.book_append_sheet(wb, ws, s.name);
+    });
+    window.XLSX.writeFile(wb, fileName);
+    toast('تم تصدير ' + fileName + ' إلى Excel.');
+    return true;
+  }
+  function exportTimetableExcel() {
+    var r = coreCall('exportSheets', [App.state]);
+    if (r.missing || r.error || !r.value) {
+      toast('تعذّر تجهيز أوراق Excel من وحدة الجدول الأساسية' + (r.error ? ': ' + r.error.message : '') + '.', 'err');
+      return false;
+    }
+    return exportSheetsToExcel(r.value, 'جدول-مدرسة-الرازي.xlsx');
+  }
+  function exportReserveExcel(range, fileName) {
+    var r = coreCall('reserveSheets', [App.state, range]);
+    if (r.missing || r.error || !r.value) {
+      toast('تعذّر تجهيز أوراق الاحتياط من وحدة الجدول الأساسية' + (r.error ? ': ' + r.error.message : '') + '.', 'err');
+      return false;
+    }
+    return exportSheetsToExcel(r.value, fileName || 'احتياط-مدرسة-الرازي.xlsx');
+  }
+
+  /* ---------------- print + fullscreen ---------------- */
+  function printPage(size, panelEl) {
+    var style = $('#printPageSize');
+    if (!style) { style = document.createElement('style'); style.id = 'printPageSize'; document.head.appendChild(style); }
+    style.textContent = '@page{size:' + (size === 'A3' ? 'A3' : 'A4') + ' landscape;margin:10mm}';
+    $all('.tab-panel').forEach(function (p) { p.classList.remove('print-active'); });
+    var target = panelEl || $('.tab-panel.active');
+    if (target) target.classList.add('print-active');
+    setTimeout(function () { window.print(); }, 60);
+  }
+  function toggleFullscreen(el) {
+    var target = el || document.documentElement;
+    if (document.fullscreenElement) document.exitFullscreen();
+    else if (target.requestFullscreen) target.requestFullscreen().catch(function () { toast('تعذّر تفعيل ملء الشاشة.', 'warn'); });
+  }
+
+  /* ---------------- shared header + status badges ---------------- */
+  function renderStatus() {
+    var box = $('#statusBadges');
+    if (!box || !App.state) return;
+    var dummy = App.state.meta && App.state.meta.dummy;
+    box.innerHTML =
+      '<span class="badge admin" title="هذه الصفحة مخصصة لإدارة المدرسة فقط">🔒 للإدارة فقط</span>' +
+      (dummy ? '<span class="badge dummy">بيانات وهمية للتجربة فقط — ليست بيانات حقيقية</span>' : '') +
+      '<span class="badge on-dark ok" title="تُحفظ المسودة تلقائياً في هذا المتصفح وتشترك فيها الصفحتان">💾 مسودة محفوظة محلياً' +
+        (App.meta.draftSavedAt ? ' — ' + esc(fmtTime(App.meta.draftSavedAt)) : '') + '</span>' +
+      '<span class="badge on-dark ' + (App.meta.fileWrittenAt ? 'ok' : 'warn') + '" title="لا يُكتب ملف timetable.json إلا عند الضغط على زر الحفظ">' +
+        (App.meta.fileWrittenAt
+          ? '📄 كُتب timetable.json — ' + esc(fmtTime(App.meta.fileWrittenAt))
+          : (App.meta.linked ? '📄 timetable.json مرتبط (' + esc(App.meta.fileName || '') + ') — لم يُكتب في هذه الجلسة'
+                             : '📄 timetable.json غير مرتبط — لم يُكتب ملف')) + '</span>' +
+      '<span class="badge on-dark" title="مزامنة المجلد عبر Google Drive أو OneDrive تحدث خارج البرنامج ولا يؤكدها">☁️ المزامنة الخارجية (Drive/OneDrive) خارج البرنامج — غير مؤكدة هنا</span>';
+  }
+
+  function mountHeader(el, opts) {
+    opts = opts || {};
+    var other = opts.page === 'reserve'
+      ? { href: 'timetable.html', label: '🗓️ صفحة الجدول الأساسي' }
+      : { href: 'reserve.html', label: '🧑‍🏫 صفحة الاحتياط والتقارير' };
+    el.innerHTML =
+      '<div class="header-row">' +
+        '<div class="logo-wrap"><img src="./school_logo.png" alt="شعار مدرسة الرازي" ' +
+          'onerror="this.outerHTML=\'<span class=&quot;logo-fallback&quot;>شعار مدرسة الرازي</span>\'"></div>' +
+        '<div class="header-titles"><h1>' + esc(opts.title || 'نظام الجدول المدرسي وحصص الاحتياط') + '</h1>' +
+          '<div class="subtitle">مدرسة الرازي — ' + esc(opts.subtitle || '') + '</div></div>' +
+        '<div class="header-actions">' +
+          '<button type="button" class="btn small" id="hdrPortal" title="استيراد الشعب والمعلمين من ملف بيانات المدرسة المرتبط بالبوابة">⬇️ استيراد من البوابة</button>' +
+          '<button type="button" class="btn small" id="hdrLinkJson" title="ربط ملف timetable.json الموجود بجانب ملف بيانات المدرسة في المجلد المُزامَن">🔗 ربط timetable.json</button>' +
+          '<button type="button" class="btn small" id="hdrCreateJson" title="إنشاء ملف timetable.json جديد في المجلد المُزامَن">🆕 إنشاء الملف</button>' +
+          '<button type="button" class="btn small" id="hdrLoadJson" title="قراءة البيانات من ملف timetable.json المرتبط">📂 تحميل من الملف</button>' +
+          '<button type="button" class="btn small primary" id="hdrSaveJson" title="الكتابة إلى timetable.json — يحدث فقط عند الضغط على هذا الزر">💾 حفظ في الملف</button>' +
+          '<button type="button" class="btn small" id="hdrDownloadJson" title="تنزيل نسخة timetable.json يدوياً (بديل عند عدم دعم الربط)">⬇️ تنزيل JSON</button>' +
+          '<button type="button" class="btn small" id="hdrUploadJson" title="رفع ملف timetable.json يدوياً">⬆️ رفع JSON</button>' +
+          '<input type="file" id="hdrUploadInput" accept=".json,application/json" hidden>' +
+          '<button type="button" class="btn small" id="hdrDummy" title="تعبئة بيانات وهمية للتجربة فقط">🧪 بيانات وهمية</button>' +
+          '<a class="btn small" href="' + other.href + '" title="الانتقال إلى الصفحة الأخرى (نفس البيانات والمسودة)">' + other.label + '</a>' +
+          '<button type="button" class="icon-btn" id="hdrFullscreen" title="عرض بملء الشاشة" aria-label="ملء الشاشة">⛶</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="status-badges" id="statusBadges"></div>';
+    $('#hdrPortal', el).addEventListener('click', function () { importFromPortal(false); });
+    $('#hdrLinkJson', el).addEventListener('click', function () { linkJsonFile(false); });
+    $('#hdrCreateJson', el).addEventListener('click', function () { linkJsonFile(true); });
+    $('#hdrLoadJson', el).addEventListener('click', function () { loadFromJsonFile(); });
+    $('#hdrSaveJson', el).addEventListener('click', function () { saveToJsonFile(); });
+    $('#hdrDownloadJson', el).addEventListener('click', downloadJson);
+    var up = $('#hdrUploadInput', el);
+    $('#hdrUploadJson', el).addEventListener('click', function () { up.click(); });
+    up.addEventListener('change', function () { if (up.files[0]) uploadJson(up.files[0]); up.value = ''; });
+    $('#hdrDummy', el).addEventListener('click', loadDummyData);
+    $('#hdrFullscreen', el).addEventListener('click', function () { toggleFullscreen(); });
+    renderStatus();
+  }
+
+  /* ---------------- dummy data (clearly labelled, no real data) ---------------- */
+  function loadDummyData() {
+    return confirmDialog('بيانات وهمية للتجربة',
+      '<div class="alert warn">ستُستبدل المسودة الحالية ببيانات <b>وهمية</b> للتجربة والاختبار فقط (شعب ومعلمون بأسماء تجريبية). لا تستخدمها مع بيانات حقيقية، ولا تحفظها فوق ملف المدرسة الفعلي.</div>',
+      'تعبئة البيانات الوهمية').then(function (ok) {
+      if (!ok) return false;
+      App.replaceState(dummyState(), 'dummy');
+      toast('تمت تعبئة البيانات الوهمية. جرّب «توليد الجدول» ثم صفحة الاحتياط.', 'warn');
+      return true;
+    });
+  }
+  function dummyState() {
+    var s = defaultState();
+    var classCodes = ['51', '52', '61', '62', '71', '81'];
+    s.classes = classCodes.slice();
+    var n = 0;
+    function teacher(name, dept, subjects, classes, extra) {
+      n++;
+      return Object.assign({
+        id: 'dummy-' + n, name: name + ' (وهمي)', dept: dept, subjects: subjects,
+        classes: classes, maxLoad: null, role: 'معلم', vacancyEligible: true, formalLessons: []
+      }, extra || {});
+    }
+    s.teachers = [
+      teacher('معلم الإسلامية أ', 'تربية إسلامية', ['تربية إسلامية'], ['51', '52', '61', '62', '71', '81']),
+      teacher('معلم العربية أ', 'لغة عربية', ['لغة عربية'], ['51', '52', '61']),
+      teacher('معلم العربية ب', 'لغة عربية', ['لغة عربية'], ['62', '71', '81']),
+      teacher('معلم الاجتماعيات أ', 'اجتماعيات', ['اجتماعيات/تربية أخلاقية'], ['51', '52', '61', '62', '71', '81']),
+      teacher('معلم الإنجليزية أ', 'لغة إنجليزية', ['لغة إنجليزية'], ['51', '52', '61']),
+      teacher('معلم الإنجليزية ب', 'لغة إنجليزية', ['لغة إنجليزية'], ['62', '71', '81']),
+      teacher('معلم الرياضيات أ', 'رياضيات', ['رياضيات'], ['51', '52', '61']),
+      teacher('معلم الرياضيات ب', 'رياضيات', ['رياضيات'], ['62', '71', '81']),
+      teacher('معلم العلوم أ', 'علوم', ['علوم'], ['51', '52', '61']),
+      teacher('معلم العلوم ب', 'علوم', ['علوم'], ['62', '71', '81']),
+      teacher('معلم التكنولوجيا أ', 'تكنولوجيا', ['ذكاء اصطناعي وتكنولوجيا'], classCodes.slice()),
+      teacher('معلم الرياضية أ', 'تربية رياضية', ['تربية رياضية'], classCodes.slice()),
+      teacher('معلم الفنون أ', 'فنون', ['فنون'], classCodes.slice()),
+      teacher('معلم الاحتياط أ', 'احتياط', [], [], { role: 'معلم احتياط', maxLoad: 25 }),
+      teacher('معلم المصادر أ', 'مصادر', [], [], {
+        role: 'معلم مصادر',
+        formalLessons: [
+          { day: 0, period: 2, classId: '51', label: 'دعم مصادر (شكلية)' },
+          { day: 2, period: 3, classId: '61', label: 'دعم مصادر (شكلية)' }
+        ]
+      }),
+      teacher('مدرب الجيوجيتسو أ', 'رياضة', [], [], {
+        role: 'مدرب جيوجيتسو',
+        formalLessons: [{ day: 3, period: 6, classId: '71', label: 'جيوجيتسو (شكلية)' }]
+      })
+    ];
+    s.freeConditions = [{
+      id: uid('free'), scope: 'depts', targets: ['لغة عربية', 'اجتماعيات'],
+      days: [2], periods: [4]
+    }];
+    s.vacancy = { subject: '', total: 0, allocations: {}, reducedPlan: null };
+    s.timetable = { cells: [], generatedAt: null, complete: false, unplaced: [] };
+    s.absence = { records: [], cancellations: [], events: [] };
+    s.meta = { dummy: true };
+    return ensureShape(s);
+  }
+
+  /* ---------------- grid renderer (shared) ----------------
+     rows: [{label, cellsByDayPeriod: {'mon:1': cellHtmlOrCell}}] OR
+     use buildGrid({rowLabel, rowKeys, cells, cellHtml}) */
+  function gridHTML(opts) {
+    var periods = periodsArray(App.state);
+    var maxP = Math.max.apply(null, periods);
+    var head = '<tr><th class="start">' + esc(opts.corner || '') + '</th><th>اليوم</th>' +
+      Array.from({ length: maxP }, function (_, i) { return '<th>الحصة ' + (i + 1) + '</th>'; }).join('') + '</tr>';
+    // Rows are per entity; each entity spans all days as sub-rows,
+    // with the day shown in the first column of each sub-row group
+    // via opts.dayLabel when provided.
+    var html = '<div class="table-wrap"><table class="tt-grid"><thead>' + head + '</thead><tbody>';
+    opts.rows.forEach(function (row) {
+      DAY_DEFS.forEach(function (d, di) {
+        html += '<tr>';
+        if (di === 0) html += '<td class="day-head" rowspan="' + DAY_DEFS.length + '">' + esc(row.label) + '</td>';
+        html += '<td class="day-head">' + esc(d.name) + '</td>';
+        for (var p = 1; p <= maxP; p++) {
+          if (p > periods[di]) { html += '<td class="cell empty-cell">—</td>'; continue; }
+          var cell = row.lookup(di, p);
+          html += opts.cellHTML(cell, d, p, row);
+        }
+        html += '</tr>';
+      });
+    });
+    return html + '</tbody></table></div>';
+  }
+  function cellLookup(cells, matchFn) {
+    var map = {};
+    cells.forEach(function (c) { if (matchFn(c)) map[c.day + ':' + c.period] = c; });
+    return function (day, period) { return map[day + ':' + period] || null; };
+  }
+  function defaultCellHTML(cell, opts) {
+    opts = opts || {};
+    if (!cell) return '<td class="cell empty-cell">فارغة</td>';
+    var cls = 'cell' + (cell.formal ? ' formal' : '') + (cell.status ? ' ' + cell.status : '');
+    var attrs = opts.attrs ? ' ' + opts.attrs : '';
+    var who = opts.who != null ? opts.who : App.teacherName(cell.teacherId);
+    var extra = cell.status === 'cover' ? ' (احتياط)' : cell.status === 'swap' ? ' (تبديل)' : cell.status === 'cancel' ? ' (ملغاة)' : '';
+    return '<td class="' + cls + '"' + attrs + ' title="' + esc(cell.note || '') + '">' +
+      '<span class="subject">' + esc(cell.subject || 'حصة') + extra + '</span>' +
+      '<span class="who">' + esc(who) + (cell.formal ? ' • شكلية' : '') + '</span></td>';
+  }
+
+  /* ---------------- init ---------------- */
+  function init(opts) {
+    opts = opts || {};
+    var draft = loadDraft();
+    if (draft) {
+      App.state = draft.state;
+      App.meta.draftSavedAt = draft.savedAt;
+      App.meta.fileMeta = draft.fileMeta;
+      App.meta.fileName = draft.fileName;
+    } else {
+      App.state = defaultState();
+    }
+    if (opts.headerEl) mountHeader(opts.headerEl, opts);
+    restoreHandle().then(function () { renderStatus(); });
+    if (!core()) {
+      toast('تنبيه: وحدة الجدول الأساسية (timetable-core.js) غير محمّلة؛ التوليد والترشيح والتصدير لن تعمل حتى توضع بجانب الصفحات.', 'warn');
+    }
+    renderStatus();
+    return App.state;
+  }
+
+  /* ---------------- public surface ---------------- */
+  App.$ = $; App.$all = $all; App.esc = esc; App.clone = clone; App.uid = uid;
+  App.num = num; App.isObj = isObj; App.asArray = asArray; App.splitList = splitList;
+  App.fmtTime = fmtTime; App.todayISO = todayISO; App.dayIndexOfDate = dayIndexOfDate;
+  App.weekIdOfDate = weekIdOfDate; App.days = days; App.dayKey = dayKey; App.dayName = dayName;
+  App.classLabel = classLabel; App.classIdOf = classIdOf;
+  App.normalizeClass = normalizeClass; App.classInfo = classInfo; App.normalizeTeacher = normalizeTeacher;
+  App.normalizeCells = normalizeCells; App.normalizeCell = normalizeCell;
+  App.planEntries = planEntries; App.writePlan = writePlan;
+  App.periodsArray = periodsArray; App.writePeriods = writePeriods;
+  App.rankingMode = rankingMode; App.writeRanking = writeRanking;
+  App.teacherLoads = teacherLoads; App.errorList = errorList; App.resultOk = resultOk;
+  App.core = core; App.coreCall = coreCall;
+  App.toast = toast; App.modal = modal; App.confirm = confirmDialog;
+  App.init = init; App.renderStatus = renderStatus; App.mountHeader = mountHeader;
+  App.importFromPortal = importFromPortal; App.exportToPortal = exportToPortal;
+  App.portalExportPreview = portalExportPreview;
+  App.exportTimetableExcel = exportTimetableExcel; App.exportReserveExcel = exportReserveExcel;
+  App.exportSheetsToExcel = exportSheetsToExcel; App.normalizeSheets = normalizeSheets;
+  App.printPage = printPage; App.toggleFullscreen = toggleFullscreen;
+  App.loadDummyData = loadDummyData; App.dummyState = dummyState; App.saveToJsonFile = saveToJsonFile;
+  App.linkJsonFile = linkJsonFile; App.loadFromJsonFile = loadFromJsonFile;
+  App.gridHTML = gridHTML; App.cellLookup = cellLookup; App.defaultCellHTML = defaultCellHTML;
+  App.ROLES = ROLES; App.DEFAULT_PLAN = DEFAULT_PLAN; App.DAY_DEFS = DAY_DEFS;
+  App.ensureShape = ensureShape; App.defaultState = defaultState;
+
+  window.RaziTTApp = App;
+})();
