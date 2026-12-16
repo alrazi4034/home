@@ -5,7 +5,9 @@
  * (they never mutate it; proposals/edits return new objects for approval).
  *
  * State shape (shared contract):
- * {version:1, updatedAt, config:{maxLoad,targetLoad,plan,periodsPerDay,ranking},
+ * {version:1, updatedAt, config:{maxLoad,targetLoad,plan,planByGrade,thirdLanguage,
+ *             periodsPerDay,ranking},  // plan = legacy/base row; planByGrade
+ *             {grade:{subject:count}} is authoritative when present
  *  classes:['51',...] (51 = grade 5 / section 1),
  *  teachers:[{id,name,dept,subjects:[],classes:[],maxLoad:null|number,role:'',
  *             vacancyEligible:bool,formalLessons:[{day,period,classId,label}]}],
@@ -51,15 +53,26 @@
     // Exact subject labels used by بوابة الرازي (screenshot, 2026-12-16).
     portalSubjects: [
       'التربية الاسلامية', 'اللغة العربية', 'اللغة الانجليزية', 'اللغة الفرنسية',
+      'اللغة الصينية', 'اللغة الاسبانية', 'اللغة اليابانية',
       'الرياضيات', 'العلوم', 'الدراسات الاجتماعية', 'الذكاء الاصطناعي والتكنولوجيا',
       'التربية الرياضية', 'الفنون السمعية', 'الدراما', 'معلم التربية الخاصة', 'مدرب الجيوجتسو'
     ],
+    // Optional third language (اللغة الثالثة): ministry plan 2026/2027 for
+    // schools teaching one. Custom names are allowed in settings too.
+    thirdLanguages: ['اللغة الفرنسية', 'اللغة الصينية', 'اللغة الاسبانية', 'اللغة اليابانية'],
+    defaultThirdLanguage: {
+      enabled: false, language: 'اللغة الفرنسية', grades: [6, 7, 8],
+      periods: { '5': 2, '6': 2, '7': 2, '8': 2 }
+    },
     defaultPlan: {                            // weekly lessons per class (sum 36)
       'التربية الاسلامية': 3,
       'اللغة العربية': 5,
       'الدراسات الاجتماعية': 3,
       'اللغة الانجليزية': 6,
       'اللغة الفرنسية': 0,
+      'اللغة الصينية': 0,
+      'اللغة الاسبانية': 0,
+      'اللغة اليابانية': 0,
       'الرياضيات': 7,
       'العلوم': 6,
       'الذكاء الاصطناعي والتكنولوجيا': 2,
@@ -102,7 +115,10 @@
     'التربية الاسلامية': ['تربية إسلامية','تربية اسلامية','إسلامية','اسلامية','دين','التربية الإسلامية','islamic','islamic education','religion'],
     'اللغة العربية': ['لغة عربية','العربية','عربي','اللغة العربيه','arabic','arabic language'],
     'اللغة الانجليزية': ['لغة إنجليزية','لغة انجليزية','إنجليزية','انجليزية','الإنجليزية','الانجليزية','english','english language'],
-    'اللغة الفرنسية': ['لغة فرنسية','فرنسية','الفرنسية','french','french language'],
+    'اللغة الفرنسية': ['لغة فرنسية','فرنسية','الفرنسية','فرنسي','french','french language','français','francais'],
+    'اللغة الصينية': ['لغة صينية','صينية','الصينية','صيني','chinese','chinese language','mandarin'],
+    'اللغة الاسبانية': ['لغة اسبانية','لغة إسبانية','اسبانية','إسبانية','الاسبانية','الإسبانية','اسباني','إسباني','spanish','spanish language','español','espanol'],
+    'اللغة اليابانية': ['لغة يابانية','يابانية','اليابانية','ياباني','japanese','japanese language'],
     'الرياضيات': ['رياضيات','حساب','math','maths','mathematics'],
     'العلوم': ['علوم','science','sciences'],
     'الدراسات الاجتماعية': ['اجتماعيات','اجتماعيات/تربية أخلاقية','تربية أخلاقية','التربية الأخلاقية','دراسات اجتماعية','الاجتماعيات','social','social studies'],
@@ -159,6 +175,10 @@
     var n = normalizeSubjectName(original), stripped = stripAl(n);
     var hit = SUBJECT_LOOKUP[n] || SUBJECT_LOOKUP[stripped];
     if (hit) return { input: original, subject: hit, matched: true, method: 'alias', score: 1 };
+    // Generic «لغة ثالثة» resolves to the chosen language at state level
+    // (resolveSubject); here it is kept as its own canonical label.
+    if (stripped === 'لغه ثالثه' || stripped === 'لغه ثالثة' || n === 'third language')
+      return { input: original, subject: 'اللغة الثالثة', matched: true, method: 'generic-third', score: 1 };
     // Token containment: e.g. "معلم اللغة العربية للصف الخامس".
     var best = null, bestScore = 0;
     CONFIG.portalSubjects.forEach(function (canonical) {
@@ -186,6 +206,10 @@
     'اللغة العربية': 'عربية',
     'اللغة الانجليزية': 'إنجليزية',
     'اللغة الفرنسية': 'فرنسية',
+    'اللغة الصينية': 'صينية',
+    'اللغة الاسبانية': 'إسبانية',
+    'اللغة اليابانية': 'يابانية',
+    'اللغة الثالثة': 'لغة ثالثة',
     'الرياضيات': 'رياضيات',
     'العلوم': 'علوم',
     'الدراسات الاجتماعية': 'اجتماعية',
@@ -212,24 +236,226 @@
     var target = canonicalSubject(subject);
     return arr(teacher && teacher.subjects).some(function (x) { return canonicalSubject(x) === target; });
   }
-  function canonicalPlan(plan) {
+  function canonicalPlan(plan, third) {
     var out = {};
     CONFIG.portalSubjects.forEach(function (s) { out[s] = 0; });
+    function add(name, count) {
+      var c = resolveSubject(name, third);
+      if (c) out[c] = (out[c] || 0) + Math.max(0, num(count));
+    }
     if (Array.isArray(plan)) {
       plan.forEach(function (e) {
         if (!e) return;
         var name = typeof e === 'object' ? (e.subject || e.name || '') : e;
         var count = typeof e === 'object' ? num(e.count != null ? e.count : e.lessons) : 0;
-        var c = canonicalSubject(name);
-        if (c) out[c] = (out[c] || 0) + Math.max(0, num(count));
+        add(name, count);
       });
     } else if (plan && typeof plan === 'object') {
-      Object.keys(plan).forEach(function (name) {
-        var c = canonicalSubject(name);
-        if (c) out[c] = (out[c] || 0) + Math.max(0, num(plan[name]));
-      });
+      Object.keys(plan).forEach(function (name) { add(name, plan[name]); });
     }
     return out;
+  }
+
+  /* ---------- third language (اللغة الثالثة) + per-grade plan matrix ---------- */
+  function normalizeThirdLanguage(raw) {
+    var d = CONFIG.defaultThirdLanguage;
+    var t = raw && typeof raw === 'object' ? raw : {};
+    var languageRaw = String(t.language || d.language).trim() || d.language;
+    var m = matchSubject(languageRaw);
+    // Known languages canonicalize; a custom name is kept verbatim.
+    var language = (m.matched && m.subject !== 'اللغة الثالثة') ? m.subject : languageRaw;
+    var grades = arr(t.grades).map(function (g) { return Math.floor(num(g)); })
+      .filter(function (g, i, a) { return g > 0 && a.indexOf(g) === i; }).sort(function (a, b) { return a - b; });
+    if (!arr(t.grades).length && t.grades == null) grades = d.grades.slice();
+    var periods = {};
+    [5, 6, 7, 8].concat(grades).forEach(function (g) {
+      var v = t.periods && typeof t.periods === 'object' ? t.periods[g] : null;
+      periods[g] = v == null ? 2 : Math.max(0, Math.floor(num(v)));
+    });
+    return { enabled: !!t.enabled, language: language, grades: grades, periods: periods };
+  }
+  function thirdLanguageOf(state) {
+    return normalizeThirdLanguage(state && state.config ? state.config.thirdLanguage : null);
+  }
+  // Resolve a subject label in state context: generic «لغة ثالثة» becomes the
+  // chosen language when enabled; everything else canonicalizes normally.
+  function resolveSubject(input, third) {
+    var c = canonicalSubject(input);
+    if (c === 'اللغة الثالثة') {
+      var t = third ? normalizeThirdLanguage(third) : null;
+      return t && t.enabled ? t.language : c;
+    }
+    return c;
+  }
+  function isThirdLanguageSubject(subject, third) {
+    var c = canonicalSubject(subject);
+    if (CONFIG.thirdLanguages.indexOf(c) >= 0 || c === 'اللغة الثالثة') return true;
+    var t = third ? normalizeThirdLanguage(third) : null;
+    return !!t && c === t.language;
+  }
+  function gradeOfClass(classId) {
+    var s = String(classId == null ? '' : classId).trim();
+    var m = s.match(/^(\d+)\s*\/\s*\d+$/);
+    if (m) return Number(m[1]);
+    if (/^\d{2,}$/.test(s)) return Number(s.slice(0, -1));
+    return null;
+  }
+  function gradesPresent(state) {
+    var seen = {}, out = [];
+    arr(state && state.classes).forEach(function (c) {
+      var g = gradeOfClass(c);
+      if (g != null && !seen[g]) { seen[g] = 1; out.push(g); }
+    });
+    // Also honour grades already stored in the matrix / third-language card.
+    var cfg = (state && state.config) || {};
+    if (cfg.planByGrade && typeof cfg.planByGrade === 'object')
+      Object.keys(cfg.planByGrade).forEach(function (g) {
+        g = Math.floor(num(g));
+        if (g > 0 && !seen[g]) { seen[g] = 1; out.push(g); }
+      });
+    out.sort(function (a, b) { return a - b; });
+    return out.length ? out : [5, 6, 7, 8];
+  }
+  function sectionsByGrade(state) {
+    var out = {};
+    arr(state && state.classes).forEach(function (c) {
+      var g = gradeOfClass(c);
+      if (g != null) out[g] = (out[g] || 0) + 1;
+    });
+    return out;
+  }
+  /*
+   * planByGradeOf(state) -> {'5':{subject:count},...} for grades present
+   * (default 5-8). A stored matrix is authoritative; a legacy uniform
+   * config.plan migrates by replicating it to every grade, losslessly.
+   */
+  function planByGradeOf(state) {
+    var cfg = (state && state.config) || {};
+    var third = thirdLanguageOf(state);
+    var base = canonicalPlan(cfg.plan && Object.keys(cfg.plan).length ? cfg.plan : CONFIG.defaultPlan, third);
+    var grades = gradesPresent(state);
+    var stored = cfg.planByGrade && typeof cfg.planByGrade === 'object' ? cfg.planByGrade : null;
+    var out = {};
+    grades.forEach(function (g) {
+      out[g] = stored && stored[g] && typeof stored[g] === 'object'
+        ? canonicalPlan(stored[g], third) : clone(base);
+    });
+    return out;
+  }
+  function planForGrade(state, grade) {
+    var matrix = planByGradeOf(state);
+    return clone(matrix[grade] || canonicalPlan(CONFIG.defaultPlan, thirdLanguageOf(state)));
+  }
+  function weeklySlots(state) {
+    return configOf(state).periodsPerDay.reduce(function (a, b) { return a + num(b); }, 0);
+  }
+  // Per-grade totals + plain-language validation against weekly periods.
+  function planValidation(state) {
+    var matrix = planByGradeOf(state), slots = weeklySlots(state);
+    var grades = Object.keys(matrix).map(Number).sort(function (a, b) { return a - b; });
+    var rows = grades.map(function (g) {
+      var total = Object.keys(matrix[g]).reduce(function (a, s) { return a + num(matrix[g][s]); }, 0);
+      return { grade: g, total: total, slots: slots, diff: total - slots, ok: total === slots };
+    });
+    return { slots: slots, rows: rows, ok: rows.every(function (r) { return r.ok; }) };
+  }
+  /*
+   * One-click fix suggestion for a grade whose total != weekly slots:
+   * adjust English first (the subject the official plan flexes), then
+   * Social, then the largest subject. Returns null when already correct.
+   */
+  function planFixSuggestion(state, grade) {
+    var row = planForGrade(state, grade);
+    var total = Object.keys(row).reduce(function (a, s) { return a + num(row[s]); }, 0);
+    var diff = weeklySlots(state) - total; // >0 need more, <0 need fewer
+    if (!diff) return null;
+    var candidates = ['اللغة الانجليزية', 'الدراسات الاجتماعية', 'اللغة العربية', 'الرياضيات', 'العلوم'];
+    for (var i = 0; i < candidates.length; i++) {
+      var subj = candidates[i], cur = num(row[subj]);
+      if (diff > 0) return { grade: grade, subject: subj, from: cur, to: cur + diff, diff: diff };
+      if (cur + diff >= 0) return { grade: grade, subject: subj, from: cur, to: cur + diff, diff: diff };
+    }
+    return null;
+  }
+  /*
+   * previewThirdLanguage(state, settings) -> {settings, state, diff, warnings}
+   * Pure: builds the proposed state + a per-grade diff for confirmation.
+   * Official distribution for grades where the third language applies:
+   * Social 2, English 5, third language 2 (total stays 36). Grades where it
+   * does not apply keep Social 3 / English 6 / no third language. Other
+   * subjects and manual customizations are preserved; English absorbs the
+   * arithmetic so each grade total is unchanged by the preset itself.
+   * Nothing else in the state (teachers, timetable, vacancy) is touched.
+   */
+  function previewThirdLanguage(state, settings) {
+    var next = clone(state || {});
+    if (!next.config || typeof next.config !== 'object') next.config = {};
+    var third = normalizeThirdLanguage(settings);
+    var matrix = planByGradeOf(next);
+    var grades = Object.keys(matrix).map(Number).sort(function (a, b) { return a - b; });
+    // Make sure selected grades exist in the matrix even with no classes yet.
+    third.grades.forEach(function (g) {
+      if (!matrix[g]) { matrix[g] = planForGrade(next, g); grades.push(g); }
+    });
+    grades.sort(function (a, b) { return a - b; });
+    var diff = [];
+    grades.forEach(function (g) {
+      var row = clone(matrix[g]);
+      var applies = third.enabled && third.grades.indexOf(g) >= 0;
+      var langOld = 0;
+      CONFIG.thirdLanguages.concat(['اللغة الثالثة', third.language]).forEach(function (name) {
+        if (row[name] != null && name !== third.language) { langOld += num(row[name]); }
+      });
+      langOld += num(row[third.language]);
+      var socialOld = num(row['الدراسات الاجتماعية']), englishOld = num(row['اللغة الانجليزية']);
+      var socialNew = applies ? 2 : 3;
+      var langNew = applies ? Math.max(0, Math.floor(num(third.periods[g], 2))) : 0;
+      var englishNew = englishOld + socialOld + langOld - socialNew - langNew;
+      if (englishNew < 0) englishNew = 0;
+      var before = clone(row);
+      CONFIG.thirdLanguages.concat(['اللغة الثالثة']).forEach(function (name) { row[name] = 0; });
+      row[third.language] = langNew;
+      row['الدراسات الاجتماعية'] = socialNew;
+      row['اللغة الانجليزية'] = englishNew;
+      matrix[g] = row;
+      var changes = [];
+      Object.keys(row).forEach(function (name) {
+        if (num(before[name]) !== num(row[name]))
+          changes.push({ subject: name, abbreviation: subjectAbbreviation(name), from: num(before[name]), to: num(row[name]) });
+      });
+      var totalBefore = Object.keys(before).reduce(function (a, s) { return a + num(before[s]); }, 0);
+      var totalAfter = Object.keys(row).reduce(function (a, s) { return a + num(row[s]); }, 0);
+      diff.push({ grade: g, applies: applies, changes: changes, totalBefore: totalBefore, totalAfter: totalAfter });
+    });
+    next.config.thirdLanguage = third;
+    next.config.planByGrade = matrix;
+    next.config.plan = clone(matrix[grades[0]] || CONFIG.defaultPlan);
+    var warnings = [];
+    if (arr(next.timetable && next.timetable.cells).length)
+      warnings.push('يوجد جدول مولّد حالياً؛ لن يُحذف، لكن يُنصح بإعادة توليده بعد تطبيق الخطة حتى يعكس التوزيع الجديد.');
+    if (third.enabled && !third.grades.length)
+      warnings.push('لم تُختر أي صفوف للغة الثالثة؛ لن تُضاف حصصها لأي صف.');
+    return { settings: third, state: next, diff: diff, warnings: warnings };
+  }
+  // Hint (never auto-apply) when imported teachers include a third-language
+  // teacher while the option is still off.
+  function thirdLanguageSuggestion(state) {
+    var third = thirdLanguageOf(state);
+    if (third.enabled) return null;
+    var found = {};
+    teachersOf(state).forEach(function (t) {
+      canonicalSubjects(arr(t.subjects).length ? t.subjects : [t.dept]).forEach(function (name) {
+        if (isThirdLanguageSubject(name, third)) found[name] = (found[name] || 0) + 1;
+      });
+    });
+    var names = Object.keys(found);
+    if (!names.length) return null;
+    var language = names.filter(function (n) { return n !== 'اللغة الثالثة'; })[0] || 'اللغة الفرنسية';
+    return {
+      language: language, teachers: found[names[0]],
+      message: 'يوجد معلم ' + subjectAbbreviation(language) + ' بين المعلمين، لكن خيار اللغة الثالثة غير مفعّل. ' +
+        'فعّله من بطاقة «اللغة الثالثة» في الإعدادات إن كانت المدرسة تدرّسها، حتى تدخل حصصها في الجدول واحتياج المعلمين.'
+    };
   }
   /*
    * migrateStateSubjects(state) -> cloned state with every subject label
@@ -240,52 +466,60 @@
   function migrateStateSubjects(state) {
     var s = clone(state || {});
     if (!s.config || typeof s.config !== 'object') s.config = {};
-    s.config.plan = canonicalPlan(s.config.plan && Object.keys(s.config.plan).length ? s.config.plan : CONFIG.defaultPlan);
+    // Third language defaults OFF for old states: never change a saved
+    // plan silently. Legacy uniform plan migrates to a per-grade matrix.
+    s.config.thirdLanguage = normalizeThirdLanguage(s.config.thirdLanguage);
+    var third = s.config.thirdLanguage;
+    s.config.plan = canonicalPlan(s.config.plan && Object.keys(s.config.plan).length ? s.config.plan : CONFIG.defaultPlan, third);
+    s.config.planByGrade = planByGradeOf(s);
     arr(s.teachers).forEach(function (t) {
       var originals = arr(t.subjectsOriginal).length ? arr(t.subjectsOriginal) : arr(t.subjects);
       if (originals.length) t.subjectsOriginal = originals.slice();
-      t.subjects = canonicalSubjects(t.subjects);
-      if (t.dept) t.dept = canonicalSubject(t.dept);
+      t.subjects = canonicalSubjects(t.subjects).map(function (x) { return resolveSubject(x, third); }).filter(function (x, i, a) { return a.indexOf(x) === i; });
+      if (t.dept) t.dept = resolveSubject(t.dept, third);
       arr(t.formalLessons).forEach(function (f) {
         if (f && f.label && matchSubject(f.label).matched) f.label = canonicalSubject(f.label);
       });
     });
     if (s.timetable) {
-      arr(s.timetable.cells).forEach(function (c) { if (c && c.subject) c.subject = canonicalSubject(c.subject); });
-      arr(s.timetable.unplaced).forEach(function (u) { if (u && u.subject) u.subject = canonicalSubject(u.subject); });
+      arr(s.timetable.cells).forEach(function (c) { if (c && c.subject) c.subject = resolveSubject(c.subject, third); });
+      arr(s.timetable.unplaced).forEach(function (u) { if (u && u.subject) u.subject = resolveSubject(u.subject, third); });
     }
     if (s.vacancy) {
-      if (s.vacancy.subject) s.vacancy.subject = canonicalSubject(s.vacancy.subject);
+      if (s.vacancy.subject) s.vacancy.subject = resolveSubject(s.vacancy.subject, third);
       var rp = s.vacancy.reducedPlan;
       if (rp && typeof rp === 'object') Object.keys(rp).forEach(function (classId) {
         if (rp[classId] && typeof rp[classId] === 'object') {
           var migrated = {};
-          Object.keys(rp[classId]).forEach(function (name) { migrated[canonicalSubject(name)] = rp[classId][name]; });
+          Object.keys(rp[classId]).forEach(function (name) { migrated[resolveSubject(name, third)] = rp[classId][name]; });
           rp[classId] = migrated;
         }
       });
     }
     arr(s.freeConditions).forEach(function (c) {
       if (c && (c.scope === 'dept' || c.scope === 'depts' || c.scope === 'subject'))
-        c.targets = canonicalSubjects(c.targets);
+        c.targets = canonicalSubjects(c.targets).map(function (x) { return resolveSubject(x, third); });
     });
     if (s.absence) arr(s.absence.events).forEach(function (ev) {
       if (!ev) return;
-      if (ev.subject) ev.subject = canonicalSubject(ev.subject);
-      if (ev.swapWith && ev.swapWith.subject) ev.swapWith.subject = canonicalSubject(ev.swapWith.subject);
+      if (ev.subject) ev.subject = resolveSubject(ev.subject, third);
+      if (ev.swapWith && ev.swapWith.subject) ev.swapWith.subject = resolveSubject(ev.swapWith.subject, third);
       arr(ev.chain).forEach(function (step) {
         if (!step) return;
-        if (step.fromSubject) step.fromSubject = canonicalSubject(step.fromSubject);
-        if (step.toSubject) step.toSubject = canonicalSubject(step.toSubject);
+        if (step.fromSubject) step.fromSubject = resolveSubject(step.fromSubject, third);
+        if (step.toSubject) step.toSubject = resolveSubject(step.toSubject, third);
       });
     });
     return s;
   }
   function configOf(state) {
     var c = (state && state.config) || {};
+    var third = thirdLanguageOf(state);
     return {
       maxLoad: c.maxLoad != null ? num(c.maxLoad, CONFIG.defaultMaxLoad) : CONFIG.defaultMaxLoad,
-      plan: canonicalPlan(c.plan && Object.keys(c.plan).length ? c.plan : CONFIG.defaultPlan),
+      plan: canonicalPlan(c.plan && Object.keys(c.plan).length ? c.plan : CONFIG.defaultPlan, third),
+      planByGrade: planByGradeOf(state),
+      thirdLanguage: third,
       periodsPerDay: arr(c.periodsPerDay).length ? c.periodsPerDay : CONFIG.periodsPerDay,
       ranking: c.ranking || CONFIG.defaultRanking,
       targetLoad: c.targetLoad != null && num(c.targetLoad) > 0 ? num(c.targetLoad) : CONFIG.defaultTargetLoad
@@ -311,6 +545,8 @@
         maxLoad: CONFIG.defaultMaxLoad,
         targetLoad: CONFIG.defaultTargetLoad,
         plan: clone(CONFIG.defaultPlan),
+        planByGrade: null, // derived from plan until edited/applied in settings
+        thirdLanguage: clone(CONFIG.defaultThirdLanguage),
         periodsPerDay: CONFIG.periodsPerDay.slice(),
         ranking: CONFIG.defaultRanking
       },
@@ -336,15 +572,16 @@
     return out;
   }
   function planForClass(state, classId) {
-    var plan = clone(configOf(state).plan);
+    var grade = gradeOfClass(classId);
+    var plan = grade != null ? planForGrade(state, grade) : clone(configOf(state).plan);
     var v = (state && state.vacancy) || {};
     var rp = v.reducedPlan;
     if (rp && rp[classId] != null) {
       if (typeof rp[classId] === 'object') {
-        Object.keys(rp[classId]).forEach(function (s) { plan[canonicalSubject(s)] = Math.max(0, num(rp[classId][s])); });
+        Object.keys(rp[classId]).forEach(function (s) { plan[resolveSubject(s, thirdLanguageOf(state))] = Math.max(0, num(rp[classId][s])); });
       } else if (v.subject) {
         // reducedPlan {classId: count} = reduced count of the vacancy subject
-        plan[canonicalSubject(v.subject)] = Math.max(0, num(rp[classId]));
+        plan[resolveSubject(v.subject, thirdLanguageOf(state))] = Math.max(0, num(rp[classId]));
       }
     }
     return plan;
@@ -389,7 +626,9 @@
         var count = Math.max(0, Math.floor(num(plan[subject])));
         if (!count) return;
         var matching = teachers.filter(function (t) {
-          return teacherHasSubject(t, subject) &&
+          return arr(t.subjects).some(function (x) {
+            return resolveSubject(x, thirdLanguageOf(state)) === subject;
+          }) &&
             (!arr(t.classes).length || arr(t.classes).map(String).indexOf(classId) >= 0);
         });
         combos.push({ classId: classId, subject: subject, count: count, matching: matching });
@@ -441,7 +680,7 @@
     // Vacancy (سد الشاغر): allocations absorb unassigned lessons of the
     // vacancy subject first; remainder is extra lessons on the teacher's classes.
     var v = clone((state && state.vacancy) || {});
-    if (v.subject) v.subject = canonicalSubject(v.subject);
+    if (v.subject) v.subject = resolveSubject(v.subject, thirdLanguageOf(state));
     var allocations = v.allocations || {};
     var allocIds = Object.keys(allocations).filter(function (id) { return num(allocations[id]) > 0; });
     if (v.subject && allocIds.length) {
@@ -1602,8 +1841,8 @@
 
   /*
    * staffingNeeds(state, targetLoad?) -> school teacher needs per subject.
-   * Demand = plan periods per class x number of classes (the plan is flat
-   * per class; the temporary reduced vacancy plan is intentionally NOT
+   * Demand = per-grade plan matrix x sections in each grade (the temporary
+   * reduced vacancy plan is intentionally NOT
    * used, since staffing need reflects the full plan). Current teachers
    * are those whose subjects (or dept, when no subjects listed) match the
    * subject after smart adaptation. Capacity sums each matched teacher's
@@ -1615,24 +1854,56 @@
    */
   function staffingNeeds(state, targetLoad) {
     var cfg = configOf(state);
+    var third = cfg.thirdLanguage;
     var target = targetLoad != null && num(targetLoad) > 0 ? num(targetLoad) : cfg.targetLoad;
     var maxLoad = cfg.maxLoad > 0 ? cfg.maxLoad : CONFIG.defaultMaxLoad;
-    var classCount = arr(state && state.classes).length;
+    var classes = arr(state && state.classes).map(String);
+    var classCount = classes.length;
     var teachers = teachersOf(state);
+    var matrix = cfg.planByGrade;
+    var grades = Object.keys(matrix).map(Number).sort(function (a, b) { return a - b; });
+    var sections = sectionsByGrade(state);
     var order = CONFIG.portalSubjects.slice();
-    Object.keys(cfg.plan).forEach(function (name) { if (order.indexOf(name) < 0) order.push(name); });
+    grades.forEach(function (g) {
+      Object.keys(matrix[g]).forEach(function (name) { if (order.indexOf(name) < 0) order.push(name); });
+    });
+    if (third.enabled && order.indexOf(third.language) < 0) order.push(third.language);
     teachers.forEach(function (t) {
       canonicalSubjects(arr(t.subjects).length ? t.subjects : [t.dept]).forEach(function (name) {
+        name = resolveSubject(name, third);
         if (name && order.indexOf(name) < 0) order.push(name);
       });
     });
     function round1(x) { return Math.round(x * 10) / 10; }
     var rows = order.map(function (subject) {
-      var perClass = Math.max(0, num(cfg.plan[subject]));
-      var demand = perClass * classCount;
+      // Demand from the per-grade matrix x sections in each grade.
+      var periodsByGrade = {}, demand = 0, relevantClasses = 0;
+      grades.forEach(function (g) {
+        var per = Math.max(0, num(matrix[g][subject]));
+        periodsByGrade[g] = per;
+        var secs = sections[g] || 0;
+        demand += per * secs;
+        if (per > 0) relevantClasses += secs;
+      });
+      var distinct = [];
+      grades.forEach(function (g) {
+        if ((sections[g] || 0) > 0 && distinct.indexOf(periodsByGrade[g]) < 0) distinct.push(periodsByGrade[g]);
+      });
+      var uniform = distinct.length <= 1;
+      var perClass = uniform ? (distinct[0] || 0) : null;
+      var presentGrades = grades.filter(function (g) { return (sections[g] || 0) > 0; });
+      var positive = presentGrades.filter(function (g) { return periodsByGrade[g] > 0; });
+      var positiveUniform = positive.length > 0 &&
+        positive.every(function (g) { return periodsByGrade[g] === periodsByGrade[positive[0]]; });
+      var periodsLabel = demand === 0 ? '0'
+        : uniform ? String(perClass)
+        : positiveUniform && positive.length < presentGrades.length
+          ? periodsByGrade[positive[0]] + ' لصفوف ' + positive.join('، ')
+          : presentGrades.map(function (g) { return 'صف ' + g + ': ' + periodsByGrade[g]; }).join('، ');
       var matched = teachers.filter(function (t) {
         var subs = canonicalSubjects(t.subjects);
         if (!subs.length && t.dept) subs = [canonicalSubject(t.dept)];
+        subs = subs.map(function (x) { return resolveSubject(x, third); });
         return subs.indexOf(subject) >= 0;
       });
       var current = matched.length;
@@ -1644,9 +1915,15 @@
       var status, recommendation;
       if (demand === 0) {
         status = 'لا طلب في الخطة';
-        recommendation = current > 0
-          ? 'لا حصص لهذه المادة في الخطة الحالية؛ المعلمون الحاليون (' + current + ') قد يخدمون الدعم أو أدواراً خاصة، ولا يُحتسبون فائضاً قابلاً للنقل تلقائياً.'
-          : 'لا حصص لهذه المادة في الخطة الحالية ولا معلمون لها؛ لا احتياج حالياً.';
+        if (isThirdLanguageSubject(subject, third) && !third.enabled) {
+          recommendation = 'خيار اللغة الثالثة غير مفعّل، فلا حصص لها في الخطة. فعّله من بطاقة «اللغة الثالثة» في الإعدادات إن كانت المدرسة تدرّسها.';
+        } else if (isThirdLanguageSubject(subject, third) && third.enabled && subject !== third.language) {
+          recommendation = 'اللغة الثالثة المختارة هي ' + third.language + '؛ هذه اللغة غير مستخدمة في الخطة الحالية.';
+        } else {
+          recommendation = current > 0
+            ? 'لا حصص لهذه المادة في الخطة الحالية؛ المعلمون الحاليون (' + current + ') قد يخدمون الدعم أو أدواراً خاصة، ولا يُحتسبون فائضاً قابلاً للنقل تلقائياً.'
+            : 'لا حصص لهذه المادة في الخطة الحالية ولا معلمون لها؛ لا احتياج حالياً.';
+        }
       } else if (uncovered > 0) {
         status = 'ينقص ' + Math.max(gap, requiredAtMax - current, 1);
         recommendation = 'عاجل: الطلب ' + demand + ' حصة وطاقة المعلمين الحاليين بالحد الأقصى ' + capacity +
@@ -1666,7 +1943,8 @@
       }
       return {
         subject: subject, abbreviation: subjectAbbreviation(subject),
-        periodsPerClass: perClass, classCount: classCount, demand: demand,
+        periodsPerClass: perClass, periodsLabel: periodsLabel, periodsByGrade: periodsByGrade,
+        classCount: relevantClasses, totalClassCount: classCount, demand: demand,
         currentTeachers: current, capacityAtMax: capacity,
         averageLoad: current > 0 ? round1(demand / current) : null,
         requiredAtMax: requiredAtMax, requiredAtTarget: requiredAtTarget,
@@ -1690,18 +1968,21 @@
       uncoveredPeriods: rows.reduce(function (a, r) { return a + r.uncoveredPeriods; }, 0),
       zeroDemandTeachers: rows.reduce(function (a, r) { return a + (r.demand === 0 ? r.currentTeachers : 0); }, 0)
     };
-    return { targetLoad: target, maxLoad: maxLoad, classCount: classCount, rows: rows, totals: totals };
+    return {
+      targetLoad: target, maxLoad: maxLoad, classCount: classCount,
+      thirdLanguage: third, grades: grades, rows: rows, totals: totals
+    };
   }
   function staffingSheet(state, targetLoad) {
     var need = staffingNeeds(state, targetLoad);
     var sheet = [
       ['احتياج المدرسة من المعلمين لكل مادة', 'النصاب المستهدف', need.targetLoad, 'الحد الأقصى للنصاب', need.maxLoad, 'عدد الشعب', need.classCount],
-      ['المادة', 'الاختصار', 'حصص لكل شعبة', 'عدد الشعب', 'إجمالي الطلب الأسبوعي', 'المعلمون الحاليون',
+      ['المادة', 'الاختصار', 'حصص لكل شعبة (حسب الصف)', 'الشعب المعنية', 'إجمالي الطلب الأسبوعي', 'المعلمون الحاليون',
        'الطاقة بالحد الأقصى', 'متوسط نصاب المعلم الحالي', 'المطلوب بالحد الأقصى', 'المطلوب بالنصاب المستهدف',
        'العجز/الفائض (مستهدف)', 'حصص بلا تغطية', 'الحالة', 'التوصية']
     ];
     need.rows.forEach(function (r) {
-      sheet.push([r.subject, r.abbreviation, r.periodsPerClass, r.classCount, r.demand, r.currentTeachers,
+      sheet.push([r.subject, r.abbreviation, r.periodsLabel, r.classCount, r.demand, r.currentTeachers,
         r.capacityAtMax, r.averageLoad == null ? '' : r.averageLoad, r.requiredAtMax, r.requiredAtTarget,
         r.demand === 0 ? '' : (r.gapAtTarget > 0 ? 'ينقص ' + r.gapAtTarget : r.gapAtTarget < 0 ? 'فائض ' + (-r.gapAtTarget) : 'كافٍ'),
         r.uncoveredPeriods, r.status, r.recommendation]);
@@ -1711,6 +1992,39 @@
       t.requiredAtMax, t.requiredAtTarget,
       'عجز ' + t.deficitTeachers + ' / فائض ' + t.surplusTeachers, t.uncoveredPeriods, '',
       'المعلمون الحاليون إجمالي فريد؛ العجز والفائض لا يلغي أحدهما الآخر لأنهما في مواد مختلفة. معلمو المواد بلا طلب في الخطة: ' + t.zeroDemandTeachers + '.']);
+    return sheet;
+  }
+
+  // Weekly plan matrix sheet (subjects x grades) for Excel export.
+  function planSheet(state) {
+    var cfg = configOf(state), third = cfg.thirdLanguage;
+    var matrix = cfg.planByGrade;
+    var grades = Object.keys(matrix).map(Number).sort(function (a, b) { return a - b; });
+    var sections = sectionsByGrade(state);
+    var sheet = [
+      ['خطة المواد الأسبوعية حسب الصف',
+       third.enabled ? 'اللغة الثالثة: ' + third.language + ' (صفوف ' + third.grades.join('، ') + ')' : 'اللغة الثالثة: غير مفعّلة'],
+      ['المادة', 'الاختصار'].concat(grades.map(function (g) {
+        return 'الصف ' + g + (sections[g] ? ' (' + sections[g] + ' شعبة)' : '');
+      })).concat(['إجمالي الطلب الأسبوعي'])
+    ];
+    var order = CONFIG.portalSubjects.slice();
+    grades.forEach(function (g) {
+      Object.keys(matrix[g]).forEach(function (name) { if (order.indexOf(name) < 0) order.push(name); });
+    });
+    order.forEach(function (subject) {
+      var demand = grades.reduce(function (a, g) { return a + num(matrix[g][subject]) * (sections[g] || 0); }, 0);
+      sheet.push([subject, subjectAbbreviation(subject)]
+        .concat(grades.map(function (g) { return num(matrix[g][subject]); }))
+        .concat([demand]));
+    });
+    var validation = planValidation(state);
+    sheet.push(['المجموع لكل شعبة', '']
+      .concat(validation.rows.map(function (r) { return r.total; }))
+      .concat([validation.rows.reduce(function (a, r, i) {
+        return a + r.total * (sections[validation.rows[i].grade] || 0);
+      }, 0)]));
+    sheet.push(['حصص الأسبوع لكل شعبة', validation.slots]);
     return sheet;
   }
 
@@ -1805,17 +2119,18 @@
 
     var loads = teacherLoads(state);
     var vacancy = clone((state && state.vacancy) || {});
-    if (vacancy.subject) vacancy.subject = canonicalSubject(vacancy.subject);
+    if (vacancy.subject) vacancy.subject = resolveSubject(vacancy.subject, thirdLanguageOf(state));
     var loadsSheet = [
       ['مادة الشاغر', vacancy.subject || '', 'إجمالي الشاغر', num(vacancy.total)],
       ['المعلم', 'القسم', 'الحصص الأساسية', 'حصص سد الشاغر', 'الحصص الشكلية (مجموعات)', 'المجموع', 'الحد الأقصى للنصاب']
     ];
     teachersOf(state).forEach(function (t) {
       var l = loads[t.id] || { base: 0, vacancy: 0, formal: 0, total: 0, max: 0 };
-      loadsSheet.push([t.name, canonicalSubject(t.dept || ''), l.base, l.vacancy, l.formal, l.total, l.max]);
+      loadsSheet.push([t.name, resolveSubject(t.dept || '', thirdLanguageOf(state)), l.base, l.vacancy, l.formal, l.total, l.max]);
     });
 
     return {
+      'خطة المواد حسب الصف': planSheet(state),
       'احتياج المعلمين': staffingSheet(state),
       'الجدول صف لكل معلم': teacherRowsSheet,
       'الجدول حسب الشعبة': byClass,
@@ -1866,7 +2181,8 @@
       if (!teacher) return copy;
       CONFIG.DAYS.forEach(function (dayName) { copy[dayName] = columns[teacher.id][dayName]; });
       if ('الصفوف' in copy) copy['الصفوف'] = arr(teacher.classes).join('-');
-      if ('مادة التدريس' in copy) copy['مادة التدريس'] = canonicalSubjects(teacher.subjects).join('، ');
+      if ('مادة التدريس' in copy) copy['مادة التدريس'] = canonicalSubjects(teacher.subjects)
+        .map(function (x) { return resolveSubject(x, thirdLanguageOf(state)); }).join('، ');
       return copy;
     });
   }
@@ -2005,6 +2321,21 @@
     teacherRowsView: teacherRowsView,
     staffingNeeds: staffingNeeds,
     staffingSheet: staffingSheet,
+    planSheet: planSheet,
+    THIRD_LANGUAGES: CONFIG.thirdLanguages,
+    normalizeThirdLanguage: normalizeThirdLanguage,
+    thirdLanguageOf: thirdLanguageOf,
+    resolveSubject: resolveSubject,
+    isThirdLanguageSubject: isThirdLanguageSubject,
+    gradeOfClass: gradeOfClass,
+    gradesPresent: gradesPresent,
+    sectionsByGrade: sectionsByGrade,
+    planByGradeOf: planByGradeOf,
+    planForGrade: planForGrade,
+    planValidation: planValidation,
+    planFixSuggestion: planFixSuggestion,
+    previewThirdLanguage: previewThirdLanguage,
+    thirdLanguageSuggestion: thirdLanguageSuggestion,
     defaultState: defaultState,
     classLabel: classLabel,
     slots: slots,

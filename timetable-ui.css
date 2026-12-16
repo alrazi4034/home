@@ -200,3 +200,8 @@ table.staffing-table tr.staffing-zero td{color:var(--muted);background:#f8fafb}
   table.staffing-table tr.exceptional td,table.staffing-table tr.needs-decision td,
   table.staffing-table tr.total-row td{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
+
+/* ---------- Per-grade plan matrix + third language ---------- */
+td.plan-total-ok{color:var(--ok);background:var(--ok-bg)}
+td.plan-total-bad{color:var(--err);background:var(--err-bg)}
+#thirdGrades label{gap:.45em}
