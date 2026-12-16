@@ -5,7 +5,7 @@
  * (they never mutate it; proposals/edits return new objects for approval).
  *
  * State shape (shared contract):
- * {version:1, updatedAt, config:{maxLoad,plan,periodsPerDay,ranking},
+ * {version:1, updatedAt, config:{maxLoad,targetLoad,plan,periodsPerDay,ranking},
  *  classes:['51',...] (51 = grade 5 / section 1),
  *  teachers:[{id,name,dept,subjects:[],classes:[],maxLoad:null|number,role:'',
  *             vacancyEligible:bool,formalLessons:[{day,period,classId,label}]}],
@@ -70,6 +70,7 @@
       'مدرب الجيوجتسو': 0
     },
     defaultMaxLoad: 25,                       // default weekly max teaching load
+    defaultTargetLoad: 20,                    // fair/target load for staffing needs
     defaultRanking: 'leastCovers'             // 'leastCovers' | 'leastTotal'
   };
   /* ======================= end of CONFIG ======================= */
@@ -286,7 +287,8 @@
       maxLoad: c.maxLoad != null ? num(c.maxLoad, CONFIG.defaultMaxLoad) : CONFIG.defaultMaxLoad,
       plan: canonicalPlan(c.plan && Object.keys(c.plan).length ? c.plan : CONFIG.defaultPlan),
       periodsPerDay: arr(c.periodsPerDay).length ? c.periodsPerDay : CONFIG.periodsPerDay,
-      ranking: c.ranking || CONFIG.defaultRanking
+      ranking: c.ranking || CONFIG.defaultRanking,
+      targetLoad: c.targetLoad != null && num(c.targetLoad) > 0 ? num(c.targetLoad) : CONFIG.defaultTargetLoad
     };
   }
   function effectiveMax(state, teacher) {
@@ -307,6 +309,7 @@
       updatedAt: new Date().toISOString(),
       config: {
         maxLoad: CONFIG.defaultMaxLoad,
+        targetLoad: CONFIG.defaultTargetLoad,
         plan: clone(CONFIG.defaultPlan),
         periodsPerDay: CONFIG.periodsPerDay.slice(),
         ranking: CONFIG.defaultRanking
@@ -1596,6 +1599,121 @@
     });
   }
 
+
+  /*
+   * staffingNeeds(state, targetLoad?) -> school teacher needs per subject.
+   * Demand = plan periods per class x number of classes (the plan is flat
+   * per class; the temporary reduced vacancy plan is intentionally NOT
+   * used, since staffing need reflects the full plan). Current teachers
+   * are those whose subjects (or dept, when no subjects listed) match the
+   * subject after smart adaptation. Capacity sums each matched teacher's
+   * effective max load. Required = ceil(demand / load). Surplus/deficit
+   * is measured against the fair/target load (default 20, editable and
+   * persisted in config.targetLoad); the max-load requirement is shown
+   * alongside. Zero-demand subjects (support/role subjects) are reported
+   * separately and never counted as a deficit or a usable surplus.
+   */
+  function staffingNeeds(state, targetLoad) {
+    var cfg = configOf(state);
+    var target = targetLoad != null && num(targetLoad) > 0 ? num(targetLoad) : cfg.targetLoad;
+    var maxLoad = cfg.maxLoad > 0 ? cfg.maxLoad : CONFIG.defaultMaxLoad;
+    var classCount = arr(state && state.classes).length;
+    var teachers = teachersOf(state);
+    var order = CONFIG.portalSubjects.slice();
+    Object.keys(cfg.plan).forEach(function (name) { if (order.indexOf(name) < 0) order.push(name); });
+    teachers.forEach(function (t) {
+      canonicalSubjects(arr(t.subjects).length ? t.subjects : [t.dept]).forEach(function (name) {
+        if (name && order.indexOf(name) < 0) order.push(name);
+      });
+    });
+    function round1(x) { return Math.round(x * 10) / 10; }
+    var rows = order.map(function (subject) {
+      var perClass = Math.max(0, num(cfg.plan[subject]));
+      var demand = perClass * classCount;
+      var matched = teachers.filter(function (t) {
+        var subs = canonicalSubjects(t.subjects);
+        if (!subs.length && t.dept) subs = [canonicalSubject(t.dept)];
+        return subs.indexOf(subject) >= 0;
+      });
+      var current = matched.length;
+      var capacity = matched.reduce(function (a, t) { return a + Math.max(0, effectiveMax(state, t)); }, 0);
+      var requiredAtTarget = demand > 0 ? Math.ceil(demand / target) : 0;
+      var requiredAtMax = demand > 0 ? Math.ceil(demand / maxLoad) : 0;
+      var gap = requiredAtTarget - current; // >0 deficit, <0 surplus (target basis)
+      var uncovered = Math.max(0, demand - capacity);
+      var status, recommendation;
+      if (demand === 0) {
+        status = 'لا طلب في الخطة';
+        recommendation = current > 0
+          ? 'لا حصص لهذه المادة في الخطة الحالية؛ المعلمون الحاليون (' + current + ') قد يخدمون الدعم أو أدواراً خاصة، ولا يُحتسبون فائضاً قابلاً للنقل تلقائياً.'
+          : 'لا حصص لهذه المادة في الخطة الحالية ولا معلمون لها؛ لا احتياج حالياً.';
+      } else if (uncovered > 0) {
+        status = 'ينقص ' + Math.max(gap, requiredAtMax - current, 1);
+        recommendation = 'عاجل: الطلب ' + demand + ' حصة وطاقة المعلمين الحاليين بالحد الأقصى ' + capacity +
+          ' فقط، فيبقى ' + uncovered + ' حصة بلا تغطية. يلزم تعيين أو إسناد إضافي قبل توليد جدول مكتمل.';
+      } else if (gap > 0) {
+        status = 'ينقص ' + gap;
+        recommendation = 'ينقص ' + gap + ' معلم للوصول إلى النصاب المستهدف (' + target + ' حصة)؛ العدد الحالي يغطي الطلب فقط برفع الأنصبة حتى ' +
+          round1(demand / Math.max(current, 1)) + ' حصة للمعلم في المتوسط (الحد الأقصى ' + maxLoad + ').';
+      } else if (gap < 0) {
+        status = 'فائض ' + (-gap);
+        recommendation = 'العدد الحالي أعلى من الاحتياج عند النصاب المستهدف بمقدار ' + (-gap) +
+          '؛ يمكن تخفيف الأنصبة أو توظيف الفائض في الاحتياط والدعم وسد الشواغر.';
+      } else {
+        status = 'كافٍ';
+        recommendation = 'العدد الحالي مطابق للاحتياج عند النصاب المستهدف (' + target + ' حصة)؛ متوسط النصاب ' +
+          round1(demand / Math.max(current, 1)) + ' حصة للمعلم.';
+      }
+      return {
+        subject: subject, abbreviation: subjectAbbreviation(subject),
+        periodsPerClass: perClass, classCount: classCount, demand: demand,
+        currentTeachers: current, capacityAtMax: capacity,
+        averageLoad: current > 0 ? round1(demand / current) : null,
+        requiredAtMax: requiredAtMax, requiredAtTarget: requiredAtTarget,
+        gapAtTarget: demand > 0 ? gap : 0,
+        deficit: demand > 0 ? Math.max(0, gap) : 0,
+        surplus: demand > 0 ? Math.max(0, -gap) : 0,
+        uncoveredPeriods: uncovered,
+        status: status, recommendation: recommendation
+      };
+    });
+    var totals = {
+      classCount: classCount,
+      demand: rows.reduce(function (a, r) { return a + r.demand; }, 0),
+      currentTeachers: teachers.length,
+      currentMatchedTeachers: rows.reduce(function (a, r) { return a + r.currentTeachers; }, 0),
+      capacityAtMax: rows.reduce(function (a, r) { return a + r.capacityAtMax; }, 0),
+      requiredAtMax: rows.reduce(function (a, r) { return a + r.requiredAtMax; }, 0),
+      requiredAtTarget: rows.reduce(function (a, r) { return a + r.requiredAtTarget; }, 0),
+      deficitTeachers: rows.reduce(function (a, r) { return a + r.deficit; }, 0),
+      surplusTeachers: rows.reduce(function (a, r) { return a + r.surplus; }, 0),
+      uncoveredPeriods: rows.reduce(function (a, r) { return a + r.uncoveredPeriods; }, 0),
+      zeroDemandTeachers: rows.reduce(function (a, r) { return a + (r.demand === 0 ? r.currentTeachers : 0); }, 0)
+    };
+    return { targetLoad: target, maxLoad: maxLoad, classCount: classCount, rows: rows, totals: totals };
+  }
+  function staffingSheet(state, targetLoad) {
+    var need = staffingNeeds(state, targetLoad);
+    var sheet = [
+      ['احتياج المدرسة من المعلمين لكل مادة', 'النصاب المستهدف', need.targetLoad, 'الحد الأقصى للنصاب', need.maxLoad, 'عدد الشعب', need.classCount],
+      ['المادة', 'الاختصار', 'حصص لكل شعبة', 'عدد الشعب', 'إجمالي الطلب الأسبوعي', 'المعلمون الحاليون',
+       'الطاقة بالحد الأقصى', 'متوسط نصاب المعلم الحالي', 'المطلوب بالحد الأقصى', 'المطلوب بالنصاب المستهدف',
+       'العجز/الفائض (مستهدف)', 'حصص بلا تغطية', 'الحالة', 'التوصية']
+    ];
+    need.rows.forEach(function (r) {
+      sheet.push([r.subject, r.abbreviation, r.periodsPerClass, r.classCount, r.demand, r.currentTeachers,
+        r.capacityAtMax, r.averageLoad == null ? '' : r.averageLoad, r.requiredAtMax, r.requiredAtTarget,
+        r.demand === 0 ? '' : (r.gapAtTarget > 0 ? 'ينقص ' + r.gapAtTarget : r.gapAtTarget < 0 ? 'فائض ' + (-r.gapAtTarget) : 'كافٍ'),
+        r.uncoveredPeriods, r.status, r.recommendation]);
+    });
+    var t = need.totals;
+    sheet.push(['الإجمالي', '', '', t.classCount, t.demand, t.currentTeachers, t.capacityAtMax, '',
+      t.requiredAtMax, t.requiredAtTarget,
+      'عجز ' + t.deficitTeachers + ' / فائض ' + t.surplusTeachers, t.uncoveredPeriods, '',
+      'المعلمون الحاليون إجمالي فريد؛ العجز والفائض لا يلغي أحدهما الآخر لأنهما في مواد مختلفة. معلمو المواد بلا طلب في الخطة: ' + t.zeroDemandTeachers + '.']);
+    return sheet;
+  }
+
   // ---------- Excel sheets (AOA, editable) ----------
   function eventLogRows(state, range) {
     range = range || {};
@@ -1698,6 +1816,7 @@
     });
 
     return {
+      'احتياج المعلمين': staffingSheet(state),
       'الجدول صف لكل معلم': teacherRowsSheet,
       'الجدول حسب الشعبة': byClass,
       'الجدول حسب المعلم': byTeacher,
@@ -1884,6 +2003,8 @@
     subjectAbbreviation: subjectAbbreviation,
     migrateStateSubjects: migrateStateSubjects,
     teacherRowsView: teacherRowsView,
+    staffingNeeds: staffingNeeds,
+    staffingSheet: staffingSheet,
     defaultState: defaultState,
     classLabel: classLabel,
     slots: slots,
