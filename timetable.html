@@ -42,12 +42,37 @@
       <div class="form-grid" id="cfgPeriods"></div>
       <p id="cfgSlotsTotal" class="muted"></p>
     </div>
+    <div class="card" id="thirdLanguageCard">
+      <h2>🌐 اللغة الثالثة (اختياري)</h2>
+      <p class="muted">للمدارس التي تدرّس لغة ثالثة (فرنسية أو صينية أو إسبانية أو يابانية) بحسب الخطة الرسمية:
+      في الصفوف المختارة تصبح الاجتماعية حصتين والإنجليزية 5 حصص وتُضاف اللغة الثالثة حصتين،
+      ويبقى مجموع كل صف 36 حصة. الصفوف غير المختارة تبقى كما هي (اجتماعية 3 وإنجليزية 6).
+      عند التطبيق تدخل اللغة الثالثة تلقائياً في جدول احتياج المعلمين وفي سد الشواغر والاحتياط كمادة عادية.
+      لن يتغيّر شيء قبل أن ترى المعاينة وتؤكدها، ولن تُحذف بيانات المعلمين أو الجدول الحالي.</p>
+      <div id="thirdSuggestion"></div>
+      <div class="form-grid">
+        <div class="field"><label for="thirdEnabled">تفعيل اللغة الثالثة</label>
+          <label class="checks"><input type="checkbox" id="thirdEnabled"> مفعّلة في هذه المدرسة</label></div>
+        <div class="field"><label for="thirdLanguageSelect">اللغة</label>
+          <select id="thirdLanguageSelect"></select></div>
+        <div class="field" id="thirdCustomWrap" hidden><label for="thirdCustomName">اسم لغة أخرى</label>
+          <input type="text" id="thirdCustomName" placeholder="مثال: اللغة الألمانية"></div>
+      </div>
+      <h3>الصفوف التي تُدرَّس فيها وحصصها الأسبوعية</h3>
+      <div id="thirdGrades" class="checks"></div>
+      <div class="btn-row">
+        <button type="button" class="btn primary" id="applyThirdBtn" title="معاينة أثر الخطة الرسمية قبل تطبيقها">✅ تطبيق الخطة الرسمية (معاينة أولاً)</button>
+        <span class="muted" id="thirdStatus"></span>
+      </div>
+    </div>
     <div class="card">
-      <h2>📚 خطة المواد الأسبوعية لكل شعبة</h2>
+      <h2>📚 خطة المواد الأسبوعية حسب الصف</h2>
+      <p class="muted">كل عمود هو خطة صف كامل لكل شعبة فيه. المجموع أسفل كل عمود يجب أن يساوي حصص الأسبوع
+      (36 افتراضياً): أخضر يعني سليماً، وأحمر يعني يحتاج تصحيحاً قبل التوليد. يمكنك تعديل أي رقم يدوياً بعد تطبيق الخطة الرسمية.</p>
       <div id="planTable"></div>
       <div class="btn-row">
         <input type="text" id="newSubjectName" placeholder="اسم مادة جديدة" aria-label="اسم مادة جديدة">
-        <input type="number" id="newSubjectCount" value="1" min="0" max="36" style="width:80px" aria-label="عدد الحصص">
+        <input type="number" id="newSubjectCount" value="1" min="0" max="36" style="width:80px" aria-label="عدد الحصص لكل صف" title="حصص لكل صف">
         <button type="button" class="btn" id="addSubjectBtn" title="إضافة مادة إلى الخطة">➕ إضافة مادة</button>
         <span class="spacer"></span>
         <button type="button" class="btn" id="resetPlanBtn" title="استعادة التوزيع الوزاري الافتراضي">↩️ استعادة الافتراضي الوزاري</button>
@@ -86,7 +111,7 @@
   <section class="tab-panel" id="panel-staffing">
     <div class="card">
       <h2>🧑‍🏫 احتياج المدرسة من المعلمين</h2>
-      <p class="muted">يُحسب الاحتياج لكل مادة من خطة الحصص الأسبوعية × عدد الشعب، ويقارَن بالمعلمين الحاليين
+      <p class="muted">يُحسب الاحتياج لكل مادة من خطة كل صف × شعب ذلك الصف (فاللغة الثالثة مثلاً تُحسب فقط لشعب الصفوف المختارة)، ويقارَن بالمعلمين الحاليين
       المسندة إليهم المادة. «المطلوب» = الطلب ÷ النصاب مقرباً لأعلى. العجز والفائض محسوبان عند النصاب
       المستهدف العادل، ويظهر بجانبهما الاحتياج عند الحد الأقصى للنصاب من الإعدادات. المواد بلا حصص في الخطة
       (مثل التربية الخاصة والجيوجتسو) تظهر منفصلة لأن معلميها قد يخدمون الدعم والأدوار الخاصة.</p>
@@ -133,7 +158,7 @@
       <h2>🧩 الشواغر (سد الشاغر)</h2>
       <p class="muted">عند وجود شاغر في مادة، وزّع حصصه على معلمين مؤهلين (مثال: شاغر 10 حصص يوزَّع 4+4+2).
       إن لم تكفِ التوزيعات، يقترح النظام خطة مخفّضة لبعض الشعب تُعرض للمعاينة ولا تُعتمد إلا بموافقتك،
-      دون تغيير الخطة الافتراضية نفسها.</p>
+      دون تغيير الخطة الافتراضية نفسها. اللغة الثالثة المفعّلة تظهر هنا كمادة عادية يمكن سد شاغرها.</p>
       <div class="form-grid">
         <div class="field"><label for="vacSubject">مادة الشاغر</label><select id="vacSubject"></select></div>
         <div class="field"><label for="vacTotal">إجمالي حصص الشاغر</label>
@@ -283,6 +308,124 @@
   }
 
   /* ---------- الإعدادات ---------- */
+  // Staged third-language choices: nothing is applied until the preview
+  // («تطبيق الخطة الرسمية») is confirmed. Initialized from saved settings.
+  var thirdDraft = null;
+  function currentThirdDraft() {
+    if (!thirdDraft) thirdDraft = App.clone(App.thirdLanguage(S()));
+    return thirdDraft;
+  }
+  function thirdDraftDiffers() {
+    var saved = App.thirdLanguage(S()), d = currentThirdDraft();
+    return JSON.stringify(saved) !== JSON.stringify(d);
+  }
+  function renderThirdCard() {
+    var d = currentThirdDraft();
+    var pm = App.planMatrix(S());
+    $('#thirdSuggestion').innerHTML = pm.suggestion
+      ? '<div class="alert warn">💡 ' + esc(pm.suggestion.message) +
+        ' <button type="button" class="btn small" id="thirdSuggestBtn">تجهيز التفعيل</button></div>'
+      : '';
+    var suggestBtn = $('#thirdSuggestBtn');
+    if (suggestBtn) suggestBtn.addEventListener('click', function () {
+      thirdDraft = App.clone(App.DEFAULT_THIRD_LANGUAGE);
+      thirdDraft.enabled = true;
+      thirdDraft.language = pm.suggestion.language;
+      renderThirdCard();
+      App.toast('جُهّزت الإعدادات المقترحة. راجع الصفوف ثم اضغط «تطبيق الخطة الرسمية».');
+    });
+    $('#thirdEnabled').checked = !!d.enabled;
+    var isCustom = App.THIRD_LANGUAGES.indexOf(d.language) < 0;
+    $('#thirdLanguageSelect').innerHTML = App.THIRD_LANGUAGES.map(function (name) {
+      return '<option value="' + esc(name) + '"' + (name === d.language ? ' selected' : '') + '>' + esc(name) + '</option>';
+    }).join('') + '<option value="__custom"' + (isCustom ? ' selected' : '') + '>لغة أخرى…</option>';
+    $('#thirdCustomWrap').hidden = !isCustom;
+    if (isCustom) $('#thirdCustomName').value = d.language;
+    $('#thirdGrades').innerHTML = [5, 6, 7, 8].map(function (g) {
+      var checked = d.grades.indexOf(g) >= 0;
+      return '<label>الصف ' + g + ' <input type="checkbox" data-third-grade="' + g + '"' +
+        (checked ? ' checked' : '') + '> ' +
+        '<input type="number" min="0" max="10" style="width:64px" data-third-periods="' + g +
+        '" value="' + App.num(d.periods[g], 2) + '" title="حصص اللغة الثالثة أسبوعياً للصف ' + g + '"> حصة</label>';
+    }).join('');
+    $('#thirdStatus').textContent = thirdDraftDiffers()
+      ? 'توجد تغييرات لم تُطبق بعد — اضغط «تطبيق الخطة الرسمية» لمعاينتها.'
+      : (d.enabled
+          ? 'مطبّقة حالياً: ' + d.language + ' لصفوف ' + d.grades.join('، ') + '.'
+          : 'غير مفعّلة حالياً. فعّلها واختر الصفوف ثم طبّق الخطة الرسمية.');
+    // Always available: re-applying restores the official distribution
+    // after manual matrix edits; the preview shows exactly what changes.
+    $('#applyThirdBtn').disabled = false;
+  }
+  function readThirdDraftFromUI() {
+    var d = currentThirdDraft();
+    d.enabled = $('#thirdEnabled').checked;
+    var sel = $('#thirdLanguageSelect').value;
+    d.language = sel === '__custom'
+      ? ($('#thirdCustomName').value.trim() || 'اللغة الثالثة') : sel;
+    d.grades = App.$all('[data-third-grade]:checked').map(function (c) { return Number(c.dataset.thirdGrade); });
+    App.$all('[data-third-periods]').forEach(function (inp) {
+      d.periods[inp.dataset.thirdPeriods] = Math.max(0, App.num(inp.value, 2));
+    });
+    return d;
+  }
+  ['thirdEnabled', 'thirdLanguageSelect', 'thirdCustomName'].forEach(function (id) {
+    $('#' + id).addEventListener('change', function () { readThirdDraftFromUI(); renderThirdCard(); });
+  });
+  $('#thirdGrades').addEventListener('change', function () { readThirdDraftFromUI(); renderThirdCard(); });
+  $('#applyThirdBtn').addEventListener('click', function () {
+    var settings = App.clone(readThirdDraftFromUI());
+    if (settings.enabled && !settings.grades.length) {
+      App.toast('اختر صفاً واحداً على الأقل تُدرَّس فيه اللغة الثالثة.', 'warn');
+      return;
+    }
+    var preview = App.previewThirdLanguage(S(), settings);
+    if (!preview) { App.toast('تعذّرت معاينة الخطة؛ وحدة الجدول الأساسية غير محمّلة.', 'err'); return; }
+    var anyChange = preview.diff.some(function (r) { return r.changes.length; });
+    var body = '<p>' + (settings.enabled
+        ? 'ستُطبق الخطة الرسمية للغة الثالثة (<b>' + esc(settings.language) + '</b>) كما يلي. ' +
+          'الصفوف غير المختارة تبقى اجتماعية 3 وإنجليزية 6 دون لغة ثالثة.'
+        : 'سيُلغى تفعيل اللغة الثالثة وتعود كل الصفوف إلى اجتماعية 3 وإنجليزية 6 دون لغة ثالثة.') +
+      ' لن تُحذف بيانات المعلمين أو الشعب أو الجدول الحالي، ويمكنك تعديل الأرقام يدوياً بعدها.</p>' +
+      (anyChange
+        ? '<div class="table-wrap"><table><thead><tr><th>الصف</th><th class="start">التغييرات</th><th>المجموع</th></tr></thead><tbody>' +
+          preview.diff.map(function (r) {
+            return '<tr><td>الصف ' + r.grade + (r.applies ? ' 🌐' : '') + '</td><td class="start">' +
+              (r.changes.length
+                ? r.changes.map(function (c) {
+                    return '<span title="' + esc(c.subject) + '">' + esc(c.abbreviation) + '</span> ' + c.from + ' ← ' + c.to;
+                  }).join('، ')
+                : 'دون تغيير') +
+              '</td><td>' + r.totalBefore + ' ← <b>' + r.totalAfter + '</b></td></tr>';
+          }).join('') + '</tbody></table></div>'
+        : '<div class="alert info">الخطة الحالية مطابقة أصلاً لهذا التوزيع؛ لا تغييرات في الأرقام.</div>') +
+      preview.warnings.map(function (w) { return '<div class="alert warn">⚠️ ' + esc(w) + '</div>'; }).join('') +
+      '<p class="muted">بعد التطبيق: راجع تبويب «احتياج المعلمين» لترى أثرها، وأعد توليد الجدول. ' +
+      'الحفظ في <code>timetable.json</code> يبقى بزر «حفظ في الملف» كالمعتاد.</p>';
+    App.modal({
+      title: '🌐 معاينة الخطة الرسمية للغة الثالثة', bodyHTML: body, wide: true,
+      actions: [
+        { label: 'تطبيق الخطة', kind: 'primary', value: true },
+        { label: 'إلغاء دون تغيير', value: false }
+      ]
+    }).then(function (ok) {
+      if (!ok) return;
+      App.update(function (s) {
+        var applied = App.previewThirdLanguage(s, settings);
+        if (applied) {
+          s.config.thirdLanguage = applied.state.config.thirdLanguage;
+          s.config.planByGrade = applied.state.config.planByGrade;
+          s.config.plan = applied.state.config.plan;
+        }
+      }, 'settings');
+      thirdDraft = App.clone(App.thirdLanguage(S()));
+      App.toast(settings.enabled
+        ? '✅ طُبقت خطة اللغة الثالثة (' + settings.language + ' لصفوف ' + settings.grades.join('، ') +
+          '). راجع احتياج المعلمين وأعد توليد الجدول.'
+        : 'أُلغي تفعيل اللغة الثالثة وعادت الخطة دونها. أعد توليد الجدول.');
+    });
+  });
+
   function renderSettings() {
     var s = S();
     $('#cfgMaxLoad').value = s.config.maxLoad;
@@ -293,22 +436,56 @@
         '<input type="number" min="0" max="12" data-period-day="' + d.index + '" value="' + periods[d.index] + '"></div>';
     }).join('');
     var slotsTotal = periods.reduce(function (a, b) { return a + b; }, 0);
-    var planTotal = App.planEntries(s).reduce(function (a, e) { return a + e.count; }, 0);
     $('#cfgSlotsTotal').textContent = 'مجموع حصص الأسبوع لكل شعبة: ' + slotsTotal + ' حصة.';
+    renderThirdCard();
+    var pm = App.planMatrix(s);
     $('#planTable').innerHTML = '<div class="table-wrap"><table><thead><tr>' +
-      '<th class="start">المادة</th><th>حصص أسبوعياً لكل شعبة</th><th>إجراء</th></tr></thead><tbody>' +
-      App.planEntries(s).map(function (e, i) {
-        return '<tr><td class="start"><input type="text" data-plan-name="' + i + '" value="' + esc(e.subject) + '"></td>' +
-          '<td><input type="number" min="0" max="36" data-plan-count="' + i + '" value="' + e.count + '"></td>' +
+      '<th class="start">المادة</th>' +
+      pm.grades.map(function (g) { return '<th>الصف ' + g + '</th>'; }).join('') +
+      '<th>إجراء</th></tr></thead><tbody>' +
+      pm.rows.map(function (row, i) {
+        return '<tr><td class="start"><input type="text" data-plan-name="' + i + '" value="' + esc(row.subject) + '"></td>' +
+          pm.grades.map(function (g) {
+            return '<td><input type="number" min="0" max="36" style="width:64px" data-plan-count="' + i +
+              '" data-plan-grade="' + g + '" value="' + row.counts[g] + '" aria-label="' +
+              esc(row.subject) + ' للصف ' + g + '"></td>';
+          }).join('') +
           '<td><button type="button" class="btn small danger" data-plan-del="' + i + '" title="حذف المادة من الخطة">🗑️</button></td></tr>';
       }).join('') +
-      '<tr class="total-row"><td class="start">المجموع</td><td>' + planTotal + '</td><td></td></tr>' +
+      '<tr class="total-row"><td class="start">المجموع لكل شعبة</td>' +
+      pm.validation.rows.map(function (r) {
+        return '<td class="' + (r.ok ? 'plan-total-ok' : 'plan-total-bad') + '">' + r.total +
+          (r.ok ? ' ✅' : ' ⚠️') + '</td>';
+      }).join('') + '<td></td></tr>' +
       '</tbody></table></div>';
-    $('#planWarning').innerHTML = planTotal !== slotsTotal
-      ? '<div class="alert warn">مجموع الخطة (' + planTotal + ') لا يساوي حصص الأسبوع (' + slotsTotal +
-        '). سيبقى فرق بلا توزيع أو حصص فارغة عند التوليد ما لم يُعدَّل أحدهما.</div>'
-      : '<div class="alert ok">مجموع الخطة يساوي حصص الأسبوع (' + slotsTotal + ').</div>';
+    var bad = pm.validation.rows.filter(function (r) { return !r.ok; });
+    $('#planWarning').innerHTML = bad.length
+      ? bad.map(function (r) {
+          var fix = App.planFixSuggestion(s, r.grade);
+          return '<div class="alert err">⚠️ مجموع خطة الصف ' + r.grade + ' هو ' + r.total +
+            ' ولا يساوي حصص الأسبوع (' + slotsTotal + '). ' +
+            (r.diff > 0 ? 'توجد ' + r.diff + ' حصة زائدة ستظهر بلا توزيع.' : 'توجد ' + (-r.diff) + ' حصة فارغة في جدول هذا الصف.') +
+            (fix ? ' إصلاح مقترح بضغطة واحدة: <span title="' + esc(fix.subject) + '">' +
+              esc(App.subjectAbbreviation(fix.subject)) + '</span> ' + fix.from + ' ← ' + fix.to +
+              ' <button type="button" class="btn small" data-plan-fix="' + r.grade + '">تطبيق الإصلاح</button>' : '') +
+            '</div>';
+        }).join('')
+      : '<div class="alert ok">✅ مجموع خطة كل صف يساوي حصص الأسبوع (' + slotsTotal + ').</div>';
   }
+  $('#planWarning').addEventListener('click', function (e) {
+    var btn = e.target.closest('[data-plan-fix]'); if (!btn) return;
+    var grade = Number(btn.dataset.planFix);
+    var fix = App.planFixSuggestion(S(), grade);
+    if (!fix) return;
+    App.update(function (s) {
+      var pm = App.planMatrix(s);
+      pm.rows.forEach(function (row) {
+        if (row.subject === fix.subject) row.counts[grade] = fix.to;
+      });
+      App.writePlanMatrix(s, pm.rows, pm.grades);
+    }, 'settings');
+    App.toast('طُبق الإصلاح المقترح للصف ' + grade + '.');
+  });
   $('#cfgMaxLoad').addEventListener('change', function () {
     var v = Math.max(1, App.num(this.value, 25));
     App.update(function (s) { s.config.maxLoad = v; }, 'settings');
@@ -325,41 +502,47 @@
     App.update(function (s) { App.writePeriods(s, periods); }, 'settings');
   });
   $('#planTable').addEventListener('change', function (e) {
-    var entries = App.planEntries(S());
+    var pm = App.planMatrix(S());
     if (e.target.dataset.planName != null) {
       var i = Number(e.target.dataset.planName), name = e.target.value.trim();
       if (!name) { renderSettings(); return; }
-      entries[i].subject = name;
+      pm.rows[i].subject = name;
     } else if (e.target.dataset.planCount != null) {
-      entries[Number(e.target.dataset.planCount)].count = Math.max(0, App.num(e.target.value));
+      var row = pm.rows[Number(e.target.dataset.planCount)];
+      row.counts[e.target.dataset.planGrade] = Math.max(0, App.num(e.target.value));
     } else return;
-    App.update(function (s) { App.writePlan(s, entries); }, 'settings');
+    App.update(function (s) { App.writePlanMatrix(s, pm.rows, pm.grades); }, 'settings');
   });
   $('#planTable').addEventListener('click', function (e) {
     var btn = e.target.closest('[data-plan-del]'); if (!btn) return;
-    var entries = App.planEntries(S());
-    entries.splice(Number(btn.dataset.planDel), 1);
-    App.update(function (s) { App.writePlan(s, entries); }, 'settings');
+    var pm = App.planMatrix(S());
+    pm.rows.splice(Number(btn.dataset.planDel), 1);
+    App.update(function (s) { App.writePlanMatrix(s, pm.rows, pm.grades); }, 'settings');
   });
   $('#addSubjectBtn').addEventListener('click', function () {
     var name = $('#newSubjectName').value.trim();
     if (!name) { App.toast('أدخل اسم المادة أولاً.', 'warn'); return; }
-    var entries = App.planEntries(S());
-    if (entries.some(function (e) { return e.subject === name; })) { App.toast('المادة موجودة في الخطة أصلاً.', 'warn'); return; }
-    entries.push({ subject: name, count: Math.max(0, App.num($('#newSubjectCount').value, 1)) });
+    var pm = App.planMatrix(S());
+    if (pm.rows.some(function (r) { return r.subject === name; })) { App.toast('المادة موجودة في الخطة أصلاً.', 'warn'); return; }
+    var counts = {};
+    pm.grades.forEach(function (g) { counts[g] = Math.max(0, App.num($('#newSubjectCount').value, 1)); });
+    pm.rows.push({ subject: name, counts: counts });
     $('#newSubjectName').value = '';
-    App.update(function (s) { App.writePlan(s, entries); }, 'settings');
+    App.update(function (s) { App.writePlanMatrix(s, pm.rows, pm.grades); }, 'settings');
   });
   $('#resetPlanBtn').addEventListener('click', function () {
     App.confirm('استعادة الخطة الافتراضية',
-      '<p>ستُستبدل خطة المواد الحالية بالتوزيع الوزاري الافتراضي (36 حصة). إعدادات المعلمين والشعب لا تتأثر.</p>',
+      '<p>ستُستبدل خطة المواد الحالية بالتوزيع الوزاري الافتراضي دون لغة ثالثة (36 حصة لكل صف)، ' +
+      'وسيُلغى تفعيل اللغة الثالثة. إعدادات المعلمين والشعب والجدول الحالي لا تُحذف، لكن يُنصح بإعادة توليد الجدول بعدها.</p>',
       'استعادة').then(function (ok) {
         if (!ok) return;
         App.update(function (s) {
+          s.config.thirdLanguage = App.clone(App.DEFAULT_THIRD_LANGUAGE);
           App.writePlan(s, Object.keys(App.DEFAULT_PLAN).map(function (k) {
             return { subject: k, count: App.DEFAULT_PLAN[k] };
           }));
         }, 'settings');
+        thirdDraft = null;
       });
   });
 
@@ -711,7 +894,8 @@
     if (!v.subject) { App.toast('اختر مادة الشاغر أولاً.', 'warn'); return; }
     var allocSum = Object.keys(v.allocations || {}).reduce(function (a, k) { return a + App.num(v.allocations[k]); }, 0);
     var shortfall = Math.max(0, App.num(v.total) - allocSum);
-    var planCount = (App.planEntries(s).filter(function (e) { return e.subject === v.subject; })[0] || {}).count || 0;
+    function classPlanCount(c) { return App.num(App.planForClass(s, c)[v.subject]); }
+    var planCount = s.classes.reduce(function (a, c) { return Math.max(a, classPlanCount(c)); }, 0);
     if (!shortfall) {
       App.toast('التوزيع الحالي يغطي الشاغر كاملاً؛ لا حاجة لخطة مخفّضة.', 'warn');
       return;
@@ -723,7 +907,7 @@
     while (remaining > 0 && guard++ < 500) {
       for (var i = 0; i < s.classes.length && remaining > 0; i++) {
         var c = s.classes[i];
-        var cur = reduced[c] != null ? reduced[c] : planCount;
+        var cur = reduced[c] != null ? reduced[c] : classPlanCount(c);
         if (cur > 0) { reduced[c] = cur - 1; remaining--; }
       }
     }
@@ -733,7 +917,7 @@
       '(الخطة الافتراضية نفسها لا تتغيّر، ويمكن إلغاء التخفيض لاحقاً):</p>' +
       '<div class="table-wrap"><table><thead><tr><th>الشعبة</th><th>الحالي</th><th>المقترح</th></tr></thead><tbody>' +
       Object.keys(reduced).map(function (c) {
-        return '<tr><td>' + esc(App.classLabel(c)) + '</td><td>' + planCount + '</td><td><b>' + reduced[c] + '</b></td></tr>';
+        return '<tr><td>' + esc(App.classLabel(c)) + '</td><td>' + classPlanCount(c) + '</td><td><b>' + reduced[c] + '</b></td></tr>';
       }).join('') + '</tbody></table></div>' +
       (uncovered ? '<div class="alert err">يبقى ' + uncovered + ' حصة بلا تغطية حتى بعد التخفيض الأقصى.</div>' : '') +
       '<p class="muted">لن يُعتمد شيء إلا بضغط زر الاعتماد، وستحتاج إعادة توليد الجدول بعدها.</p>';
@@ -784,6 +968,29 @@
       : (App.cells().length ? '<div class="alert ok">لا حصص متبقية بلا توزيع.</div>' : '');
   }
   $('#generateBtn').addEventListener('click', function () {
+    var pm = App.planMatrix(S());
+    var bad = pm.validation.rows.filter(function (r) { return !r.ok; });
+    if (bad.length) {
+      App.modal({
+        title: '⚠️ مجموع خطة بعض الصفوف لا يساوي حصص الأسبوع',
+        bodyHTML: '<p>قبل التوليد انتبه:</p><ul>' + bad.map(function (r) {
+          var fix = App.planFixSuggestion(S(), r.grade);
+          return '<li>الصف ' + r.grade + ': المجموع ' + r.total + ' بدل ' + r.slots + ' (' +
+            (r.diff > 0 ? r.diff + ' حصة زائدة ستظهر بلا توزيع' : (-r.diff) + ' حصة فارغة') + ')' +
+            (fix ? ' — إصلاح مقترح في الإعدادات: ' + esc(App.subjectAbbreviation(fix.subject)) +
+              ' ' + fix.from + ' ← ' + fix.to : '') + '</li>';
+        }).join('') + '</ul><p class="muted">الأفضل إلغاء التوليد وتصحيح الخطة من تبويب الإعدادات ' +
+          '(زر «تطبيق الإصلاح» بجانب كل تحذير)، أو توليد رغم ذلك إن كان الفرق مقصوداً كخطة مخفّضة.</p>',
+        actions: [
+          { label: 'إلغاء وتصحيح الخطة', kind: 'primary', value: false },
+          { label: 'توليد رغم ذلك', value: true }
+        ]
+      }).then(function (ok) { if (ok) doGenerate(); });
+      return;
+    }
+    doGenerate();
+  });
+  function doGenerate() {
     var seed = App.num($('#genSeed').value, 42);
     var r = App.coreCall('generate', [S(), { seed: seed }]);
     if (r.missing) { App.toast('وحدة الجدول الأساسية (timetable-core.js) غير محمّلة.', 'err'); return; }
@@ -798,7 +1005,7 @@
     App.toast(res.complete
       ? '✅ وُلّد جدول مكتمل: ' + App.cells().length + ' حصة دون متبقٍّ. راجعه ثم احفظ في الملف.'
       : '⚠️ وُلّد جدول غير مكتمل؛ راجع الحصص بلا توزيع وأسبابها. لم يُوسم كمكتمل.', res.complete ? '' : 'warn');
-  });
+  }
   $('#validateBtn').addEventListener('click', function () {
     var cells = App.cells();
     var formal = App.coreCall('formalCells', [S()]);
@@ -1045,7 +1252,8 @@
   $('#exportPrintA3').addEventListener('click', function () { App.printPage('A3', $('#panel-view')); });
 
   /* ---------- render all ---------- */
-  function renderAll() {
+  function renderAll(state, label) {
+    if (['load-file', 'upload-json', 'dummy', 'replace'].indexOf(label) >= 0) thirdDraft = null;
     renderSettings(); renderClasses(); renderTeachers(); renderStaffing(); renderFree();
     renderVacancy(); renderGenerate(); renderView(); renderEdit(); renderExport();
   }

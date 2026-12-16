@@ -36,12 +36,19 @@
   // available/editable in settings without affecting the 36-lesson plan.
   var PORTAL_SUBJECTS = [
     'التربية الاسلامية', 'اللغة العربية', 'اللغة الانجليزية', 'اللغة الفرنسية',
+    'اللغة الصينية', 'اللغة الاسبانية', 'اللغة اليابانية',
     'الرياضيات', 'العلوم', 'الدراسات الاجتماعية', 'الذكاء الاصطناعي والتكنولوجيا',
     'التربية الرياضية', 'الفنون السمعية', 'الدراما', 'معلم التربية الخاصة', 'مدرب الجيوجتسو'
   ];
+  var THIRD_LANGUAGES = ['اللغة الفرنسية', 'اللغة الصينية', 'اللغة الاسبانية', 'اللغة اليابانية'];
+  var DEFAULT_THIRD_LANGUAGE = {
+    enabled: false, language: 'اللغة الفرنسية', grades: [6, 7, 8],
+    periods: { '5': 2, '6': 2, '7': 2, '8': 2 }
+  };
   var DEFAULT_PLAN = {
     'التربية الاسلامية': 3, 'اللغة العربية': 5, 'الدراسات الاجتماعية': 3,
-    'اللغة الانجليزية': 6, 'اللغة الفرنسية': 0, 'الرياضيات': 7, 'العلوم': 6,
+    'اللغة الانجليزية': 6, 'اللغة الفرنسية': 0, 'اللغة الصينية': 0,
+    'اللغة الاسبانية': 0, 'اللغة اليابانية': 0, 'الرياضيات': 7, 'العلوم': 6,
     'الذكاء الاصطناعي والتكنولوجيا': 2, 'التربية الرياضية': 2,
     'الفنون السمعية': 2, 'الدراما': 0, 'معلم التربية الخاصة': 0, 'مدرب الجيوجتسو': 0
   };
@@ -230,35 +237,105 @@
     });
     return out;
   }
-  function planEntries(state) {
-    var plan = state && state.config ? state.config.plan : null;
-    var raw = [];
-    if (Array.isArray(plan)) raw = plan.map(function (p) {
-      return isObj(p) ? { subject: p.subject || p.name || '', count: num(p.count != null ? p.count : p.lessons) }
-                      : { subject: String(p), count: 0 };
-    }).filter(function (p) { return p.subject; });
-    else if (isObj(plan) && Object.keys(plan).length)
-      raw = Object.keys(plan).map(function (k) { return { subject: k, count: num(plan[k]) }; });
-    else raw = Object.keys(DEFAULT_PLAN).map(function (k) { return { subject: k, count: DEFAULT_PLAN[k] }; });
-    // Adapt old/variant names to portal naming, merge duplicates, and keep
-    // every portal subject visible in settings (0 when unallocated).
-    var bySubject = {}, order = [];
-    PORTAL_SUBJECTS.forEach(function (name) { bySubject[name] = 0; order.push(name); });
-    raw.forEach(function (e) {
-      var c = canonicalSubject(e.subject);
-      if (!c) return;
-      if (bySubject[c] == null) { bySubject[c] = 0; order.push(c); }
-      bySubject[c] += Math.max(0, num(e.count));
+  function thirdLanguage(state) {
+    var r = coreCall('thirdLanguageOf', [state]);
+    if (!r.missing && !r.error && r.value) return r.value;
+    var t = state && state.config ? state.config.thirdLanguage : null;
+    return Object.assign(clone(DEFAULT_THIRD_LANGUAGE), isObj(t) ? t : {});
+  }
+  function gradesPresent(state) {
+    var r = coreCall('gradesPresent', [state]);
+    if (!r.missing && !r.error && Array.isArray(r.value) && r.value.length) return r.value;
+    var seen = {}, out = [];
+    asArray(state && state.classes).forEach(function (c) {
+      var info = classInfo(c);
+      if (info.grade && !seen[info.grade]) { seen[info.grade] = 1; out.push(info.grade); }
     });
-    return order.map(function (name) { return { subject: name, count: bySubject[name] }; });
+    return out.length ? out.sort(function (a, b) { return a - b; }) : [5, 6, 7, 8];
+  }
+  // Per-grade plan matrix: {grades, rows:[{subject,counts:{grade}}], totals,
+  // slots, validation, thirdLanguage, suggestion}
+  function planMatrix(state) {
+    var grades = gradesPresent(state);
+    var r = coreCall('planByGradeOf', [state]);
+    var matrix = (!r.missing && !r.error && isObj(r.value)) ? r.value : null;
+    if (!matrix) {
+      matrix = {};
+      grades.forEach(function (g) { matrix[g] = clone(DEFAULT_PLAN); });
+    }
+    var order = PORTAL_SUBJECTS.slice();
+    grades.forEach(function (g) {
+      Object.keys(matrix[g] || {}).forEach(function (name) {
+        var c = canonicalSubject(name);
+        if (c && order.indexOf(c) < 0) order.push(c);
+      });
+    });
+    var third = thirdLanguage(state);
+    if (third.enabled && order.indexOf(third.language) < 0) order.push(third.language);
+    var rows = order.map(function (subject) {
+      var counts = {};
+      grades.forEach(function (g) { counts[g] = num((matrix[g] || {})[subject]); });
+      return { subject: subject, counts: counts };
+    });
+    var slots = periodsArray(state).reduce(function (a, b) { return a + b; }, 0);
+    var totals = {};
+    grades.forEach(function (g) {
+      totals[g] = rows.reduce(function (a, row) { return a + num(row.counts[g]); }, 0);
+    });
+    var vr = coreCall('planValidation', [state]);
+    var validation = (!vr.missing && !vr.error && vr.value) ? vr.value
+      : { slots: slots, ok: grades.every(function (g) { return totals[g] === slots; }),
+          rows: grades.map(function (g) {
+            return { grade: g, total: totals[g], slots: slots, diff: totals[g] - slots, ok: totals[g] === slots };
+          }) };
+    var sr = coreCall('thirdLanguageSuggestion', [state]);
+    return {
+      grades: grades, rows: rows, totals: totals, slots: slots,
+      validation: validation, thirdLanguage: third,
+      suggestion: (!sr.missing && !sr.error) ? sr.value : null
+    };
+  }
+  function writePlanMatrix(state, rows, grades) {
+    grades = grades && grades.length ? grades : gradesPresent(state);
+    var matrix = {};
+    grades.forEach(function (g) {
+      matrix[g] = {};
+      PORTAL_SUBJECTS.forEach(function (name) { matrix[g][name] = 0; });
+      rows.forEach(function (row) {
+        var c = canonicalSubject(row.subject);
+        if (c) matrix[g][c] = Math.max(0, num(row.counts ? row.counts[g] : row.count));
+      });
+    });
+    state.config.planByGrade = matrix;
+    state.config.plan = clone(matrix[grades[0]]);
+  }
+  // Legacy flat view (subject list for vacancy/free-condition pickers):
+  // count = highest per-grade count for the subject.
+  function planEntries(state) {
+    return planMatrix(state).rows.map(function (row) {
+      var counts = Object.keys(row.counts).map(function (g) { return num(row.counts[g]); });
+      return { subject: row.subject, count: counts.length ? Math.max.apply(null, counts) : 0 };
+    });
   }
   function writePlan(state, entries) {
-    if (Array.isArray(state.config.plan))
-      state.config.plan = entries.map(function (e) { return { subject: e.subject, count: e.count }; });
-    else {
-      var o = {}; entries.forEach(function (e) { o[e.subject] = e.count; });
-      state.config.plan = o;
-    }
+    var grades = gradesPresent(state);
+    writePlanMatrix(state, entries.map(function (e) {
+      var counts = {};
+      grades.forEach(function (g) { counts[g] = num(e.count); });
+      return { subject: e.subject, counts: counts };
+    }), grades);
+  }
+  function previewThirdLanguage(state, settings) {
+    var r = coreCall('previewThirdLanguage', [state, settings]);
+    return (!r.missing && !r.error) ? r.value : null;
+  }
+  function planFixSuggestion(state, grade) {
+    var r = coreCall('planFixSuggestion', [state, grade]);
+    return (!r.missing && !r.error) ? r.value : null;
+  }
+  function planForClass(state, classId) {
+    var r = coreCall('planForClass', [state, classId]);
+    return (!r.missing && !r.error && isObj(r.value)) ? r.value : {};
   }
   // Canonical periodsPerDay is an array [8,8,8,8,4] (Mon..Fri).
   function periodsArray(state) {
@@ -342,7 +419,8 @@
     return {
       version: 1, updatedAt: new Date().toISOString(),
       config: {
-        maxLoad: 25, targetLoad: 20, plan: clone(DEFAULT_PLAN),
+        maxLoad: 25, targetLoad: 20, plan: clone(DEFAULT_PLAN), planByGrade: null,
+        thirdLanguage: clone(DEFAULT_THIRD_LANGUAGE),
         periodsPerDay: [8, 8, 8, 8, 4],
         ranking: 'leastCovers'
       },
@@ -363,6 +441,7 @@
     out.config.periodsPerDay = periodsArray(out);
     out.config.ranking = rankingMode(out);
     out.config.targetLoad = num(out.config.targetLoad) > 0 ? num(out.config.targetLoad) : 20;
+    out.config.thirdLanguage = thirdLanguage(out);
     out.classes = asArray(s.classes).map(normalizeClass).filter(Boolean)
       .filter(function (c, i, a) { return a.indexOf(c) === i; });
     out.teachers = asArray(s.teachers).map(normalizeTeacher);
@@ -851,7 +930,10 @@
     var mappingNote = mappings.length
       ? ' كُيّفت أسماء مواد: ' + mappings.map(function (m) { return m.input + ' ← ' + m.subject; }).join('، ') + '.'
       : '';
-    toast('استُوردت بيانات البوابة: ' + classes.length + ' شعبة و' + teachers.length + ' معلماً. إعدادات الجدول الحالية محفوظة.' + mappingNote);
+    var sug = coreCall('thirdLanguageSuggestion', [App.state]);
+    var sugNote = (!sug.missing && !sug.error && sug.value)
+      ? ' تنبيه: ' + sug.value.message : '';
+    toast('استُوردت بيانات البوابة: ' + classes.length + ' شعبة و' + teachers.length + ' معلماً. إعدادات الجدول الحالية محفوظة.' + mappingNote + sugNote);
     return true;
   }
 
@@ -1327,7 +1409,14 @@
       '<div class="kpi"><span class="num">' + t.deficitTeachers + '</span><span class="lbl">عجز في مواد محددة</span></div>' +
       '<div class="kpi"><span class="num">' + t.uncoveredPeriods + '</span><span class="lbl">حصة بلا تغطية</span></div>' +
       '</div>';
-    var head = '<tr><th class="start">المادة</th><th>حصص/شعبة</th><th>الشعب</th><th>الطلب الأسبوعي</th>' +
+    var thirdNote = need.thirdLanguage
+      ? (need.thirdLanguage.enabled
+          ? '<div class="alert info">اللغة الثالثة مفعّلة: <b>' + esc(need.thirdLanguage.language) + '</b> لصفوف ' +
+            esc(need.thirdLanguage.grades.join('، ')) + '. يُحسب طلب كل مادة من خطة كل صف × شعب ذلك الصف، ' +
+            'وتدخل اللغة الثالثة في سد الشواغر والاحتياط كمادة عادية.</div>'
+          : '<div class="alert info">اللغة الثالثة غير مفعّلة، فلا طلب لها هنا. تفعيلها من بطاقة «اللغة الثالثة» في الإعدادات.</div>')
+      : '';
+    var head = '<tr><th class="start">المادة</th><th>حصص/شعبة حسب الصف</th><th>الشعب المعنية</th><th>الطلب الأسبوعي</th>' +
       '<th>الحاليون</th><th>الطاقة بالحد الأقصى</th><th>متوسط النصاب الحالي</th>' +
       '<th>المطلوب بالحد الأقصى</th><th>المطلوب بالمستهدف</th><th>العجز/الفائض</th>' +
       '<th>بلا تغطية</th><th>الحالة</th><th class="start">التوصية</th></tr>';
@@ -1338,7 +1427,7 @@
       var badge = r.uncoveredPeriods > 0 ? 'err' : r.deficit > 0 ? 'warn' : r.demand === 0 ? 'info' : 'ok';
       return '<tr' + (cls ? ' class="' + cls + '"' : '') + '>' +
         '<td class="start" title="' + esc(r.subject) + '"><b>' + esc(r.abbreviation) + '</b></td>' +
-        '<td>' + r.periodsPerClass + '</td><td>' + r.classCount + '</td><td><b>' + r.demand + '</b></td>' +
+        '<td>' + esc(r.periodsLabel != null ? r.periodsLabel : r.periodsPerClass) + '</td><td>' + r.classCount + '</td><td><b>' + r.demand + '</b></td>' +
         '<td>' + r.currentTeachers + '</td><td>' + r.capacityAtMax + '</td>' +
         '<td>' + (r.averageLoad == null ? '—' : r.averageLoad) + '</td>' +
         '<td>' + r.requiredAtMax + '</td><td><b>' + r.requiredAtTarget + '</b></td>' +
@@ -1353,7 +1442,7 @@
       '<td>' + t.uncoveredPeriods + '</td><td></td>' +
       '<td class="start staffing-rec">العجز والفائض في مواد مختلفة فلا يلغي أحدهما الآخر. ' +
       'معلمو مواد بلا طلب في الخطة (دعم/أدوار): ' + t.zeroDemandTeachers + '.</td></tr>';
-    return kpis + '<div class="table-wrap staffing-wrap"><table class="staffing-table"><thead>' + head +
+    return thirdNote + kpis + '<div class="table-wrap staffing-wrap"><table class="staffing-table"><thead>' + head +
       '</thead><tbody>' + body + total + '</tbody></table></div>';
   }
 
@@ -1429,6 +1518,10 @@
   App.normalizeClass = normalizeClass; App.classInfo = classInfo; App.normalizeTeacher = normalizeTeacher;
   App.normalizeCells = normalizeCells; App.normalizeCell = normalizeCell;
   App.planEntries = planEntries; App.writePlan = writePlan;
+  App.planMatrix = planMatrix; App.writePlanMatrix = writePlanMatrix;
+  App.thirdLanguage = thirdLanguage; App.gradesPresent = gradesPresent;
+  App.previewThirdLanguage = previewThirdLanguage;
+  App.planFixSuggestion = planFixSuggestion; App.planForClass = planForClass;
   App.periodsArray = periodsArray; App.writePeriods = writePeriods;
   App.rankingMode = rankingMode; App.writeRanking = writeRanking;
   App.teacherLoads = teacherLoads; App.errorList = errorList; App.resultOk = resultOk;
@@ -1448,6 +1541,7 @@
   App.subjectAbbreviation = subjectAbbreviation; App.subjectAbbreviations = subjectAbbreviations;
   App.gridHTML = gridHTML; App.cellLookup = cellLookup; App.defaultCellHTML = defaultCellHTML;
   App.ROLES = ROLES; App.DEFAULT_PLAN = DEFAULT_PLAN; App.PORTAL_SUBJECTS = PORTAL_SUBJECTS; App.DAY_DEFS = DAY_DEFS;
+  App.THIRD_LANGUAGES = THIRD_LANGUAGES; App.DEFAULT_THIRD_LANGUAGE = DEFAULT_THIRD_LANGUAGE;
   App.ensureShape = ensureShape; App.defaultState = defaultState;
 
   window.RaziTTApp = App;
