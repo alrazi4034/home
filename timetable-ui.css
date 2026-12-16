@@ -162,3 +162,28 @@ footer.app-footer{max-width:1500px;margin:0 auto;padding:0 1rem 1.4rem;color:var
   .print-only{display:block}
   h2{page-break-after:avoid}
 }
+
+/* ---------- Teacher-row view (صف لكل معلم × 36 حصة) ---------- */
+.teacher-rows-wrap{overflow:auto;max-height:78vh}
+table.teacher-rows{width:max-content;min-width:100%;font-size:.86rem}
+table.teacher-rows th.day-group{background:var(--teal-dark)}
+table.teacher-rows th.period-head{top:37px;min-width:44px;padding:.25em .2em}
+table.teacher-rows thead th.sticky-col{top:0}
+table.teacher-rows .sticky-col{position:sticky;right:0;z-index:3;background:#fff;min-width:190px;max-width:230px;box-shadow:-2px 0 0 var(--line)}
+table.teacher-rows thead .sticky-col{z-index:5;background:var(--teal)}
+table.teacher-rows th.teacher-head{background:#f8fafb;text-align:right;vertical-align:middle}
+table.teacher-rows .teacher-meta{display:block;font-size:.76rem;font-weight:500;color:var(--muted)}
+table.teacher-rows td.teacher-cell{min-width:44px;height:40px;padding:.2em .15em}
+table.teacher-rows .section-label{font-weight:800;color:var(--teal-dark);display:block;white-space:nowrap}
+table.teacher-rows .cell-tag{display:block;font-size:.64rem;font-weight:700;color:var(--warn);white-space:nowrap}
+table.teacher-rows td.cell.vacancy{background:var(--warn-bg)}
+table.teacher-rows td.cell.formal .section-label{color:#6d28d9}
+@media print{
+  .teacher-rows-wrap{overflow:visible;max-height:none}
+  table.teacher-rows{width:100%;font-size:8.5px}
+  table.teacher-rows .sticky-col{position:static;min-width:0;max-width:none;box-shadow:none}
+  table.teacher-rows th.period-head{top:auto;min-width:0}
+  table.teacher-rows td.teacher-cell{min-width:0;height:auto;padding:2px 1px}
+  table.teacher-rows .teacher-meta{font-size:7.5px}
+  table.teacher-rows .cell-tag{font-size:6.5px}
+}

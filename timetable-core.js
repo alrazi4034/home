@@ -48,16 +48,26 @@
   var CONFIG = {
     DAYS: ['الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة'],
     periodsPerDay: [8, 8, 8, 8, 4],           // Mon-Thu 8, Fri 4  => 36/week
+    // Exact subject labels used by بوابة الرازي (screenshot, 2026-12-16).
+    portalSubjects: [
+      'التربية الاسلامية', 'اللغة العربية', 'اللغة الانجليزية', 'اللغة الفرنسية',
+      'الرياضيات', 'العلوم', 'الدراسات الاجتماعية', 'الذكاء الاصطناعي والتكنولوجيا',
+      'التربية الرياضية', 'الفنون السمعية', 'الدراما', 'معلم التربية الخاصة', 'مدرب الجيوجتسو'
+    ],
     defaultPlan: {                            // weekly lessons per class (sum 36)
-      'تربية إسلامية': 3,
-      'لغة عربية': 5,
-      'اجتماعيات/تربية أخلاقية': 3,
-      'لغة إنجليزية': 6,
-      'رياضيات': 7,
-      'علوم': 6,
-      'ذكاء اصطناعي وتكنولوجيا': 2,
-      'تربية رياضية': 2,
-      'فنون': 2
+      'التربية الاسلامية': 3,
+      'اللغة العربية': 5,
+      'الدراسات الاجتماعية': 3,
+      'اللغة الانجليزية': 6,
+      'اللغة الفرنسية': 0,
+      'الرياضيات': 7,
+      'العلوم': 6,
+      'الذكاء الاصطناعي والتكنولوجيا': 2,
+      'التربية الرياضية': 2,
+      'الفنون السمعية': 2,
+      'الدراما': 0,
+      'معلم التربية الخاصة': 0,
+      'مدرب الجيوجتسو': 0
     },
     defaultMaxLoad: 25,                       // default weekly max teaching load
     defaultRanking: 'leastCovers'             // 'leastCovers' | 'leastTotal'
@@ -85,11 +95,196 @@
     return null;
   }
   function teacherName(state, id) { var t = teacherById(state, id); return t ? t.name : String(id == null ? '' : id); }
+
+  /* ---------- portal subject names + smart adaptation ---------- */
+  var SUBJECT_ALIASES = {
+    'التربية الاسلامية': ['تربية إسلامية','تربية اسلامية','إسلامية','اسلامية','دين','التربية الإسلامية','islamic','islamic education','religion'],
+    'اللغة العربية': ['لغة عربية','العربية','عربي','اللغة العربيه','arabic','arabic language'],
+    'اللغة الانجليزية': ['لغة إنجليزية','لغة انجليزية','إنجليزية','انجليزية','الإنجليزية','الانجليزية','english','english language'],
+    'اللغة الفرنسية': ['لغة فرنسية','فرنسية','الفرنسية','french','french language'],
+    'الرياضيات': ['رياضيات','حساب','math','maths','mathematics'],
+    'العلوم': ['علوم','science','sciences'],
+    'الدراسات الاجتماعية': ['اجتماعيات','اجتماعيات/تربية أخلاقية','تربية أخلاقية','التربية الأخلاقية','دراسات اجتماعية','الاجتماعيات','social','social studies'],
+    'الذكاء الاصطناعي والتكنولوجيا': ['ذكاء اصطناعي وتكنولوجيا','ذكاء اصطناعي','تكنولوجيا','حاسوب','حاسوب/تكنولوجيا','كمبيوتر','تقنية المعلومات','ai','artificial intelligence','technology','computer','ict'],
+    'التربية الرياضية': ['تربية رياضية','رياضة','الرياضة','بدنية','التربية البدنية','pe','physical education','sport','sports'],
+    'الفنون السمعية': ['فنون','الفنون','فنون سمعية','موسيقى','الموسيقى','art','arts','music'],
+    'الدراما': ['دراما','مسرح','المسرح','drama','theatre','theater'],
+    'معلم التربية الخاصة': ['تربية خاصة','التربية الخاصة','معلم تربية خاصة','احتياجات خاصة','special education','special needs','sen'],
+    'مدرب الجيوجتسو': ['جيوجتسو','جيوجيتسو','الجيوجتسو','الجيوجيتسو','مدرب جيوجيتسو','جوجيتسو','jiujitsu','jiu-jitsu','jujitsu']
+  };
+  function normalizeSubjectName(value) {
+    return String(value == null ? '' : value).trim().toLowerCase()
+      .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
+      .replace(/[إأآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
+      .replace(/ؤ/g, 'و').replace(/ئ/g, 'ي')
+      .replace(/[\/_\\|()[\]{}:;,.،؛\-–—+]+/g, ' ')
+      .replace(/\s+/g, ' ').trim();
+  }
+  function stripAl(normalized) {
+    return normalized.split(' ').map(function (w) {
+      return w.length > 3 && w.indexOf('ال') === 0 ? w.slice(2) : w;
+    }).join(' ');
+  }
+  function levenshtein(a, b) {
+    var prev = [], i, j;
+    for (j = 0; j <= b.length; j++) prev[j] = j;
+    for (i = 1; i <= a.length; i++) {
+      var cur = [i];
+      for (j = 1; j <= b.length; j++) {
+        cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      }
+      prev = cur;
+    }
+    return prev[b.length];
+  }
+  var SUBJECT_LOOKUP = {};
+  CONFIG.portalSubjects.forEach(function (canonical) {
+    [canonical].concat(SUBJECT_ALIASES[canonical] || []).forEach(function (alias) {
+      var n = normalizeSubjectName(alias);
+      SUBJECT_LOOKUP[n] = canonical;
+      SUBJECT_LOOKUP[stripAl(n)] = canonical;
+    });
+  });
+  /*
+   * matchSubject(input) -> {input, subject, matched, method, score}
+   * Exact/alias after Arabic normalization first, then nearest-name fuzzy
+   * match. Unmatched labels are kept verbatim (never dropped).
+   */
+  function matchSubject(input) {
+    var original = String(input == null ? '' : input).trim();
+    if (!original) return { input: original, subject: '', matched: false, method: 'empty', score: 0 };
+    if (CONFIG.portalSubjects.indexOf(original) >= 0)
+      return { input: original, subject: original, matched: true, method: 'exact', score: 1 };
+    var n = normalizeSubjectName(original), stripped = stripAl(n);
+    var hit = SUBJECT_LOOKUP[n] || SUBJECT_LOOKUP[stripped];
+    if (hit) return { input: original, subject: hit, matched: true, method: 'alias', score: 1 };
+    // Token containment: e.g. "معلم اللغة العربية للصف الخامس".
+    var best = null, bestScore = 0;
+    CONFIG.portalSubjects.forEach(function (canonical) {
+      [canonical].concat(SUBJECT_ALIASES[canonical] || []).forEach(function (alias) {
+        var a = stripAl(normalizeSubjectName(alias));
+        if (!a) return;
+        var score = 0;
+        if (stripped === a) score = 1;
+        else if ((' ' + stripped + ' ').indexOf(' ' + a + ' ') >= 0) score = 0.92;
+        else {
+          var dist = levenshtein(stripped, a);
+          score = 1 - dist / Math.max(stripped.length, a.length, 1);
+        }
+        if (score > bestScore) { bestScore = score; best = canonical; }
+      });
+    });
+    if (best && bestScore >= 0.72)
+      return { input: original, subject: best, matched: true, method: 'fuzzy', score: Math.round(bestScore * 100) / 100 };
+    return { input: original, subject: original, matched: false, method: 'unmatched', score: Math.round(bestScore * 100) / 100 };
+  }
+  function canonicalSubject(input) { return matchSubject(input).subject; }
+  // Display-only abbreviations for tables/grids (full names stay canonical).
+  var SUBJECT_ABBREVIATIONS = {
+    'التربية الاسلامية': 'إسلامية',
+    'اللغة العربية': 'عربية',
+    'اللغة الانجليزية': 'إنجليزية',
+    'اللغة الفرنسية': 'فرنسية',
+    'الرياضيات': 'رياضيات',
+    'العلوم': 'علوم',
+    'الدراسات الاجتماعية': 'اجتماعية',
+    'الذكاء الاصطناعي والتكنولوجيا': 'ذكاء اصطناعي',
+    'التربية الرياضية': 'رياضية',
+    'الفنون السمعية': 'فنون',
+    'الدراما': 'دراما',
+    'معلم التربية الخاصة': 'تربية خاصة',
+    'مدرب الجيوجتسو': 'جيوجتسو'
+  };
+  function subjectAbbreviation(input) {
+    var canonical = canonicalSubject(input);
+    return SUBJECT_ABBREVIATIONS[canonical] || canonical;
+  }
+  function canonicalSubjects(list) {
+    var seen = {}, out = [];
+    arr(list).forEach(function (x) {
+      var c = canonicalSubject(x);
+      if (c && !seen[c]) { seen[c] = 1; out.push(c); }
+    });
+    return out;
+  }
+  function teacherHasSubject(teacher, subject) {
+    var target = canonicalSubject(subject);
+    return arr(teacher && teacher.subjects).some(function (x) { return canonicalSubject(x) === target; });
+  }
+  function canonicalPlan(plan) {
+    var out = {};
+    CONFIG.portalSubjects.forEach(function (s) { out[s] = 0; });
+    if (Array.isArray(plan)) {
+      plan.forEach(function (e) {
+        if (!e) return;
+        var name = typeof e === 'object' ? (e.subject || e.name || '') : e;
+        var count = typeof e === 'object' ? num(e.count != null ? e.count : e.lessons) : 0;
+        var c = canonicalSubject(name);
+        if (c) out[c] = (out[c] || 0) + Math.max(0, num(count));
+      });
+    } else if (plan && typeof plan === 'object') {
+      Object.keys(plan).forEach(function (name) {
+        var c = canonicalSubject(name);
+        if (c) out[c] = (out[c] || 0) + Math.max(0, num(plan[name]));
+      });
+    }
+    return out;
+  }
+  /*
+   * migrateStateSubjects(state) -> cloned state with every subject label
+   * adapted to portal naming (plan, teachers, cells, vacancy, free
+   * conditions, absence events). Original teacher labels are preserved in
+   * teacher.subjectsOriginal. Unmatched subjects stay as their own subject.
+   */
+  function migrateStateSubjects(state) {
+    var s = clone(state || {});
+    if (!s.config || typeof s.config !== 'object') s.config = {};
+    s.config.plan = canonicalPlan(s.config.plan && Object.keys(s.config.plan).length ? s.config.plan : CONFIG.defaultPlan);
+    arr(s.teachers).forEach(function (t) {
+      var originals = arr(t.subjectsOriginal).length ? arr(t.subjectsOriginal) : arr(t.subjects);
+      if (originals.length) t.subjectsOriginal = originals.slice();
+      t.subjects = canonicalSubjects(t.subjects);
+      if (t.dept) t.dept = canonicalSubject(t.dept);
+      arr(t.formalLessons).forEach(function (f) {
+        if (f && f.label && matchSubject(f.label).matched) f.label = canonicalSubject(f.label);
+      });
+    });
+    if (s.timetable) {
+      arr(s.timetable.cells).forEach(function (c) { if (c && c.subject) c.subject = canonicalSubject(c.subject); });
+      arr(s.timetable.unplaced).forEach(function (u) { if (u && u.subject) u.subject = canonicalSubject(u.subject); });
+    }
+    if (s.vacancy) {
+      if (s.vacancy.subject) s.vacancy.subject = canonicalSubject(s.vacancy.subject);
+      var rp = s.vacancy.reducedPlan;
+      if (rp && typeof rp === 'object') Object.keys(rp).forEach(function (classId) {
+        if (rp[classId] && typeof rp[classId] === 'object') {
+          var migrated = {};
+          Object.keys(rp[classId]).forEach(function (name) { migrated[canonicalSubject(name)] = rp[classId][name]; });
+          rp[classId] = migrated;
+        }
+      });
+    }
+    arr(s.freeConditions).forEach(function (c) {
+      if (c && (c.scope === 'dept' || c.scope === 'depts' || c.scope === 'subject'))
+        c.targets = canonicalSubjects(c.targets);
+    });
+    if (s.absence) arr(s.absence.events).forEach(function (ev) {
+      if (!ev) return;
+      if (ev.subject) ev.subject = canonicalSubject(ev.subject);
+      if (ev.swapWith && ev.swapWith.subject) ev.swapWith.subject = canonicalSubject(ev.swapWith.subject);
+      arr(ev.chain).forEach(function (step) {
+        if (!step) return;
+        if (step.fromSubject) step.fromSubject = canonicalSubject(step.fromSubject);
+        if (step.toSubject) step.toSubject = canonicalSubject(step.toSubject);
+      });
+    });
+    return s;
+  }
   function configOf(state) {
     var c = (state && state.config) || {};
     return {
       maxLoad: c.maxLoad != null ? num(c.maxLoad, CONFIG.defaultMaxLoad) : CONFIG.defaultMaxLoad,
-      plan: c.plan && Object.keys(c.plan).length ? c.plan : CONFIG.defaultPlan,
+      plan: canonicalPlan(c.plan && Object.keys(c.plan).length ? c.plan : CONFIG.defaultPlan),
       periodsPerDay: arr(c.periodsPerDay).length ? c.periodsPerDay : CONFIG.periodsPerDay,
       ranking: c.ranking || CONFIG.defaultRanking
     };
@@ -143,10 +338,10 @@
     var rp = v.reducedPlan;
     if (rp && rp[classId] != null) {
       if (typeof rp[classId] === 'object') {
-        Object.keys(rp[classId]).forEach(function (s) { plan[s] = Math.max(0, num(rp[classId][s])); });
+        Object.keys(rp[classId]).forEach(function (s) { plan[canonicalSubject(s)] = Math.max(0, num(rp[classId][s])); });
       } else if (v.subject) {
         // reducedPlan {classId: count} = reduced count of the vacancy subject
-        plan[v.subject] = Math.max(0, num(rp[classId]));
+        plan[canonicalSubject(v.subject)] = Math.max(0, num(rp[classId]));
       }
     }
     return plan;
@@ -158,11 +353,11 @@
     var t = teacher && typeof teacher === 'object' ? teacher : teacherById(state, teacher);
     var conds = arr(state && state.freeConditions);
     for (var i = 0; i < conds.length; i++) {
-      var c = conds[i], targets = arr(c.targets).map(String);
+      var c = conds[i], targets = (c.scope === 'teacher' ? arr(c.targets).map(String) : canonicalSubjects(c.targets));
       var hit = false;
-      if (c.scope === 'dept' || c.scope === 'depts') hit = !!t && targets.indexOf(String(t.dept)) >= 0;
+      if (c.scope === 'dept' || c.scope === 'depts') hit = !!t && targets.indexOf(canonicalSubject(t.dept)) >= 0;
       else if (c.scope === 'teacher') hit = !!t && targets.indexOf(String(t.id)) >= 0;
-      else if (c.scope === 'subject') hit = targets.indexOf(String(subject)) >= 0;
+      else if (c.scope === 'subject') hit = targets.indexOf(canonicalSubject(subject)) >= 0;
       if (!hit) continue;
       var days = arr(c.days), periods = arr(c.periods);
       if (days.length && days.indexOf(day) < 0) continue;
@@ -191,7 +386,7 @@
         var count = Math.max(0, Math.floor(num(plan[subject])));
         if (!count) return;
         var matching = teachers.filter(function (t) {
-          return arr(t.subjects).indexOf(subject) >= 0 &&
+          return teacherHasSubject(t, subject) &&
             (!arr(t.classes).length || arr(t.classes).map(String).indexOf(classId) >= 0);
         });
         combos.push({ classId: classId, subject: subject, count: count, matching: matching });
@@ -242,7 +437,8 @@
 
     // Vacancy (سد الشاغر): allocations absorb unassigned lessons of the
     // vacancy subject first; remainder is extra lessons on the teacher's classes.
-    var v = (state && state.vacancy) || {};
+    var v = clone((state && state.vacancy) || {});
+    if (v.subject) v.subject = canonicalSubject(v.subject);
     var allocations = v.allocations || {};
     var allocIds = Object.keys(allocations).filter(function (id) { return num(allocations[id]) > 0; });
     if (v.subject && allocIds.length) {
@@ -295,7 +491,7 @@
       arr(t.formalLessons).forEach(function (f) {
         out.push({
           day: f.day, period: f.period, classId: f.classId,
-          subject: f.label || t.role || 'حصة مجموعة', label: f.label || t.role || 'حصة مجموعة',
+          subject: canonicalSubject(f.label || t.role || 'حصة مجموعة'), label: f.label || t.role || 'حصة مجموعة',
           teacherId: t.id, formal: true
         });
       });
@@ -762,7 +958,7 @@
         exceptional: atMax, coversThisWeek: covers, totalLoad: totalLoad,
         baseLoad: load.base, vacancyLoad: load.vacancy, maxLoad: load.max,
         cancelledPriority: cancelledPriority,
-        subjectMatch: arr(t.subjects).indexOf(ctx.subject) >= 0
+        subjectMatch: teacherHasSubject(t, ctx.subject)
       });
     });
     var normal = candidates.filter(function (c) { return !c.exceptional; });
@@ -953,8 +1149,8 @@
         String(b.classId) !== String(ctx.classId) &&
         !isFreeBlocked(state, t, ctx.subject, ctx.day, ctx.period);
     }).sort(function (a, b) {
-      var sa = arr(a.subjects).indexOf(ctx.subject) >= 0 ? 0 : 1;
-      var sb = arr(b.subjects).indexOf(ctx.subject) >= 0 ? 0 : 1;
+      var sa = teacherHasSubject(a, ctx.subject) ? 0 : 1;
+      var sb = teacherHasSubject(b, ctx.subject) ? 0 : 1;
       return sa - sb || String(a.name).localeCompare(String(b.name));
     });
     function freeFor(classId, subject, excludeIds) {
@@ -1032,7 +1228,7 @@
         var absentThatDay = absentPeriodsFor(state, { weekId: ctx.weekId }, ctx.absentTeacherId, c.day);
         if (absentThatDay === 'all' || (absentThatDay && absentThatDay[c.period])) return;
         var score = candIdx * 10
-          + (arr(absentTeacher && absentTeacher.subjects).indexOf(c.subject) >= 0 ? 0 : 5)
+          + (teacherHasSubject(absentTeacher, c.subject) ? 0 : 5)
           + (cand.exceptional ? 50 : 0);
         if (!best || score < best.score) best = { score: score, cand: cand, lesson: c };
       });
@@ -1354,6 +1550,52 @@
     });
   }
 
+
+  /*
+   * teacherRowsView(state) -> one row per teacher, 36 slot cells
+   * (Mon-Thu 8 + Fri 4 with default periodsPerDay; generally slots(state)).
+   * Cell: {day,dayName,period,classId,label,subject,formal,vacancy,empty}
+   * label is the section shown in the cell, e.g. '5/1'; formal/vacancy are
+   * flagged so the UI/Excel can distinguish them. A real lesson and a
+   * formal lesson may share a slot: real wins the cell, formal is appended.
+   */
+  function teacherRowsView(state) {
+    var slotList = slots(state);
+    var loads = teacherLoads(state);
+    var real = cellsOf(state), formal = formalCells(state);
+    return teachersOf(state).map(function (t) {
+      var cells = slotList.map(function (slot) {
+        var cell = real.filter(function (c) {
+          return c.day === slot.day && c.period === slot.period &&
+            String(c.teacherId) === String(t.id) && !c.formal;
+        })[0] || null;
+        var fcell = formal.filter(function (c) {
+          return c.day === slot.day && c.period === slot.period && String(c.teacherId) === String(t.id);
+        })[0] || null;
+        var main = cell || fcell;
+        return {
+          day: slot.day, dayName: CONFIG.DAYS[slot.day], period: slot.period,
+          classId: main ? String(main.classId) : '',
+          label: main ? classLabel(main.classId) : '',
+          subject: main ? canonicalSubject(main.subject || main.label || '') : '',
+          formal: !cell && !!fcell,
+          formalClassId: fcell ? String(fcell.classId) : '',
+          formalLabel: fcell ? classLabel(fcell.classId) : '',
+          vacancy: !!(cell && cell.vacancy),
+          empty: !main
+        };
+      });
+      var subjects = canonicalSubjects(t.subjects);
+      return {
+        teacherId: t.id, name: t.name, dept: canonicalSubject(t.dept || ''),
+        subjects: subjects, subject: subjects.join('، '),
+        subjectAbbreviations: subjects.map(subjectAbbreviation),
+        role: t.role || '', load: loads[t.id] || { base: 0, vacancy: 0, formal: 0, total: 0, max: effectiveMax(state, t) },
+        cells: cells
+      };
+    });
+  }
+
   // ---------- Excel sheets (AOA, editable) ----------
   function eventLogRows(state, range) {
     range = range || {};
@@ -1408,7 +1650,7 @@
     var formal = formalCells(state);
     teachersOf(state).forEach(function (t) {
       CONFIG.DAYS.forEach(function (dayName, day) {
-        var row = [t.name, t.dept || '', dayName];
+        var row = [t.name, canonicalSubject(t.dept || ''), dayName];
         for (var period = 1; period <= maxPeriods; period++) {
           var cell = cells.filter(function (c) {
             return c.day === day && c.period === period && String(c.teacherId) === String(t.id) && !c.formal;
@@ -1425,18 +1667,38 @@
       });
     });
 
+    // Teacher-row sheet: صف لكل معلم، عمود لكل حصة في الأيام الخمسة، الخلية = الشعبة.
+    var rowView = teacherRowsView(state);
+    var slotList = slots(state);
+    var teacherRowsSheet = [
+      ['المعلم', 'المادة', 'النصاب'].concat(slotList.map(function (sl) { return CONFIG.DAYS[sl.day]; })),
+      ['', '', ''].concat(slotList.map(function (sl) { return 'الحصة ' + sl.period; }))
+    ];
+    rowView.forEach(function (r) {
+      teacherRowsSheet.push([r.name, r.subject, r.load.total].concat(r.cells.map(function (c) {
+        if (c.empty) return '';
+        var text = c.label;
+        if (c.vacancy) text += ' (سد شاغر)';
+        if (c.formal) text += ' (شكلية)';
+        else if (c.formalLabel) text += ' + مجموعة ' + c.formalLabel + ' (شكلية)';
+        return text;
+      })));
+    });
+
     var loads = teacherLoads(state);
-    var vacancy = (state && state.vacancy) || {};
+    var vacancy = clone((state && state.vacancy) || {});
+    if (vacancy.subject) vacancy.subject = canonicalSubject(vacancy.subject);
     var loadsSheet = [
       ['مادة الشاغر', vacancy.subject || '', 'إجمالي الشاغر', num(vacancy.total)],
       ['المعلم', 'القسم', 'الحصص الأساسية', 'حصص سد الشاغر', 'الحصص الشكلية (مجموعات)', 'المجموع', 'الحد الأقصى للنصاب']
     ];
     teachersOf(state).forEach(function (t) {
       var l = loads[t.id] || { base: 0, vacancy: 0, formal: 0, total: 0, max: 0 };
-      loadsSheet.push([t.name, t.dept || '', l.base, l.vacancy, l.formal, l.total, l.max]);
+      loadsSheet.push([t.name, canonicalSubject(t.dept || ''), l.base, l.vacancy, l.formal, l.total, l.max]);
     });
 
     return {
+      'الجدول صف لكل معلم': teacherRowsSheet,
       'الجدول حسب الشعبة': byClass,
       'الجدول حسب المعلم': byTeacher,
       'النصاب وسد الشاغر': loadsSheet,
@@ -1485,7 +1747,7 @@
       if (!teacher) return copy;
       CONFIG.DAYS.forEach(function (dayName) { copy[dayName] = columns[teacher.id][dayName]; });
       if ('الصفوف' in copy) copy['الصفوف'] = arr(teacher.classes).join('-');
-      if ('مادة التدريس' in copy) copy['مادة التدريس'] = arr(teacher.subjects).join('، ');
+      if ('مادة التدريس' in copy) copy['مادة التدريس'] = canonicalSubjects(teacher.subjects).join('، ');
       return copy;
     });
   }
@@ -1512,18 +1774,24 @@
     function addClass(c) { c = String(c); if (c && c !== '0' && !classSet[c]) { classSet[c] = 1; classes.push(c); } }
     parseClassCodes(classesRaw).forEach(addClass);
 
-    var teachers = [], cells = [];
+    var teachers = [], cells = [], subjectMappings = [], mappingSeen = {};
     arr(input.teacherRows).forEach(function (row, idx) {
       row = row || {};
       var name = row['اسم المعلم'] != null ? row['اسم المعلم'] : row.name != null ? row.name : '';
       var subjectRaw = row['مادة التدريس'] != null ? row['مادة التدريس'] : row['المادة'] != null ? row['المادة'] : row.subject || '';
-      var subjects = String(subjectRaw).split(/[,،\/+]/).map(function (s) { return s.trim(); }).filter(Boolean);
+      var subjectsOriginal = String(subjectRaw).split(/[,،+]/).map(function (s) { return s.trim(); }).filter(Boolean);
+      var subjects = subjectsOriginal.map(function (rawSubject) {
+        var m = matchSubject(rawSubject);
+        var mk = m.input + '|' + m.subject;
+        if (!mappingSeen[mk]) { mappingSeen[mk] = 1; subjectMappings.push(m); }
+        return m.subject;
+      }).filter(function (x, i, a) { return x && a.indexOf(x) === i; });
       var teacherClasses = parseClassCodes(row['الصفوف'] != null ? row['الصفوف'] : row['الشعب'] != null ? row['الشعب'] : row.classes);
       var id = row.id != null ? row.id : row.teacherId != null ? row.teacherId : row['المعرف'] != null ? row['المعرف'] : 't' + (idx + 1);
       var teacher = {
         id: id, name: String(name),
-        dept: row['القسم'] != null ? row['القسم'] : row.dept != null ? row.dept : (subjects[0] || ''),
-        subjects: subjects, classes: teacherClasses.slice(),
+        dept: canonicalSubject(row['القسم'] != null ? row['القسم'] : row.dept != null ? row.dept : (subjects[0] || '')),
+        subjects: subjects, subjectsOriginal: subjectsOriginal, classes: teacherClasses.slice(),
         maxLoad: row.maxLoad != null ? num(row.maxLoad) : null,
         role: row.role || '', vacancyEligible: !!row.vacancyEligible, formalLessons: []
       };
@@ -1550,6 +1818,7 @@
     });
     return {
       classes: classes, teachers: teachers, cells: cells,
+      subjectMappings: subjectMappings,
       timetable: { cells: cells, generatedAt: null, complete: false, unplaced: [] }
     };
   }
@@ -1563,9 +1832,9 @@
       var obj = typeof json === 'string' ? JSON.parse(json) : json;
       if (!obj || typeof obj !== 'object') return null;
       if (obj.state && typeof obj.state === 'object')
-        return { savedAt: obj.savedAt || null, state: obj.state };
+        return { savedAt: obj.savedAt || null, state: migrateStateSubjects(obj.state) };
       if (obj.version != null && obj.config) // a bare state saved directly
-        return { savedAt: obj.updatedAt || null, state: obj };
+        return { savedAt: obj.updatedAt || null, state: migrateStateSubjects(obj) };
       return null;
     } catch (e) { return null; }
   }
@@ -1605,6 +1874,16 @@
   return {
     CONFIG: CONFIG,
     DAYS: CONFIG.DAYS,
+    PORTAL_SUBJECTS: CONFIG.portalSubjects,
+    normalizeSubjectName: normalizeSubjectName,
+    matchSubject: matchSubject,
+    canonicalSubject: canonicalSubject,
+    canonicalSubjects: canonicalSubjects,
+    canonicalPlan: canonicalPlan,
+    SUBJECT_ABBREVIATIONS: SUBJECT_ABBREVIATIONS,
+    subjectAbbreviation: subjectAbbreviation,
+    migrateStateSubjects: migrateStateSubjects,
+    teacherRowsView: teacherRowsView,
     defaultState: defaultState,
     classLabel: classLabel,
     slots: slots,
