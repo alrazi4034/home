@@ -1247,15 +1247,22 @@
         '<div class="header-titles"><h1>' + esc(opts.title || 'نظام الجدول المدرسي وحصص الاحتياط') + '</h1>' +
           '<div class="subtitle">مدرسة الرازي — ' + esc(opts.subtitle || '') + '</div></div>' +
         '<div class="header-actions">' +
-          '<button type="button" class="btn small" id="hdrPortal" title="استيراد الشعب والمعلمين من ملف بيانات المدرسة المرتبط بالبوابة">⬇️ استيراد من البوابة</button>' +
-          '<button type="button" class="btn small" id="hdrLinkJson" title="ربط ملف timetable.json الموجود بجانب ملف بيانات المدرسة في المجلد المُزامَن">🔗 ربط timetable.json</button>' +
-          '<button type="button" class="btn small" id="hdrCreateJson" title="إنشاء ملف timetable.json جديد في المجلد المُزامَن">🆕 إنشاء الملف</button>' +
-          '<button type="button" class="btn small" id="hdrLoadJson" title="قراءة البيانات من ملف timetable.json المرتبط">📂 تحميل من الملف</button>' +
+          '<div class="hdr-dropdown">' +
+            '<button type="button" class="btn small" id="hdrFilesBtn" aria-haspopup="true" aria-expanded="false" title="أزرار الربط والاستيراد والملفات">📁 ملفات وربط ▾</button>' +
+            '<div class="hdr-menu" id="hdrFilesMenu" hidden>' +
+              '<button type="button" class="hdr-menu-item" id="hdrPortal" title="استيراد الشعب والمعلمين من ملف بيانات المدرسة المرتبط بالبوابة">⬇️ استيراد من البوابة</button>' +
+              '<button type="button" class="hdr-menu-item" id="hdrLinkJson" title="ربط ملف timetable.json الموجود بجانب ملف بيانات المدرسة في المجلد المُزامَن">🔗 ربط timetable.json</button>' +
+              '<button type="button" class="hdr-menu-item" id="hdrCreateJson" title="إنشاء ملف timetable.json جديد في المجلد المُزامَن">🆕 إنشاء الملف</button>' +
+              '<button type="button" class="hdr-menu-item" id="hdrLoadJson" title="قراءة البيانات من ملف timetable.json المرتبط">📂 تحميل من الملف</button>' +
+              '<button type="button" class="hdr-menu-item" id="hdrDownloadJson" title="تنزيل نسخة timetable.json يدوياً (بديل عند عدم دعم الربط)">⬇️ تنزيل JSON</button>' +
+              '<button type="button" class="hdr-menu-item" id="hdrUploadJson" title="رفع ملف timetable.json يدوياً">⬆️ رفع JSON</button>' +
+              '<input type="file" id="hdrUploadInput" accept=".json,application/json" hidden>' +
+              '<button type="button" class="hdr-menu-item" id="hdrDummy" title="تعبئة بيانات وهمية للتجربة فقط">🧪 بيانات وهمية</button>' +
+            '</div>' +
+          '</div>' +
           '<button type="button" class="btn small primary" id="hdrSaveJson" title="الكتابة إلى timetable.json — يحدث فقط عند الضغط على هذا الزر">💾 حفظ في الملف</button>' +
-          '<button type="button" class="btn small" id="hdrDownloadJson" title="تنزيل نسخة timetable.json يدوياً (بديل عند عدم دعم الربط)">⬇️ تنزيل JSON</button>' +
-          '<button type="button" class="btn small" id="hdrUploadJson" title="رفع ملف timetable.json يدوياً">⬆️ رفع JSON</button>' +
-          '<input type="file" id="hdrUploadInput" accept=".json,application/json" hidden>' +
-          '<button type="button" class="btn small" id="hdrDummy" title="تعبئة بيانات وهمية للتجربة فقط">🧪 بيانات وهمية</button>' +
+          (opts.page === 'reserve' ? '' :
+            '<button type="button" class="btn small danger-outline" id="hdrExportPortal" title="زر خاص مستقل: التصدير للبوابة يحدث فقط هنا وبعد تأكيد ومعاينة">📤 تصدير للبوابة</button>') +
           '<a class="btn small" href="' + other.href + '" title="الانتقال إلى الصفحة الأخرى (نفس البيانات والمسودة)">' + other.label + '</a>' +
           '<button type="button" class="icon-btn" id="hdrFullscreen" title="عرض بملء الشاشة" aria-label="ملء الشاشة">⛶</button>' +
         '</div>' +
@@ -1272,6 +1279,23 @@
     up.addEventListener('change', function () { if (up.files[0]) uploadJson(up.files[0]); up.value = ''; });
     $('#hdrDummy', el).addEventListener('click', loadDummyData);
     $('#hdrFullscreen', el).addEventListener('click', function () { toggleFullscreen(); });
+    var filesBtn = $('#hdrFilesBtn', el), filesMenu = $('#hdrFilesMenu', el);
+    function closeFilesMenu() { filesMenu.hidden = true; filesBtn.setAttribute('aria-expanded', 'false'); }
+    filesBtn.addEventListener('click', function (e) {
+      e.stopPropagation();
+      var open = filesMenu.hidden;
+      filesMenu.hidden = !open;
+      filesBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+    filesMenu.addEventListener('click', function (e) {
+      if (e.target.closest('.hdr-menu-item')) closeFilesMenu();
+    });
+    document.addEventListener('click', function (e) {
+      if (!filesMenu.hidden && !e.target.closest('.hdr-dropdown')) closeFilesMenu();
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') closeFilesMenu();
+    });
     renderStatus();
   }
 
