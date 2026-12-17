@@ -11,7 +11,7 @@
  *  classes:['51',...] (51 = grade 5 / section 1),
  *  teachers:[{id,name,dept,subjects:[],classes:[],maxLoad:null|number,role:'',
  *             vacancyEligible:bool,formalLessons:[{day,period,classId,label}]}],
- *  freeConditions:[{id,scope:'dept'|'depts'|'teacher'|'subject',targets:[],days:[0-4],periods:[1-8]}],
+ *  freeConditions:[{id,scope:'dept'|'depts'|'teacher'|'subject',targets:[],days:[0-4],periods:[1-8],reason:'انتداب'|'اجتماع قسم'|'أخرى',reasonOther:''}],
  *  vacancy:{subject:'',total:0,allocations:{teacherId:count},reducedPlan:null|{classId:count}},
  *  loadAdjustments:{teacherId:delta},
  *  timetable:{cells:[{day,period,classId,subject,teacherId}],generatedAt,complete,unplaced:[]},
@@ -675,6 +675,28 @@
     return GRADE_COLORS[g] || null;
   }
 
+  /* ---------- free-condition reasons (أسباب التفريغ) ---------- */
+  var FREE_REASONS = [
+    { key: 'delegation', label: 'انتداب', short: 'انتداب', bg: '#ede9fe', strong: '#7c3aed', ink: '#4c1d95' },
+    { key: 'deptMeeting', label: 'اجتماع قسم', short: 'اجتماع', bg: '#ffedd5', strong: '#ea580c', ink: '#7c2d12' },
+    { key: 'other', label: 'أخرى', short: 'تفريغ', bg: '#fce7f3', strong: '#db2777', ink: '#831843' }
+  ];
+  function freeReasonInfo(cond) {
+    var raw = cond && typeof cond === 'object' ? String(cond.reason == null ? '' : cond.reason).trim() : '';
+    var info = null;
+    FREE_REASONS.forEach(function (r) { if (r.label === raw || r.key === raw) info = r; });
+    if (!info) info = FREE_REASONS[2]; // old conditions without a reason show as أخرى
+    var other = cond && typeof cond === 'object' ? String(cond.reasonOther == null ? '' : cond.reasonOther).trim() : '';
+    var label = info.key === 'other' && other ? 'أخرى: ' + other : (raw ? info.label : 'أخرى');
+    return { key: info.key, label: label, short: info.key === 'other' && other ? other : info.short,
+      bg: info.bg, strong: info.strong, ink: info.ink, hasReason: !!raw };
+  }
+  function normalizeFreeReason(reason, otherText) {
+    var info = freeReasonInfo({ reason: reason, reasonOther: otherText });
+    return { reason: FREE_REASONS.filter(function (r) { return r.key === info.key; })[0].label,
+      reasonOther: info.key === 'other' ? String(otherText == null ? '' : otherText).trim() : '' };
+  }
+
   /* ---------- WhatsApp cover notice (إعلام واتساب) ---------- */
   // Normalize a portal phone to international digits for wa.me.
   // UAE default: 05xxxxxxxx -> 9715xxxxxxxx; 00.. -> ..; +.. kept.
@@ -1051,22 +1073,69 @@
 
   // ---------- free (تفريغ) conditions ----------
   // Empty days/periods arrays mean "all days" / "all periods".
-  function isFreeBlocked(state, teacher, subject, day, period) {
+  function freeConditionHitsTeacher(state, cond, teacher, subject) {
     var t = teacher && typeof teacher === 'object' ? teacher : teacherById(state, teacher);
+    var targets = (cond.scope === 'teacher' ? arr(cond.targets).map(String) : canonicalSubjects(cond.targets));
+    if (cond.scope === 'dept' || cond.scope === 'depts')
+      return !!t && targets.indexOf(canonicalSubject(t.dept)) >= 0;
+    if (cond.scope === 'teacher') return !!t && targets.indexOf(String(t.id)) >= 0;
+    if (cond.scope === 'subject') {
+      if (subject) return targets.indexOf(canonicalSubject(subject)) >= 0;
+      if (!t) return false;
+      var mine = canonicalSubjects(arr(t.subjects).length ? t.subjects : [t.dept]);
+      return targets.some(function (x) { return mine.indexOf(x) >= 0; });
+    }
+    return false;
+  }
+  function matchingFreeCondition(state, teacher, subject, day, period) {
     var conds = arr(state && state.freeConditions);
     for (var i = 0; i < conds.length; i++) {
-      var c = conds[i], targets = (c.scope === 'teacher' ? arr(c.targets).map(String) : canonicalSubjects(c.targets));
-      var hit = false;
-      if (c.scope === 'dept' || c.scope === 'depts') hit = !!t && targets.indexOf(canonicalSubject(t.dept)) >= 0;
-      else if (c.scope === 'teacher') hit = !!t && targets.indexOf(String(t.id)) >= 0;
-      else if (c.scope === 'subject') hit = targets.indexOf(canonicalSubject(subject)) >= 0;
-      if (!hit) continue;
+      var c = conds[i];
+      if (!freeConditionHitsTeacher(state, c, teacher, subject)) continue;
       var days = arr(c.days), periods = arr(c.periods);
       if (days.length && days.indexOf(day) < 0) continue;
       if (periods.length && periods.indexOf(period) < 0) continue;
-      return true;
+      return c;
     }
-    return false;
+    return null;
+  }
+  function isFreeBlocked(state, teacher, subject, day, period) {
+    return !!matchingFreeCondition(state, teacher, subject, day, period);
+  }
+  /*
+   * freeCellsForTeacher(state, teacher, subject?) -> {'day:period': info}
+   * info: {reasonKey,label,short,bg,strong,ink,fullDay,scope}
+   * fullDay = condition covers every period of that day (empty periods list
+   * or all periods selected). Dept/subject conditions resolve to every
+   * teacher of that dept/subject.
+   */
+  function freeCellsForTeacher(state, teacher, subject) {
+    var out = {}, periods = configOf(state).periodsPerDay;
+    arr(state && state.freeConditions).forEach(function (c) {
+      if (!freeConditionHitsTeacher(state, c, teacher, subject)) return;
+      var info = freeReasonInfo(c);
+      var days = arr(c.days).length ? arr(c.days) : CONFIG.DAYS.map(function (_, i) { return i; });
+      days.forEach(function (d) {
+        var all = [];
+        for (var p = 1; p <= (periods[d] || 0); p++) all.push(p);
+        var ps = arr(c.periods).length ? arr(c.periods).filter(function (p) { return all.indexOf(p) >= 0; }) : all;
+        var fullDay = ps.length >= all.length && all.length > 0;
+        ps.forEach(function (p) {
+          var k = d + ':' + p;
+          if (!out[k]) out[k] = { reasonKey: info.key, label: info.label, short: info.short,
+            bg: info.bg, strong: info.strong, ink: info.ink, fullDay: fullDay, scope: c.scope };
+        });
+      });
+    });
+    return out;
+  }
+  function freeLegend(state) {
+    var seen = {}, out = [];
+    arr(state && state.freeConditions).forEach(function (c) {
+      var info = freeReasonInfo(c);
+      if (!seen[info.key]) { seen[info.key] = 1; out.push(info); }
+    });
+    return out;
   }
 
   // ---------- required lessons & loads ----------
@@ -2386,6 +2455,7 @@
           return c.day === slot.day && c.period === slot.period && String(c.teacherId) === String(t.id);
         })[0] || null;
         var main = cell || fcell;
+        var free = freeCellsForTeacher(state, t, main ? main.subject : null)[slot.day + ':' + slot.period] || null;
         return {
           day: slot.day, dayName: CONFIG.DAYS[slot.day], period: slot.period,
           classId: main ? String(main.classId) : '',
@@ -2395,6 +2465,7 @@
           formalClassId: fcell ? String(fcell.classId) : '',
           formalLabel: fcell ? classLabel(fcell.classId) : '',
           vacancy: !!(cell && cell.vacancy),
+          free: free,
           empty: !main
         };
       });
@@ -2945,6 +3016,10 @@
     teacherLoads: teacherLoads,
     effectiveMax: effectiveMax,
     isFreeBlocked: isFreeBlocked,
+    FREE_REASONS: FREE_REASONS, freeReasonInfo: freeReasonInfo,
+    normalizeFreeReason: normalizeFreeReason,
+    freeCellsForTeacher: freeCellsForTeacher, freeLegend: freeLegend,
+    matchingFreeCondition: matchingFreeCondition,
     generate: generate,
     validateCells: validateCells,
     previewEdit: previewEdit,

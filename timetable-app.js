@@ -374,6 +374,32 @@
     var info = classInfo(classId);
     return info && info.grade ? ' grade-' + info.grade : '';
   }
+  /* Free-condition display (تفريغ): reason + colour per cell. */
+  function freeCellsForTeacher(teacherId, subject) {
+    var t = (App.state.teachers || []).filter(function (x) { return String(x.id) === String(teacherId); })[0];
+    if (!t) return {};
+    var r = coreCall('freeCellsForTeacher', [App.state, t, subject || null]);
+    return (!r.missing && !r.error && r.value) ? r.value : {};
+  }
+  function freeInfoAt(teacherId, day, period, subject) {
+    return freeCellsForTeacher(teacherId, subject)[day + ':' + period] || null;
+  }
+  function freeLegendItems() {
+    var r = coreCall('freeLegend', [App.state]);
+    return (!r.missing && !r.error && Array.isArray(r.value)) ? r.value : [];
+  }
+  function freeLegendHTML() {
+    var items = freeLegendItems();
+    if (!items.length) return '';
+    return '<div class="legend free-legend"><b>مفتاح التفريغ:</b>' + items.map(function (i) {
+      return '<span><span class="sw" style="background:' + i.bg + ';border:2px solid ' + i.strong +
+        '"></span>تفريغ: ' + esc(i.label) + '</span>';
+    }).join('') + '<span>خلايا التفريغ تأخذ لون السبب بدل لون الصف.</span></div>';
+  }
+  function freeCellStyle(free) {
+    return free ? ' style="background:' + free.bg + ';border-top:3px solid ' + free.strong +
+      ';color:' + free.ink + '"' : '';
+  }
   function normalizePhone(raw) {
     var r = coreCall('normalizePhone', [raw]);
     return (!r.missing && !r.error && r.value) ? r.value : '';
@@ -1307,7 +1333,7 @@
         (subtitle ? '<div class="p-sub">' + esc(subtitle) + '</div>' : '') + '</div>' +
         '<div class="p-date">تاريخ التفعيل: <b>' + esc(dateLabel) + '</b></div></div>';
     }
-    function weekTable(map, cellText) {
+    function weekTable(map, cellText, freeMap) {
       var maxP = Math.max.apply(null, periods);
       var h = '<table><thead><tr><th class="day">اليوم</th>' +
         Array.from({ length: maxP }, function (_, i) {
@@ -1319,9 +1345,11 @@
         for (var p = 1; p <= maxP; p++) {
           if (p > periods[di]) { h += '<td class="off">—</td>'; continue; }
           var cell = map[di + ':' + p];
-          var gc = cell ? gradeColor(cell.classId) : null;
-          h += '<td' + (gc ? ' style="background:' + gc.bg + ';border-top:3px solid ' + gc.strong + '"' : '') + '>' +
-            (cell ? cellText(cell) : '') + '</td>';
+          var free = freeMap ? freeMap[di + ':' + p] : (cell ? freeInfoAt(cell.teacherId, di, p, cell.subject) : null);
+          var gc = cell && !free ? gradeColor(cell.classId) : null;
+          h += '<td' + (free ? freeCellStyle(free) : (gc ? ' style="background:' + gc.bg + ';border-top:3px solid ' + gc.strong + '"' : '')) + '>' +
+            (cell ? cellText(cell) + (free ? '<span class="free-tag">' + esc(free.label) + '</span>' : '')
+                  : (free ? '<b class="free-label">' + esc(free.fullDay ? free.label : free.short) + '</b>' : '')) + '</td>';
         }
         h += '</tr>';
       });
@@ -1346,10 +1374,12 @@
         var load = r.load || {};
         var tds = r.cells.map(function (c) {
           var de = c.period === periods[c.day] ? ' day-end' : '';
+          if (c.empty && c.free) return '<td class="free-cell' + de + '"' + freeCellStyle(c.free) +
+            ' title="تفريغ: ' + esc(c.free.label) + '">' + esc(c.free.fullDay ? c.free.label : c.free.short) + '</td>';
           if (c.empty) return '<td class="off' + de + '">—</td>';
-          var gc = gradeColor(c.classId);
-          return '<td class="' + de.trim() + '"' + (gc ? ' style="background:' + gc.bg + '"' : '') + '>' +
-            esc(c.label) + '</td>';
+          var gc = c.free ? null : gradeColor(c.classId);
+          return '<td class="' + de.trim() + '"' + (c.free ? freeCellStyle(c.free) : (gc ? ' style="background:' + gc.bg + '"' : '')) + '>' +
+            esc(c.label) + (c.free ? '<span class="free-tag">' + esc(c.free.short) + '</span>' : '') + '</td>';
         }).join('');
         return '<tr' + (gs ? ' class="group-start"' : '') + '><th class="start">' + esc(r.name) +
           '<span class="meta">' + esc(subjectAbbreviations(r.subjects || []).join('، ')) +
@@ -1367,7 +1397,7 @@
           weekTable(map, function (cell) {
             return '<b>' + esc(subjectAbbreviation(cell.subject)) + '</b><span>' +
               esc(App.teacherName(cell.teacherId)) + '</span>';
-          }) + '</section>');
+          }) + legendHTML() + '</section>');
       });
     } else { // teachers
       var loads = teacherLoads(s);
@@ -1381,14 +1411,17 @@
           weekTable(map, function (cell) {
             return '<b>' + esc(classLabel(cell.classId)) + '</b><span>' +
               esc(subjectAbbreviation(cell.subject)) + '</span>';
-          }) + legendHTML() + '</section>');
+          }, freeCellsForTeacher(t.id)) + legendHTML() + '</section>');
       });
     }
     function legendHTML() {
+      var freeItems = freeLegendItems();
       return '<div class="legend">' + [5, 6, 7, 8].map(function (g) {
         var c = gradeColor(g);
         return '<span><i style="background:' + c.bg + ';border:2px solid ' + c.strong + '"></i>الصف ' + g + ' (' + c.name + ')</span>';
-      }).join('') + '</div>';
+      }).join('') + (freeItems.length ? '<b>مفتاح التفريغ:</b>' + freeItems.map(function (i) {
+        return '<span><i style="background:' + i.bg + ';border:2px solid ' + i.strong + '"></i>تفريغ: ' + esc(i.label) + '</span>';
+      }).join('') : '') + '</div>';
     }
     var pageSize = (kind === 'school' && size === 'A3') ? 'A3' : 'A4';
     return '<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8">' +
@@ -1412,6 +1445,7 @@
       '.ptime{display:block;font-size:.72em;font-weight:400;opacity:.85;direction:ltr}' +
       '.legend{display:flex;gap:16px;margin-top:8px;font-size:12px}' +
       '.legend i{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-2px;margin-inline-end:5px}' +
+      '.free-tag{display:block;font-size:.75em;font-weight:700}.free-label{font-size:.85em}' +
       '@media print{body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}' +
       '</style></head><body>' + pages.join('') +
       '<scr' + 'ipt>window.onload=function(){setTimeout(function(){window.print()},250)}<\/scr' + 'ipt>' +
@@ -1675,7 +1709,7 @@
     s.freeConditions = [{
       id: uid('free'), scope: 'depts', targets: ['اللغة العربية', 'الدراسات الاجتماعية'],
       days: [2], periods: [4]
-    }];
+    , reason: 'اجتماع قسم', reasonOther: '' }];
     s.vacancy = { subject: '', total: 0, allocations: {}, reducedPlan: null };
     s.timetable = { cells: [], generatedAt: null, complete: false, unplaced: [] };
     s.absence = { records: [], cancellations: [], events: [] };
@@ -1749,21 +1783,26 @@
         (r.manual ? ' • مضاف يدوياً' : '') + '</span></th>';
       var tds = r.cells.map(function (c) {
         var dayEnd = c.period === periods[c.day] ? ' day-end' : '';
+        if (c.empty && c.free) return '<td class="cell teacher-cell free-cell' + dayEnd + '"' + freeCellStyle(c.free) +
+          ' title="تفريغ: ' + esc(c.free.label) + ' — ' + esc(c.dayName) + ' الحصة ' + c.period + '">' +
+          '<span class="free-label">' + esc(c.free.fullDay ? c.free.label : c.free.short) + '</span></td>';
         if (c.empty) return '<td class="cell empty-cell teacher-cell' + dayEnd + '">—</td>';
-        var cls = 'cell teacher-cell' + gradeClass(c.classId) + dayEnd + (c.formal ? ' formal' : '') + (c.vacancy ? ' vacancy' : '');
+        var cls = 'cell teacher-cell' + (c.free ? ' free-cell' : gradeClass(c.classId)) + dayEnd + (c.formal ? ' formal' : '') + (c.vacancy ? ' vacancy' : '');
         var attrs = cellAttrsFn ? (cellAttrsFn(c, r) || '') : '';
         var title = esc((c.subject || '') + ' — شعبة ' + c.label + ' — ' + c.dayName + ' الحصة ' + c.period +
           (c.vacancy ? ' (سد شاغر)' : '') + (c.formal ? ' (شكلية)' : ''));
         var extra = (c.vacancy ? '<span class="cell-tag">سد شاغر</span>' : '') +
           (c.formal ? '<span class="cell-tag">شكلية</span>' : '') +
           (!c.formal && c.formalLabel ? '<span class="cell-tag">+ مجموعة ' + esc(c.formalLabel) + '</span>' : '');
-        return '<td class="' + cls + '"' + (attrs ? ' ' + attrs : '') + ' title="' + title + '">' +
-          '<span class="section-label">' + esc(c.label) + '</span>' + extra + '</td>';
+        return '<td class="' + cls + '"' + (c.free ? freeCellStyle(c.free) : '') + (attrs ? ' ' + attrs : '') +
+          ' title="' + title + (c.free ? ' — تفريغ: ' + esc(c.free.label) : '') + '">' +
+          '<span class="section-label">' + esc(c.label) + '</span>' + extra +
+          (c.free ? '<span class="cell-tag free-tag">' + esc(c.free.short) + '</span>' : '') + '</td>';
       }).join('');
       return '<tr' + (groupStart ? ' class="subject-group-start"' : '') + '>' + header + tds + '</tr>';
     }).join('');
     return '<div class="table-wrap teacher-rows-wrap"><table class="tt-grid teacher-rows">' +
-      '<thead>' + head1 + head2 + '</thead><tbody>' + body + '</tbody></table></div>';
+      '<thead>' + head1 + head2 + '</thead><tbody>' + body + '</tbody></table></div>' + freeLegendHTML();
   }
 
 
@@ -1839,7 +1878,7 @@
         for (var p = 1; p <= maxP; p++) {
           if (p > periods[di]) { html += '<td class="cell empty-cell day-sep-row">—</td>'; continue; }
           var cell = row.lookup(di, p);
-          html += opts.cellHTML(cell, d, p, row);
+          html += opts.cellHTML(cell, { index: di, id: d.id, name: d.name }, p, row);
         }
         html += '</tr>';
       });
@@ -1851,17 +1890,25 @@
     cells.forEach(function (c) { if (matchFn(c)) map[c.day + ':' + c.period] = c; });
     return function (day, period) { return map[day + ':' + period] || null; };
   }
+  function emptyFreeCellHTML(free) {
+    if (!free) return '<td class="cell empty-cell">فارغة</td>';
+    return '<td class="cell free-cell"' + freeCellStyle(free) + ' title="تفريغ: ' + esc(free.label) + '">' +
+      '<span class="free-label">' + esc(free.fullDay ? free.label : free.short) + '</span></td>';
+  }
   function defaultCellHTML(cell, opts) {
     opts = opts || {};
-    if (!cell) return '<td class="cell empty-cell">فارغة</td>';
-    var cls = 'cell' + gradeClass(cell.classId) + (cell.formal ? ' formal' : '') + (cell.status ? ' ' + cell.status : '');
+    if (!cell) return emptyFreeCellHTML(opts.free);
+    var free = opts.free || freeInfoAt(cell.teacherId, cell.day, cell.period, cell.subject);
+    var cls = 'cell' + (free ? ' free-cell' : gradeClass(cell.classId)) + (cell.formal ? ' formal' : '') + (cell.status ? ' ' + cell.status : '');
     var attrs = opts.attrs ? ' ' + opts.attrs : '';
     var who = opts.who != null ? opts.who : App.teacherName(cell.teacherId);
     var extra = cell.status === 'cover' ? ' (احتياط)' : cell.status === 'swap' ? ' (تبديل)' : cell.status === 'cancel' ? ' (ملغاة)' : '';
     var fullSubject = canonicalSubject(cell.subject || 'حصة');
-    return '<td class="' + cls + '"' + attrs + ' title="' + esc(fullSubject + (cell.note ? ' — ' + cell.note : '')) + '">' +
+    return '<td class="' + cls + '"' + (free ? freeCellStyle(free) : '') + attrs +
+      ' title="' + esc(fullSubject + (cell.note ? ' — ' + cell.note : '') + (free ? ' — تفريغ: ' + free.label : '')) + '">' +
       '<span class="subject">' + esc(subjectAbbreviation(fullSubject)) + extra + '</span>' +
-      '<span class="who">' + esc(who) + (cell.formal ? ' • شكلية' : '') + '</span></td>';
+      '<span class="who">' + esc(who) + (cell.formal ? ' • شكلية' : '') + '</span>' +
+      (free ? '<span class="cell-tag free-tag">' + esc(free.label) + '</span>' : '') + '</td>';
   }
 
   /* ---------------- init ---------------- */
@@ -1915,6 +1962,8 @@
   App.dutiesOf = dutiesOf; App.autoAssignDuties = autoAssignDuties;
   App.activitySubjects = activitySubjects; App.previewActivitySubjects = previewActivitySubjects;
   App.gradeColor = gradeColor; App.gradeClass = gradeClass;
+  App.freeCellsForTeacher = freeCellsForTeacher; App.freeInfoAt = freeInfoAt;
+  App.freeLegendHTML = freeLegendHTML; App.emptyFreeCellHTML = emptyFreeCellHTML;
   App.normalizePhone = normalizePhone; App.coverWhatsApp = coverWhatsApp; App.qrSVG = qrSVG;
   App.loadDummyData = loadDummyData; App.dummyState = dummyState; App.saveToJsonFile = saveToJsonFile;
   App.linkJsonFile = linkJsonFile; App.loadFromJsonFile = loadFromJsonFile;

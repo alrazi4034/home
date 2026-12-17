@@ -183,7 +183,17 @@
             <option value="subject">مادة</option>
           </select></div>
         <div class="field"><label id="freeTargetsLabel">الهدف</label><div id="freeTargets"></div></div>
+        <div class="field"><label for="freeReason">سبب التفريغ</label>
+          <select id="freeReason">
+            <option value="انتداب">انتداب</option>
+            <option value="اجتماع قسم">اجتماع قسم</option>
+            <option value="أخرى">أخرى</option>
+          </select></div>
+        <div class="field" id="freeReasonOtherWrap" hidden><label for="freeReasonOther">السبب (أخرى)</label>
+          <input type="text" id="freeReasonOther" placeholder="اكتب سبب التفريغ"></div>
       </div>
+      <p class="muted">يظهر السبب مكتوباً وملوّناً على الجدول: تفريغ اليوم كاملاً يُكتب سببه في خلايا اليوم،
+      وتفريغ الحصص المختارة يُميَّز بلون السبب، مع مفتاح ألوان أسفل الجدول.</p>
       <h3>الأيام</h3><div class="checks" id="freeDays"></div>
       <h3>نطاق التفريغ في اليوم المختار</h3>
       <div class="checks" role="radiogroup" aria-label="نطاق التفريغ">
@@ -195,7 +205,7 @@
         </span>
         <span class="muted" id="freePeriodsSummary"></span>
       </div>
-      <div class="btn-row"><button type="button" class="btn primary" id="addFreeBtn" title="إضافة شرط التفريغ">➕ إضافة الشرط</button></div>
+      <div class="btn-row"><button type="button" class="btn primary" id="addFreeBtn" title="إضافة شرط التفريغ">➕ إضافة الشرط</button><button type="button" class="btn" id="cancelFreeEditBtn" hidden>إلغاء التعديل</button></div>
       <div id="freeList"></div>
     </div>
         <div class="btn-row no-print"><button type="button" class="btn primary" data-wizard-approve="4">✅ اعتماد ومتابعة</button></div>
@@ -312,6 +322,7 @@
         <span><span class="grade-dot" style="background:#fee2e2;border:2px solid #dc2626"></span>الثامن أحمر</span>
       </div>
       <div id="viewGrid"></div>
+      <div id="viewFreeLegend"></div>
     </div>
     <div class="card">
       <h2>✏️ التعديل اليدوي على الجدول الأساسي</h2>
@@ -1078,19 +1089,33 @@
     var conds = S().freeConditions || [];
     var scopeNames = { dept: 'قسم', depts: 'أقسام مجتمعة', teacher: 'معلم', subject: 'مادة' };
     $('#freeList').innerHTML = conds.length
-      ? '<div class="table-wrap"><table><thead><tr><th class="start">النطاق</th><th class="start">الهدف</th><th>الأيام</th><th>الحصص</th><th></th></tr></thead><tbody>' +
+      ? '<div class="table-wrap"><table><thead><tr><th class="start">النطاق</th><th class="start">الهدف</th><th>السبب</th><th>الأيام</th><th>الحصص</th><th></th></tr></thead><tbody>' +
         conds.map(function (c, i) {
           var targets = (c.targets || []).map(function (x) {
             return c.scope === 'teacher' ? App.teacherName(x) : x;
           }).join('، ');
+          var ri = App.coreCall('freeReasonInfo', [c]).value || { label: c.reason || 'أخرى', bg: '#fce7f3', strong: '#db2777', ink: '#831843' };
           return '<tr><td class="start">' + esc(scopeNames[c.scope] || c.scope) + '</td><td class="start">' + esc(targets) + '</td>' +
+            '<td><span class="free-reason-chip" style="background:' + ri.bg + ';border-color:' + ri.strong + ';color:' + ri.ink + '">' + esc(ri.label) + '</span></td>' +
             '<td>' + ((c.days || []).length ? c.days.map(function (d) { return App.dayName(d); }).join('، ') : 'كل الأيام') + '</td>' +
             '<td>' + ((c.periods || []).length ? c.periods.join('، ') : 'كل الحصص') + '</td>' +
-            '<td><button type="button" class="btn small danger" data-free-del="' + i + '" title="حذف شرط التفريغ">🗑️</button></td></tr>';
+            '<td><button type="button" class="btn small" data-free-edit="' + i + '" title="تعديل شرط التفريغ">✏️</button> ' +
+            '<button type="button" class="btn small danger" data-free-del="' + i + '" title="حذف شرط التفريغ">🗑️</button></td></tr>';
         }).join('') + '</tbody></table></div>'
       : '<div class="empty">لا شروط تفريغ بعد.</div>';
   }
   $('#freeScope').addEventListener('change', renderFreeTargets);
+  var freeEditIdx = -1;
+  function updateFreeReasonOther() {
+    $('#freeReasonOtherWrap').hidden = $('#freeReason').value !== 'أخرى';
+  }
+  $('#freeReason').addEventListener('change', updateFreeReasonOther);
+  function resetFreeForm() {
+    freeEditIdx = -1;
+    $('#addFreeBtn').textContent = '➕ إضافة الشرط';
+    $('#cancelFreeEditBtn').hidden = true;
+  }
+  $('#cancelFreeEditBtn').addEventListener('click', function () { resetFreeForm(); renderFree(); });
   function freeMode() {
     var r = document.querySelector('input[name=freeMode]:checked');
     return r ? r.value : 'full';
@@ -1138,18 +1163,58 @@
       App.toast('اخترت «حصص مختارة»؛ حدّد حصة واحدة على الأقل من القائمة المنسدلة، أو اختر «اليوم كاملاً».', 'warn');
       return;
     }
+    var reason = $('#freeReason').value;
     var cond = {
-      id: App.uid('free'), scope: scope, targets: targets,
+      id: freeEditIdx >= 0 && S().freeConditions[freeEditIdx] ? S().freeConditions[freeEditIdx].id : App.uid('free'),
+      scope: scope, targets: targets,
       days: App.$all('.free-day:checked').map(function (c) { return Number(c.value); }),
-      periods: freePeriods
+      periods: freePeriods,
+      reason: reason,
+      reasonOther: reason === 'أخرى' ? $('#freeReasonOther').value.trim() : ''
     };
-    App.update(function (s) { s.freeConditions = s.freeConditions || []; s.freeConditions.push(cond); }, 'free');
-    App.toast('أُضيف شرط التفريغ إلى المسودة. أعد توليد الجدول لتطبيقه.');
+    var editing = freeEditIdx >= 0;
+    App.update(function (s) {
+      s.freeConditions = s.freeConditions || [];
+      if (editing && s.freeConditions[freeEditIdx]) s.freeConditions[freeEditIdx] = cond;
+      else s.freeConditions.push(cond);
+    }, 'free');
+    resetFreeForm();
+    App.toast(editing ? 'حُفظ تعديل شرط التفريغ. أعد توليد الجدول لتطبيقه.'
+                      : 'أُضيف شرط التفريغ إلى المسودة. أعد توليد الجدول لتطبيقه.');
   });
   $('#freeList').addEventListener('click', function (e) {
+    var editBtn = e.target.closest('[data-free-edit]');
+    if (editBtn) {
+      var idx = Number(editBtn.dataset.freeEdit), c = (S().freeConditions || [])[idx];
+      if (!c) return;
+      freeEditIdx = idx;
+      $('#freeScope').value = c.scope; renderFreeTargets();
+      if (c.scope === 'teacher' || c.scope === 'subject') {
+        var sel = $('#freeTargetSelect'); if (sel) sel.value = (c.targets || [])[0] || '';
+      } else {
+        App.$all('.free-target-check').forEach(function (x) {
+          x.checked = (c.targets || []).indexOf(x.value) >= 0;
+        });
+        var txt = $('#freeTargetText');
+        if (txt) txt.value = (c.targets || []).join('، ');
+      }
+      App.$all('.free-day').forEach(function (x) { x.checked = (c.days || []).indexOf(Number(x.value)) >= 0; });
+      var mode = (c.periods || []).length ? 'periods' : 'full';
+      App.$all('input[name=freeMode]').forEach(function (r) { r.checked = r.value === mode; });
+      App.$all('.free-period').forEach(function (x) { x.checked = (c.periods || []).indexOf(Number(x.value)) >= 0; });
+      updateFreeMode();
+      $('#freeReason').value = ['انتداب', 'اجتماع قسم', 'أخرى'].indexOf(c.reason) >= 0 ? c.reason : 'أخرى';
+      $('#freeReasonOther').value = c.reasonOther || '';
+      updateFreeReasonOther();
+      $('#addFreeBtn').textContent = '💾 حفظ تعديل الشرط';
+      $('#cancelFreeEditBtn').hidden = false;
+      $('#freeReason').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
     var btn = e.target.closest('[data-free-del]'); if (!btn) return;
-    var idx = Number(btn.dataset.freeDel);
-    App.update(function (s) { s.freeConditions.splice(idx, 1); }, 'free');
+    var delIdx = Number(btn.dataset.freeDel);
+    if (delIdx === freeEditIdx) resetFreeForm();
+    App.update(function (s) { s.freeConditions.splice(delIdx, 1); }, 'free');
   });
 
   /* ---------- الشواغر والأنصبة ---------- */
@@ -1408,8 +1473,11 @@
   function gridFor(rows, whoFn) {
     return App.gridHTML({
       corner: 'الشعبة / المعلم', rows: rows,
-      cellHTML: function (cell) {
-        if (!cell) return '<td class="cell empty-cell">فارغة</td>';
+      cellHTML: function (cell, d, p, row) {
+        if (!cell) {
+          var free = row && row.teacherId ? App.freeInfoAt(row.teacherId, d.index, p) : null;
+          return App.emptyFreeCellHTML(free);
+        }
         var idx = cell.formal ? -1 : cellIndexInState(cell);
         return App.defaultCellHTML(cell, {
           who: whoFn(cell),
@@ -1432,6 +1500,7 @@
     if (entities.some(function (e) { return String(e.value) === prev; })) entitySel.value = prev;
     entitySel.style.display = (mode === 'master' || mode === 'teacherRows') ? 'none' : '';
     $('#viewStatus').innerHTML = statusBanner();
+    $('#viewFreeLegend').innerHTML = mode === 'teacherRows' ? '' : App.freeLegendHTML();
     var cells = allDisplayCells();
     if (!cells.length && mode !== 'teacherRows') { $('#viewGrid').innerHTML = '<div class="empty">لا جدول بعد. ولّد الجدول أولاً أو عبّئ البيانات الوهمية.</div>'; return; }
     if (mode === 'teacherRows') {
@@ -1472,7 +1541,7 @@
     } else if (mode === 'teacher') {
       var tid = entitySel.value;
       $('#viewGrid').innerHTML = gridFor([{
-        label: App.teacherName(tid),
+        label: App.teacherName(tid), teacherId: tid,
         lookup: App.cellLookup(cells, function (x) { return String(x.teacherId) === String(tid); })
       }], function (cell) { return 'شعبة ' + App.classLabel(cell.classId); });
     } else {

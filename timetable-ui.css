@@ -282,3 +282,10 @@ a.logo-wrap:hover{outline:2px solid rgba(255,255,255,.7)}
 /* timing + duties */
 .timing-grid input[type="time"]{width:110px}
 .duties-grid select{max-width:190px}
+
+/* Free-condition (تفريغ) cells: reason colour overrides grade colour */
+.tt-grid td.cell.free-cell{font-weight:700}
+.tt-grid td.cell .free-label{font-size:.82em;font-weight:800;white-space:nowrap}
+.tt-grid td.cell .free-tag{font-weight:800}
+.free-legend{margin-top:.5rem}
+.free-reason-chip{display:inline-block;padding:.1em .6em;border-radius:999px;font-weight:700;border:2px solid}
