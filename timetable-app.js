@@ -423,6 +423,26 @@
     if (isObj(state.config.ranking)) state.config.ranking.mode = mode;
     else state.config.ranking = mode;
   }
+  function timingOf(state) {
+    var r = coreCall('timingOf', [state]);
+    return (!r.missing && !r.error && isObj(r.value)) ? r.value : null;
+  }
+  function buildTiming(state) {
+    var r = coreCall('buildTiming', [timingOf(state), periodsArray(state)]);
+    return (!r.missing && !r.error && isObj(r.value)) ? r.value : { settings: timingOf(state), days: [] };
+  }
+  function periodTimeLabel(state, day, period) {
+    var r = coreCall('periodTimeLabel', [state, day, period]);
+    return (!r.missing && !r.error && r.value) ? String(r.value) : '';
+  }
+  function dutiesOf(state) {
+    var r = coreCall('dutiesOf', [state]);
+    return (!r.missing && !r.error && isObj(r.value)) ? r.value : { types: [], assignments: {}, includeSupport: true, includeReserve: false };
+  }
+  function autoAssignDuties(state) {
+    var r = coreCall('autoAssignDuties', [state]);
+    return (!r.missing && !r.error && isObj(r.value)) ? r.value : null;
+  }
   function normalizeLoads(raw) {
     // -> { teacherId: {base, vacancy, formal, total, maxLoad} }
     var out = {};
@@ -492,7 +512,8 @@
       vacancy: { subject: '', total: 0, allocations: {}, reducedPlan: null },
       loadAdjustments: {},
       timetable: { cells: [], generatedAt: null, complete: false, unplaced: [] },
-      absence: { records: [], cancellations: [], events: [] }
+      absence: { records: [], cancellations: [], events: [] },
+      timing: null, duties: null
     };
   }
   function ensureShape(s) {
@@ -524,6 +545,10 @@
     out.absence.records = asArray(out.absence.records);
     out.absence.cancellations = asArray(out.absence.cancellations);
     out.absence.events = asArray(out.absence.events);
+    var tm = coreCall('normalizeTiming', [s.timing]);
+    out.timing = (!tm.missing && !tm.error && isObj(tm.value)) ? tm.value : (isObj(s.timing) ? s.timing : null);
+    var du = coreCall('normalizeDuties', [s.duties]);
+    out.duties = (!du.missing && !du.error && isObj(du.value)) ? du.value : (isObj(s.duties) ? s.duties : null);
     return out;
   }
   function defaultState() {
@@ -1285,7 +1310,9 @@
     function weekTable(map, cellText) {
       var maxP = Math.max.apply(null, periods);
       var h = '<table><thead><tr><th class="day">اليوم</th>' +
-        Array.from({ length: maxP }, function (_, i) { return '<th>' + (i + 1) + '</th>'; }).join('') +
+        Array.from({ length: maxP }, function (_, i) {
+          return '<th>' + (i + 1) + '<span class="ptime">' + esc(periodTimeLabel(s, 0, i + 1)) + '</span></th>';
+        }).join('') +
         '</tr></thead><tbody>';
       DAY_DEFS.forEach(function (d, di) {
         h += '<tr><th class="day">' + esc(d.name) + '</th>';
@@ -1308,7 +1335,8 @@
       }).join('') + '</tr>';
       var head2 = '<tr>' + DAY_DEFS.map(function (d, di) {
         var o = ''; for (var p = 1; p <= periods[di]; p++)
-          o += '<th' + (p === periods[di] ? ' class="day-end"' : '') + '>' + p + '</th>';
+          o += '<th' + (p === periods[di] ? ' class="day-end"' : '') + '>' + p +
+            '<span class="ptime">' + esc(periodTimeLabel(s, di, p)) + '</span></th>';
         return o;
       }).join('') + '</tr>';
       var prevG = null;
@@ -1381,12 +1409,101 @@
       '.day-end{border-inline-end:3.5px solid #0b5a54!important}' +
       'tr.group-start td,tr.group-start th{border-top:3.5px solid #0b5a54!important}' +
       '.meta{display:block;font-size:.8em;color:#64748b;font-weight:400}' +
+      '.ptime{display:block;font-size:.72em;font-weight:400;opacity:.85;direction:ltr}' +
       '.legend{display:flex;gap:16px;margin-top:8px;font-size:12px}' +
       '.legend i{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-2px;margin-inline-end:5px}' +
       '@media print{body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}' +
       '</style></head><body>' + pages.join('') +
       '<scr' + 'ipt>window.onload=function(){setTimeout(function(){window.print()},250)}<\/scr' + 'ipt>' +
       '</body></html>';
+  }
+
+  /*
+   * Print the designed document inside this page (no popup window):
+   * window.open() after the async modal is blocked by browsers, which is
+   * why the print button appeared dead. The designed pages are injected
+   * into #designedPrintRoot and @media print shows only that root.
+   */
+  function printDesignedInPage(kind, size, activationDate) {
+    var html = designedPrintHTML(kind, size, activationDate);
+    var bodyMatch = /<body>([\s\S]*)<\/body>/.exec(html);
+    var styleMatch = /<style>([\s\S]*?)<\/style>/.exec(html);
+    var root = document.getElementById('designedPrintRoot');
+    if (!root) {
+      root = document.createElement('div');
+      root.id = 'designedPrintRoot';
+      document.body.appendChild(root);
+    }
+    var css = (styleMatch ? styleMatch[1] : '')
+      .replace(/body\{/g, '#designedPrintRoot{')
+      .replace(/@media print\{body\{/g, '@media print{#designedPrintRoot{');
+    // Scope element selectors to the print root so screen UI is untouched.
+    css = css.replace(/(^|\})([^{}@]+)\{/g, function (m, brace, sel) {
+      if (/^\s*@/.test(sel)) return m;
+      var scoped = sel.split(',').map(function (x) {
+        x = x.trim();
+        return x.indexOf('#designedPrintRoot') === 0 ? x : '#designedPrintRoot ' + x;
+      }).join(',');
+      return brace + scoped + '{';
+    });
+    var body = (bodyMatch ? bodyMatch[1] : html)
+      .replace(/<script[\s\S]*?<\/script>/g, '');
+    root.innerHTML = '<style>' + css + '</style>' + body;
+    var pageStyle = document.getElementById('printPageSize');
+    if (!pageStyle) {
+      pageStyle = document.createElement('style'); pageStyle.id = 'printPageSize';
+      document.head.appendChild(pageStyle);
+    }
+    pageStyle.textContent = '@page{size:' +
+      ((kind === 'school' && size === 'A3') ? 'A3' : 'A4') + ' landscape;margin:8mm}';
+    document.body.classList.add('print-designed');
+    var cleanup = function () {
+      document.body.classList.remove('print-designed');
+      window.removeEventListener('afterprint', cleanup);
+    };
+    window.addEventListener('afterprint', cleanup);
+    setTimeout(function () { window.print(); }, 80);
+  }
+  function printDuties() {
+    var s = App.state, duties = dutiesOf(s);
+    var rows = duties.types.map(function (t) {
+      return '<tr><th class="start">' + esc(t.name) + '</th>' + DAY_DEFS.map(function (d, di) {
+        var tid = (duties.assignments[t.id] || {})[di];
+        return '<td>' + esc(tid ? teacherName(tid) : '—') + '</td>';
+      }).join('') + '</tr>';
+    }).join('');
+    var html = '<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><style>' +
+      '@page{size:A4 landscape;margin:8mm}body{font-family:"Segoe UI",Tahoma,Arial,sans-serif}' +
+      '.p-head{display:flex;align-items:center;gap:14px;border-bottom:3px solid #0b5a54;padding-bottom:8px;margin-bottom:10px}' +
+      '.p-head img{width:64px;height:64px;object-fit:contain}.p-title{font-size:22px;font-weight:800}' +
+      'table{border-collapse:collapse;width:100%;font-size:14px}th,td{border:1px solid #94a3b8;padding:8px;text-align:center}' +
+      'thead th{background:#0f766e;color:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
+      'th.start{text-align:right}</style></head><body><section class="page">' +
+      '<div class="p-head"><img src="./school_logo.png" alt="" onerror="this.style.display=\'none\'">' +
+      '<div><div style="color:#0b5a54;font-weight:700">مدرسة الرازي</div>' +
+      '<div class="p-title">جدول المناوبات الأسبوعي</div></div></div>' +
+      '<table><thead><tr><th class="start">المناوبة</th>' +
+      DAY_DEFS.map(function (d) { return '<th>' + esc(d.name) + '</th>'; }).join('') +
+      '</tr></thead><tbody>' + rows + '</tbody></table></section></body></html>';
+    var root = document.getElementById('designedPrintRoot');
+    if (!root) { root = document.createElement('div'); root.id = 'designedPrintRoot'; document.body.appendChild(root); }
+    var bodyMatch = /<body>([\s\S]*)<\/body>/.exec(html);
+    var styleMatch = /<style>([\s\S]*?)<\/style>/.exec(html);
+    var css = (styleMatch ? styleMatch[1] : '').replace(/body\{/g, '#designedPrintRoot{');
+    css = css.replace(/(^|\})([^{}@]+)\{/g, function (m, brace, sel) {
+      if (/^\s*@/.test(sel)) return m;
+      return brace + sel.split(',').map(function (x) {
+        x = x.trim(); return x.indexOf('#designedPrintRoot') === 0 ? x : '#designedPrintRoot ' + x;
+      }).join(',') + '{';
+    });
+    root.innerHTML = '<style>' + css + '</style>' + (bodyMatch ? bodyMatch[1] : '');
+    document.body.classList.add('print-designed');
+    var cleanup = function () {
+      document.body.classList.remove('print-designed');
+      window.removeEventListener('afterprint', cleanup);
+    };
+    window.addEventListener('afterprint', cleanup);
+    setTimeout(function () { window.print(); }, 80);
   }
   function openPrintDesigner() {
     if (!normalizeCells(App.state.timetable && App.state.timetable.cells).length) {
@@ -1413,10 +1530,7 @@
     }).then(function (choice) {
       if (!choice) return;
       var parts = String(choice).split(':');
-      var html = designedPrintHTML(parts[0], parts[1], chosenDate);
-      var w = window.open('', '_blank');
-      if (!w) { toast('حجب المتصفح نافذة الطباعة؛ اسمح بالنوافذ المنبثقة لهذا الموقع.', 'err'); return; }
-      w.document.open(); w.document.write(html); w.document.close();
+      printDesignedInPage(parts[0], parts[1], chosenDate);
     });
   }
 
@@ -1796,6 +1910,9 @@
   App.exportSheetsToExcel = exportSheetsToExcel; App.normalizeSheets = normalizeSheets;
   App.printPage = printPage; App.toggleFullscreen = toggleFullscreen;
   App.openPrintDesigner = openPrintDesigner; App.designedPrintHTML = designedPrintHTML;
+  App.printDesignedInPage = printDesignedInPage; App.printDuties = printDuties;
+  App.timingOf = timingOf; App.buildTiming = buildTiming; App.periodTimeLabel = periodTimeLabel;
+  App.dutiesOf = dutiesOf; App.autoAssignDuties = autoAssignDuties;
   App.activitySubjects = activitySubjects; App.previewActivitySubjects = previewActivitySubjects;
   App.gradeColor = gradeColor; App.gradeClass = gradeClass;
   App.normalizePhone = normalizePhone; App.coverWhatsApp = coverWhatsApp; App.qrSVG = qrSVG;

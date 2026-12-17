@@ -13,6 +13,8 @@
   <nav class="tabs no-print" id="mainTabs" aria-label="أقسام الجدول">
     <button type="button" class="tab-btn active" data-tab="settings">⚙️ إعدادات الجدول</button>
     <button type="button" class="tab-btn" data-tab="view">🗓️ عرض الجداول</button>
+    <button type="button" class="tab-btn" data-tab="timing">🕐 التوزيع الزمني</button>
+    <button type="button" class="tab-btn" data-tab="duties">📌 المناوبات</button>
     <a class="tab-btn" href="reserve.html">🧑‍🏫 الاحتياط اليومي</a>
   </nav>
 
@@ -43,11 +45,6 @@
       <div class="form-grid">
         <div class="field"><label for="cfgMaxLoad">الحد الأعلى الافتراضي للنصاب الأسبوعي</label>
           <input type="number" id="cfgMaxLoad" min="1" max="40"></div>
-        <div class="field"><label for="cfgRanking">أولوية ترشيح بدلاء الاحتياط</label>
-          <select id="cfgRanking">
-            <option value="leastCovers">الأقل حصص احتياط معتمدة هذا الأسبوع</option>
-            <option value="leastTotal">الأقل نصاباً شاملاً (أساسي + سد شاغر + احتياط)</option>
-          </select></div>
       </div>
       <h3>عدد الحصص اليومية</h3>
       <div class="form-grid" id="cfgPeriods"></div>
@@ -300,6 +297,7 @@
         <span class="spacer"></span>
         <button type="button" class="btn small" id="viewFullscreen" title="عرض الشبكة بملء الشاشة">⛶ ملء الشاشة</button>
         <button type="button" class="btn small" id="viewExcel" title="تصدير الجدول إلى Excel قابل للتحرير">📗 Excel</button>
+        <button type="button" class="btn small" id="viewRegenBtn" title="إعادة توليد الجدول ببذرة جديدة بنفس الإعدادات">🔄 إعادة التوليد</button>
         <button type="button" class="btn small primary" id="viewPrintBtn" title="طباعة مصممة: الجدول المدرسي A3/A4 أفقي، أو جداول الصفوف، أو جداول المعلمين">🖨️ طباعة الجداول</button>
       </div>
       <div id="viewStatus"></div>
@@ -338,6 +336,79 @@
         <button type="button" class="btn" id="exportExcelBtn" title="تصدير الجدول إلى Excel">📗 تصدير Excel</button>
         <button type="button" class="btn" id="exportPrintBtn" title="طباعة مصممة بشعار المدرسة وتاريخ التفعيل">🖨️ طباعة الجداول</button>
       </div>
+    </div>
+  </section>
+
+  <!-- ===== التوزيع الزمني ===== -->
+  <section class="tab-panel" id="panel-timing">
+    <div class="card">
+      <h2>🕐 التوزيع الزمني للحصص</h2>
+      <p class="muted">وقت بدء الدوام ومدة الحصة والاستراحات، مع اختلاف الجمعة. تُولَّد الأوقات تلقائياً،
+      ويمكنك تعديل بداية/نهاية أي حصة يدوياً في الجدول أسفل. تُحفظ في <code>timetable.json</code>
+      وتظهر في رسالة واتساب للاحتياط وفي جداول الطباعة.</p>
+      <div class="form-grid">
+        <div class="field"><label for="timingStart">بدء الدوام (الاثنين–الخميس)</label>
+          <input type="time" id="timingStart"></div>
+        <div class="field"><label for="timingLesson">مدة الحصة (دقيقة)</label>
+          <input type="number" id="timingLesson" min="5" max="120" style="width:90px"></div>
+        <div class="field"><label for="timingBreak1After">الاستراحة الأولى بعد الحصة</label>
+          <input type="number" id="timingBreak1After" min="0" max="12" style="width:80px"></div>
+        <div class="field"><label for="timingBreak1Min">مدتها (دقيقة)</label>
+          <input type="number" id="timingBreak1Min" min="0" max="90" style="width:80px"></div>
+        <div class="field"><label for="timingBreak2After">الاستراحة الثانية بعد الحصة</label>
+          <input type="number" id="timingBreak2After" min="0" max="12" style="width:80px"></div>
+        <div class="field"><label for="timingBreak2Min">مدتها (دقيقة)</label>
+          <input type="number" id="timingBreak2Min" min="0" max="90" style="width:80px"></div>
+      </div>
+      <h3>الجمعة</h3>
+      <div class="form-grid">
+        <div class="field"><label for="timingFriStart">بدء الدوام (الجمعة)</label>
+          <input type="time" id="timingFriStart"></div>
+        <div class="field"><label for="timingFriLesson">مدة الحصة (دقيقة)</label>
+          <input type="number" id="timingFriLesson" min="5" max="120" style="width:90px"></div>
+        <div class="field"><label for="timingFriBreakAfter">الاستراحة بعد الحصة</label>
+          <input type="number" id="timingFriBreakAfter" min="0" max="12" style="width:80px"></div>
+        <div class="field"><label for="timingFriBreakMin">مدتها (دقيقة)</label>
+          <input type="number" id="timingFriBreakMin" min="0" max="90" style="width:80px"></div>
+      </div>
+      <div class="btn-row no-print">
+        <button type="button" class="btn primary" id="timingApplyBtn">توليد الأوقات تلقائياً وحفظها</button>
+        <button type="button" class="btn" id="timingClearOverridesBtn">مسح التعديلات اليدوية</button>
+      </div>
+      <div id="timingTable"></div>
+    </div>
+  </section>
+
+  <!-- ===== المناوبات ===== -->
+  <section class="tab-panel" id="panel-duties">
+    <div class="card">
+      <h2>📌 المناوبات</h2>
+      <p class="muted">عيّن المعلمين يدوياً من القوائم، أو استخدم التوزيع التلقائي العادل بالتناوب
+      (يراعي ألا يُكلَّف معلم أكثر من غيره وألا تتعارض المناوبة مع حصة مجاورة إن أمكن).
+      تُحفظ في <code>timetable.json</code>.</p>
+      <div class="form-grid">
+        <div class="field"><label>إدراج في المناوبات</label>
+          <label class="checks"><input type="checkbox" id="dutiesIncludeSupport"> معلمو الدعم المدرسي</label>
+          <label class="checks"><input type="checkbox" id="dutiesIncludeReserve"> معلمو الاحتياط</label></div>
+        <div class="field"><label for="newDutyName">مناوبة جديدة</label>
+          <input type="text" id="newDutyName" placeholder="مثال: مناوبة البوابة">
+          <select id="newDutySlot" aria-label="توقيت المناوبة">
+            <option value="before">قبل الحصة الأولى</option>
+            <option value="after2">بعد الحصة الثانية (استراحة)</option>
+            <option value="after5">بعد الحصة الخامسة (استراحة)</option>
+            <option value="afterLast">بعد الحصة الأخيرة (انصراف)</option>
+            <option value="any">أي وقت</option>
+          </select>
+          <button type="button" class="btn small" id="addDutyBtn">➕ إضافة مناوبة</button></div>
+      </div>
+      <div class="btn-row no-print">
+        <button type="button" class="btn primary" id="dutiesAutoBtn">⚖️ توزيع تلقائي عادل</button>
+        <button type="button" class="btn" id="dutiesClearBtn">مسح التعيينات</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn" id="dutiesPrintBtn">🖨️ طباعة المناوبات A4 أفقي</button>
+      </div>
+      <div id="dutiesTable"></div>
+      <div id="dutiesCounts"></div>
     </div>
   </section>
 </main>
@@ -616,7 +687,6 @@
   function renderSettings() {
     var s = S();
     $('#cfgMaxLoad').value = s.config.maxLoad;
-    $('#cfgRanking').value = App.rankingMode(s);
     var periods = App.periodsArray(s);
     $('#cfgPeriods').innerHTML = App.days().map(function (d) {
       return '<div class="field"><label>' + esc(d.name) + '</label>' +
@@ -679,11 +749,6 @@
   $('#cfgMaxLoad').addEventListener('change', function () {
     var v = Math.max(1, App.num(this.value, 25));
     App.update(function (s) { s.config.maxLoad = v; }, 'settings');
-  });
-  $('#cfgRanking').addEventListener('change', function () {
-    var v = this.value;
-    App.update(function (s) { App.writeRanking(s, v); }, 'settings');
-    App.toast('حُفظت أولوية ترشيح البدلاء في المسودة.');
   });
   $('#cfgPeriods').addEventListener('change', function (e) {
     var inp = e.target.closest('[data-period-day]'); if (!inp) return;
@@ -1291,8 +1356,8 @@
     }
     doGenerate();
   });
-  function doGenerate() {
-    var seed = App.num($('#genSeed').value, 42);
+  function doGenerate(seedOverride) {
+    var seed = seedOverride != null ? seedOverride : App.num($('#genSeed').value, 42);
     var r = App.coreCall('generate', [S(), { seed: seed }]);
     if (r.missing) { App.toast('وحدة الجدول الأساسية (timetable-core.js) غير محمّلة.', 'err'); return; }
     if (r.error) { App.toast('فشل التوليد: ' + r.error.message, 'err'); return; }
@@ -1438,6 +1503,20 @@
   $('#viewFullscreen').addEventListener('click', function () { App.toggleFullscreen($('#viewGrid')); });
   $('#viewExcel').addEventListener('click', function () { App.exportTimetableExcel(); });
   $('#viewPrintBtn').addEventListener('click', function () { App.openPrintDesigner(); });
+  $('#viewRegenBtn').addEventListener('click', function () {
+    var nextSeed = App.num($('#genSeed').value, 42) + 1;
+    var run = function () {
+      $('#genSeed').value = nextSeed;
+      doGenerate(nextSeed);
+      renderView();
+    };
+    if (App.cells().length) {
+      App.confirm('إعادة التوليد',
+        '<p>سيُعاد توليد الجدول ببذرة جديدة (' + nextSeed + ') بنفس الإعدادات، ' +
+        'وسيستبدل الجدول الحالي بما فيه أي تعديلات يدوية. هل تتابع؟</p>',
+        'إعادة التوليد والاستبدال').then(function (ok) { if (ok) run(); });
+    } else run();
+  });
 
   function describeCell(c) {
     return esc(c.subject) + ' — شعبة ' + esc(App.classLabel(c.classId)) + ' — ' +
@@ -1574,11 +1653,186 @@
   $('#exportExcelBtn').addEventListener('click', function () { App.exportTimetableExcel(); });
   $('#exportPrintBtn').addEventListener('click', function () { App.openPrintDesigner(); });
 
+
+  /* ---------- التوزيع الزمني ---------- */
+  function renderTiming() {
+    var t = App.timingOf(S()); if (!t) return;
+    $('#timingStart').value = t.start;
+    $('#timingLesson').value = t.lessonMinutes;
+    $('#timingBreak1After').value = t.breaks[0] ? t.breaks[0].after : 0;
+    $('#timingBreak1Min').value = t.breaks[0] ? t.breaks[0].minutes : 0;
+    $('#timingBreak2After').value = t.breaks[1] ? t.breaks[1].after : 0;
+    $('#timingBreak2Min').value = t.breaks[1] ? t.breaks[1].minutes : 0;
+    $('#timingFriStart').value = t.fridayStart;
+    $('#timingFriLesson').value = t.fridayLessonMinutes;
+    $('#timingFriBreakAfter').value = t.fridayBreaks[0] ? t.fridayBreaks[0].after : 0;
+    $('#timingFriBreakMin').value = t.fridayBreaks[0] ? t.fridayBreaks[0].minutes : 0;
+    var built = App.buildTiming(S());
+    var periods = App.periodsArray(S());
+    var maxP = Math.max.apply(null, periods.concat([1]));
+    $('#timingTable').innerHTML = '<div class="table-wrap"><table class="timing-grid"><thead><tr>' +
+      '<th class="start">اليوم</th>' +
+      Array.from({ length: maxP }, function (_, i) { return '<th>الحصة ' + (i + 1) + '</th>'; }).join('') +
+      '</tr></thead><tbody>' +
+      App.days().map(function (d) {
+        return '<tr><th class="start">' + esc(d.name) + '</th>' +
+          Array.from({ length: maxP }, function (_, i) {
+            var row = (built.days[d.index] || [])[i];
+            if (!row) return '<td class="empty-cell">—</td>';
+            return '<td><input type="time" data-timing-start="' + d.index + ':' + row.period +
+              '" value="' + esc(row.start) + '" aria-label="بداية الحصة ' + row.period + ' ' + esc(d.name) + '">' +
+              '<br><input type="time" data-timing-end="' + d.index + ':' + row.period +
+              '" value="' + esc(row.end) + '" aria-label="نهاية الحصة ' + row.period + ' ' + esc(d.name) + '">' +
+              (row.breakAfter ? '<br><small class="muted">استراحة ' + row.breakAfter + ' د</small>' : '') + '</td>';
+          }).join('') + '</tr>';
+      }).join('') + '</tbody></table></div>' +
+      '<p class="muted">تعديل أي وقت هنا يُحفظ كتعديل يدوي لتلك الحصة، و«توليد الأوقات تلقائياً» يعيد حساب الكل من الإعدادات أعلاه.</p>';
+  }
+  $('#timingApplyBtn').addEventListener('click', function () {
+    var breaks = [
+      { after: App.num($('#timingBreak1After').value), minutes: App.num($('#timingBreak1Min').value) },
+      { after: App.num($('#timingBreak2After').value), minutes: App.num($('#timingBreak2Min').value) }
+    ].filter(function (b) { return b.after > 0 && b.minutes > 0; });
+    var friBreaks = [{ after: App.num($('#timingFriBreakAfter').value), minutes: App.num($('#timingFriBreakMin').value) }]
+      .filter(function (b) { return b.after > 0 && b.minutes > 0; });
+    App.update(function (s) {
+      s.timing = {
+        start: $('#timingStart').value || '07:30',
+        lessonMinutes: Math.max(5, App.num($('#timingLesson').value, 45)),
+        breaks: breaks,
+        fridayStart: $('#timingFriStart').value || '07:30',
+        fridayLessonMinutes: Math.max(5, App.num($('#timingFriLesson').value, 40)),
+        fridayBreaks: friBreaks,
+        overrides: {}
+      };
+    }, 'timing');
+    App.toast('وُلّدت أوقات الحصص وحُفظت في المسودة. احفظ في الملف لكتابتها في timetable.json.');
+  });
+  $('#timingClearOverridesBtn').addEventListener('click', function () {
+    App.update(function (s) { if (s.timing) s.timing.overrides = {}; }, 'timing');
+    App.toast('مُسحت التعديلات اليدوية على الأوقات.');
+  });
+  $('#timingTable').addEventListener('change', function (e) {
+    var startKey = e.target.dataset.timingStart, endKey = e.target.dataset.timingEnd;
+    if (!startKey && !endKey) return;
+    var parts = (startKey || endKey).split(':');
+    App.update(function (s) {
+      s.timing = App.timingOf(s);
+      s.timing.overrides[parts[0]] = s.timing.overrides[parts[0]] || {};
+      var cur = s.timing.overrides[parts[0]][parts[1]] || {};
+      if (startKey) cur.start = e.target.value; else cur.end = e.target.value;
+      s.timing.overrides[parts[0]][parts[1]] = cur;
+    }, 'timing');
+  });
+
+  /* ---------- المناوبات ---------- */
+  function renderDuties() {
+    var duties = App.dutiesOf(S());
+    $('#dutiesIncludeSupport').checked = !!duties.includeSupport;
+    $('#dutiesIncludeReserve').checked = !!duties.includeReserve;
+    var teachers = App.sortTeachersForDisplay(S().teachers);
+    var counts = {};
+    duties.types.forEach(function (t) {
+      Object.keys(duties.assignments[t.id] || {}).forEach(function (day) {
+        var tid = duties.assignments[t.id][day];
+        counts[tid] = (counts[tid] || 0) + 1;
+      });
+    });
+    $('#dutiesTable').innerHTML = '<div class="table-wrap"><table class="duties-grid"><thead><tr>' +
+      '<th class="start">المناوبة</th>' +
+      App.days().map(function (d) { return '<th>' + esc(d.name) + '</th>'; }).join('') +
+      '<th></th></tr></thead><tbody>' +
+      duties.types.map(function (t) {
+        return '<tr><th class="start">' + esc(t.name) + '</th>' +
+          App.days().map(function (d) {
+            var cur = (duties.assignments[t.id] || {})[d.index];
+            return '<td><select data-duty-assign="' + esc(t.id) + ':' + d.index +
+              '" aria-label="' + esc(t.name) + ' ' + esc(d.name) + '">' +
+              '<option value="">—</option>' +
+              teachers.map(function (tc) {
+                return '<option value="' + esc(tc.id) + '"' +
+                  (String(cur) === String(tc.id) ? ' selected' : '') + '>' + esc(tc.name) + '</option>';
+              }).join('') + '</select></td>';
+          }).join('') +
+          '<td><button type="button" class="btn small danger" data-duty-del="' + esc(t.id) +
+          '" title="حذف هذه المناوبة">🗑️</button></td></tr>';
+      }).join('') + '</tbody></table></div>';
+    var counted = teachers.filter(function (t) { return counts[t.id]; });
+    $('#dutiesCounts').innerHTML = counted.length
+      ? '<p class="muted">عدد المناوبات لكل معلم: ' + counted.map(function (t) {
+          return esc(t.name) + ' (' + counts[t.id] + ')';
+        }).join('، ') + '.</p>'
+      : '<p class="muted">لا تعيينات مناوبات بعد.</p>';
+  }
+  $('#dutiesTable').addEventListener('change', function (e) {
+    var key = e.target.dataset.dutyAssign; if (!key) return;
+    var parts = key.split(':');
+    App.update(function (s) {
+      s.duties = App.dutiesOf(s);
+      s.duties.assignments[parts[0]] = s.duties.assignments[parts[0]] || {};
+      if (e.target.value) s.duties.assignments[parts[0]][parts[1]] = e.target.value;
+      else delete s.duties.assignments[parts[0]][parts[1]];
+    }, 'duties');
+  });
+  $('#dutiesTable').addEventListener('click', function (e) {
+    var btn = e.target.closest('[data-duty-del]'); if (!btn) return;
+    App.update(function (s) {
+      s.duties = App.dutiesOf(s);
+      s.duties.types = s.duties.types.filter(function (t) { return String(t.id) !== btn.dataset.dutyDel; });
+      delete s.duties.assignments[btn.dataset.dutyDel];
+    }, 'duties');
+  });
+  $('#addDutyBtn').addEventListener('click', function () {
+    var name = $('#newDutyName').value.trim();
+    if (!name) { App.toast('أدخل اسم المناوبة أولاً.', 'warn'); return; }
+    var slot = $('#newDutySlot').value;
+    App.update(function (s) {
+      s.duties = App.dutiesOf(s);
+      s.duties.types.push({ id: App.uid('duty'), name: name, slot: slot });
+    }, 'duties');
+    $('#newDutyName').value = '';
+  });
+  ['dutiesIncludeSupport', 'dutiesIncludeReserve'].forEach(function (id) {
+    $('#' + id).addEventListener('change', function () {
+      App.update(function (s) {
+        s.duties = App.dutiesOf(s);
+        s.duties.includeSupport = $('#dutiesIncludeSupport').checked;
+        s.duties.includeReserve = $('#dutiesIncludeReserve').checked;
+      }, 'duties');
+    });
+  });
+  $('#dutiesAutoBtn').addEventListener('click', function () {
+    if (!S().teachers.length) { App.toast('لا معلمون في البيانات بعد.', 'warn'); return; }
+    var run = function () {
+      var res = App.autoAssignDuties(S());
+      if (!res) { App.toast('تعذّر التوزيع التلقائي؛ وحدة الجدول الأساسية غير محمّلة.', 'err'); return; }
+      App.update(function (s) {
+        s.duties = App.dutiesOf(s);
+        s.duties.assignments = res.assignments;
+      }, 'duties');
+      App.toast('⚖️ وُزّعت المناوبات بعدالة بالتناوب. راجعها ثم احفظ في الملف.');
+    };
+    var duties = App.dutiesOf(S());
+    var has = duties.types.some(function (t) {
+      return Object.keys(duties.assignments[t.id] || {}).length;
+    });
+    if (has) {
+      App.confirm('التوزيع التلقائي للمناوبات',
+        '<p>سيستبدل التوزيع التلقائي تعيينات المناوبات الحالية. هل تتابع؟</p>',
+        'توزيع واستبدال').then(function (ok) { if (ok) run(); });
+    } else run();
+  });
+  $('#dutiesClearBtn').addEventListener('click', function () {
+    App.update(function (s) { s.duties = App.dutiesOf(s); s.duties.assignments = {}; }, 'duties');
+  });
+  $('#dutiesPrintBtn').addEventListener('click', function () { App.printDuties(); });
+
   /* ---------- render all ---------- */
   function renderAll(state, label) {
     if (['load-file', 'upload-json', 'dummy', 'replace'].indexOf(label) >= 0) thirdDraft = null;
     renderSettings(); renderClasses(); renderTeachers(); renderStaffing(); renderFree();
     renderVacancy(); renderGenerate(); renderView(); renderEdit(); renderExport();
+    renderTiming(); renderDuties();
   }
   App.onChange(renderAll);
   renderAll();
