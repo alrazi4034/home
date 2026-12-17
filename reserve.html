@@ -86,9 +86,16 @@
 
     <div class="card">
       <h2>🧑‍🏫 اقتراح الاحتياط والتبديل</h2>
-      <p class="muted">يُستبعد الغائبون ومن لديهم تدريس فعلي أو احتياط معتمد في التوقيت نفسه. الترتيب حسب أولوية الإعدادات
-      (الأقل احتياطاً هذا الأسبوع، أو الأقل نصاباً شاملاً). من بلغ الحد الأقصى لا يُقترح إلا إذا كان الخيار الوحيد
-      ويظهر كحالة استثنائية. الحصة بلا بديل صالح تظهر «تحتاج قراراً» ولا تُخفى.</p>
+      <p class="muted">يُستبعد الغائبون ومن لديهم تدريس فعلي أو احتياط معتمد في التوقيت نفسه. من بلغ الحد الأقصى
+      لا يُقترح إلا إذا كان الخيار الوحيد ويظهر كحالة استثنائية، ومعلمو الاحتياط يظهرون أخيراً دائماً.
+      الحصة بلا بديل صالح تظهر «تحتاج قراراً» ولا تُخفى.</p>
+      <div class="form-grid">
+        <div class="field"><label for="cfgRanking">أولوية الاحتياط (ترتيب ترشيح البدلاء)</label>
+          <select id="cfgRanking">
+            <option value="leastCovers">الأقل حصص احتياط معتمدة هذا الأسبوع أولاً</option>
+            <option value="leastTotal">الأقل نصاباً شاملاً (أساسي + سد شاغر + احتياط) أولاً</option>
+          </select></div>
+      </div>
       <div class="btn-row no-print">
         <button type="button" class="btn primary" id="proposeBtn" title="اقتراح بديل لكل حصة متأثرة بالغياب">💡 اقتراح الاحتياط</button>
         <button type="button" class="btn" id="reshapeBtn" title="إعادة توزيع حصص اليوم كلها بعدالة أكبر (معاينة قبل الاعتماد)">🔀 إعادة تشكيل اليوم</button>
@@ -223,6 +230,8 @@
   /* ---------- الغياب والإلغاء ---------- */
   function renderForms() {
     var s = S(), c = ctx();
+    var rankSel = $('#cfgRanking');
+    if (rankSel && document.activeElement !== rankSel) rankSel.value = App.rankingMode(s);
     $('#dayName').textContent = c.day == null ? 'عطلة نهاية أسبوع' : App.dayName(c.day);
     var warns = [];
     if (c.day == null) warns.push('التاريخ المختار عطلة نهاية أسبوع؛ اختر يوماً دراسياً (الاثنين–الجمعة).');
@@ -388,6 +397,7 @@
     return App.coverWhatsApp(teacherPhone(chosenId), {
       teacherName: App.teacherName(chosenId),
       date: c.date, dayName: App.dayName(p.day), period: p.period,
+      time: App.periodTimeLabel(S(), p.day, p.period),
       classLabel: App.classLabel(p.classId), subject: p.subject,
       absentTeacherName: App.teacherName(p.absentTeacherId)
     });
@@ -426,7 +436,9 @@
         var chosenSub = subs.filter(function (x) { return String(x.teacherId) === String(chosen); })[0];
         var options = subs.map(function (x, xi) {
           return '<option value="' + esc(x.teacherId) + '"' + (String(x.teacherId) === String(chosen) ? ' selected' : '') +
-            ' title="' + esc(x.reason || '') + '">' + (xi + 1) + '. ' + esc(x.name || App.teacherName(x.teacherId)) +
+            ' title="' + esc((x.loadLabel ? x.loadLabel + ' — ' : '') + (x.reason || '')) + '">' + (xi + 1) + '. ' +
+            esc(x.name || App.teacherName(x.teacherId)) +
+            (x.loadLabel ? ' — ' + esc(x.loadLabel) : '') +
             (x.isReserveTeacher ? ' (معلم احتياط — أخيراً)' : '') +
             (x.exceptional ? ' ⚠️ بلغ الحد الأقصى' : '') + '</option>';
         }).join('');
@@ -440,7 +452,9 @@
             ? '<select data-proposal-select="' + i + '" aria-label="اختيار البديل">' + options + '</select>' +
               (chosenSub && chosenSub.exceptional ? ' <span class="badge warn">⚠️ حالة استثنائية: بلغ الحد الأقصى للنصاب</span>' : '')
             : '<span class="badge err">تحتاج قراراً — لا بديل صالح</span>') + '</td>' +
-          '<td class="start"><small>' + esc(chosenSub ? chosenSub.reason : (p.reason || '')) + '</small></td>' +
+          '<td class="start"><small>' +
+            (chosenSub && chosenSub.loadLabel ? '<b>' + esc(chosenSub.loadLabel) + '</b><br>' : '') +
+            esc(chosenSub ? chosenSub.reason : (p.reason || '')) + '</small></td>' +
           '<td style="white-space:nowrap">' + whatsappButtonsHTML(p, i, chosen) + '</td>' +
           '<td style="white-space:nowrap">' +
             '<button type="button" class="btn small" data-swap="' + i + '" title="تبديل ذكي في اليوم نفسه بسلسلة لا تتجاوز 3 معلمين">🔀 تبديل ذكي</button> ' +
@@ -452,6 +466,13 @@
     var sel = e.target.closest('[data-proposal-select]'); if (!sel || !proposals) return;
     proposals[Number(sel.dataset.proposalSelect)].chosenTeacherId = sel.value;
     renderProposals();
+  });
+  $('#cfgRanking').addEventListener('change', function () {
+    var v = this.value;
+    App.update(function (s) { App.writeRanking(s, v); }, 'settings');
+    proposals = null;
+    renderProposals();
+    App.toast('حُفظت أولوية الاحتياط في المسودة. اضغط «اقتراح الاحتياط» لتطبيقها.');
   });
   $('#proposeBtn').addEventListener('click', function () {
     var c = ctx();

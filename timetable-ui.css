@@ -270,3 +270,15 @@ a.logo-wrap:hover{outline:2px solid rgba(255,255,255,.7)}
 .qr-overlay .qr-box{background:#fff;border-radius:16px;padding:1rem;width:min(88vmin,640px);height:min(88vmin,640px);display:flex;align-items:center;justify-content:center}
 .qr-overlay .qr-box svg{width:100%;height:100%}
 .qr-overlay .qr-caption{color:#fff;font-weight:700;font-size:1.05rem;text-align:center}
+
+/* ---------- designed print inside the page (no popup) ---------- */
+#designedPrintRoot{display:none}
+@media print{
+  body.print-designed>*{display:none!important}
+  body.print-designed>#designedPrintRoot{display:block!important}
+  #designedPrintRoot .page{page-break-after:always}
+  #designedPrintRoot .page:last-child{page-break-after:auto}
+}
+/* timing + duties */
+.timing-grid input[type="time"]{width:110px}
+.duties-grid select{max-width:190px}
