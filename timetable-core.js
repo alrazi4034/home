@@ -1573,6 +1573,117 @@
     };
   }
 
+
+  /* ---------- مؤشرات جودة الجدول (timetable quality) ---------- */
+  var HEAVY_SUBJECTS = ['الرياضيات', 'العلوم', 'اللغة العربية', 'اللغة الانجليزية'];
+  function qualityBand(score) { return score >= 85 ? 'good' : score >= 65 ? 'mid' : 'bad'; }
+  function timetableQuality(state, cellsOpt) {
+    var cells = arr(cellsOpt || cellsOf(state)).filter(function (c) { return !c.formal; });
+    var ppd = configOf(state).periodsPerDay;
+    var totalSlots = ppd.reduce(function (a, b) { return a + num(b); }, 0) || 36;
+    var unplaced = arr(state && state.timetable && state.timetable.unplaced)
+      .reduce(function (a, u) { return a + num(u.count); }, 0);
+    var demand = cells.length + unplaced;
+    var criteria = [];
+    function add(key, label, weight, score, value, explain) {
+      score = Math.max(0, Math.min(100, Math.round(score)));
+      criteria.push({ key: key, label: label, weight: weight, score: score,
+        band: qualityBand(score), value: value, explain: explain });
+    }
+    // 1) completeness
+    add('completeness', 'اكتمال التوزيع', 25,
+      demand ? 100 * cells.length / demand : 0,
+      unplaced + ' حصة بلا توزيع من ' + demand,
+      'كلما قلّت الحصص بلا توزيع كان الجدول أكمل.');
+    // teacher/day structure
+    var td = {}, tp = {}, totals = {}, subjectTeachers = {};
+    cells.forEach(function (c) {
+      var k = c.teacherId + '|' + c.day;
+      td[k] = (td[k] || 0) + 1;
+      (tp[k] = tp[k] || []).push(c.period);
+      totals[c.teacherId] = (totals[c.teacherId] || 0) + 1;
+    });
+    teachersOf(state).forEach(function (t) {
+      var subj = canonicalSubjects(t.subjects)[0] || canonicalSubject(t.dept || '');
+      if (!subj || !(totals[t.id] > 0)) return;
+      (subjectTeachers[subj] = subjectTeachers[subj] || []).push(totals[t.id]);
+    });
+    // 2) load fairness within subject
+    var spreads = [];
+    Object.keys(subjectTeachers).forEach(function (subj) {
+      var loads = subjectTeachers[subj];
+      if (loads.length > 1) spreads.push(Math.max.apply(null, loads) - Math.min.apply(null, loads));
+    });
+    var avgSpread = spreads.length ? spreads.reduce(function (a, b) { return a + b; }, 0) / spreads.length : 0;
+    add('fairness', 'عدالة الحمل بين معلمي المادة', 15, 100 - avgSpread * 12,
+      'متوسط فرق النصاب داخل المادة: ' + (Math.round(avgSpread * 10) / 10) + ' حصة',
+      'فرق أصغر بين معلمي المادة الواحدة يعني توزيعاً أعدل.');
+    // 3) day balance incl Friday
+    var m = generationMetrics(state, cells);
+    var activeTeachers = Object.keys(totals).length || 1;
+    var friScore = 100 - m.shortDayDeviation / activeTeachers * 60 - m.shortDayZeros * 4;
+    add('dayBalance', 'توازن الأيام والجمعة', 15, friScore,
+      'الجمعة: أقصى ' + m.shortDayMax + ' حصص، ' + m.shortDayZeros + ' معلم بلا حصة',
+      'لا معلم مثقلاً بالجمعة وآخر فارغاً؛ الحمل يتناسب مع طول اليوم.');
+    // 4) consecutive runs / no break
+    var teacherDays = Object.keys(tp).length || 1;
+    add('runs', 'السلاسل المتتالية والبريك', 15,
+      100 - Math.max(0, m.maxRun - 3) * 18 - m.noBreakDays / teacherDays * 100,
+      'أطول سلسلة: ' + m.maxRun + ' حصص، أيام بلا بريك: ' + m.noBreakDays,
+      'سلاسل أقصر وبريك يومي للمعلم أفضل.');
+    // 5) subject spread per class/day
+    var classDaySubject = {}, repeats = 0, subjectSlots = 0;
+    cells.forEach(function (c) {
+      var k = c.classId + '|' + c.day + '|' + c.subject;
+      classDaySubject[k] = (classDaySubject[k] || 0) + 1;
+    });
+    Object.keys(classDaySubject).forEach(function (k) {
+      subjectSlots++;
+      if (classDaySubject[k] > 1) repeats += classDaySubject[k] - 1;
+    });
+    add('spread', 'توزيع المادة على أيام الشعبة', 10,
+      subjectSlots ? 100 - repeats / Math.max(1, cells.length) * 220 : 100,
+      repeats + ' حصة مكررة من نفس المادة في نفس اليوم للشعبة',
+      'توزيع المادة على أيام مختلفة أفضل من تكدّسها في يوم واحد.');
+    // 6) heavy subjects late in day
+    var heavyLate = cells.filter(function (c) {
+      return HEAVY_SUBJECTS.indexOf(canonicalSubject(c.subject)) >= 0 &&
+        c.period >= num(ppd[c.day]) - 1 && num(ppd[c.day]) >= 6;
+    }).length;
+    var heavyTotal = cells.filter(function (c) {
+      return HEAVY_SUBJECTS.indexOf(canonicalSubject(c.subject)) >= 0;
+    }).length || 1;
+    add('heavyLate', 'المواد الثقيلة آخر اليوم', 5, 100 - heavyLate / heavyTotal * 160,
+      heavyLate + ' حصة ثقيلة (رياضيات/علوم/عربي/إنجليزي) في آخر حصتين',
+      'المواد الثقيلة أبكر في اليوم أفضل لتركيز الطلاب.');
+    // 7) free conditions respected
+    var freeViolations = cells.filter(function (c) {
+      var t = teachersOf(state).filter(function (x) { return String(x.id) === String(c.teacherId); })[0];
+      return t && isFreeBlocked(state, t, c.subject, c.day, c.period);
+    }).length;
+    add('free', 'احترام شروط التفريغ', 10, freeViolations ? Math.max(0, 100 - freeViolations * 25) : 100,
+      freeViolations + ' حصة داخل وقت تفريغ',
+      'لا حصة للمعلم في وقت مفرَّغ له (انتداب/اجتماع/أخرى).');
+    // 8) waiting gaps in teacher day
+    var gaps = 0, gapDays = 0;
+    Object.keys(tp).forEach(function (k) {
+      var ps = tp[k].slice().sort(function (a, b) { return a - b; });
+      if (ps.length < 2) return;
+      gapDays++;
+      gaps += (ps[ps.length - 1] - ps[0] + 1) - ps.length;
+    });
+    var avgGaps = gapDays ? gaps / gapDays : 0;
+    add('gaps', 'فجوات الانتظار في يوم المعلم', 5, 100 - avgGaps * 22,
+      'متوسط ' + (Math.round(avgGaps * 10) / 10) + ' حصة انتظار بين أول وآخر حصة',
+      'فجوات أقل تعني يوماً مدمجاً للمعلم دون انتظار طويل.');
+    var totalWeight = criteria.reduce(function (a, c) { return a + c.weight; }, 0);
+    var overall = Math.round(criteria.reduce(function (a, c) {
+      return a + c.score * c.weight;
+    }, 0) / totalWeight);
+    return { overall: overall, band: qualityBand(overall), criteria: criteria,
+      cells: cells.length, unplaced: unplaced };
+  }
+
   // ---------- solver ----------
   /*
    * generate(state, opts) — opts {seed=42, attempts}
@@ -3206,7 +3317,7 @@
     teacherDutyLimit: teacherDutyLimit, teacherDuties: teacherDuties,
     defaultDuties: defaultDuties, normalizeDuties: normalizeDuties,
     dutiesOf: dutiesOf, autoAssignDuties: autoAssignDuties,
-    generationMetrics: generationMetrics,
+    generationMetrics: generationMetrics, timetableQuality: timetableQuality,
     thirdLanguageSuggestion: thirdLanguageSuggestion,
     defaultState: defaultState,
     classLabel: classLabel,
