@@ -43,7 +43,20 @@
           <label><input type="radio" name="absType" value="all" checked> غياب يوم كامل</label>
           <label><input type="radio" name="absType" value="periods"> غياب حصص محددة</label>
         </div>
-        <div class="checks" id="absPeriods"></div>
+        <div class="checks" id="absPeriods" hidden></div>
+        <div class="form-grid">
+          <div class="field"><label for="absReason">سبب الغياب</label>
+            <select id="absReason">
+              <option value="مرضي">مرضي</option>
+              <option value="إذن">إذن</option>
+              <option value="حضور تدريب">حضور تدريب</option>
+              <option value="مسابقة">مسابقة</option>
+              <option value="رحلة">رحلة</option>
+              <option value="أخرى">أخرى</option>
+            </select></div>
+          <div class="field" id="absReasonOtherWrap" hidden><label for="absReasonOther">السبب الآخر</label>
+            <input type="text" id="absReasonOther" placeholder="اكتب سبب الغياب"></div>
+        </div>
         <div class="btn-row"><button type="button" class="btn primary" id="addAbsBtn" title="تسجيل الغياب لهذا التاريخ">➕ تسجيل الغياب</button></div>
         <div id="absList"></div>
       </div>
@@ -53,7 +66,12 @@
         <p class="muted">مثال: إلغاء الحصتين السابعة والثامنة، أو حصص شعبة بسبب رحلة. الحصة الملغاة لا تُطلب تغطيتها
         ولا تُحتسب احتياطاً، والمعلم المتاح بسبب الإلغاء له أولوية الترشيح في التوقيت نفسه.</p>
         <div class="form-grid">
-          <div class="field"><label for="cancelClass">الشعبة</label><select id="cancelClass"></select></div>
+          <div class="field"><label>الصفوف/الشعب</label>
+            <span class="multi-dropdown" id="cancelClassesWrap">
+              <button type="button" class="btn small" id="cancelClassesBtn" aria-haspopup="true" aria-expanded="false">اختر الشعب ▾</button>
+              <span class="multi-menu" id="cancelClasses" hidden></span>
+            </span>
+            <span class="muted" id="cancelClassesSummary"></span></div>
           <div class="field"><label for="cancelReason">السبب (اختياري)</label>
             <input type="text" id="cancelReason" placeholder="مثال: رحلة مدرسية"></div>
         </div>
@@ -132,10 +150,17 @@
   تشترك هذه الصفحة مع <a href="timetable.html">صفحة الجدول الأساسي</a> في البيانات والمسودة وملف <code>timetable.json</code> نفسهما.
 </footer>
 
+<div class="qr-overlay" id="qrOverlay" hidden role="dialog" aria-label="رمز QR لإرسال واتساب">
+  <div class="qr-box" id="qrBox"></div>
+  <div class="qr-caption" id="qrCaption"></div>
+  <div class="qr-caption" style="font-weight:400;font-size:.9rem">اضغط في أي مكان للتصغير والإغلاق</div>
+</div>
+
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="./datalink.js"></script>
 <script src="./timetable-core.js"></script>
 <script src="./timetable-app.js"></script>
+<script src="./qrcode-lib.js"></script>
 <script>
 (function () {
   'use strict';
@@ -211,20 +236,28 @@
       return '<option value="' + esc(t.id) + '">' + esc(t.name) + (t.dept ? ' — ' + esc(t.dept) : '') + '</option>';
     }).join('');
     if (prevT) $('#absTeacher').value = prevT;
-    var prevC = $('#cancelClass').value;
-    $('#cancelClass').innerHTML = s.classes.map(function (x) {
-      return '<option value="' + esc(x) + '">شعبة ' + esc(App.classLabel(x)) + '</option>';
-    }).join('');
-    if (prevC) $('#cancelClass').value = prevC;
+    var prevChecked = App.$all('.cancel-class:checked').map(function (x) { return x.value; });
+    var prevAll = $('#cancelAll') && $('#cancelAll').checked;
+    $('#cancelClasses').innerHTML =
+      '<label><input type="checkbox" id="cancelAll"' + (prevAll ? ' checked' : '') + '> <b>الكل</b> (كل الصفوف/الشعب)</label>' +
+      s.classes.map(function (x) {
+        var gc = App.gradeColor(x);
+        return '<label><input type="checkbox" class="cancel-class" value="' + esc(x) + '"' +
+          (prevChecked.indexOf(String(x)) >= 0 ? ' checked' : '') + '> ' +
+          (gc ? '<span class="grade-dot" style="background:' + gc.bg + ';border:2px solid ' + gc.strong + '"></span>' : '') +
+          'شعبة ' + esc(App.classLabel(x)) + '</label>';
+      }).join('');
+    updateCancelClassesSummary();
     periodChecks('#absPeriods', 'abs-period');
     periodChecks('#cancelPeriods', 'cancel-period');
 
     var records = (s.absence.records || []).filter(function (r) { return r.date === c.date; });
     $('#absList').innerHTML = records.length
-      ? '<div class="table-wrap"><table><thead><tr><th class="start">المعلم</th><th>الغياب</th><th></th></tr></thead><tbody>' +
+      ? '<div class="table-wrap"><table><thead><tr><th class="start">المعلم</th><th>الغياب</th><th class="start">سبب الغياب</th><th></th></tr></thead><tbody>' +
         records.map(function (r) {
           return '<tr><td class="start">' + esc(App.teacherName(r.teacherId)) + '</td><td>' +
             (r.periods === 'all' ? 'يوم كامل' : 'الحصص ' + (r.periods || []).join('، ')) + '</td>' +
+            '<td class="start">' + esc(r.reason || '—') + '</td>' +
             '<td><button type="button" class="btn small danger" data-abs-del="' + esc(r.id) + '" title="حذف سجل الغياب">🗑️</button></td></tr>';
         }).join('') + '</tbody></table></div>'
       : '<div class="empty">لا غياب مسجل لهذا التاريخ.</div>';
@@ -239,6 +272,45 @@
         }).join('') + '</tbody></table></div>'
       : '<div class="empty">لا إلغاءات لهذا التاريخ.</div>';
   }
+  function updateAbsPeriodsVisibility() {
+    var type = document.querySelector('input[name=absType]:checked');
+    $('#absPeriods').hidden = !(type && type.value === 'periods');
+  }
+  App.$all('input[name=absType]').forEach(function (r) {
+    r.addEventListener('change', updateAbsPeriodsVisibility);
+  });
+  $('#absReason').addEventListener('change', function () {
+    $('#absReasonOtherWrap').hidden = this.value !== 'أخرى';
+  });
+  function selectedCancelClasses() {
+    if ($('#cancelAll') && $('#cancelAll').checked) return S().classes.slice();
+    return App.$all('.cancel-class:checked').map(function (x) { return x.value; });
+  }
+  function updateCancelClassesSummary() {
+    var all = $('#cancelAll') && $('#cancelAll').checked;
+    var chosen = App.$all('.cancel-class:checked').map(function (x) { return App.classLabel(x.value); });
+    $('#cancelClassesBtn').textContent = all ? 'الكل (كل الشعب) ▾'
+      : chosen.length ? 'الشعب: ' + chosen.join('، ') + ' ▾' : 'اختر الشعب ▾';
+    $('#cancelClassesSummary').textContent = all
+      ? 'سيُلغى في كل الصفوف/الشعب.'
+      : chosen.length ? 'سيُلغى في: ' + chosen.join('، ') + '.' : 'اختر «الكل» أو شعباً محددة.';
+  }
+  $('#cancelClassesBtn').addEventListener('click', function (e) {
+    e.stopPropagation();
+    var menu = $('#cancelClasses');
+    menu.hidden = !menu.hidden;
+    this.setAttribute('aria-expanded', menu.hidden ? 'false' : 'true');
+  });
+  $('#cancelClasses').addEventListener('change', function (e) {
+    if (e.target.id === 'cancelAll' && e.target.checked)
+      App.$all('.cancel-class').forEach(function (x) { x.checked = false; });
+    if (e.target.classList && e.target.classList.contains('cancel-class') && e.target.checked && $('#cancelAll'))
+      $('#cancelAll').checked = false;
+    updateCancelClassesSummary();
+  });
+  document.addEventListener('click', function (e) {
+    if (!e.target.closest('#cancelClassesWrap')) $('#cancelClasses').hidden = true;
+  });
   $('#addAbsBtn').addEventListener('click', function () {
     var c = ctx();
     if (c.day == null) { App.toast('اختر يوماً دراسياً أولاً.', 'warn'); return; }
@@ -249,9 +321,14 @@
     if (type !== 'all' && !periods.length) { App.toast('حدّد حصص الغياب أو اختر غياب يوم كامل.', 'warn'); return; }
     App.update(function (s) {
       s.absence.records = s.absence.records || [];
+      var reasonRaw = $('#absReason').value;
+      var reasonOther = $('#absReasonOther').value.trim();
+      var rr = App.coreCall('normalizeAbsenceReason', [reasonRaw, reasonOther]);
+      var reason = (!rr.missing && !rr.error && rr.value) ? rr.value
+        : (reasonRaw === 'أخرى' && reasonOther ? 'أخرى: ' + reasonOther : reasonRaw);
       s.absence.records.push({
         id: App.uid('abs'), date: c.date, weekId: c.weekId,
-        teacherId: teacherId, day: c.day, periods: periods
+        teacherId: teacherId, day: c.day, periods: periods, reason: reason
       });
     }, 'absence');
     proposals = null;
@@ -270,16 +347,18 @@
   $('#addCancelBtn').addEventListener('click', function () {
     var c = ctx();
     if (c.day == null) { App.toast('اختر يوماً دراسياً أولاً.', 'warn'); return; }
-    var classId = $('#cancelClass').value;
+    var classIds = selectedCancelClasses();
     var periods = checkedPeriods('cancel-period');
-    if (!classId) { App.toast('اختر الشعبة.', 'warn'); return; }
+    if (!classIds.length) { App.toast('اختر «الكل» أو شعباً محددة للإلغاء.', 'warn'); return; }
     if (!periods.length) { App.toast('حدّد الحصص الملغاة.', 'warn'); return; }
     var reason = $('#cancelReason').value.trim();
     App.update(function (s) {
       s.absence.cancellations = s.absence.cancellations || [];
-      s.absence.cancellations.push({
-        id: App.uid('cancel'), date: c.date, weekId: c.weekId,
-        day: c.day, classId: classId, periods: periods, reason: reason
+      classIds.forEach(function (classId) {
+        s.absence.cancellations.push({
+          id: App.uid('cancel'), date: c.date, weekId: c.weekId,
+          day: c.day, classId: classId, periods: periods, reason: reason
+        });
       });
     }, 'cancellation');
     proposals = null;
@@ -292,6 +371,38 @@
     }, 'cancellation');
     proposals = null;
   });
+
+  /* ---------- إعلام واتساب + QR ---------- */
+  function teacherPhone(teacherId) {
+    var t = S().teachers.filter(function (x) { return String(x.id) === String(teacherId); })[0];
+    return t ? (t.phone || t.contact || '') : '';
+  }
+  function absenceReasonFor(teacherId, date) {
+    var r = (S().absence.records || []).filter(function (x) {
+      return String(x.teacherId) === String(teacherId) && x.date === date;
+    })[0];
+    return r ? (r.reason || '') : '';
+  }
+  function whatsappForProposal(p, chosenId) {
+    var c = ctx();
+    return App.coverWhatsApp(teacherPhone(chosenId), {
+      teacherName: App.teacherName(chosenId),
+      date: c.date, dayName: App.dayName(p.day), period: p.period,
+      classLabel: App.classLabel(p.classId), subject: p.subject,
+      absentTeacherName: App.teacherName(p.absentTeacherId)
+    });
+  }
+  function whatsappButtonsHTML(p, i, chosenId) {
+    if (!chosenId) return '<span class="muted">—</span>';
+    var wa = whatsappForProposal(p, chosenId);
+    if (!wa.link)
+      return '<button type="button" class="btn small" disabled title="لا رقم تواصل مسجل لهذا المعلم في بيانات المدرسة">💬 واتساب</button>' +
+        '<br><small class="muted">لا رقم مسجل</small>';
+    return '<a class="btn small wa-btn" href="' + esc(wa.link) + '" target="_blank" rel="noopener" ' +
+      'title="إرسال إعلام حصة الاحتياط عبر واتساب إلى رقم المعلم المسجل">💬 واتساب</a> ' +
+      '<button type="button" class="btn small" data-qr="' + i + '" title="عرض رمز QR لرابط واتساب بملء الشاشة">▦ QR</button>';
+  }
+  $('#qrOverlay').addEventListener('click', function () { this.hidden = true; });
 
   /* ---------- اقتراح الاحتياط ---------- */
   function renderProposals() {
@@ -307,7 +418,7 @@
     }
     panel.innerHTML = '<div class="table-wrap"><table><thead><tr>' +
       '<th>الحصة</th><th>الشعبة</th><th class="start">المادة</th><th class="start">الغائب</th>' +
-      '<th class="start">البديل المقترح (مرتب بالأولوية)</th><th class="start">سبب الترشيح</th><th>بدائل أخرى</th>' +
+      '<th class="start">البديل المقترح (مرتب بالأولوية)</th><th class="start">سبب الترشيح</th><th>إعلام واتساب</th><th>بدائل أخرى</th>' +
       '</tr></thead><tbody>' +
       proposals.map(function (p, i) {
         var subs = p.substitutes || [];
@@ -330,6 +441,7 @@
               (chosenSub && chosenSub.exceptional ? ' <span class="badge warn">⚠️ حالة استثنائية: بلغ الحد الأقصى للنصاب</span>' : '')
             : '<span class="badge err">تحتاج قراراً — لا بديل صالح</span>') + '</td>' +
           '<td class="start"><small>' + esc(chosenSub ? chosenSub.reason : (p.reason || '')) + '</small></td>' +
+          '<td style="white-space:nowrap">' + whatsappButtonsHTML(p, i, chosen) + '</td>' +
           '<td style="white-space:nowrap">' +
             '<button type="button" class="btn small" data-swap="' + i + '" title="تبديل ذكي في اليوم نفسه بسلسلة لا تتجاوز 3 معلمين">🔀 تبديل ذكي</button> ' +
             '<button type="button" class="btn small" data-cross-swap="' + i + '" title="تبديل مع حصة في يوم آخر من الأسبوع نفسه">↔️ تبديل يوم آخر</button></td></tr>';
@@ -385,7 +497,8 @@
       events.push({
         id: null, date: c.date, weekId: c.weekId, type: 'cover',
         day: p.day, period: p.period, classId: p.classId, subject: p.subject,
-        absentTeacherId: p.absentTeacherId, coverTeacherId: chosen, swapWith: null
+        absentTeacherId: p.absentTeacherId, coverTeacherId: chosen, swapWith: null,
+        absenceReason: absenceReasonFor(p.absentTeacherId, c.date)
       });
     });
     if (!events.length) { App.toast('لا بدائل مختارة لاعتمادها؛ الحصص الباقية تحتاج قراراً.', 'warn'); return; }
@@ -469,6 +582,19 @@
     });
   }
   $('#proposalsPanel').addEventListener('click', function (e) {
+    var qrBtn = e.target.closest('[data-qr]');
+    if (qrBtn && proposals) {
+      var qp = proposals[Number(qrBtn.dataset.qr)];
+      var qChosen = qp.chosenTeacherId != null ? qp.chosenTeacherId : qp.proposedTeacherId;
+      var wa = whatsappForProposal(qp, qChosen);
+      var svg = wa.link ? App.qrSVG(wa.link) : '';
+      if (!svg) { App.toast('تعذّر توليد رمز QR محلياً لهذا الرابط.', 'err'); return; }
+      $('#qrBox').innerHTML = svg;
+      $('#qrCaption').textContent = 'امسح الرمز لإرسال إعلام الاحتياط عبر واتساب إلى ' +
+        App.teacherName(qChosen) + ' — شعبة ' + App.classLabel(qp.classId) + '، الحصة ' + qp.period;
+      $('#qrOverlay').hidden = false;
+      return;
+    }
     var swap = e.target.closest('[data-swap]');
     var cross = e.target.closest('[data-cross-swap]');
     if (swap) proposeSwapFor(Number(swap.dataset.swap), false);

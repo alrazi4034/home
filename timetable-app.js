@@ -294,7 +294,10 @@
     var rows = order.map(function (subject) {
       var counts = {};
       grades.forEach(function (g) { counts[g] = num((matrix[g] || {})[subject]); });
-      return { subject: subject, counts: counts };
+      var vr2 = coreCall('planRowVisible', [state, subject, counts]);
+      var visible = (!vr2.missing && !vr2.error) ? !!vr2.value
+        : Object.keys(counts).some(function (g) { return counts[g] > 0; });
+      return { subject: subject, counts: counts, visible: visible };
     });
     var slots = periodsArray(state).reduce(function (a, b) { return a + b; }, 0);
     var totals = {};
@@ -311,6 +314,7 @@
     return {
       grades: grades, rows: rows, totals: totals, slots: slots,
       validation: validation, thirdLanguage: third,
+      hiddenSubjects: rows.filter(function (r) { return !r.visible; }).map(function (r) { return r.subject; }),
       suggestion: (!sr.missing && !sr.error) ? sr.value : null
     };
   }
@@ -351,6 +355,47 @@
   function planFixSuggestion(state, grade) {
     var r = coreCall('planFixSuggestion', [state, grade]);
     return (!r.missing && !r.error) ? r.value : null;
+  }
+  function activitySubjects(state) {
+    var r = coreCall('activitySubjectsOf', [state]);
+    if (!r.missing && !r.error && r.value) return r.value;
+    var c = state && state.config ? state.config.activitySubjects : null;
+    return c && Array.isArray(c.subjects) ? c : { subjects: ['الفنون السمعية'], total: 2 };
+  }
+  function previewActivitySubjects(state, settings) {
+    var r = coreCall('previewActivitySubjects', [state, settings]);
+    return (!r.missing && !r.error) ? r.value : null;
+  }
+  function gradeColor(gradeOrClass) {
+    var r = coreCall('gradeColor', [gradeOrClass]);
+    return (!r.missing && !r.error) ? r.value : null;
+  }
+  function gradeClass(classId) {
+    var info = classInfo(classId);
+    return info && info.grade ? ' grade-' + info.grade : '';
+  }
+  function normalizePhone(raw) {
+    var r = coreCall('normalizePhone', [raw]);
+    return (!r.missing && !r.error && r.value) ? r.value : '';
+  }
+  function coverWhatsApp(phone, opts) {
+    var r = coreCall('coverWhatsAppLink', [phone, opts || {}]);
+    var m = coreCall('coverWhatsAppMessage', [opts || {}]);
+    return { link: (!r.missing && !r.error) ? r.value : '',
+             message: (!m.missing && !m.error) ? m.value : '' };
+  }
+  // Local QR (qrcode-lib.js, MIT, Kazuhiko Arase) -> SVG string. No network.
+  function qrSVG(text, size) {
+    if (typeof qrcode !== 'function' || !text) return '';
+    for (var type = 0; type <= 40; type++) {
+      try {
+        var qr = qrcode(type, 'M');
+        qr.addData(text);
+        qr.make();
+        return qr.createSvgTag({ cellSize: 4, margin: 16, scalable: true });
+      } catch (e) { /* try larger version */ }
+    }
+    return '';
   }
   function planForClass(state, classId) {
     var r = coreCall('planForClass', [state, classId]);
@@ -1217,6 +1262,164 @@
     else if (target.requestFullscreen) target.requestFullscreen().catch(function () { toast('تعذّر تفعيل ملء الشاشة.', 'warn'); });
   }
 
+  /* ---------------- designed print (طباعة مصممة) ----------------
+   * Standalone print document (own window + CSS), not a web-page print:
+   * school timetable A3/A4 landscape, or one A4-landscape page per
+   * section, or one per teacher. Header: logo, school, activation date. */
+  function printCellLookup(cells, matchFn) {
+    var map = {};
+    cells.forEach(function (c) { if (matchFn(c)) map[c.day + ':' + c.period] = c; });
+    return map;
+  }
+  function designedPrintHTML(kind, size, activationDate) {
+    var s = App.state, periods = periodsArray(s);
+    var cells = normalizeCells(s.timetable && s.timetable.cells);
+    var dateLabel = activationDate || todayISO();
+    function head(title, subtitle) {
+      return '<div class="p-head"><img src="./school_logo.png" alt="" onerror="this.style.display=\'none\'">' +
+        '<div class="p-titles"><div class="p-school">مدرسة الرازي</div>' +
+        '<div class="p-title">' + esc(title) + '</div>' +
+        (subtitle ? '<div class="p-sub">' + esc(subtitle) + '</div>' : '') + '</div>' +
+        '<div class="p-date">تاريخ التفعيل: <b>' + esc(dateLabel) + '</b></div></div>';
+    }
+    function weekTable(map, cellText) {
+      var maxP = Math.max.apply(null, periods);
+      var h = '<table><thead><tr><th class="day">اليوم</th>' +
+        Array.from({ length: maxP }, function (_, i) { return '<th>' + (i + 1) + '</th>'; }).join('') +
+        '</tr></thead><tbody>';
+      DAY_DEFS.forEach(function (d, di) {
+        h += '<tr><th class="day">' + esc(d.name) + '</th>';
+        for (var p = 1; p <= maxP; p++) {
+          if (p > periods[di]) { h += '<td class="off">—</td>'; continue; }
+          var cell = map[di + ':' + p];
+          var gc = cell ? gradeColor(cell.classId) : null;
+          h += '<td' + (gc ? ' style="background:' + gc.bg + ';border-top:3px solid ' + gc.strong + '"' : '') + '>' +
+            (cell ? cellText(cell) : '') + '</td>';
+        }
+        h += '</tr>';
+      });
+      return h + '</tbody></table>';
+    }
+    var pages = [];
+    if (kind === 'school') {
+      var rows = teacherRowsData();
+      var head1 = '<tr><th class="start" rowspan="2">المعلم</th>' + DAY_DEFS.map(function (d, di) {
+        return '<th colspan="' + periods[di] + '" class="day-end">' + esc(d.name) + '</th>';
+      }).join('') + '</tr>';
+      var head2 = '<tr>' + DAY_DEFS.map(function (d, di) {
+        var o = ''; for (var p = 1; p <= periods[di]; p++)
+          o += '<th' + (p === periods[di] ? ' class="day-end"' : '') + '>' + p + '</th>';
+        return o;
+      }).join('') + '</tr>';
+      var prevG = null;
+      var body = rows.map(function (r) {
+        var g = subjectAbbreviation(r.dept || (r.subjects || [])[0] || '');
+        var gs = g !== prevG; prevG = g;
+        var load = r.load || {};
+        var tds = r.cells.map(function (c) {
+          var de = c.period === periods[c.day] ? ' day-end' : '';
+          if (c.empty) return '<td class="off' + de + '">—</td>';
+          var gc = gradeColor(c.classId);
+          return '<td class="' + de.trim() + '"' + (gc ? ' style="background:' + gc.bg + '"' : '') + '>' +
+            esc(c.label) + '</td>';
+        }).join('');
+        return '<tr' + (gs ? ' class="group-start"' : '') + '><th class="start">' + esc(r.name) +
+          '<span class="meta">' + esc(subjectAbbreviations(r.subjects || []).join('، ')) +
+          ' • النصاب ' + num(load.total) + '</span></th>' + tds + '</tr>';
+      }).join('');
+      pages.push('<section class="page">' + head('الجدول المدرسي الأسبوعي', 'صف لكل معلم — الخلية هي الشعبة') +
+        '<table class="school"><thead>' + head1 + head2 + '</thead><tbody>' + body + '</tbody></table>' +
+        legendHTML() + '</section>');
+    } else if (kind === 'classes') {
+      s.classes.forEach(function (cid) {
+        var map = printCellLookup(cells, function (c) { return String(c.classId) === String(cid) && !c.formal; });
+        var gc = gradeColor(cid);
+        pages.push('<section class="page">' +
+          head('جدول شعبة ' + classLabel(cid), gc ? 'الصف ' + gc.grade + ' — لون الصف: ' + gc.name : '') +
+          weekTable(map, function (cell) {
+            return '<b>' + esc(subjectAbbreviation(cell.subject)) + '</b><span>' +
+              esc(App.teacherName(cell.teacherId)) + '</span>';
+          }) + '</section>');
+      });
+    } else { // teachers
+      var loads = teacherLoads(s);
+      sortTeachersForDisplay(s.teachers).forEach(function (t) {
+        var map = printCellLookup(cells, function (c) { return String(c.teacherId) === String(t.id) && !c.formal; });
+        var load = loads[t.id] || {};
+        pages.push('<section class="page">' +
+          head('جدول المعلم: ' + t.name,
+            subjectAbbreviations(t.subjects || []).join('، ') + ' • النصاب ' + num(load.total) +
+            (num(load.vacancy) ? ' (منه سد شاغر ' + num(load.vacancy) + ')' : '')) +
+          weekTable(map, function (cell) {
+            return '<b>' + esc(classLabel(cell.classId)) + '</b><span>' +
+              esc(subjectAbbreviation(cell.subject)) + '</span>';
+          }) + legendHTML() + '</section>');
+      });
+    }
+    function legendHTML() {
+      return '<div class="legend">' + [5, 6, 7, 8].map(function (g) {
+        var c = gradeColor(g);
+        return '<span><i style="background:' + c.bg + ';border:2px solid ' + c.strong + '"></i>الصف ' + g + ' (' + c.name + ')</span>';
+      }).join('') + '</div>';
+    }
+    var pageSize = (kind === 'school' && size === 'A3') ? 'A3' : 'A4';
+    return '<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8">' +
+      '<title>طباعة الجدول — مدرسة الرازي</title><style>' +
+      '@page{size:' + pageSize + ' landscape;margin:8mm}' +
+      '*{box-sizing:border-box}body{font-family:"Segoe UI",Tahoma,Arial,sans-serif;margin:0;color:#1f2937}' +
+      '.page{page-break-after:always;padding:2mm}.page:last-child{page-break-after:auto}' +
+      '.p-head{display:flex;align-items:center;gap:14px;border-bottom:3px solid #0b5a54;padding-bottom:8px;margin-bottom:10px}' +
+      '.p-head img{width:64px;height:64px;object-fit:contain}' +
+      '.p-titles{flex:1}.p-school{font-size:15px;color:#0b5a54;font-weight:700}' +
+      '.p-title{font-size:22px;font-weight:800}.p-sub{color:#64748b;font-size:13px}' +
+      '.p-date{font-size:14px;border:1.5px solid #0b5a54;border-radius:8px;padding:6px 12px}' +
+      'table{border-collapse:collapse;width:100%;font-size:' + (kind === 'school' ? '10.5px' : '13px') + '}' +
+      'th,td{border:1px solid #94a3b8;padding:' + (kind === 'school' ? '2.5px 1px' : '7px 4px') + ';text-align:center;vertical-align:middle}' +
+      'thead th{background:#0f766e;color:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
+      'th.start{text-align:right;white-space:nowrap}th.day{background:#e6f4f1;color:#0b5a54;white-space:nowrap}' +
+      'td span{display:block;font-size:.82em;color:#475569}td.off{background:#f1f5f9;color:#94a3b8}' +
+      '.day-end{border-inline-end:3.5px solid #0b5a54!important}' +
+      'tr.group-start td,tr.group-start th{border-top:3.5px solid #0b5a54!important}' +
+      '.meta{display:block;font-size:.8em;color:#64748b;font-weight:400}' +
+      '.legend{display:flex;gap:16px;margin-top:8px;font-size:12px}' +
+      '.legend i{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-2px;margin-inline-end:5px}' +
+      '@media print{body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}' +
+      '</style></head><body>' + pages.join('') +
+      '<scr' + 'ipt>window.onload=function(){setTimeout(function(){window.print()},250)}<\/scr' + 'ipt>' +
+      '</body></html>';
+  }
+  function openPrintDesigner() {
+    if (!normalizeCells(App.state.timetable && App.state.timetable.cells).length) {
+      toast('لا جدول مولّد بعد؛ ولّد الجدول أولاً ثم اطبع.', 'warn'); return;
+    }
+    var body = '<div class="field"><label for="printActivationDate">تاريخ التفعيل</label>' +
+      '<input type="date" id="printActivationDate" value="' + todayISO() + '"></div>' +
+      '<p class="muted">اختر نوع الطباعة. تُبنى صفحة طباعة مصممة مستقلة بشعار المدرسة وتاريخ التفعيل، ' +
+      'وليست طباعة لصفحة الويب. جداول الصفوف والمعلمين: صفحة A4 أفقية لكل صف/معلم.</p>';
+    var chosenDate = todayISO();
+    modal({
+      title: '🖨️ طباعة الجداول', bodyHTML: body, wide: false,
+      onOpen: function (root) {
+        var inp = root.querySelector('#printActivationDate');
+        if (inp) inp.addEventListener('change', function () { chosenDate = inp.value || todayISO(); });
+      },
+      actions: [
+        { label: 'الجدول المدرسي A3 أفقي', kind: 'primary', value: 'school:A3' },
+        { label: 'الجدول المدرسي A4 أفقي', value: 'school:A4' },
+        { label: 'جداول الصفوف (صفحة لكل شعبة)', value: 'classes:A4' },
+        { label: 'جداول المعلمين (صفحة لكل معلم)', value: 'teachers:A4' },
+        { label: 'إلغاء', value: false }
+      ]
+    }).then(function (choice) {
+      if (!choice) return;
+      var parts = String(choice).split(':');
+      var html = designedPrintHTML(parts[0], parts[1], chosenDate);
+      var w = window.open('', '_blank');
+      if (!w) { toast('حجب المتصفح نافذة الطباعة؛ اسمح بالنوافذ المنبثقة لهذا الموقع.', 'err'); return; }
+      w.document.open(); w.document.write(html); w.document.close();
+    });
+  }
+
   /* ---------------- shared header + status badges ---------------- */
   function renderStatus() {
     var box = $('#statusBadges');
@@ -1242,8 +1445,8 @@
       : { href: 'reserve.html', label: '🧑‍🏫 صفحة الاحتياط والتقارير' };
     el.innerHTML =
       '<div class="header-row">' +
-        '<div class="logo-wrap"><img src="./school_logo.png" alt="شعار مدرسة الرازي" ' +
-          'onerror="this.outerHTML=\'<span class=&quot;logo-fallback&quot;>شعار مدرسة الرازي</span>\'"></div>' +
+        '<a class="logo-wrap" href="./index.html" title="العودة إلى بوابة الرازي"><img src="./school_logo.png" alt="شعار مدرسة الرازي — العودة إلى البوابة" ' +
+          'onerror="this.outerHTML=\'<span class=&quot;logo-fallback&quot;>شعار مدرسة الرازي</span>\'"></a>' +
         '<div class="header-titles"><h1>' + esc(opts.title || 'نظام الجدول المدرسي وحصص الاحتياط') + '</h1>' +
           '<div class="subtitle">مدرسة الرازي — ' + esc(opts.subtitle || '') + '</div></div>' +
         '<div class="header-actions">' +
@@ -1410,14 +1613,17 @@
     var rows = teacherRowsData();
     var head1 = '<tr><th class="start sticky-col" rowspan="2">المعلم</th>' +
       DAY_DEFS.map(function (d, di) {
-        return '<th class="day-group" colspan="' + periods[di] + '">' + esc(d.name) + '</th>';
+        return '<th class="day-group day-end" colspan="' + periods[di] + '">' + esc(d.name) + '</th>';
       }).join('') + '</tr>';
     var head2 = '<tr>' + DAY_DEFS.map(function (d, di) {
       var out = '';
       for (var p = 1; p <= periods[di]; p++) out += '<th class="period-head">' + p + '</th>';
       return out;
     }).join('') + '</tr>';
+    var prevGroup = null;
     var body = rows.map(function (r) {
+      var group = subjectAbbreviation(r.dept || (r.subjects || [])[0] || '');
+      var groupStart = group !== prevGroup; prevGroup = group;
       var load = r.load || {};
       var abbr = (r.subjectAbbreviations && r.subjectAbbreviations.length)
         ? r.subjectAbbreviations.join('، ') : subjectAbbreviations(r.subjects || []).join('، ');
@@ -1428,8 +1634,9 @@
         (num(load.formal) ? ' • شكلية ' + num(load.formal) : '') +
         (r.manual ? ' • مضاف يدوياً' : '') + '</span></th>';
       var tds = r.cells.map(function (c) {
-        if (c.empty) return '<td class="cell empty-cell teacher-cell">—</td>';
-        var cls = 'cell teacher-cell' + (c.formal ? ' formal' : '') + (c.vacancy ? ' vacancy' : '');
+        var dayEnd = c.period === periods[c.day] ? ' day-end' : '';
+        if (c.empty) return '<td class="cell empty-cell teacher-cell' + dayEnd + '">—</td>';
+        var cls = 'cell teacher-cell' + gradeClass(c.classId) + dayEnd + (c.formal ? ' formal' : '') + (c.vacancy ? ' vacancy' : '');
         var attrs = cellAttrsFn ? (cellAttrsFn(c, r) || '') : '';
         var title = esc((c.subject || '') + ' — شعبة ' + c.label + ' — ' + c.dayName + ' الحصة ' + c.period +
           (c.vacancy ? ' (سد شاغر)' : '') + (c.formal ? ' (شكلية)' : ''));
@@ -1439,7 +1646,7 @@
         return '<td class="' + cls + '"' + (attrs ? ' ' + attrs : '') + ' title="' + title + '">' +
           '<span class="section-label">' + esc(c.label) + '</span>' + extra + '</td>';
       }).join('');
-      return '<tr>' + header + tds + '</tr>';
+      return '<tr' + (groupStart ? ' class="subject-group-start"' : '') + '>' + header + tds + '</tr>';
     }).join('');
     return '<div class="table-wrap teacher-rows-wrap"><table class="tt-grid teacher-rows">' +
       '<thead>' + head1 + head2 + '</thead><tbody>' + body + '</tbody></table></div>';
@@ -1514,9 +1721,9 @@
       DAY_DEFS.forEach(function (d, di) {
         html += '<tr>';
         if (di === 0) html += '<td class="day-head" rowspan="' + DAY_DEFS.length + '">' + esc(row.label) + '</td>';
-        html += '<td class="day-head">' + esc(d.name) + '</td>';
+        html += '<td class="day-head day-sep">' + esc(d.name) + '</td>';
         for (var p = 1; p <= maxP; p++) {
-          if (p > periods[di]) { html += '<td class="cell empty-cell">—</td>'; continue; }
+          if (p > periods[di]) { html += '<td class="cell empty-cell day-sep-row">—</td>'; continue; }
           var cell = row.lookup(di, p);
           html += opts.cellHTML(cell, d, p, row);
         }
@@ -1533,7 +1740,7 @@
   function defaultCellHTML(cell, opts) {
     opts = opts || {};
     if (!cell) return '<td class="cell empty-cell">فارغة</td>';
-    var cls = 'cell' + (cell.formal ? ' formal' : '') + (cell.status ? ' ' + cell.status : '');
+    var cls = 'cell' + gradeClass(cell.classId) + (cell.formal ? ' formal' : '') + (cell.status ? ' ' + cell.status : '');
     var attrs = opts.attrs ? ' ' + opts.attrs : '';
     var who = opts.who != null ? opts.who : App.teacherName(cell.teacherId);
     var extra = cell.status === 'cover' ? ' (احتياط)' : cell.status === 'swap' ? ' (تبديل)' : cell.status === 'cancel' ? ' (ملغاة)' : '';
@@ -1588,6 +1795,10 @@
   App.exportTimetableExcel = exportTimetableExcel; App.exportReserveExcel = exportReserveExcel;
   App.exportSheetsToExcel = exportSheetsToExcel; App.normalizeSheets = normalizeSheets;
   App.printPage = printPage; App.toggleFullscreen = toggleFullscreen;
+  App.openPrintDesigner = openPrintDesigner; App.designedPrintHTML = designedPrintHTML;
+  App.activitySubjects = activitySubjects; App.previewActivitySubjects = previewActivitySubjects;
+  App.gradeColor = gradeColor; App.gradeClass = gradeClass;
+  App.normalizePhone = normalizePhone; App.coverWhatsApp = coverWhatsApp; App.qrSVG = qrSVG;
   App.loadDummyData = loadDummyData; App.dummyState = dummyState; App.saveToJsonFile = saveToJsonFile;
   App.linkJsonFile = linkJsonFile; App.loadFromJsonFile = loadFromJsonFile;
   App.teacherRowsData = teacherRowsData; App.teacherRowsHTML = teacherRowsHTML;

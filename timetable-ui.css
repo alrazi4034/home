@@ -242,3 +242,31 @@ table.day-grid .sticky-col{position:sticky;right:0;z-index:3;background:#f8fafb}
   .wizard-step{border:none}
   table.teacher-rows{font-size:8px}
 }
+
+/* ---------- grade colours + thick separators ---------- */
+.tt-grid td.cell.grade-5{background:#dcfce7;border-top:3px solid #16a34a}
+.tt-grid td.cell.grade-6{background:#dbeafe;border-top:3px solid #2563eb}
+.tt-grid td.cell.grade-7{background:#fef9c3;border-top:3px solid #ca8a04}
+.tt-grid td.cell.grade-8{background:#fee2e2;border-top:3px solid #dc2626}
+.tt-grid td.day-end,.tt-grid th.day-end{border-inline-end:3.5px solid var(--teal-dark)!important}
+.tt-grid tr.subject-group-start td,.tt-grid tr.subject-group-start th{border-top:3.5px solid var(--teal-dark)!important}
+.tt-grid td.day-sep{border-inline-end:3.5px solid var(--teal-dark)!important}
+.grade-dot{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-inline-end:.3em}
+a.logo-wrap{text-decoration:none;cursor:pointer}
+a.logo-wrap:hover{outline:2px solid rgba(255,255,255,.7)}
+
+/* ---------- multi-select dropdown (حصص/شعب) ---------- */
+.multi-dropdown{position:relative;display:inline-block}
+.multi-menu{position:absolute;inset-inline-start:0;top:calc(100% + .3rem);min-width:230px;max-height:300px;overflow:auto;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.22);padding:.5rem;z-index:70;display:flex;flex-direction:column;gap:.35rem}
+.multi-menu[hidden]{display:none}
+.multi-menu label{display:flex;gap:.45em;align-items:center;font-weight:500;cursor:pointer;padding:.25em .4em;border-radius:7px}
+.multi-menu label:hover{background:#eef2f5}
+
+/* ---------- WhatsApp + QR ---------- */
+.wa-btn{background:#25d366;border-color:#1da851;color:#fff}
+.wa-btn:hover{background:#1da851;border-color:#128c4a}
+.qr-overlay{position:fixed;inset:0;background:rgba(0,0,0,.88);z-index:200;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1rem;cursor:pointer;padding:1rem}
+.qr-overlay[hidden]{display:none}
+.qr-overlay .qr-box{background:#fff;border-radius:16px;padding:1rem;width:min(88vmin,640px);height:min(88vmin,640px);display:flex;align-items:center;justify-content:center}
+.qr-overlay .qr-box svg{width:100%;height:100%}
+.qr-overlay .qr-caption{color:#fff;font-weight:700;font-size:1.05rem;text-align:center}

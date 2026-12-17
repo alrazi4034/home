@@ -86,7 +86,10 @@
     },
     defaultMaxLoad: 25,                       // default weekly max teaching load
     defaultTargetLoad: 20,                    // fair/target load for staffing needs
-    defaultRanking: 'leastCovers'             // 'leastCovers' | 'leastTotal'
+    defaultRanking: 'leastCovers',            // 'leastCovers' | 'leastTotal'
+    // Optional activity subjects (مواد النشاط): school picks which are
+    // taught and their total periods per section (default 2).
+    defaultActivitySubjects: { subjects: ['الفنون السمعية'], total: 2 }
   };
   /* ======================= end of CONFIG ======================= */
 
@@ -129,7 +132,7 @@
     'الفنون السمعية': ['فنون','الفنون','فنون سمعية','موسيقى','الموسيقى','art','arts','music'],
     'الدراما': ['دراما','مسرح','المسرح','drama','theatre','theater'],
     'معلم التربية الخاصة': ['تربية خاصة','التربية الخاصة','معلم تربية خاصة','احتياجات خاصة','special education','special needs','sen'],
-    'التربية الفنية': ['فنية','تربية فنية','رسم','art education'],
+    'التربية الفنية': ['فنية','تربية فنية','رسم','الفنون البصرية','فنون بصرية','art education','visual arts'],
     'مصادر التعلم': ['مصادر','اختصاصي مصادر التعلم','اختصاصي مصادر','معلم مصادر','مركز مصادر التعلم','learning resources'],
     'مدرب الجيوجتسو': ['جيوجتسو','جيوجيتسو','الجيوجتسو','الجيوجيتسو','مدرب جيوجيتسو','جوجيتسو','jiujitsu','jiu-jitsu','jujitsu']
   };
@@ -561,6 +564,168 @@
         'فعّله من بطاقة «اللغة الثالثة» في الإعدادات إن كانت المدرسة تدرّسها، حتى تدخل حصصها في الجدول واحتياج المعلمين.'
     };
   }
+  /* ---------- activity subjects (مواد النشاط) ---------- */
+  var ACTIVITY_LABELS = {
+    'الفنون السمعية': 'الفنون السمعية',
+    'التربية الفنية': 'الفنون البصرية (التربية الفنية)',
+    'الدراما': 'الدراما'
+  };
+  function activityLabel(subject) {
+    return ACTIVITY_LABELS[canonicalSubject(subject)] || canonicalSubject(subject);
+  }
+  function normalizeActivitySubjects(raw, state) {
+    var d = CONFIG.defaultActivitySubjects;
+    var t = raw && typeof raw === 'object' ? raw : null;
+    var subjects;
+    if (t && Array.isArray(t.subjects)) {
+      subjects = canonicalSubjects(t.subjects).filter(function (x) {
+        return ACTIVITY_SUBJECTS.indexOf(x) >= 0;
+      });
+    } else if (state) {
+      // Backward compat: infer from the saved plan (activity rows > 0).
+      var matrix = planByGradeOf(state), found = {};
+      Object.keys(matrix).forEach(function (g) {
+        ACTIVITY_SUBJECTS.forEach(function (x) { if (num(matrix[g][x]) > 0) found[x] = 1; });
+      });
+      subjects = ACTIVITY_SUBJECTS.filter(function (x) { return found[x]; });
+      if (!subjects.length) subjects = d.subjects.slice();
+    } else subjects = d.subjects.slice();
+    var total = t && t.total != null ? Math.max(0, Math.floor(num(t.total, d.total))) : d.total;
+    return { subjects: subjects, total: total };
+  }
+  function activitySubjectsOf(state) {
+    return normalizeActivitySubjects(state && state.config ? state.config.activitySubjects : null, state);
+  }
+  // Split total activity periods across chosen subjects as evenly as
+  // possible: 2 across 2 subjects -> 1+1; 2 across 3 -> 1+1+0 (editable).
+  function distributeActivityPeriods(total, subjects) {
+    total = Math.max(0, Math.floor(num(total)));
+    var list = canonicalSubjects(subjects).filter(function (x) {
+      return ACTIVITY_SUBJECTS.indexOf(x) >= 0;
+    });
+    var out = {};
+    ACTIVITY_SUBJECTS.forEach(function (x) { out[x] = 0; });
+    if (!list.length) return out;
+    var base = Math.floor(total / list.length), rem = total % list.length;
+    list.forEach(function (x, i) { out[x] = base + (i < rem ? 1 : 0); });
+    return out;
+  }
+  /*
+   * previewActivitySubjects(state, settings) -> {settings,state,diff,warnings}
+   * Pure. Sets activity rows in every grade to the even distribution of the
+   * chosen total; English absorbs the arithmetic so each grade total (36)
+   * is unchanged. Manual per-cell edits remain possible afterwards.
+   */
+  function previewActivitySubjects(state, settings) {
+    var next = clone(state || {});
+    if (!next.config || typeof next.config !== 'object') next.config = {};
+    var act = normalizeActivitySubjects(settings, null);
+    var dist = distributeActivityPeriods(act.total, act.subjects);
+    var matrix = planByGradeOf(next);
+    var grades = Object.keys(matrix).map(Number).sort(function (a, b) { return a - b; });
+    var diff = [];
+    grades.forEach(function (g) {
+      var row = clone(matrix[g]), before = clone(row);
+      var oldAct = ACTIVITY_SUBJECTS.reduce(function (a, x) { return a + num(row[x]); }, 0);
+      ACTIVITY_SUBJECTS.forEach(function (x) { row[x] = dist[x]; });
+      var englishNew = num(row['اللغة الانجليزية']) + oldAct - act.total;
+      if (englishNew < 0) englishNew = 0;
+      row['اللغة الانجليزية'] = englishNew;
+      matrix[g] = row;
+      var changes = [];
+      Object.keys(row).forEach(function (name) {
+        if (num(before[name]) !== num(row[name]))
+          changes.push({ subject: name, abbreviation: subjectAbbreviation(name), from: num(before[name]), to: num(row[name]) });
+      });
+      diff.push({ grade: g, changes: changes,
+        totalBefore: Object.keys(before).reduce(function (a, x) { return a + num(before[x]); }, 0),
+        totalAfter: Object.keys(row).reduce(function (a, x) { return a + num(row[x]); }, 0) });
+    });
+    next.config.activitySubjects = act;
+    next.config.planByGrade = matrix;
+    next.config.plan = clone(matrix[grades[0]] || CONFIG.defaultPlan);
+    var warnings = [];
+    if (!act.subjects.length && act.total > 0)
+      warnings.push('لم تُختر أي مادة نشاط؛ ستُصفَّر حصص الأنشطة وتُضاف إلى الإنجليزية للحفاظ على المجموع.');
+    if (arr(next.timetable && next.timetable.cells).length)
+      warnings.push('يوجد جدول مولّد حالياً؛ يُنصح بإعادة توليده بعد تطبيق مواد النشاط.');
+    return { settings: act, distribution: dist, state: next, diff: diff, warnings: warnings };
+  }
+  // Subjects shown in the plan matrix: only the chosen third language,
+  // and any subject whose cells are all zero is hidden (re-addable).
+  function planRowVisible(state, subject, counts) {
+    var third = thirdLanguageOf(state);
+    if (isThirdLanguageSubject(subject, third)) {
+      if (!third.enabled) return false;
+      if (canonicalSubject(subject) !== canonicalSubject(third.language)) return false;
+    }
+    var vals = counts ? Object.keys(counts).map(function (g) { return num(counts[g]); }) : [];
+    return vals.some(function (v) { return v > 0; });
+  }
+
+  /* ---------- grade colours (ألوان الصفوف) ---------- */
+  var GRADE_COLORS = {
+    5: { grade: 5, name: 'أخضر', bg: '#dcfce7', strong: '#16a34a', ink: '#14532d' },
+    6: { grade: 6, name: 'أزرق', bg: '#dbeafe', strong: '#2563eb', ink: '#1e3a8a' },
+    7: { grade: 7, name: 'أصفر', bg: '#fef9c3', strong: '#ca8a04', ink: '#713f12' },
+    8: { grade: 8, name: 'أحمر', bg: '#fee2e2', strong: '#dc2626', ink: '#7f1d1d' }
+  };
+  function gradeColor(gradeOrClass) {
+    var g = typeof gradeOrClass === 'number' ? gradeOrClass : gradeOfClass(gradeOrClass);
+    return GRADE_COLORS[g] || null;
+  }
+
+  /* ---------- WhatsApp cover notice (إعلام واتساب) ---------- */
+  // Normalize a portal phone to international digits for wa.me.
+  // UAE default: 05xxxxxxxx -> 9715xxxxxxxx; 00.. -> ..; +.. kept.
+  function normalizePhone(raw, defaultCountry) {
+    var s = String(raw == null ? '' : raw).trim();
+    if (!s) return '';
+    var intl = s.charAt(0) === '+';
+    var digits = s.replace(/\D/g, '');
+    if (!digits) return '';
+    if (digits.indexOf('00') === 0) { digits = digits.slice(2); intl = true; }
+    var cc = String(defaultCountry || '971').replace(/\D/g, '');
+    if (!intl) {
+      if (digits.charAt(0) === '0') digits = cc + digits.slice(1);
+      else if (digits.length === 9 && digits.charAt(0) === '5') digits = cc + digits;
+      else if (digits.indexOf(cc) !== 0 && digits.length <= 10) digits = cc + digits;
+    }
+    return digits.length >= 9 ? digits : '';
+  }
+  function coverWhatsAppMessage(opts) {
+    opts = opts || {};
+    var lines = ['السلام عليكم أستاذ/ة ' + (opts.teacherName || '') + '،',
+      'نعلمكم بتكليفكم بحصة احتياط في مدرسة الرازي:'];
+    if (opts.date || opts.dayName)
+      lines.push('اليوم: ' + [opts.dayName, opts.date].filter(Boolean).join(' '));
+    if (opts.period != null && opts.period !== '')
+      lines.push('الحصة: ' + opts.period + (opts.time ? ' (' + opts.time + ')' : ''));
+    if (opts.classLabel) lines.push('الصف/الشعبة: ' + opts.classLabel);
+    if (opts.subject) lines.push('المادة: ' + opts.subject);
+    if (opts.absentTeacherName) lines.push('بدلاً عن: ' + opts.absentTeacherName);
+    lines.push('شكراً لتعاونكم.');
+    return lines.join('\n');
+  }
+  function coverWhatsAppLink(phone, opts) {
+    var digits = normalizePhone(phone, opts && opts.defaultCountry);
+    if (!digits) return '';
+    return 'https://wa.me/' + digits + '?text=' +
+      encodeURIComponent(coverWhatsAppMessage(opts));
+  }
+
+  /* ---------- absence reasons (سبب الغياب) ---------- */
+  var ABSENCE_REASONS = ['مرضي', 'إذن', 'حضور تدريب', 'مسابقة', 'رحلة', 'أخرى'];
+  function normalizeAbsenceReason(reason, otherText) {
+    var r = String(reason == null ? '' : reason).trim();
+    if (ABSENCE_REASONS.indexOf(r) < 0) r = r ? 'أخرى' : '';
+    if (r === 'أخرى') {
+      var other = String(otherText == null ? '' : otherText).trim();
+      return other ? 'أخرى: ' + other : 'أخرى';
+    }
+    return r;
+  }
+
   /*
    * migrateStateSubjects(state) -> cloned state with every subject label
    * adapted to portal naming (plan, teachers, cells, vacancy, free
@@ -576,6 +741,7 @@
     var third = s.config.thirdLanguage;
     s.config.plan = canonicalPlan(s.config.plan && Object.keys(s.config.plan).length ? s.config.plan : CONFIG.defaultPlan, third);
     s.config.planByGrade = planByGradeOf(s);
+    s.config.activitySubjects = activitySubjectsOf(s);
     arr(s.teachers).forEach(function (t) {
       var originals = arr(t.subjectsOriginal).length ? arr(t.subjectsOriginal) : arr(t.subjects);
       if (originals.length) t.subjectsOriginal = originals.slice();
@@ -624,6 +790,7 @@
       plan: canonicalPlan(c.plan && Object.keys(c.plan).length ? c.plan : CONFIG.defaultPlan, third),
       planByGrade: planByGradeOf(state),
       thirdLanguage: third,
+      activitySubjects: activitySubjectsOf(state),
       periodsPerDay: arr(c.periodsPerDay).length ? c.periodsPerDay : CONFIG.periodsPerDay,
       ranking: c.ranking || CONFIG.defaultRanking,
       targetLoad: c.targetLoad != null && num(c.targetLoad) > 0 ? num(c.targetLoad) : CONFIG.defaultTargetLoad
@@ -651,6 +818,7 @@
         plan: clone(CONFIG.defaultPlan),
         planByGrade: null, // derived from plan until edited/applied in settings
         thirdLanguage: clone(CONFIG.defaultThirdLanguage),
+        activitySubjects: clone(CONFIG.defaultActivitySubjects),
         periodsPerDay: CONFIG.periodsPerDay.slice(),
         ranking: CONFIG.defaultRanking
       },
@@ -2455,6 +2623,20 @@
     planValidation: planValidation,
     planFixSuggestion: planFixSuggestion,
     previewThirdLanguage: previewThirdLanguage,
+    ACTIVITY_LABELS: ACTIVITY_LABELS,
+    activityLabel: activityLabel,
+    normalizeActivitySubjects: normalizeActivitySubjects,
+    activitySubjectsOf: activitySubjectsOf,
+    distributeActivityPeriods: distributeActivityPeriods,
+    previewActivitySubjects: previewActivitySubjects,
+    planRowVisible: planRowVisible,
+    GRADE_COLORS: GRADE_COLORS,
+    gradeColor: gradeColor,
+    normalizePhone: normalizePhone,
+    coverWhatsAppMessage: coverWhatsAppMessage,
+    coverWhatsAppLink: coverWhatsAppLink,
+    ABSENCE_REASONS: ABSENCE_REASONS,
+    normalizeAbsenceReason: normalizeAbsenceReason,
     thirdLanguageSuggestion: thirdLanguageSuggestion,
     defaultState: defaultState,
     classLabel: classLabel,
