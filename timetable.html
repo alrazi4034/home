@@ -12,7 +12,7 @@
 <main>
   <nav class="tabs no-print" id="mainTabs" aria-label="أقسام الجدول">
     <button type="button" class="tab-btn active" data-tab="settings">⚙️ إعدادات الجدول</button>
-    <button type="button" class="tab-btn" data-tab="view">🗓️ الجدول المولّد</button>
+    <button type="button" class="tab-btn" data-tab="view">🗓️ عرض الجداول</button>
     <a class="tab-btn" href="reserve.html">🧑‍🏫 الاحتياط اليومي</a>
   </nav>
 
@@ -87,10 +87,26 @@
       </div>
     </div>
 
+    <div class="card" id="activityCard">
+      <h2>🎨 مواد النشاط (اختيارية)</h2>
+      <p class="muted">مواد النشاط اختيارية بحسب معلمي الأنشطة المتوفرين في المدرسة: اختر المواد المقررة
+      ومجموع حصصها لكل شعبة (الافتراضي حصتان). إن اخترت مادتين أخذت كل مادة حصة واحدة لكل شعبة،
+      وإن اخترت مادة واحدة أخذت المجموع كله، وإن اخترت ثلاثاً وُزّع المجموع بأقرب تساوٍ.
+      يمكنك تعديل أي خلية يدوياً في جدول الخطة بعد التطبيق، ويُحافظ على مجموع 36 بضبط الإنجليزية.</p>
+      <div class="checks" id="activitySubjects"></div>
+      <div class="form-grid">
+        <div class="field"><label for="activityTotal">مجموع حصص النشاط لكل شعبة</label>
+          <input type="number" id="activityTotal" min="0" max="10" value="2" style="width:110px"></div>
+        <div class="field"><label>&nbsp;</label>
+          <button type="button" class="btn primary" id="applyActivityBtn" title="معاينة توزيع حصص النشاط قبل تطبيقه">✅ تطبيق مواد النشاط (معاينة أولاً)</button></div>
+      </div>
+      <span class="muted" id="activityStatus"></span>
+    </div>
+
     <div class="card">
       <h2>📚 خطة المواد الأسبوعية حسب الصف</h2>
       <p class="muted">كل عمود هو خطة صف كامل لكل شعبة فيه. المجموع أسفل كل عمود يجب أن يساوي حصص الأسبوع
-      (36 افتراضياً): أخضر يعني سليماً، وأحمر يعني يحتاج تصحيحاً قبل التوليد. يمكنك تعديل أي رقم يدوياً بعد تطبيق الخطة الرسمية.</p>
+      (36 افتراضياً): أخضر يعني سليماً، وأحمر يعني يحتاج تصحيحاً قبل التوليد. يمكنك تعديل أي رقم يدوياً بعد تطبيق الخطة الرسمية. تظهر فقط اللغة الثالثة المختارة، وتُخفى المادة التي كل خلاياها أصفار، ويمكن إظهارها مجدداً من «إضافة مادة» بكتابة اسمها.</p>
       <div id="planTable"></div>
       <div class="btn-row">
         <input type="text" id="newSubjectName" placeholder="اسم مادة جديدة" aria-label="اسم مادة جديدة">
@@ -172,7 +188,16 @@
         <div class="field"><label id="freeTargetsLabel">الهدف</label><div id="freeTargets"></div></div>
       </div>
       <h3>الأيام</h3><div class="checks" id="freeDays"></div>
-      <h3>الحصص</h3><div class="checks" id="freePeriods"></div>
+      <h3>نطاق التفريغ في اليوم المختار</h3>
+      <div class="checks" role="radiogroup" aria-label="نطاق التفريغ">
+        <label><input type="radio" name="freeMode" value="full" checked> اليوم كاملاً</label>
+        <label><input type="radio" name="freeMode" value="periods"> حصص مختارة</label>
+        <span class="multi-dropdown" id="freePeriodsWrap" hidden>
+          <button type="button" class="btn small" id="freePeriodsBtn" aria-haspopup="true" aria-expanded="false">اختر الحصص ▾</button>
+          <span class="multi-menu" id="freePeriods" hidden></span>
+        </span>
+        <span class="muted" id="freePeriodsSummary"></span>
+      </div>
       <div class="btn-row"><button type="button" class="btn primary" id="addFreeBtn" title="إضافة شرط التفريغ">➕ إضافة الشرط</button></div>
       <div id="freeList"></div>
     </div>
@@ -245,7 +270,9 @@
       <div id="genReadiness"></div>
       <div class="btn-row no-print">
         <label for="genSeed">بذرة التوليد</label>
-        <input type="number" id="genSeed" value="42" style="width:90px" title="غيّر البذرة للحصول على توزيع بديل">
+        <input type="number" id="genSeed" value="42" style="width:90px" title="رقم يحدد نتيجة التوليد: نفس البذرة تعطي نفس الجدول، وتغييرها يعطي جدولاً بديلاً">
+        <span class="muted">البذرة رقم يحدد نتيجة التوليد العشوائي: نفس الرقم = نفس الجدول كل مرة،
+        وغيّر الرقم (مثلاً 43 أو 7) إن أردت جدولاً بديلاً بتوزيع مختلف. الرقم 42 مجرد قيمة افتراضية.</span>
         <button type="button" class="btn primary" id="generateBtn" title="توليد الجدول الأسبوعي">⚙️ توليد الجدول</button>
         <button type="button" class="btn" id="validateBtn" title="فحص الجدول الحالي بحثاً عن تعارضات">🔍 فحص التعارضات</button>
       </div>
@@ -256,7 +283,7 @@
     </div>
   </section>
 
-  <!-- ===== الجدول المولّد ===== -->
+  <!-- ===== عرض الجداول ===== -->
   <section class="tab-panel" id="panel-view">
     <div class="card">
       <h2 class="print-only">جدول مدرسة الرازي الأسبوعي</h2>
@@ -273,8 +300,7 @@
         <span class="spacer"></span>
         <button type="button" class="btn small" id="viewFullscreen" title="عرض الشبكة بملء الشاشة">⛶ ملء الشاشة</button>
         <button type="button" class="btn small" id="viewExcel" title="تصدير الجدول إلى Excel قابل للتحرير">📗 Excel</button>
-        <button type="button" class="btn small" id="viewPrintA4" title="طباعة أو حفظ PDF بمقاس A4 أفقي">🖨️ طباعة A4</button>
-        <button type="button" class="btn small" id="viewPrintA3" title="طباعة أو حفظ PDF بمقاس A3 أفقي">🖨️ طباعة A3</button>
+        <button type="button" class="btn small primary" id="viewPrintBtn" title="طباعة مصممة: الجدول المدرسي A3/A4 أفقي، أو جداول الصفوف، أو جداول المعلمين">🖨️ طباعة الجداول</button>
       </div>
       <div id="viewStatus"></div>
       <div class="legend">
@@ -282,6 +308,10 @@
         <span><span class="sw" style="background:#fef3c7"></span>حصة سد شاغر</span>
         <span>عرض «صف لكل معلم»: صف لكل معلم وعمود لكل حصة في الأيام الخمسة، والخلية هي الشعبة.</span>
         <span>انقر أي حصة لتعديلها يدوياً (نقل/مبادلة/تغيير معلم) مع معاينة قبل الاعتماد.</span>
+        <span><span class="grade-dot" style="background:#dcfce7;border:2px solid #16a34a"></span>الخامس أخضر</span>
+        <span><span class="grade-dot" style="background:#dbeafe;border:2px solid #2563eb"></span>السادس أزرق</span>
+        <span><span class="grade-dot" style="background:#fef9c3;border:2px solid #ca8a04"></span>السابع أصفر</span>
+        <span><span class="grade-dot" style="background:#fee2e2;border:2px solid #dc2626"></span>الثامن أحمر</span>
       </div>
       <div id="viewGrid"></div>
     </div>
@@ -306,8 +336,7 @@
         <button type="button" class="btn" id="exportImportBtn" title="استيراد ملف البوابة أولاً لمعاينة الفروق">⬇️ استيراد من البوابة</button>
         <button type="button" class="btn primary" id="exportPortalBtn" title="معاينة الفروق ثم الاعتماد والكتابة">📤 تصدير للبوابة (معاينة وتأكيد)</button>
         <button type="button" class="btn" id="exportExcelBtn" title="تصدير الجدول إلى Excel">📗 تصدير Excel</button>
-        <button type="button" class="btn" id="exportPrintA4" title="طباعة الجدول A4 أفقي">🖨️ طباعة A4</button>
-        <button type="button" class="btn" id="exportPrintA3" title="طباعة الجدول A3 أفقي">🖨️ طباعة A3</button>
+        <button type="button" class="btn" id="exportPrintBtn" title="طباعة مصممة بشعار المدرسة وتاريخ التفعيل">🖨️ طباعة الجداول</button>
       </div>
     </div>
   </section>
@@ -334,7 +363,7 @@
   });
   var S = function () { return App.state; };
 
-  /* ---------- tabs: إعدادات الجدول / الجدول المولّد / الاحتياط اليومي ---------- */
+  /* ---------- tabs: إعدادات الجدول / عرض الجداول / الاحتياط اليومي ---------- */
   function showTab(name) {
     App.$all('#mainTabs .tab-btn[data-tab]').forEach(function (b) {
       b.classList.toggle('active', b.dataset.tab === name);
@@ -524,6 +553,66 @@
     });
   });
 
+  /* ---------- مواد النشاط ---------- */
+  var ACTIVITY_CHOICES = [
+    { subject: 'الفنون السمعية', label: 'الفنون السمعية' },
+    { subject: 'التربية الفنية', label: 'الفنون البصرية (التربية الفنية)' },
+    { subject: 'الدراما', label: 'الدراما' }
+  ];
+  function renderActivityCard() {
+    var act = App.activitySubjects(S());
+    $('#activitySubjects').innerHTML = ACTIVITY_CHOICES.map(function (c) {
+      return '<label><input type="checkbox" data-activity-subject="' + esc(c.subject) + '"' +
+        (act.subjects.indexOf(c.subject) >= 0 ? ' checked' : '') + '> ' + esc(c.label) + '</label>';
+    }).join('');
+    $('#activityTotal').value = act.total;
+    var dist = act.subjects.length
+      ? 'المقرر حالياً: ' + act.subjects.map(function (x) {
+          var lbl = ACTIVITY_CHOICES.filter(function (c) { return c.subject === x; })[0];
+          return (lbl ? lbl.label : x);
+        }).join('، ') + ' — مجموع ' + act.total + ' حصة لكل شعبة.'
+      : 'لا مواد نشاط مقررة حالياً.';
+    $('#activityStatus').textContent = dist;
+  }
+  $('#applyActivityBtn').addEventListener('click', function () {
+    var settings = {
+      subjects: App.$all('[data-activity-subject]:checked').map(function (c) { return c.dataset.activitySubject; }),
+      total: Math.max(0, App.num($('#activityTotal').value, 2))
+    };
+    var preview = App.previewActivitySubjects(S(), settings);
+    if (!preview) { App.toast('تعذّرت معاينة مواد النشاط؛ وحدة الجدول الأساسية غير محمّلة.', 'err'); return; }
+    var distText = ACTIVITY_CHOICES.map(function (c) {
+      return c.label + ': ' + (preview.distribution[c.subject] || 0);
+    }).join('، ');
+    var body = '<p>توزيع حصص النشاط لكل شعبة سيصبح: <b>' + esc(distText) + '</b> ' +
+      '(المجموع ' + settings.total + '). يُضبط مجموع كل صف ليبقى 36 عبر حصص الإنجليزية، ' +
+      'ويمكنك تعديل أي خلية يدوياً بعدها.</p>' +
+      preview.diff.map(function (r) {
+        return '<p>الصف ' + r.grade + ': ' + (r.changes.length
+          ? r.changes.map(function (c) { return esc(c.abbreviation) + ' ' + c.from + ' ← ' + c.to; }).join('، ')
+          : 'دون تغيير') + ' — المجموع ' + r.totalBefore + ' ← <b>' + r.totalAfter + '</b></p>';
+      }).join('') +
+      preview.warnings.map(function (w) { return '<div class="alert warn">⚠️ ' + esc(w) + '</div>'; }).join('');
+    App.modal({
+      title: '🎨 معاينة مواد النشاط', bodyHTML: body, wide: true,
+      actions: [
+        { label: 'تطبيق مواد النشاط', kind: 'primary', value: true },
+        { label: 'إلغاء دون تغيير', value: false }
+      ]
+    }).then(function (ok) {
+      if (!ok) return;
+      App.update(function (st) {
+        var applied = App.previewActivitySubjects(st, settings);
+        if (applied) {
+          st.config.activitySubjects = applied.state.config.activitySubjects;
+          st.config.planByGrade = applied.state.config.planByGrade;
+          st.config.plan = applied.state.config.plan;
+        }
+      }, 'settings');
+      App.toast('✅ طُبقت مواد النشاط. راجع جدول الخطة واحتياج المعلمين وأعد توليد الجدول.');
+    });
+  });
+
   function renderSettings() {
     var s = S();
     $('#cfgMaxLoad').value = s.config.maxLoad;
@@ -536,12 +625,15 @@
     var slotsTotal = periods.reduce(function (a, b) { return a + b; }, 0);
     $('#cfgSlotsTotal').textContent = 'مجموع حصص الأسبوع لكل شعبة: ' + slotsTotal + ' حصة.';
     renderThirdCard();
+    renderActivityCard();
     var pm = App.planMatrix(s);
     $('#planTable').innerHTML = '<div class="table-wrap"><table><thead><tr>' +
       '<th class="start">المادة</th>' +
       pm.grades.map(function (g) { return '<th>الصف ' + g + '</th>'; }).join('') +
       '<th>إجراء</th></tr></thead><tbody>' +
-      pm.rows.map(function (row, i) {
+      pm.rows.map(function (row, i) { return { row: row, i: i }; })
+        .filter(function (x) { return x.row.visible; })
+        .map(function (x) { var row = x.row, i = x.i;
         return '<tr><td class="start"><input type="text" data-plan-name="' + i + '" value="' + esc(row.subject) + '"></td>' +
           pm.grades.map(function (g) {
             return '<td><input type="number" min="0" max="36" style="width:64px" data-plan-count="' + i +
@@ -621,10 +713,14 @@
     var name = $('#newSubjectName').value.trim();
     if (!name) { App.toast('أدخل اسم المادة أولاً.', 'warn'); return; }
     var pm = App.planMatrix(S());
-    if (pm.rows.some(function (r) { return r.subject === name; })) { App.toast('المادة موجودة في الخطة أصلاً.', 'warn'); return; }
+    var existing = pm.rows.filter(function (r) {
+      return App.canonicalSubject(r.subject) === App.canonicalSubject(name);
+    })[0];
+    if (existing && existing.visible) { App.toast('المادة موجودة في الخطة أصلاً.', 'warn'); return; }
     var counts = {};
     pm.grades.forEach(function (g) { counts[g] = Math.max(0, App.num($('#newSubjectCount').value, 1)); });
-    pm.rows.push({ subject: name, counts: counts });
+    if (existing) existing.counts = counts; // مادة مخفية (أصفار): إظهارها من جديد
+    else pm.rows.push({ subject: name, counts: counts });
     $('#newSubjectName').value = '';
     App.update(function (s) { App.writePlanMatrix(s, pm.rows, pm.grades); }, 'settings');
   });
@@ -912,7 +1008,8 @@
     var maxP = Math.max.apply(null, App.periodsArray(S()));
     $('#freePeriods').innerHTML = Array.from({ length: maxP }, function (_, i) {
       return '<label><input type="checkbox" class="free-period" value="' + (i + 1) + '"> الحصة ' + (i + 1) + '</label>';
-    }).join('') + '<span class="muted">(دون اختيار = كل الحصص)</span>';
+    }).join('');
+    updateFreeMode();
     var conds = S().freeConditions || [];
     var scopeNames = { dept: 'قسم', depts: 'أقسام مجتمعة', teacher: 'معلم', subject: 'مادة' };
     $('#freeList').innerHTML = conds.length
@@ -929,6 +1026,37 @@
       : '<div class="empty">لا شروط تفريغ بعد.</div>';
   }
   $('#freeScope').addEventListener('change', renderFreeTargets);
+  function freeMode() {
+    var r = document.querySelector('input[name=freeMode]:checked');
+    return r ? r.value : 'full';
+  }
+  function updateFreeMode() {
+    var selected = freeMode() === 'periods';
+    $('#freePeriodsWrap').hidden = !selected;
+    if (!selected) { $('#freePeriods').hidden = true; $('#freePeriodsSummary').textContent = 'سيُفرَّغ اليوم المختار كاملاً.'; }
+    else updateFreePeriodsSummary();
+  }
+  function updateFreePeriodsSummary() {
+    var chosen = App.$all('.free-period:checked').map(function (c) { return c.value; });
+    $('#freePeriodsBtn').textContent = chosen.length
+      ? 'الحصص المختارة: ' + chosen.join('، ') + ' ▾' : 'اختر الحصص ▾';
+    $('#freePeriodsSummary').textContent = chosen.length
+      ? 'سيُفرَّغ فقط: الحصص ' + chosen.join('، ') + ' من الأيام المختارة.'
+      : 'اختر حصة واحدة على الأقل من القائمة المنسدلة.';
+  }
+  App.$all('input[name=freeMode]').forEach(function (r) {
+    r.addEventListener('change', updateFreeMode);
+  });
+  $('#freePeriodsBtn').addEventListener('click', function (e) {
+    e.stopPropagation();
+    var menu = $('#freePeriods');
+    menu.hidden = !menu.hidden;
+    this.setAttribute('aria-expanded', menu.hidden ? 'false' : 'true');
+  });
+  $('#freePeriods').addEventListener('change', updateFreePeriodsSummary);
+  document.addEventListener('click', function (e) {
+    if (!e.target.closest('#freePeriodsWrap')) $('#freePeriods').hidden = true;
+  });
   $('#addFreeBtn').addEventListener('click', function () {
     var scope = $('#freeScope').value, targets = [];
     if (scope === 'teacher' || scope === 'subject') {
@@ -939,10 +1067,16 @@
       if (!targets.length && txt) targets = App.splitList(txt.value);
     }
     if (!targets.length) { App.toast('اختر هدف شرط التفريغ أولاً.', 'warn'); return; }
+    var freePeriods = freeMode() === 'periods'
+      ? App.$all('.free-period:checked').map(function (c) { return Number(c.value); }) : [];
+    if (freeMode() === 'periods' && !freePeriods.length) {
+      App.toast('اخترت «حصص مختارة»؛ حدّد حصة واحدة على الأقل من القائمة المنسدلة، أو اختر «اليوم كاملاً».', 'warn');
+      return;
+    }
     var cond = {
       id: App.uid('free'), scope: scope, targets: targets,
       days: App.$all('.free-day:checked').map(function (c) { return Number(c.value); }),
-      periods: App.$all('.free-period:checked').map(function (c) { return Number(c.value); })
+      periods: freePeriods
     };
     App.update(function (s) { s.freeConditions = s.freeConditions || []; s.freeConditions.push(cond); }, 'free');
     App.toast('أُضيف شرط التفريغ إلى المسودة. أعد توليد الجدول لتطبيقه.');
@@ -1303,8 +1437,7 @@
   $('#editClass').addEventListener('change', renderEdit);
   $('#viewFullscreen').addEventListener('click', function () { App.toggleFullscreen($('#viewGrid')); });
   $('#viewExcel').addEventListener('click', function () { App.exportTimetableExcel(); });
-  $('#viewPrintA4').addEventListener('click', function () { App.printPage('A4', $('#panel-view')); });
-  $('#viewPrintA3').addEventListener('click', function () { App.printPage('A3', $('#panel-view')); });
+  $('#viewPrintBtn').addEventListener('click', function () { App.openPrintDesigner(); });
 
   function describeCell(c) {
     return esc(c.subject) + ' — شعبة ' + esc(App.classLabel(c.classId)) + ' — ' +
@@ -1439,8 +1572,7 @@
     App.exportToPortal();
   });
   $('#exportExcelBtn').addEventListener('click', function () { App.exportTimetableExcel(); });
-  $('#exportPrintA4').addEventListener('click', function () { App.printPage('A4', $('#panel-view')); });
-  $('#exportPrintA3').addEventListener('click', function () { App.printPage('A3', $('#panel-view')); });
+  $('#exportPrintBtn').addEventListener('click', function () { App.openPrintDesigner(); });
 
   /* ---------- render all ---------- */
   function renderAll(state, label) {
