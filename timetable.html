@@ -354,37 +354,11 @@
   <section class="tab-panel" id="panel-timing">
     <div class="card">
       <h2>🕐 التوزيع الزمني للحصص</h2>
-      <p class="muted">وقت بدء الدوام ومدة الحصة والاستراحات، مع اختلاف الجمعة. تُولَّد الأوقات تلقائياً،
-      ويمكنك تعديل بداية/نهاية أي حصة يدوياً في الجدول أسفل. تُحفظ في <code>timetable.json</code>
-      وتظهر في رسالة واتساب للاحتياط وفي جداول الطباعة.</p>
-      <div class="form-grid">
-        <div class="field"><label for="timingStart">بدء الدوام (الاثنين–الخميس)</label>
-          <input type="time" id="timingStart"></div>
-        <div class="field"><label for="timingLesson">مدة الحصة (دقيقة)</label>
-          <input type="number" id="timingLesson" min="5" max="120" style="width:90px"></div>
-        <div class="field"><label for="timingBreak1After">الاستراحة الأولى بعد الحصة</label>
-          <input type="number" id="timingBreak1After" min="0" max="12" style="width:80px"></div>
-        <div class="field"><label for="timingBreak1Min">مدتها (دقيقة)</label>
-          <input type="number" id="timingBreak1Min" min="0" max="90" style="width:80px"></div>
-        <div class="field"><label for="timingBreak2After">الاستراحة الثانية بعد الحصة</label>
-          <input type="number" id="timingBreak2After" min="0" max="12" style="width:80px"></div>
-        <div class="field"><label for="timingBreak2Min">مدتها (دقيقة)</label>
-          <input type="number" id="timingBreak2Min" min="0" max="90" style="width:80px"></div>
-      </div>
-      <h3>الجمعة</h3>
-      <div class="form-grid">
-        <div class="field"><label for="timingFriStart">بدء الدوام (الجمعة)</label>
-          <input type="time" id="timingFriStart"></div>
-        <div class="field"><label for="timingFriLesson">مدة الحصة (دقيقة)</label>
-          <input type="number" id="timingFriLesson" min="5" max="120" style="width:90px"></div>
-        <div class="field"><label for="timingFriBreakAfter">الاستراحة بعد الحصة</label>
-          <input type="number" id="timingFriBreakAfter" min="0" max="12" style="width:80px"></div>
-        <div class="field"><label for="timingFriBreakMin">مدتها (دقيقة)</label>
-          <input type="number" id="timingFriBreakMin" min="0" max="90" style="width:80px"></div>
-      </div>
+      <p class="muted">توقيت مستقل للصفين 5+6 وللصفين 7+8، وتوقيت جمعة مستقل لكل فئة.
+      عدّل أي وقت وسيُحفظ في <code>timetable.json</code>. يُستخدم التوقيت الصحيح بحسب صفوف
+      المعلم/الشعبة في رسالة واتساب للاحتياط وفي حساب تعارض المناوبات، ولا يظهر في جداول الحصص.</p>
       <div class="btn-row no-print">
-        <button type="button" class="btn primary" id="timingApplyBtn">توليد الأوقات تلقائياً وحفظها</button>
-        <button type="button" class="btn" id="timingClearOverridesBtn">مسح التعديلات اليدوية</button>
+        <button type="button" class="btn" id="timingResetBtn">استعادة التوقيت الرسمي الافتراضي</button>
       </div>
       <div id="timingTable"></div>
     </div>
@@ -394,31 +368,31 @@
   <section class="tab-panel" id="panel-duties">
     <div class="card">
       <h2>📌 المناوبات</h2>
-      <p class="muted">عيّن المعلمين يدوياً من القوائم، أو استخدم التوزيع التلقائي العادل بالتناوب
-      (يراعي ألا يُكلَّف معلم أكثر من غيره وألا تتعارض المناوبة مع حصة مجاورة إن أمكن).
-      تُحفظ في <code>timetable.json</code>.</p>
+      <p class="muted">فترات المناوبة: الفترة الصباحية، فسحة 5+6، فسحة 7+8، فسحة صلاة 5+6،
+      فسحة صلاة 7+8 — بأوقاتها من التوزيع الزمني (والجمعة بتوقيتها). عيّن يدوياً أولاً ثم
+      «ملء بالمعلمين» يملأ الشواغر فقط، مراعياً الحد الأقصى لكل معلم والمستثنين وعدم تعارض
+      وقت المناوبة مع حصص المعلم بحسب توقيت صفوفه. أماكن ضباط السلامة لا تُملأ بالمعلمين.</p>
       <div class="form-grid">
+        <div class="field"><label for="dutiesMax">الحد الأقصى العام للمناوبات لكل معلم أسبوعياً</label>
+          <input type="number" id="dutiesMax" min="0" max="25" style="width:90px"></div>
         <div class="field"><label>إدراج في المناوبات</label>
           <label class="checks"><input type="checkbox" id="dutiesIncludeSupport"> معلمو الدعم المدرسي</label>
           <label class="checks"><input type="checkbox" id="dutiesIncludeReserve"> معلمو الاحتياط</label></div>
-        <div class="field"><label for="newDutyName">مناوبة جديدة</label>
-          <input type="text" id="newDutyName" placeholder="مثال: مناوبة البوابة">
-          <select id="newDutySlot" aria-label="توقيت المناوبة">
-            <option value="before">قبل الحصة الأولى</option>
-            <option value="after2">بعد الحصة الثانية (استراحة)</option>
-            <option value="after5">بعد الحصة الخامسة (استراحة)</option>
-            <option value="afterLast">بعد الحصة الأخيرة (انصراف)</option>
-            <option value="any">أي وقت</option>
-          </select>
-          <button type="button" class="btn small" id="addDutyBtn">➕ إضافة مناوبة</button></div>
+        <div class="field"><label for="newPlaceName">مكان مناوبة جديد</label>
+          <input type="text" id="newPlaceName" placeholder="مثال: البوابة الرئيسية">
+          <button type="button" class="btn small" id="addPlaceBtn">➕ إضافة مكان</button></div>
       </div>
       <div class="btn-row no-print">
-        <button type="button" class="btn primary" id="dutiesAutoBtn">⚖️ توزيع تلقائي عادل</button>
+        <button type="button" class="btn primary" id="dutiesAutoBtn">👥 ملء بالمعلمين (الشواغر فقط)</button>
         <button type="button" class="btn" id="dutiesClearBtn">مسح التعيينات</button>
         <span class="spacer"></span>
-        <button type="button" class="btn" id="dutiesPrintBtn">🖨️ طباعة المناوبات A4 أفقي</button>
+        <button type="button" class="btn" id="dutiesPrintBtn">🖨️ طباعة المناوبات A4 أفقي (ورقة واحدة)</button>
       </div>
       <div id="dutiesTable"></div>
+      <h3>أماكن المناوبة والعدد المطلوب</h3>
+      <div id="dutiesPlaces"></div>
+      <h3>حد المناوبات الفردي والاستثناء</h3>
+      <div id="dutiesLimits"></div>
       <div id="dutiesCounts"></div>
     </div>
   </section>
@@ -1723,113 +1697,130 @@
   $('#exportPrintBtn').addEventListener('click', function () { App.openPrintDesigner(); });
 
 
-  /* ---------- التوزيع الزمني ---------- */
-  function renderTiming() {
-    var t = App.timingOf(S()); if (!t) return;
-    $('#timingStart').value = t.start;
-    $('#timingLesson').value = t.lessonMinutes;
-    $('#timingBreak1After').value = t.breaks[0] ? t.breaks[0].after : 0;
-    $('#timingBreak1Min').value = t.breaks[0] ? t.breaks[0].minutes : 0;
-    $('#timingBreak2After').value = t.breaks[1] ? t.breaks[1].after : 0;
-    $('#timingBreak2Min').value = t.breaks[1] ? t.breaks[1].minutes : 0;
-    $('#timingFriStart').value = t.fridayStart;
-    $('#timingFriLesson').value = t.fridayLessonMinutes;
-    $('#timingFriBreakAfter').value = t.fridayBreaks[0] ? t.fridayBreaks[0].after : 0;
-    $('#timingFriBreakMin').value = t.fridayBreaks[0] ? t.fridayBreaks[0].minutes : 0;
-    var built = App.buildTiming(S());
-    var periods = App.periodsArray(S());
-    var maxP = Math.max.apply(null, periods.concat([1]));
-    $('#timingTable').innerHTML = '<div class="table-wrap"><table class="timing-grid"><thead><tr>' +
-      '<th class="start">اليوم</th>' +
-      Array.from({ length: maxP }, function (_, i) { return '<th>الحصة ' + (i + 1) + '</th>'; }).join('') +
-      '</tr></thead><tbody>' +
-      App.days().map(function (d) {
-        return '<tr><th class="start">' + esc(d.name) + '</th>' +
-          Array.from({ length: maxP }, function (_, i) {
-            var row = (built.days[d.index] || [])[i];
-            if (!row) return '<td class="empty-cell">—</td>';
-            return '<td><input type="time" data-timing-start="' + d.index + ':' + row.period +
-              '" value="' + esc(row.start) + '" aria-label="بداية الحصة ' + row.period + ' ' + esc(d.name) + '">' +
-              '<br><input type="time" data-timing-end="' + d.index + ':' + row.period +
-              '" value="' + esc(row.end) + '" aria-label="نهاية الحصة ' + row.period + ' ' + esc(d.name) + '">' +
-              (row.breakAfter ? '<br><small class="muted">استراحة ' + row.breakAfter + ' د</small>' : '') + '</td>';
-          }).join('') + '</tr>';
-      }).join('') + '</tbody></table></div>' +
-      '<p class="muted">تعديل أي وقت هنا يُحفظ كتعديل يدوي لتلك الحصة، و«توليد الأوقات تلقائياً» يعيد حساب الكل من الإعدادات أعلاه.</p>';
+  /* ---------- التوزيع الزمني: 5+6 و7+8 + جمعة لكل فئة ---------- */
+  function timingGroupTable(groupKey, title, which) {
+    var t = App.timingOf(S());
+    var rows = t.groups[groupKey][which];
+    return '<div><h3>' + esc(title) + '</h3><div class="table-wrap"><table class="timing-grid">' +
+      '<thead><tr><th class="start">البند</th><th>من</th><th>إلى</th></tr></thead><tbody>' +
+      rows.map(function (r, i) {
+        var key = groupKey + ':' + which + ':' + i;
+        return '<tr><th class="start">' + esc(r.label) + '</th>' +
+          '<td><input type="time" data-timing-start="' + key + '" value="' + esc(r.start) + '"></td>' +
+          '<td><input type="time" data-timing-end="' + key + '" value="' + esc(r.end) + '"></td></tr>';
+      }).join('') + '</tbody></table></div></div>';
   }
-  $('#timingApplyBtn').addEventListener('click', function () {
-    var breaks = [
-      { after: App.num($('#timingBreak1After').value), minutes: App.num($('#timingBreak1Min').value) },
-      { after: App.num($('#timingBreak2After').value), minutes: App.num($('#timingBreak2Min').value) }
-    ].filter(function (b) { return b.after > 0 && b.minutes > 0; });
-    var friBreaks = [{ after: App.num($('#timingFriBreakAfter').value), minutes: App.num($('#timingFriBreakMin').value) }]
-      .filter(function (b) { return b.after > 0 && b.minutes > 0; });
-    App.update(function (s) {
-      s.timing = {
-        start: $('#timingStart').value || '07:30',
-        lessonMinutes: Math.max(5, App.num($('#timingLesson').value, 45)),
-        breaks: breaks,
-        fridayStart: $('#timingFriStart').value || '07:30',
-        fridayLessonMinutes: Math.max(5, App.num($('#timingFriLesson').value, 40)),
-        fridayBreaks: friBreaks,
-        overrides: {}
-      };
-    }, 'timing');
-    App.toast('وُلّدت أوقات الحصص وحُفظت في المسودة. احفظ في الملف لكتابتها في timetable.json.');
-  });
-  $('#timingClearOverridesBtn').addEventListener('click', function () {
-    App.update(function (s) { if (s.timing) s.timing.overrides = {}; }, 'timing');
-    App.toast('مُسحت التعديلات اليدوية على الأوقات.');
-  });
+  function renderTiming() {
+    $('#timingTable').innerHTML =
+      '<div class="timing-groups">' +
+      timingGroupTable('g56', 'الصفان 5+6 — الاثنين إلى الخميس', 'schedule') +
+      timingGroupTable('g78', 'الصفان 7+8 — الاثنين إلى الخميس', 'schedule') +
+      timingGroupTable('g56', 'الصفان 5+6 — الجمعة', 'friday') +
+      timingGroupTable('g78', 'الصفان 7+8 — الجمعة', 'friday') +
+      '</div><p class="muted">تعديل أي وقت يُحفظ فوراً في المسودة؛ احفظ في الملف لكتابة timetable.json.</p>';
+  }
   $('#timingTable').addEventListener('change', function (e) {
-    var startKey = e.target.dataset.timingStart, endKey = e.target.dataset.timingEnd;
-    if (!startKey && !endKey) return;
-    var parts = (startKey || endKey).split(':');
+    var key = e.target.dataset.timingStart || e.target.dataset.timingEnd;
+    if (!key) return;
+    var parts = key.split(':');
     App.update(function (s) {
       s.timing = App.timingOf(s);
-      s.timing.overrides[parts[0]] = s.timing.overrides[parts[0]] || {};
-      var cur = s.timing.overrides[parts[0]][parts[1]] || {};
-      if (startKey) cur.start = e.target.value; else cur.end = e.target.value;
-      s.timing.overrides[parts[0]][parts[1]] = cur;
+      var row = s.timing.groups[parts[0]][parts[1]][Number(parts[2])];
+      if (e.target.dataset.timingStart) row.start = e.target.value;
+      else row.end = e.target.value;
     }, 'timing');
   });
+  $('#timingResetBtn').addEventListener('click', function () {
+    App.confirm('استعادة التوقيت الافتراضي',
+      '<p>سيُستبدل التوزيع الزمني الحالي بالتوقيت الرسمي للفئتين والجمعة. هل تتابع؟</p>',
+      'استعادة').then(function (ok) {
+        if (!ok) return;
+        App.update(function (s) { s.timing = null; s.timing = App.timingOf(s); }, 'timing');
+        App.toast('استُعيد التوقيت الرسمي الافتراضي.');
+      });
+  });
 
-  /* ---------- المناوبات ---------- */
+  /* ---------- المناوبات: فترات × أماكن ---------- */
   function renderDuties() {
     var duties = App.dutiesOf(S());
     $('#dutiesIncludeSupport').checked = !!duties.includeSupport;
     $('#dutiesIncludeReserve').checked = !!duties.includeReserve;
+    $('#dutiesMax').value = duties.maxPerTeacher;
     var teachers = App.sortTeachersForDisplay(S().teachers);
     var counts = {};
-    duties.types.forEach(function (t) {
-      Object.keys(duties.assignments[t.id] || {}).forEach(function (day) {
-        var tid = duties.assignments[t.id][day];
-        counts[tid] = (counts[tid] || 0) + 1;
+    Object.keys(duties.assignments).forEach(function (per) {
+      Object.keys(duties.assignments[per]).forEach(function (pl) {
+        Object.keys(duties.assignments[per][pl]).forEach(function (day) {
+          (duties.assignments[per][pl][day] || []).forEach(function (id) {
+            counts[id] = (counts[id] || 0) + 1;
+          });
+        });
+      });
+    });
+    function teacherOptions(cur) {
+      return '<option value="">—</option>' + teachers.map(function (tc) {
+        var lim = duties.teacherLimits[tc.id] || {};
+        return '<option value="' + esc(tc.id) + '"' +
+          (String(cur) === String(tc.id) ? ' selected' : '') + '>' +
+          esc(App.shortTeacherName(tc.name)) + (lim.exempt ? ' (مستثنى)' : '') +
+          ' [' + (counts[tc.id] || 0) + ']</option>';
+      }).join('');
+    }
+    var rows = '';
+    duties.periods.forEach(function (per) {
+      var t0 = App.dutyPeriodTime(per.id, 0);
+      var tf = App.dutyPeriodTime(per.id, 4);
+      duties.places.forEach(function (pl) {
+        rows += '<tr><th class="start">' + esc(per.name) + '<span class="teacher-meta">' +
+          esc(t0 ? t0.start + '–' + t0.end : '') +
+          (tf && (!t0 || tf.start !== t0.start) ? ' • جمعة ' + esc(tf.start + '–' + tf.end) : '') +
+          '</span></th><th class="start">' + esc(pl.name) +
+          (pl.safety ? ' <span class="safety-badge">ضباط سلامة</span>' : '') + '</th>' +
+          App.days().map(function (d) {
+            if (pl.safety) return '<td><span class="safety-badge">ضباط سلامة</span></td>';
+            var cur = ((duties.assignments[per.id] || {})[pl.id] || {})[d.index] || [];
+            var selects = '';
+            for (var k = 0; k < Math.max(1, pl.required); k++) {
+              selects += '<select data-duty-assign="' + esc(per.id) + ':' + esc(pl.id) + ':' +
+                d.index + ':' + k + '" aria-label="' + esc(per.name + ' ' + pl.name + ' ' + d.name) + '">' +
+                teacherOptions(cur[k]) + '</select>';
+            }
+            return '<td>' + selects + '</td>';
+          }).join('') + '</tr>';
       });
     });
     $('#dutiesTable').innerHTML = '<div class="table-wrap"><table class="duties-grid"><thead><tr>' +
-      '<th class="start">المناوبة</th>' +
+      '<th class="start">الفترة</th><th class="start">المكان</th>' +
       App.days().map(function (d) { return '<th>' + esc(d.name) + '</th>'; }).join('') +
-      '<th></th></tr></thead><tbody>' +
-      duties.types.map(function (t) {
-        return '<tr><th class="start">' + esc(t.name) + '</th>' +
-          App.days().map(function (d) {
-            var cur = (duties.assignments[t.id] || {})[d.index];
-            return '<td><select data-duty-assign="' + esc(t.id) + ':' + d.index +
-              '" aria-label="' + esc(t.name) + ' ' + esc(d.name) + '">' +
-              '<option value="">—</option>' +
-              teachers.map(function (tc) {
-                return '<option value="' + esc(tc.id) + '"' +
-                  (String(cur) === String(tc.id) ? ' selected' : '') + '>' + esc(tc.name) + '</option>';
-              }).join('') + '</select></td>';
-          }).join('') +
-          '<td><button type="button" class="btn small danger" data-duty-del="' + esc(t.id) +
-          '" title="حذف هذه المناوبة">🗑️</button></td></tr>';
+      '</tr></thead><tbody>' + rows + '</tbody></table></div>';
+    $('#dutiesPlaces').innerHTML = '<div class="table-wrap"><table class="duties-grid"><thead><tr>' +
+      '<th class="start">المكان</th><th>العدد المطلوب</th><th>ضباط سلامة</th><th></th></tr></thead><tbody>' +
+      duties.places.map(function (pl) {
+        return '<tr><td class="start"><input type="text" data-place-name="' + esc(pl.id) +
+          '" value="' + esc(pl.name) + '"></td>' +
+          '<td><input type="number" min="0" max="10" style="width:70px" data-place-required="' +
+          esc(pl.id) + '" value="' + pl.required + '"></td>' +
+          '<td><input type="checkbox" data-place-safety="' + esc(pl.id) + '"' +
+          (pl.safety ? ' checked' : '') + ' aria-label="ضباط سلامة"></td>' +
+          '<td><button type="button" class="btn small danger" data-place-del="' + esc(pl.id) +
+          '" title="حذف المكان">🗑️</button></td></tr>';
+      }).join('') + '</tbody></table></div>';
+    $('#dutiesLimits').innerHTML = '<div class="table-wrap"><table class="duties-grid"><thead><tr>' +
+      '<th class="start">المعلم</th><th>المناوبات الحالية</th><th>حد فردي (فارغ = العام)</th>' +
+      '<th>مستثنى من المناوبات</th></tr></thead><tbody>' +
+      teachers.map(function (tc) {
+        var lim = duties.teacherLimits[tc.id] || {};
+        return '<tr><th class="start" title="' + esc(tc.name) + '">' +
+          esc(App.shortTeacherName(tc.name)) + '</th><td>' + (counts[tc.id] || 0) + '</td>' +
+          '<td><input type="number" min="0" max="25" style="width:80px" data-duty-limit="' +
+          esc(tc.id) + '" value="' + (lim.max == null ? '' : lim.max) + '"></td>' +
+          '<td><input type="checkbox" data-duty-exempt="' + esc(tc.id) + '"' +
+          (lim.exempt ? ' checked' : '') + ' aria-label="مستثنى"></td></tr>';
       }).join('') + '</tbody></table></div>';
     var counted = teachers.filter(function (t) { return counts[t.id]; });
     $('#dutiesCounts').innerHTML = counted.length
       ? '<p class="muted">عدد المناوبات لكل معلم: ' + counted.map(function (t) {
-          return esc(t.name) + ' (' + counts[t.id] + ')';
+          return esc(App.shortTeacherName(t.name)) + ' (' + counts[t.id] + ')';
         }).join('، ') + '.</p>'
       : '<p class="muted">لا تعيينات مناوبات بعد.</p>';
   }
@@ -1838,28 +1829,65 @@
     var parts = key.split(':');
     App.update(function (s) {
       s.duties = App.dutiesOf(s);
-      s.duties.assignments[parts[0]] = s.duties.assignments[parts[0]] || {};
-      if (e.target.value) s.duties.assignments[parts[0]][parts[1]] = e.target.value;
-      else delete s.duties.assignments[parts[0]][parts[1]];
+      var per = s.duties.assignments[parts[0]] = s.duties.assignments[parts[0]] || {};
+      var pl = per[parts[1]] = per[parts[1]] || {};
+      var cur = (pl[parts[2]] || []).slice();
+      cur[Number(parts[3])] = e.target.value || null;
+      cur = cur.filter(Boolean);
+      if (cur.length) pl[parts[2]] = cur; else delete pl[parts[2]];
     }, 'duties');
   });
-  $('#dutiesTable').addEventListener('click', function (e) {
-    var btn = e.target.closest('[data-duty-del]'); if (!btn) return;
+  $('#dutiesPlaces').addEventListener('change', function (e) {
+    var nameId = e.target.dataset.placeName, reqId = e.target.dataset.placeRequired,
+      safId = e.target.dataset.placeSafety;
+    if (!nameId && !reqId && !safId) return;
     App.update(function (s) {
       s.duties = App.dutiesOf(s);
-      s.duties.types = s.duties.types.filter(function (t) { return String(t.id) !== btn.dataset.dutyDel; });
-      delete s.duties.assignments[btn.dataset.dutyDel];
+      s.duties.places.forEach(function (pl) {
+        if (nameId && String(pl.id) === nameId) pl.name = e.target.value.trim() || pl.name;
+        if (reqId && String(pl.id) === reqId) pl.required = Math.max(0, App.num(e.target.value, 1));
+        if (safId && String(pl.id) === safId) pl.safety = e.target.checked;
+      });
     }, 'duties');
   });
-  $('#addDutyBtn').addEventListener('click', function () {
-    var name = $('#newDutyName').value.trim();
-    if (!name) { App.toast('أدخل اسم المناوبة أولاً.', 'warn'); return; }
-    var slot = $('#newDutySlot').value;
+  $('#dutiesPlaces').addEventListener('click', function (e) {
+    var btn = e.target.closest('[data-place-del]'); if (!btn) return;
     App.update(function (s) {
       s.duties = App.dutiesOf(s);
-      s.duties.types.push({ id: App.uid('duty'), name: name, slot: slot });
+      s.duties.places = s.duties.places.filter(function (pl) {
+        return String(pl.id) !== btn.dataset.placeDel;
+      });
+      Object.keys(s.duties.assignments).forEach(function (per) {
+        delete s.duties.assignments[per][btn.dataset.placeDel];
+      });
     }, 'duties');
-    $('#newDutyName').value = '';
+  });
+  $('#addPlaceBtn').addEventListener('click', function () {
+    var name = $('#newPlaceName').value.trim();
+    if (!name) { App.toast('أدخل اسم المكان أولاً.', 'warn'); return; }
+    App.update(function (s) {
+      s.duties = App.dutiesOf(s);
+      s.duties.places.push({ id: App.uid('place'), name: name, required: 1, safety: false });
+    }, 'duties');
+    $('#newPlaceName').value = '';
+  });
+  $('#dutiesLimits').addEventListener('change', function (e) {
+    var limId = e.target.dataset.dutyLimit, exId = e.target.dataset.dutyExempt;
+    if (!limId && !exId) return;
+    App.update(function (s) {
+      s.duties = App.dutiesOf(s);
+      var id = limId || exId;
+      var cur = s.duties.teacherLimits[id] || { max: null, exempt: false };
+      if (limId) cur.max = e.target.value === '' ? null : Math.max(0, App.num(e.target.value));
+      if (exId) cur.exempt = e.target.checked;
+      s.duties.teacherLimits[id] = cur;
+    }, 'duties');
+  });
+  $('#dutiesMax').addEventListener('change', function () {
+    App.update(function (s) {
+      s.duties = App.dutiesOf(s);
+      s.duties.maxPerTeacher = Math.max(0, App.num($('#dutiesMax').value, 3));
+    }, 'duties');
   });
   ['dutiesIncludeSupport', 'dutiesIncludeReserve'].forEach(function (id) {
     $('#' + id).addEventListener('change', function () {
@@ -1872,29 +1900,20 @@
   });
   $('#dutiesAutoBtn').addEventListener('click', function () {
     if (!S().teachers.length) { App.toast('لا معلمون في البيانات بعد.', 'warn'); return; }
-    var run = function () {
-      var res = App.autoAssignDuties(S());
-      if (!res) { App.toast('تعذّر التوزيع التلقائي؛ وحدة الجدول الأساسية غير محمّلة.', 'err'); return; }
-      App.update(function (s) {
-        s.duties = App.dutiesOf(s);
-        s.duties.assignments = res.assignments;
-      }, 'duties');
-      App.toast('⚖️ وُزّعت المناوبات بعدالة بالتناوب. راجعها ثم احفظ في الملف.');
-    };
-    var duties = App.dutiesOf(S());
-    var has = duties.types.some(function (t) {
-      return Object.keys(duties.assignments[t.id] || {}).length;
-    });
-    if (has) {
-      App.confirm('التوزيع التلقائي للمناوبات',
-        '<p>سيستبدل التوزيع التلقائي تعيينات المناوبات الحالية. هل تتابع؟</p>',
-        'توزيع واستبدال').then(function (ok) { if (ok) run(); });
-    } else run();
+    var res = App.autoAssignDuties(S());
+    if (!res) { App.toast('تعذّر الملء؛ وحدة الجدول الأساسية غير محمّلة.', 'err'); return; }
+    App.update(function (s) {
+      s.duties = App.dutiesOf(s);
+      s.duties.assignments = res.assignments;
+    }, 'duties');
+    App.toast('👥 مُلئت شواغر المناوبات بالمعلمين دون تغيير التعيين اليدوي' +
+      (res.unfilled ? '؛ بقي ' + res.unfilled + ' موضعاً بلا معلم مؤهل (حد/تعارض/استثناء).' : '.'));
   });
   $('#dutiesClearBtn').addEventListener('click', function () {
     App.update(function (s) { s.duties = App.dutiesOf(s); s.duties.assignments = {}; }, 'duties');
   });
   $('#dutiesPrintBtn').addEventListener('click', function () { App.printDuties(); });
+
 
   /* ---------- render all ---------- */
   function renderAll(state, label) {

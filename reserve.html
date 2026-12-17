@@ -397,7 +397,7 @@
     return App.coverWhatsApp(teacherPhone(chosenId), {
       teacherName: App.teacherName(chosenId),
       date: c.date, dayName: App.dayName(p.day), period: p.period,
-      time: App.periodTimeLabel(S(), p.day, p.period),
+      time: App.periodTimeLabel(S(), p.day, p.period, p.classId),
       classLabel: App.classLabel(p.classId), subject: p.subject,
       absentTeacherName: App.teacherName(p.absentTeacherId)
     });

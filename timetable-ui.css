@@ -289,3 +289,12 @@ a.logo-wrap:hover{outline:2px solid rgba(255,255,255,.7)}
 .tt-grid td.cell .free-tag{font-weight:800}
 .free-legend{margin-top:.5rem}
 .free-reason-chip{display:inline-block;padding:.1em .6em;border-radius:999px;font-weight:700;border:2px solid}
+.load-col{background:#e6f4f1;font-weight:800;text-align:center;min-width:52px}
+.timing-groups{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media(max-width:900px){.timing-groups{grid-template-columns:1fr}}
+.duties-grid select{max-width:150px}
+.safety-badge{background:#fef3c7;border:1px solid #f59e0b;border-radius:6px;padding:1px 6px;font-size:.8em;font-weight:700}
+/* Status badges in header: quiet paper-like text, not buttons */
+.status-badges{gap:.2rem 1.1rem}
+.status-badges .badge{background:none!important;border:none!important;border-radius:0;
+  padding:0;font-size:.72rem;font-weight:400;color:rgba(255,255,255,.72);box-shadow:none}
