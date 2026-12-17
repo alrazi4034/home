@@ -585,6 +585,7 @@
     }
     out.loadAdjustments = isObj(s.loadAdjustments) ? s.loadAdjustments : {};
     out.timetable = Object.assign(base.timetable, isObj(s.timetable) ? s.timetable : {});
+    out.timetableBackups = asArray(s.timetableBackups);
     out.absence = Object.assign(base.absence, isObj(s.absence) ? s.absence : {});
     out.absence.records = asArray(out.absence.records);
     out.absence.cancellations = asArray(out.absence.cancellations);
@@ -2045,6 +2046,7 @@
   App.freeCellsForTeacher = freeCellsForTeacher; App.freeInfoAt = freeInfoAt;
   App.freeLegendHTML = freeLegendHTML; App.emptyFreeCellHTML = emptyFreeCellHTML;
   App.normalizePhone = normalizePhone; App.coverWhatsApp = coverWhatsApp; App.qrSVG = qrSVG;
+  App.downloadBlob = downloadBlob;
   App.loadDummyData = loadDummyData; App.dummyState = dummyState; App.saveToJsonFile = saveToJsonFile;
   App.linkJsonFile = linkJsonFile; App.loadFromJsonFile = loadFromJsonFile;
   App.teacherRowsData = teacherRowsData; App.teacherRowsHTML = teacherRowsHTML;
