@@ -31,6 +31,11 @@ code{background:#eef2f5;padding:.05em .35em;border-radius:5px;direction:ltr;unic
 .header-titles h1{color:#fff;font-size:1.3rem;margin:0}
 .header-titles .subtitle{opacity:.88;font-size:.88rem}
 .header-actions{display:flex;gap:.4rem;flex-wrap:wrap;align-items:center}
+.hdr-dropdown{position:relative}
+.hdr-menu{position:absolute;inset-inline-start:0;top:calc(100% + .35rem);min-width:250px;background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.22);padding:.35rem;z-index:60;display:flex;flex-direction:column;gap:.15rem}
+.hdr-menu[hidden]{display:none}
+.hdr-menu-item{display:flex;align-items:center;gap:.45em;width:100%;text-align:start;padding:.5em .7em;border:0;border-radius:8px;background:transparent;color:var(--ink);font:inherit;font-weight:600;cursor:pointer}
+.hdr-menu-item:hover,.hdr-menu-item:focus{background:#eef2f5}
 .status-badges{display:flex;gap:.4rem;flex-wrap:wrap;max-width:1500px;margin:.55rem auto 0}
 .badge{display:inline-flex;align-items:center;gap:.35em;padding:.18em .7em;border-radius:999px;font-size:.8rem;font-weight:600;border:1px solid transparent;background:#eef2f5;color:#334155}
 .badge.admin{background:#fde68a;color:#92400e;border-color:#f59e0b}

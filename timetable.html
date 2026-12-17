@@ -15,14 +15,6 @@
     <button type="button" class="tab-btn" data-tab="view">🗓️ الجدول المولّد</button>
     <a class="tab-btn" href="reserve.html">🧑‍🏫 الاحتياط اليومي</a>
   </nav>
-  <div class="btn-row no-print top-actions">
-    <button type="button" class="btn small primary" id="topSaveBtn" title="حفظ في timetable.json فقط — لا يصدّر للبوابة">💾 حفظ في الملف</button>
-    <button type="button" class="btn small" id="topExcelBtn" title="تصدير الجدول إلى Excel">📗 Excel</button>
-    <button type="button" class="btn small" id="topPrintA3Btn" title="طباعة الجدول الكامل A3 أفقي">🖨️ طباعة A3</button>
-    <button type="button" class="btn small" id="topPrintA4Btn" title="طباعة A4 أفقي">🖨️ طباعة A4</button>
-    <span class="spacer"></span>
-    <button type="button" class="btn small danger-outline" id="topExportPortalBtn" title="زر خاص مستقل: التصدير للبوابة يحدث فقط هنا وبعد تأكيد">📤 تصدير للبوابة</button>
-  </div>
 
   <!-- ===== إعدادات الجدول: معالج خطوات ===== -->
   <section class="tab-panel active" id="panel-settings">
@@ -383,13 +375,8 @@
     var head = e.target.closest('[data-wizard-head]');
     if (head) openWizardStep(Number(head.dataset.wizardHead));
   });
-  /* ---------- top actions ---------- */
-  $('#topSaveBtn').addEventListener('click', function () { App.saveToJsonFile(); });
-  $('#topExcelBtn').addEventListener('click', function () { App.exportTimetableExcel(); });
-  $('#topPrintA3Btn').addEventListener('click', function () { showTab('view'); App.printPage('A3', $('#panel-view')); });
-  $('#topPrintA4Btn').addEventListener('click', function () { showTab('view'); App.printPage('A4', $('#panel-view')); });
-  // «تصدير للبوابة» زر خاص مستقل: الحفظ لا يصدّر، وهنا فقط بعد تأكيد.
-  $('#topExportPortalBtn').addEventListener('click', function () {
+  /* ---------- «تصدير للبوابة» في الترويسة: زر خاص مستقل، الحفظ لا يصدّر، وهنا فقط بعد تأكيد ---------- */
+  $('#hdrExportPortal').addEventListener('click', function () {
     App.confirm('تصدير للبوابة',
       '<p>هذا الزر الخاص هو وحده ما يصدّر الجدول إلى ملف البوابة، وبعد معاينة الفروق وتأكيدها. الحفظ في <code>timetable.json</code> لا يصدّر شيئاً تلقائياً.</p>',
       'متابعة إلى المعاينة').then(function (ok) {
