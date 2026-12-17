@@ -1534,6 +1534,30 @@
    * timetable: longest consecutive run per teacher/day, Friday (short day)
    * load spread, zero-load short days, full days without a break.
    */
+  /*
+   * dayLoadTargets(total, ppd) — a teacher's fair load per day: days share
+   * the weekly total in proportion to their length, so Friday (4 periods)
+   * targets half a normal day (8). Friday is additionally clamped to
+   * 1–2 lessons: nobody idle on Friday if possible, and 3–4 only when
+   * hard constraints force it. The remainder spreads over the other days.
+   */
+  function dayLoadTargets(total, ppd) {
+    var days = arr(ppd).map(function (x) { return num(x); });
+    var totalSlots = days.reduce(function (a, b) { return a + b; }, 0) || 36;
+    var positive = days.filter(function (x) { return x > 0; });
+    var shortDay = positive.length ? days.indexOf(Math.min.apply(null, positive)) : -1;
+    var targets = days.map(function (x) { return total * x / totalSlots; });
+    if (shortDay >= 0 && total > 0 && days[shortDay] < Math.max.apply(null, days)) {
+      var fri = Math.min(2, Math.max(1, targets[shortDay]));
+      var rest = Math.max(0, total - fri);
+      var restSlots = totalSlots - days[shortDay];
+      targets = days.map(function (x, i) {
+        return i === shortDay ? fri : (restSlots > 0 ? rest * x / restSlots : 0);
+      });
+    }
+    return targets;
+  }
+
   function generationMetrics(state, cells) {
     var ppd = configOf(state).periodsPerDay;
     var totalSlots = ppd.reduce(function (a, b) { return a + num(b); }, 0) || 36;
@@ -1561,15 +1585,32 @@
     var shortDay = ppd.indexOf(Math.min.apply(null, ppd.filter(function (x) { return num(x) > 0; })));
     var shortLoads = teachersOf(state).filter(function (t) { return totals[t.id] > 0; })
       .map(function (t) { return td[t.id + '|' + shortDay] || 0; });
-    var expected = teachersOf(state).filter(function (t) { return totals[t.id] > 0; })
-      .map(function (t) { return totals[t.id] * num(ppd[shortDay]) / totalSlots; });
-    var dev = shortLoads.reduce(function (a, v, i) { return a + Math.abs(v - expected[i]); }, 0);
+    var active = teachersOf(state).filter(function (t) { return totals[t.id] > 0; });
+    var dev = 0, dayDev = 0, dayCount = 0;
+    active.forEach(function (t) {
+      var targets = dayLoadTargets(totals[t.id], ppd);
+      dev += Math.abs((td[t.id + '|' + shortDay] || 0) - targets[shortDay]);
+      ppd.forEach(function (x, day) {
+        if (!num(x)) return;
+        dayDev += Math.abs((td[t.id + '|' + day] || 0) - targets[day]);
+        dayCount++;
+      });
+    });
+    var shortCells = arr(cells).filter(function (c) { return !c.formal && c.day === shortDay; }).length;
+    var zeros = shortLoads.filter(function (x) { return x === 0; }).length;
     return {
       maxRun: maxRun, longRuns: longRuns, noBreakDays: noBreakDays,
       shortDay: shortDay, shortDayLoads: shortLoads,
       shortDayMax: shortLoads.length ? Math.max.apply(null, shortLoads) : 0,
-      shortDayZeros: shortLoads.filter(function (x) { return x === 0; }).length,
-      shortDayDeviation: Math.round(dev * 100) / 100
+      shortDayZeros: zeros,
+      // Zeros beyond what Friday's lesson count makes unavoidable.
+      shortDayExcessZeros: Math.max(0, zeros - Math.max(0, active.length - shortCells)),
+      shortDayOver2: shortLoads.filter(function (x) { return x > 2; }).length,
+      shortDayOnes: shortLoads.filter(function (x) { return x === 1; }).length,
+      shortDayTwos: shortLoads.filter(function (x) { return x === 2; }).length,
+      shortDayDeviation: Math.round(dev * 100) / 100,
+      dayDeviation: Math.round(dayDev * 100) / 100,
+      avgDayDeviation: dayCount ? Math.round(dayDev / dayCount * 100) / 100 : 0
     };
   }
 
@@ -1621,10 +1662,12 @@
     // 3) day balance incl Friday
     var m = generationMetrics(state, cells);
     var activeTeachers = Object.keys(totals).length || 1;
-    var friScore = 100 - m.shortDayDeviation / activeTeachers * 60 - m.shortDayZeros * 4;
+    var friScore = 100 - m.avgDayDeviation * 28 - m.shortDayExcessZeros * 6 - m.shortDayOver2 * 9;
     add('dayBalance', 'توازن الأيام والجمعة', 15, friScore,
-      'الجمعة: أقصى ' + m.shortDayMax + ' حصص، ' + m.shortDayZeros + ' معلم بلا حصة',
-      'لا معلم مثقلاً بالجمعة وآخر فارغاً؛ الحمل يتناسب مع طول اليوم.');
+      'الجمعة: ' + m.shortDayOnes + ' بحصة، ' + m.shortDayTwos + ' بحصتين، ' +
+        m.shortDayZeros + ' بلا حصة، أقصى ' + m.shortDayMax +
+        '؛ متوسط انحراف اليوم ' + m.avgDayDeviation + ' حصة عن الهدف',
+      'هدف كل يوم يقارب متوسط حصص المعلم اليومي، والجمعة نصف يوم عادي (حصة أو حصتان، والأولوية للأعلى نصاباً).');
     // 4) consecutive runs / no break
     var teacherDays = Object.keys(tp).length || 1;
     add('runs', 'السلاسل المتتالية والبريك', 15,
@@ -1767,12 +1810,23 @@
         var p = 0;
         p += (classSubjectDay[key3(u.classId, u.subject, slot.day)] || 0) * 12; // spread subject over days
         var dayLoad = teacherDay[key3(u.teacherId, slot.day, '')] || 0;
-        // Fair daily share: a teacher's expected load today is proportional
-        // to the day's length (Friday 4/36 of the week), so overloading the
-        // short day — or starving it — is penalised quadratically.
-        var expected = (teacherTotals[u.teacherId] || 0) * num(ppdArr[slot.day]) / totalSlotsAll;
-        var over = (dayLoad + 1) - expected;
-        if (over > 0) p += over * over * (num(ppdArr[slot.day]) <= 4 ? 22 : 6);
+        // Fair daily share: each day targets the teacher's daily average
+        // scaled by the day's length (Friday = half a normal day, clamped
+        // to 1–2). Incremental squared deviation from that target.
+        var total = teacherTotals[u.teacherId] || 0;
+        var target = dayLoadTargets(total, ppdArr)[slot.day];
+        var isShort = num(ppdArr[slot.day]) <= 4;
+        var wDev = isShort ? 30 : 7;
+        p += ((dayLoad + 1 - target) * (dayLoad + 1 - target) -
+              (dayLoad - target) * (dayLoad - target)) * wDev;
+        if (isShort) {
+          // Fill Friday first with the highest-load teachers, leave nobody
+          // idle if possible, and treat a 3rd/4th Friday lesson as a last
+          // resort for hard constraints only.
+          if (dayLoad === 0) p -= total * 0.8;
+          else if (dayLoad === 1) p -= total * 0.35;
+          else p += 220 * (dayLoad - 1) * (dayLoad - 1);
+        }
         p += dayLoad * dayLoad * 1.2; // balance teacher's day
         var periods = teacherPeriodsDay[key3(u.teacherId, slot.day, '')] || {};
         // Consecutive run this placement would create (both directions).
@@ -1816,7 +1870,9 @@
         });
         classIds.forEach(function (cid) {
           options[cid].sort(function (a, b) {
-            return (urgency[b.teacherId] - urgency[a.teacherId]) * 20 + (a.score - b.score);
+            var friPri = num(ppdArr[slot.day]) <= 4
+              ? ((teacherTotals[b.teacherId] || 0) - (teacherTotals[a.teacherId] || 0)) * 1.5 : 0;
+            return (urgency[b.teacherId] - urgency[a.teacherId]) * 20 + (a.score - b.score) - friPri;
           });
         });
         var matchedClass = {}, matchedTeacher = {}, assignment = [];
@@ -1912,13 +1968,17 @@
         for (var day = 0; day < ppdArr.length; day++) {
           if (!num(ppdArr[day])) continue;
           var load = td[key3(tid, day, '')] || 0;
-          var expected = totals[tid] * num(ppdArr[day]) / totalSlotsAll;
+          var expected = dayLoadTargets(totals[tid], ppdArr)[day];
           var dev = load - expected;
-          // Daily fairness, weighted heavier on the short day (Friday):
-          // 4-on-Friday vs 0-on-Friday for similar teachers is the complaint.
-          var w = num(ppdArr[day]) <= 4 ? 34 : 2.5;
+          // Daily fairness around the daily average (Friday = half a day,
+          // target 1–2), weighted heavier on the short day.
+          var isShortDay = num(ppdArr[day]) <= 4;
+          var w = isShortDay ? 40 : 3;
           score += dev * dev * w;
-          if (load === 0 && totals[tid] >= 12) score += num(ppdArr[day]) <= 4 ? 45 : 6;
+          if (isShortDay) {
+            if (load === 0) score += 70 + totals[tid] * 3; // nobody idle Friday
+            if (load > 2) score += 160 * (load - 2) * (load - 2); // 3–4 last resort
+          } else if (load === 0 && totals[tid] >= 12) score += 6;
           var ps = (tpd[key3(tid, day, '')] || []).slice().sort(function (a, b) { return a - b; });
           if (ps.length) {
             score += ((ps[ps.length - 1] - ps[0] + 1) - ps.length) * 0.7; // gaps
@@ -3318,6 +3378,7 @@
     defaultDuties: defaultDuties, normalizeDuties: normalizeDuties,
     dutiesOf: dutiesOf, autoAssignDuties: autoAssignDuties,
     generationMetrics: generationMetrics, timetableQuality: timetableQuality,
+    dayLoadTargets: dayLoadTargets,
     thirdLanguageSuggestion: thirdLanguageSuggestion,
     defaultState: defaultState,
     classLabel: classLabel,

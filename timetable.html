@@ -1315,6 +1315,7 @@
   });
 
   /* ---------- توليد الجدول ---------- */
+  var qualityExpanded = false;
   function qualityHTML() {
     if (!App.cells().length) return '';
     var r = App.coreCall('timetableQuality', [S()]);
@@ -1326,18 +1327,28 @@
         (q.overall >= prev.overall ? '▲ +' + (q.overall - prev.overall) : '▼ ' + (q.overall - prev.overall)) +
         ')</span>' : '';
     var colors = { good: '#16a34a', mid: '#d97706', bad: '#dc2626' };
-    return '<div class="quality-panel"><div class="quality-head">' +
-      '<div><div class="quality-score quality-' + q.band + '">' + q.overall + '<small>/100</small></div>' +
-      '<div class="muted">درجة جودة الجدول' + cmp + '</div></div>' +
-      '<p class="muted">قارن الدرجة بين إعادة التوليدات واختر الأعلى؛ التفصيل أسفل يوضح مواضع التحسين.</p></div>' +
-      '<div class="quality-grid">' + q.criteria.map(function (c) {
+    return '<div class="quality-panel"><button type="button" class="quality-head quality-toggle" ' +
+      'data-quality-toggle aria-expanded="' + qualityExpanded + '" title="اضغط لعرض تفاصيل المؤشرات أو طيّها">' +
+      '<span class="quality-score quality-' + q.band + '">' + q.overall + '<small>/100</small></span>' +
+      '<span class="quality-head-text"><b>مؤشر تقييم الجدول العام</b>' + cmp +
+      '<span class="muted quality-hint">' +
+      (qualityExpanded ? 'اضغط لطيّ تفاصيل المؤشرات ▲' : 'اضغط لعرض تفاصيل المؤشرات الثمانية ▼') +
+      '</span></span></button>' +
+      (qualityExpanded ? '<div class="quality-grid">' + q.criteria.map(function (c) {
         return '<div class="quality-card"><div class="q-top"><span>' + esc(c.label) + '</span>' +
           '<span class="quality-' + c.band + '">' + c.score + '</span></div>' +
           '<div class="quality-bar"><i style="width:' + c.score + '%;background:' + colors[c.band] + '"></i></div>' +
           '<div class="q-val">' + esc(c.value) + '</div>' +
           '<div class="q-exp">' + esc(c.explain) + '</div></div>';
-      }).join('') + '</div></div>';
+      }).join('') + '</div>' : '') + '</div>';
   }
+  document.addEventListener('click', function (e) {
+    var btn = e.target.closest ? e.target.closest('[data-quality-toggle]') : null;
+    if (!btn) return;
+    qualityExpanded = !qualityExpanded;
+    var g = $('#genQuality'); if (g) g.innerHTML = qualityHTML();
+    var v = $('#viewQuality'); if (v) v.innerHTML = qualityHTML();
+  });
   function renderGenerate() {
     var s = S();
     var issues = [];
