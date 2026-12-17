@@ -284,6 +284,7 @@
         <button type="button" class="btn" id="validateBtn" title="فحص الجدول الحالي بحثاً عن تعارضات">🔍 فحص التعارضات</button>
       </div>
       <div id="genResult"></div>
+      <div id="genQuality"></div>
       <div id="unplacedPanel"></div>
     </div>
       </div>
@@ -311,6 +312,7 @@
         <button type="button" class="btn small primary" id="viewPrintBtn" title="طباعة مصممة: الجدول المدرسي A3/A4 أفقي، أو جداول الصفوف، أو جداول المعلمين">🖨️ طباعة الجداول</button>
       </div>
       <div id="viewStatus"></div>
+      <div id="viewQuality"></div>
       <div class="legend">
         <span><span class="sw" style="background:#f5f3ff"></span>حصة شكلية (مجموعة/دعم)</span>
         <span><span class="sw" style="background:#fef3c7"></span>حصة سد شاغر</span>
@@ -1313,6 +1315,29 @@
   });
 
   /* ---------- توليد الجدول ---------- */
+  function qualityHTML() {
+    if (!App.cells().length) return '';
+    var r = App.coreCall('timetableQuality', [S()]);
+    if (r.missing || r.error || !r.value) return '';
+    var q = r.value;
+    var prev = S().timetable.previousQuality;
+    var cmp = prev && prev.overall != null
+      ? ' <span class="muted">(السابق: ' + prev.overall + ' — ' +
+        (q.overall >= prev.overall ? '▲ +' + (q.overall - prev.overall) : '▼ ' + (q.overall - prev.overall)) +
+        ')</span>' : '';
+    var colors = { good: '#16a34a', mid: '#d97706', bad: '#dc2626' };
+    return '<div class="quality-panel"><div class="quality-head">' +
+      '<div><div class="quality-score quality-' + q.band + '">' + q.overall + '<small>/100</small></div>' +
+      '<div class="muted">درجة جودة الجدول' + cmp + '</div></div>' +
+      '<p class="muted">قارن الدرجة بين إعادة التوليدات واختر الأعلى؛ التفصيل أسفل يوضح مواضع التحسين.</p></div>' +
+      '<div class="quality-grid">' + q.criteria.map(function (c) {
+        return '<div class="quality-card"><div class="q-top"><span>' + esc(c.label) + '</span>' +
+          '<span class="quality-' + c.band + '">' + c.score + '</span></div>' +
+          '<div class="quality-bar"><i style="width:' + c.score + '%;background:' + colors[c.band] + '"></i></div>' +
+          '<div class="q-val">' + esc(c.value) + '</div>' +
+          '<div class="q-exp">' + esc(c.explain) + '</div></div>';
+      }).join('') + '</div></div>';
+  }
   function renderGenerate() {
     var s = S();
     var issues = [];
@@ -1334,6 +1359,7 @@
           }).join('') + '</ul></div>'
         : '');
     $('#genResult').innerHTML = statusBanner();
+    $('#genQuality').innerHTML = qualityHTML();
     var pm = App.planMatrix(s);
     var badGrades = pm.validation.rows.filter(function (r) { return !r.ok; });
     var overloaded = s.teachers.filter(function (t) {
@@ -1402,10 +1428,14 @@
     if (r.error) { App.toast('فشل التوليد: ' + r.error.message, 'err'); return; }
     var res = r.value || {};
     App.update(function (s) {
+      s.timetable.previousQuality = s.timetable.quality || null;
       s.timetable.cells = App.normalizeCells(res.cells || []);
       s.timetable.unplaced = res.unplaced || [];
       s.timetable.complete = !!res.complete && !(res.unplaced || []).length;
       s.timetable.generatedAt = new Date().toISOString();
+      var qRes = App.coreCall('timetableQuality', [s]);
+      s.timetable.quality = (!qRes.missing && !qRes.error && qRes.value)
+        ? { overall: qRes.value.overall, criteria: qRes.value.criteria } : null;
     }, 'generate');
     App.toast(res.complete
       ? '✅ وُلّد جدول مكتمل: ' + App.cells().length + ' حصة دون متبقٍّ. راجعه ثم احفظ في الملف.'
@@ -1474,6 +1504,7 @@
     if (entities.some(function (e) { return String(e.value) === prev; })) entitySel.value = prev;
     entitySel.style.display = (mode === 'master' || mode === 'teacherRows') ? 'none' : '';
     $('#viewStatus').innerHTML = statusBanner();
+    $('#viewQuality').innerHTML = qualityHTML();
     $('#viewFreeLegend').innerHTML = mode === 'teacherRows' ? '' : App.freeLegendHTML();
     var cells = allDisplayCells();
     if (!cells.length && mode !== 'teacherRows') { $('#viewGrid').innerHTML = '<div class="empty">لا جدول بعد. ولّد الجدول أولاً أو عبّئ البيانات الوهمية.</div>'; return; }

@@ -298,3 +298,14 @@ a.logo-wrap:hover{outline:2px solid rgba(255,255,255,.7)}
 .status-badges{gap:.2rem 1.1rem}
 .status-badges .badge{background:none!important;border:none!important;border-radius:0;
   padding:0;font-size:.72rem;font-weight:400;color:rgba(255,255,255,.72);box-shadow:none}
+.quality-panel{border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin:10px 0;background:#fbfcfd}
+.quality-head{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.quality-score{font-size:2.2rem;font-weight:900;line-height:1}
+.quality-good{color:#15803d}.quality-mid{color:#b45309}.quality-bad{color:#b91c1c}
+.quality-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px;margin-top:10px}
+.quality-card{border:1px solid var(--line);border-radius:10px;padding:9px 12px;background:#fff}
+.quality-card .q-top{display:flex;justify-content:space-between;font-weight:800}
+.quality-bar{height:8px;border-radius:99px;background:#e5e7eb;margin:7px 0;overflow:hidden}
+.quality-bar i{display:block;height:100%}
+.quality-card .q-val{font-weight:700;font-size:.9rem}
+.quality-card .q-exp{color:#64748b;font-size:.82rem}
