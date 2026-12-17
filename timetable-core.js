@@ -55,7 +55,7 @@
       'التربية الاسلامية', 'اللغة العربية', 'اللغة الانجليزية', 'اللغة الفرنسية',
       'اللغة الصينية', 'اللغة الاسبانية', 'اللغة اليابانية',
       'الرياضيات', 'العلوم', 'الدراسات الاجتماعية', 'الذكاء الاصطناعي والتكنولوجيا',
-      'التربية الرياضية', 'الفنون السمعية', 'الدراما', 'معلم التربية الخاصة', 'مدرب الجيوجتسو'
+      'التربية الرياضية', 'مدرب الجيوجتسو', 'الفنون السمعية', 'الدراما', 'التربية الفنية', 'مصادر التعلم', 'معلم التربية الخاصة'
     ],
     // Optional third language (اللغة الثالثة): ministry plan 2026/2027 for
     // schools teaching one. Custom names are allowed in settings too.
@@ -79,6 +79,8 @@
       'التربية الرياضية': 2,
       'الفنون السمعية': 2,
       'الدراما': 0,
+      'التربية الفنية': 0,
+      'مصادر التعلم': 0,
       'معلم التربية الخاصة': 0,
       'مدرب الجيوجتسو': 0
     },
@@ -127,6 +129,8 @@
     'الفنون السمعية': ['فنون','الفنون','فنون سمعية','موسيقى','الموسيقى','art','arts','music'],
     'الدراما': ['دراما','مسرح','المسرح','drama','theatre','theater'],
     'معلم التربية الخاصة': ['تربية خاصة','التربية الخاصة','معلم تربية خاصة','احتياجات خاصة','special education','special needs','sen'],
+    'التربية الفنية': ['فنية','تربية فنية','رسم','art education'],
+    'مصادر التعلم': ['مصادر','اختصاصي مصادر التعلم','اختصاصي مصادر','معلم مصادر','مركز مصادر التعلم','learning resources'],
     'مدرب الجيوجتسو': ['جيوجتسو','جيوجيتسو','الجيوجتسو','الجيوجيتسو','مدرب جيوجيتسو','جوجيتسو','jiujitsu','jiu-jitsu','jujitsu']
   };
   function normalizeSubjectName(value) {
@@ -217,6 +221,8 @@
     'التربية الرياضية': 'رياضية',
     'الفنون السمعية': 'فنون',
     'الدراما': 'دراما',
+    'التربية الفنية': 'فنية',
+    'مصادر التعلم': 'مصادر',
     'معلم التربية الخاصة': 'تربية خاصة',
     'مدرب الجيوجتسو': 'جيوجتسو'
   };
@@ -235,6 +241,104 @@
   function teacherHasSubject(teacher, subject) {
     var target = canonicalSubject(subject);
     return arr(teacher && teacher.subjects).some(function (x) { return canonicalSubject(x) === target; });
+  }
+
+  /* ---------- display order, teacher types, manual teachers ---------- */
+  // الأساسيات أولاً، ثم AIT والرياضية وتحتها الجيوجتسو، ثم الأنشطة
+  // المتوفرة فعلياً، وأخيراً مصادر التعلم والتربية الخاصة.
+  var SUBJECT_DISPLAY_ORDER = [
+    'التربية الاسلامية', 'اللغة العربية', 'اللغة الانجليزية',
+    'الدراسات الاجتماعية', 'الرياضيات', 'العلوم',
+    'اللغة الفرنسية', 'اللغة الصينية', 'اللغة الاسبانية', 'اللغة اليابانية', 'اللغة الثالثة',
+    'الذكاء الاصطناعي والتكنولوجيا', 'التربية الرياضية', 'مدرب الجيوجتسو',
+    'الفنون السمعية', 'الدراما', 'التربية الفنية',
+    'مصادر التعلم', 'معلم التربية الخاصة'
+  ];
+  var ACTIVITY_SUBJECTS = ['الفنون السمعية', 'الدراما', 'التربية الفنية'];
+  var SUPPORT_SUBJECTS = ['معلم التربية الخاصة', 'مصادر التعلم', 'مدرب الجيوجتسو'];
+  var TEACHER_TYPES = [
+    { value: 'subject', label: 'معلم مادة' },
+    { value: 'reserve', label: 'معلم احتياط' },
+    { value: 'support', label: 'دعم مدرسي' }
+  ];
+  function subjectDisplayRank(subject) {
+    var i = SUBJECT_DISPLAY_ORDER.indexOf(canonicalSubject(subject));
+    return i < 0 ? SUBJECT_DISPLAY_ORDER.length : i;
+  }
+  function sortSubjectsForDisplay(subjects) {
+    return arr(subjects).slice().sort(function (a, b) {
+      return subjectDisplayRank(a) - subjectDisplayRank(b) ||
+        String(a).localeCompare(String(b));
+    });
+  }
+  // Activity subjects with no teacher in the data are hidden from display
+  // (the school is given only some of the activity teachers).
+  function visibleSubjectsForDisplay(state, subjects) {
+    var teachers = teachersOf(state);
+    return sortSubjectsForDisplay(subjects).filter(function (subject) {
+      var c = canonicalSubject(subject);
+      if (ACTIVITY_SUBJECTS.indexOf(c) < 0) return true;
+      return teachers.some(function (t) {
+        return teacherHasSubject(t, c) || canonicalSubject(t.dept || '') === c;
+      });
+    });
+  }
+  function teacherTypeOf(teacher) {
+    var raw = String((teacher && (teacher.teacherType || teacher.type)) || '').trim();
+    if (raw === 'reserve' || raw === 'معلم احتياط' || raw === 'احتياط') return 'reserve';
+    if (raw === 'support' || raw === 'دعم مدرسي' || raw === 'دعم') return 'support';
+    if (raw === 'subject' || raw === 'معلم مادة' || raw === 'مادة') return 'subject';
+    var role = String((teacher && teacher.role) || '');
+    if (role.indexOf('احتياط') >= 0) return 'reserve';
+    var subs = canonicalSubjects(teacher && teacher.subjects);
+    if (teacher && teacher.dept) subs.push(canonicalSubject(teacher.dept));
+    if (subs.some(function (x) { return SUPPORT_SUBJECTS.indexOf(x) >= 0; }) ||
+        /تربية خاصة|مصادر|جيوجتسو|جيوجيتسو/.test(role)) return 'support';
+    return 'subject';
+  }
+  function teacherTypeLabel(teacher) {
+    var type = teacherTypeOf(teacher);
+    for (var i = 0; i < TEACHER_TYPES.length; i++)
+      if (TEACHER_TYPES[i].value === type) return TEACHER_TYPES[i].label;
+    return 'معلم مادة';
+  }
+  function teacherDisplayRank(teacher) {
+    var subs = canonicalSubjects(teacher && teacher.subjects);
+    if (!subs.length && teacher && teacher.dept) subs = [canonicalSubject(teacher.dept)];
+    if (!subs.length) return SUBJECT_DISPLAY_ORDER.length + 1;
+    return Math.min.apply(null, subs.map(subjectDisplayRank));
+  }
+  function sortTeachersForDisplay(teachers) {
+    return arr(teachers).slice().sort(function (a, b) {
+      return teacherDisplayRank(a) - teacherDisplayRank(b) ||
+        String(a.name || '').localeCompare(String(b.name || '')) ||
+        String(a.id).localeCompare(String(b.id));
+    });
+  }
+  // Add a teacher who is not in the portal. Manual teachers are saved in
+  // timetable.json and take part in generation/cover like any other.
+  function addManualTeacher(state, input) {
+    input = input || {};
+    state.teachers = teachersOf(state);
+    var n = state.teachers.length + 1, id;
+    do { id = 'manual-' + (n++); } while (teacherById(state, id));
+    var subjects = canonicalSubjects(input.subjects || (input.subject ? [input.subject] : []));
+    var teacher = {
+      id: id,
+      name: String(input.name || 'معلم مضاف يدوياً').trim() || 'معلم مضاف يدوياً',
+      dept: canonicalSubject(input.dept || subjects[0] || ''),
+      subjects: subjects,
+      classes: arr(input.classes).map(String),
+      maxLoad: input.maxLoad != null && input.maxLoad !== '' ? num(input.maxLoad) : null,
+      role: input.role || 'معلم',
+      teacherType: input.teacherType || input.type || '',
+      manual: true,
+      vacancyEligible: input.vacancyEligible !== false,
+      formalLessons: []
+    };
+    teacher.teacherType = teacherTypeOf(teacher);
+    state.teachers.push(teacher);
+    return teacher;
   }
   function canonicalPlan(plan, third) {
     var out = {};
@@ -1195,8 +1299,11 @@
       else if (ranking === 'leastTotal') reason = 'النصاب الشامل ' + totalLoad + ' (أساسي ' + load.base + ' + سد شاغر ' + load.vacancy + ' + احتياط ' + covers + ')';
       else reason = 'أقل احتياطًا هذا الأسبوع: ' + covers + ' حصة احتياط معتمدة';
       if (atMax) reason += '؛ بلغ الحد الأقصى للنصاب (' + load.max + ') — حالة استثنائية';
+      var tType = teacherTypeOf(t);
+      if (tType === 'reserve') reason += '؛ معلم احتياط — يظهر أخيراً ولا يُرشَّح إلا بعد معلمي المواد';
       candidates.push({
         teacherId: t.id, name: t.name, reason: reason,
+        teacherType: tType, isReserveTeacher: tType === 'reserve',
         exceptional: atMax, coversThisWeek: covers, totalLoad: totalLoad,
         baseLoad: load.base, vacancyLoad: load.vacancy, maxLoad: load.max,
         cancelledPriority: cancelledPriority,
@@ -1206,6 +1313,9 @@
     var normal = candidates.filter(function (c) { return !c.exceptional; });
     var pool = includeMax ? candidates : (normal.length ? normal : candidates);
     pool.sort(function (a, b) {
+      // Reserve teachers always come last in the dropdown / nomination,
+      // after every eligible subject/support teacher.
+      if (!!a.isReserveTeacher !== !!b.isReserveTeacher) return a.isReserveTeacher ? 1 : -1;
       if (a.cancelledPriority !== b.cancelledPriority) return a.cancelledPriority ? -1 : 1;
       if (a.exceptional !== b.exceptional) return a.exceptional ? 1 : -1;
       var d = ranking === 'leastTotal'
@@ -1805,7 +1915,7 @@
     var slotList = slots(state);
     var loads = teacherLoads(state);
     var real = cellsOf(state), formal = formalCells(state);
-    return teachersOf(state).map(function (t) {
+    return sortTeachersForDisplay(teachersOf(state)).map(function (t) {
       var cells = slotList.map(function (slot) {
         var cell = real.filter(function (c) {
           return c.day === slot.day && c.period === slot.period &&
@@ -1832,7 +1942,7 @@
         teacherId: t.id, name: t.name, dept: canonicalSubject(t.dept || ''),
         subjects: subjects, subject: subjects.join('، '),
         subjectAbbreviations: subjects.map(subjectAbbreviation),
-        role: t.role || '', load: loads[t.id] || { base: 0, vacancy: 0, formal: 0, total: 0, max: effectiveMax(state, t) },
+        role: t.role || '', teacherType: teacherTypeOf(t), manual: !!t.manual, load: loads[t.id] || { base: 0, vacancy: 0, formal: 0, total: 0, max: effectiveMax(state, t) },
         cells: cells
       };
     });
@@ -1863,7 +1973,7 @@
     var matrix = cfg.planByGrade;
     var grades = Object.keys(matrix).map(Number).sort(function (a, b) { return a - b; });
     var sections = sectionsByGrade(state);
-    var order = CONFIG.portalSubjects.slice();
+    var order = sortSubjectsForDisplay(CONFIG.portalSubjects);
     grades.forEach(function (g) {
       Object.keys(matrix[g]).forEach(function (name) { if (order.indexOf(name) < 0) order.push(name); });
     });
@@ -1874,6 +1984,7 @@
         if (name && order.indexOf(name) < 0) order.push(name);
       });
     });
+    order = visibleSubjectsForDisplay(state, order);
     function round1(x) { return Math.round(x * 10) / 10; }
     var rows = order.map(function (subject) {
       // Demand from the per-grade matrix x sections in each grade.
@@ -2317,6 +2428,15 @@
     canonicalPlan: canonicalPlan,
     SUBJECT_ABBREVIATIONS: SUBJECT_ABBREVIATIONS,
     subjectAbbreviation: subjectAbbreviation,
+    SUBJECT_DISPLAY_ORDER: SUBJECT_DISPLAY_ORDER,
+    ACTIVITY_SUBJECTS: ACTIVITY_SUBJECTS,
+    TEACHER_TYPES: TEACHER_TYPES,
+    sortSubjectsForDisplay: sortSubjectsForDisplay,
+    visibleSubjectsForDisplay: visibleSubjectsForDisplay,
+    teacherTypeOf: teacherTypeOf,
+    teacherTypeLabel: teacherTypeLabel,
+    sortTeachersForDisplay: sortTeachersForDisplay,
+    addManualTeacher: addManualTeacher,
     migrateStateSubjects: migrateStateSubjects,
     teacherRowsView: teacherRowsView,
     staffingNeeds: staffingNeeds,

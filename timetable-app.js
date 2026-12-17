@@ -38,7 +38,7 @@
     'التربية الاسلامية', 'اللغة العربية', 'اللغة الانجليزية', 'اللغة الفرنسية',
     'اللغة الصينية', 'اللغة الاسبانية', 'اللغة اليابانية',
     'الرياضيات', 'العلوم', 'الدراسات الاجتماعية', 'الذكاء الاصطناعي والتكنولوجيا',
-    'التربية الرياضية', 'الفنون السمعية', 'الدراما', 'معلم التربية الخاصة', 'مدرب الجيوجتسو'
+    'التربية الرياضية', 'مدرب الجيوجتسو', 'الفنون السمعية', 'الدراما', 'التربية الفنية', 'مصادر التعلم', 'معلم التربية الخاصة'
   ];
   var THIRD_LANGUAGES = ['اللغة الفرنسية', 'اللغة الصينية', 'اللغة الاسبانية', 'اللغة اليابانية'];
   var DEFAULT_THIRD_LANGUAGE = {
@@ -50,7 +50,8 @@
     'اللغة الانجليزية': 6, 'اللغة الفرنسية': 0, 'اللغة الصينية': 0,
     'اللغة الاسبانية': 0, 'اللغة اليابانية': 0, 'الرياضيات': 7, 'العلوم': 6,
     'الذكاء الاصطناعي والتكنولوجيا': 2, 'التربية الرياضية': 2,
-    'الفنون السمعية': 2, 'الدراما': 0, 'معلم التربية الخاصة': 0, 'مدرب الجيوجتسو': 0
+    'الفنون السمعية': 2, 'الدراما': 0, 'التربية الفنية': 0, 'مصادر التعلم': 0,
+    'معلم التربية الخاصة': 0, 'مدرب الجيوجتسو': 0
   };
   var ROLES = ['معلم', 'معلم احتياط', 'معلم مصادر', 'مدرب الجيوجتسو', 'معلم التربية الخاصة', 'دور آخر'];
   function canonicalSubject(v) {
@@ -175,9 +176,24 @@
       label: classLabel(id)
     };
   }
+  var TEACHER_TYPES = [
+    { value: 'subject', label: 'معلم مادة' },
+    { value: 'reserve', label: 'معلم احتياط' },
+    { value: 'support', label: 'دعم مدرسي' }
+  ];
+  function teacherTypeOf(t) {
+    var r = coreCall('teacherTypeOf', [t]);
+    if (!r.missing && !r.error && r.value) return r.value;
+    var raw = String((t && (t.teacherType || t.type)) || '');
+    return (raw === 'reserve' || raw === 'support') ? raw : 'subject';
+  }
+  function sortTeachersForDisplay(list) {
+    var r = coreCall('sortTeachersForDisplay', [list]);
+    return (!r.missing && !r.error && Array.isArray(r.value)) ? r.value : asArray(list).slice();
+  }
   function normalizeTeacher(t) {
     t = isObj(t) ? t : { name: String(t) };
-    return {
+    var out = {
       id: String(t.id != null ? t.id : (t.oracle != null ? t.oracle : (t.name || uid('t')))),
       name: t.name || t.teacherName || '',
       dept: canonicalSubject(t.dept || t.department || ''),
@@ -191,8 +207,11 @@
       oracle: t.oracle || t.oracleNo || '',
       phone: t.phone || t.contact || '',
       homeroom: t.homeroom || t.classTeacherOf || '',
-      formalLessons: asArray(t.formalLessons).map(normalizeFormal)
+      formalLessons: asArray(t.formalLessons).map(normalizeFormal),
+      manual: !!t.manual
     };
+    out.teacherType = teacherTypeOf(Object.assign({}, t, out));
+    return out;
   }
   function normalizeFormal(f) {
     f = isObj(f) ? f : {};
@@ -904,6 +923,8 @@
           var old = prev[t.id] || prev[t.name];
           if (old) { // keep local-only settings for the same teacher
             t.role = old.role || t.role;
+            t.teacherType = old.teacherType || t.teacherType;
+            t.manual = !!old.manual;
             t.maxLoad = old.maxLoad != null ? old.maxLoad : t.maxLoad;
             t.vacancyEligible = old.vacancyEligible;
             if ((old.formalLessons || []).length) t.formalLessons = old.formalLessons;
@@ -914,6 +935,15 @@
             if (!t.role) t.role = 'معلم';
           }
           return t;
+        });
+        // Teachers added manually (not in the portal) survive re-import.
+        var importedIds = {};
+        s.teachers.forEach(function (t) { importedIds[t.id] = 1; importedIds[t.name] = 1; });
+        Object.keys(prev).forEach(function (k) {
+          var oldT = prev[k];
+          if (oldT && oldT.manual && !importedIds[oldT.id] && !importedIds[oldT.name]) {
+            s.teachers.push(oldT); importedIds[oldT.id] = 1; importedIds[oldT.name] = 1;
+          }
         });
       }
       // Adopt portal timetable cells only when we have none yet.
@@ -1371,7 +1401,8 @@
         '<span class="teacher-meta">' + esc(abbr || subjectAbbreviation(r.dept || '') || r.role || '') +
         ' • النصاب ' + num(load.total) +
         (num(load.vacancy) ? ' (منه سد شاغر ' + num(load.vacancy) + ')' : '') +
-        (num(load.formal) ? ' • شكلية ' + num(load.formal) : '') + '</span></th>';
+        (num(load.formal) ? ' • شكلية ' + num(load.formal) : '') +
+        (r.manual ? ' • مضاف يدوياً' : '') + '</span></th>';
       var tds = r.cells.map(function (c) {
         if (c.empty) return '<td class="cell empty-cell teacher-cell">—</td>';
         var cls = 'cell teacher-cell' + (c.formal ? ' formal' : '') + (c.vacancy ? ' vacancy' : '');
@@ -1540,6 +1571,8 @@
   App.canonicalSubject = canonicalSubject; App.canonicalSubjects = canonicalSubjects;
   App.subjectAbbreviation = subjectAbbreviation; App.subjectAbbreviations = subjectAbbreviations;
   App.gridHTML = gridHTML; App.cellLookup = cellLookup; App.defaultCellHTML = defaultCellHTML;
+  App.TEACHER_TYPES = TEACHER_TYPES; App.teacherTypeOf = teacherTypeOf;
+  App.sortTeachersForDisplay = sortTeachersForDisplay;
   App.ROLES = ROLES; App.DEFAULT_PLAN = DEFAULT_PLAN; App.PORTAL_SUBJECTS = PORTAL_SUBJECTS; App.DAY_DEFS = DAY_DEFS;
   App.THIRD_LANGUAGES = THIRD_LANGUAGES; App.DEFAULT_THIRD_LANGUAGE = DEFAULT_THIRD_LANGUAGE;
   App.ensureShape = ensureShape; App.defaultState = defaultState;

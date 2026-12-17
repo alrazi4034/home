@@ -205,3 +205,35 @@ table.staffing-table tr.staffing-zero td{color:var(--muted);background:#f8fafb}
 td.plan-total-ok{color:var(--ok);background:var(--ok-bg)}
 td.plan-total-bad{color:var(--err);background:var(--err-bg)}
 #thirdGrades label{gap:.45em}
+
+/* ---------- Wizard (معالج خطوات الإعدادات) + top actions ---------- */
+.top-actions{margin:.6rem 0;align-items:center}
+.danger-outline{border-color:var(--err);color:var(--err);font-weight:800}
+.wizard-step{margin:0 0 .8rem;border:1px solid var(--line);border-radius:14px;background:#fff;overflow:hidden}
+.wizard-head{display:flex;align-items:center;gap:.8rem;width:100%;text-align:right;
+  background:#eef6f7;color:var(--teal-dark);font:inherit;font-weight:800;font-size:1.02rem;
+  border:none;padding:.85rem 1rem;cursor:pointer}
+.wizard-head.open{background:var(--teal);color:#fff}
+.wizard-head.done{background:var(--ok-bg)}
+.wizard-state{font-size:.85rem;font-weight:700;opacity:.9}
+.wizard-edit{margin-inline-start:auto;font-size:.85rem;text-decoration:underline}
+.wizard-body{padding:.4rem .8rem .8rem}
+.wizard-body[hidden]{display:none}
+.checklist{list-style:none;padding:0;margin:.4rem 0}
+.checklist li{padding:.35rem .2rem;border-bottom:1px dashed var(--line)}
+.checklist li.bad{color:var(--err);font-weight:700}
+.manual-badge{background:#ede9fe;color:#6d28d9;border:1px solid #c4b5fd}
+/* Grid fits page width: compact columns, sticky headers/first column */
+#panel-view .table-wrap{max-width:100%}
+table.teacher-rows{width:100%;table-layout:fixed;font-size:.78rem}
+table.teacher-rows th.period-head{min-width:0;padding:.2em .05em}
+table.teacher-rows td.teacher-cell{min-width:0;height:34px;padding:.15em .05em;overflow:hidden}
+table.teacher-rows .sticky-col{min-width:150px;max-width:170px;width:160px}
+table.day-grid{width:100%;table-layout:fixed}
+table.day-grid .sticky-col{position:sticky;right:0;z-index:3;background:#f8fafb}
+@media print{
+  .wizard-head,.top-actions{display:none!important}
+  .wizard-body[hidden]{display:none!important}
+  .wizard-step{border:none}
+  table.teacher-rows{font-size:8px}
+}

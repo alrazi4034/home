@@ -316,6 +316,7 @@
         var options = subs.map(function (x, xi) {
           return '<option value="' + esc(x.teacherId) + '"' + (String(x.teacherId) === String(chosen) ? ' selected' : '') +
             ' title="' + esc(x.reason || '') + '">' + (xi + 1) + '. ' + esc(x.name || App.teacherName(x.teacherId)) +
+            (x.isReserveTeacher ? ' (معلم احتياط — أخيراً)' : '') +
             (x.exceptional ? ' ⚠️ بلغ الحد الأقصى' : '') + '</option>';
         }).join('');
         var rowCls = p.needsDecision || !subs.length ? 'needs-decision'
