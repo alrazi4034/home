@@ -313,3 +313,15 @@ a.logo-wrap:hover{outline:2px solid rgba(255,255,255,.7)}
 .quality-bar i{display:block;height:100%}
 .quality-card .q-val{font-weight:700;font-size:.9rem}
 .quality-card .q-exp{color:#64748b;font-size:.82rem}
+
+/* Timetable backups + selected redistribution */
+.backup-list{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.backup-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;border:1px solid var(--line);border-radius:10px;padding:8px 12px;background:#fff}
+.backup-ref{font-weight:900;direction:ltr;unicode-bidi:embed}
+.redist-teachers{display:flex;gap:.45rem .9rem;flex-wrap:wrap;max-height:180px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:10px;background:#fff}
+.redist-teachers label{display:inline-flex;gap:.3em;align-items:center;font-weight:500}
+.redist-compare{display:grid;grid-template-columns:1fr;gap:14px;margin-top:10px}
+.redist-compare.side-by-side{grid-template-columns:1fr 1fr}
+@media(max-width:1100px){.redist-compare.side-by-side{grid-template-columns:1fr}}
+.tt-grid td.cell.redist-changed{background:#fde68a!important;outline:3px solid #d97706;outline-offset:-3px;font-weight:800}
+.redist-legend-changed{display:inline-block;width:14px;height:14px;background:#fde68a;border:2px solid #d97706;border-radius:3px;vertical-align:-2px}

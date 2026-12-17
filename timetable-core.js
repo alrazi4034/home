@@ -14,7 +14,8 @@
  *  freeConditions:[{id,scope:'dept'|'depts'|'teacher'|'subject',targets:[],days:[0-4],periods:[1-8],reason:'انتداب'|'اجتماع قسم'|'أخرى',reasonOther:''}],
  *  vacancy:{subject:'',total:0,allocations:{teacherId:count},reducedPlan:null|{classId:count}},
  *  loadAdjustments:{teacherId:delta},
- *  timetable:{cells:[{day,period,classId,subject,teacherId}],generatedAt,complete,unplaced:[]},
+ *  timetable:{cells:[{day,period,classId,subject,teacherId}],generatedAt,complete,unplaced:[],seed,manuallyEdited},
+ *  timetableBackups:[{ref:'TT-YYYYMMDD-01',savedAt,cells,unplaced,complete,generatedAt,seed,qualityOverall}],
  *  absence:{records:[{id,date,weekId,teacherId,day,periods:'all'|[n]}],
  *           cancellations:[{id,date,weekId,day,classId,periods:[n]}],
  *           events:[{id,date,weekId,type:'cover'|'swap'|'cancel',day,period,classId,subject,
@@ -1097,6 +1098,7 @@
     s.config.plan = canonicalPlan(s.config.plan && Object.keys(s.config.plan).length ? s.config.plan : CONFIG.defaultPlan, third);
     s.config.planByGrade = planByGradeOf(s);
     s.config.activitySubjects = activitySubjectsOf(s);
+    if (!Array.isArray(s.timetableBackups)) s.timetableBackups = [];
     s.timing = normalizeTiming(s.timing);
     s.duties = normalizeDuties(s.duties);
     arr(s.teachers).forEach(function (t) {
@@ -1184,7 +1186,8 @@
       freeConditions: [],
       vacancy: { subject: '', total: 0, allocations: {}, reducedPlan: null },
       loadAdjustments: {},
-      timetable: { cells: [], generatedAt: null, complete: false, unplaced: [] },
+      timetable: { cells: [], generatedAt: null, complete: false, unplaced: [], seed: null, manuallyEdited: false },
+      timetableBackups: [],
       absence: { records: [], cancellations: [], events: [] },
       timing: defaultTiming(),
       duties: defaultDuties()
@@ -2033,6 +2036,293 @@
       score: best.score,
       attemptsUsed: attemptsUsed
     };
+  }
+
+
+  /* ---------- نسخ احتياطية للجدول + إعادة توزيع مختار ---------- */
+  function cellsSignature(cells) {
+    return arr(cells).filter(function (c) { return !c.formal; }).map(function (c) {
+      return [c.day, c.period, c.classId, c.subject, c.teacherId, c.vacancy ? 1 : 0].join('|');
+    }).sort().join(';');
+  }
+  function backupsOf(state) { return arr(state && state.timetableBackups); }
+  function nextBackupRef(state, now) {
+    var d = now ? new Date(now) : new Date();
+    var stamp = d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') +
+      String(d.getDate()).padStart(2, '0');
+    var prefix = 'TT-' + stamp + '-';
+    var max = 0;
+    backupsOf(state).forEach(function (b) {
+      var ref = String((b && b.ref) || '');
+      if (ref.indexOf(prefix) === 0) max = Math.max(max, num(ref.slice(prefix.length)));
+    });
+    return prefix + String(max + 1).padStart(2, '0');
+  }
+  /*
+   * createTimetableBackup(state, opts{now}) -> {ok, backup} | {ok:false,error}
+   * Pure: returns the backup object; the caller appends it to
+   * state.timetableBackups (saved inside timetable.json).
+   */
+  function createTimetableBackup(state, opts) {
+    opts = opts || {};
+    var cells = cellsOf(state);
+    if (!cells.length) return { ok: false, error: 'لا جدول مولّد لحفظ نسخة احتياطية منه بعد.' };
+    var now = opts.now ? new Date(opts.now) : new Date();
+    var tt = (state && state.timetable) || {};
+    var q = timetableQuality(state);
+    return { ok: true, backup: {
+      ref: nextBackupRef(state, now),
+      savedAt: now.toISOString(),
+      cells: clone(cells),
+      unplaced: clone(arr(tt.unplaced)),
+      complete: !!tt.complete,
+      generatedAt: tt.generatedAt || null,
+      seed: tt.seed != null ? tt.seed : null,
+      qualityOverall: q.overall,
+      signature: cellsSignature(cells)
+    } };
+  }
+  function findBackup(state, ref) {
+    return backupsOf(state).filter(function (b) { return String(b.ref) === String(ref); })[0] || null;
+  }
+  /* restoreTimetableBackup(state, ref) -> {ok, timetable, backup} (pure). */
+  function restoreTimetableBackup(state, ref) {
+    var b = findBackup(state, ref);
+    if (!b) return { ok: false, error: 'النسخة الاحتياطية ' + ref + ' غير موجودة.' };
+    var prev = (state && state.timetable) || {};
+    return { ok: true, backup: b, timetable: {
+      cells: clone(arr(b.cells)),
+      unplaced: clone(arr(b.unplaced)),
+      complete: !!b.complete,
+      generatedAt: b.generatedAt || null,
+      seed: b.seed != null ? b.seed : null,
+      manuallyEdited: false,
+      previousQuality: prev.quality || null,
+      quality: b.qualityOverall != null ? { overall: b.qualityOverall } : null,
+      restoredFrom: b.ref
+    } };
+  }
+  /* True when the current cells already match a saved backup exactly. */
+  function currentTimetableBackedUp(state) {
+    var sig = cellsSignature(cellsOf(state));
+    if (!sig) return true;
+    return backupsOf(state).some(function (b) {
+      return (b.signature || cellsSignature(b.cells)) === sig;
+    });
+  }
+  /*
+   * timetableDiff(cellsA, cellsB) — compare by class slot.
+   * -> {changed:[{classId,day,period,from,to}], changeCount, changedKeys:{}}
+   * from/to: {subject,teacherId} | null. changedKeys keyed 'classId|day|period'
+   * and also 'teacherId|day|period' for teacher-row highlighting.
+   */
+  function timetableDiff(cellsA, cellsB) {
+    function mapOf(cells) {
+      var m = {};
+      arr(cells).forEach(function (c) {
+        if (c.formal) return;
+        m[String(c.classId) + '|' + c.day + '|' + c.period] =
+          { subject: c.subject, teacherId: c.teacherId, classId: String(c.classId), day: c.day, period: c.period };
+      });
+      return m;
+    }
+    var a = mapOf(cellsA), b = mapOf(cellsB), changed = [], keys = {};
+    var all = {};
+    Object.keys(a).forEach(function (k) { all[k] = 1; });
+    Object.keys(b).forEach(function (k) { all[k] = 1; });
+    Object.keys(all).sort().forEach(function (k) {
+      var x = a[k] || null, y = b[k] || null;
+      if (x && y && String(x.subject) === String(y.subject) && String(x.teacherId) === String(y.teacherId)) return;
+      var ref = y || x;
+      changed.push({ classId: ref.classId, day: ref.day, period: ref.period,
+        from: x ? { subject: x.subject, teacherId: x.teacherId } : null,
+        to: y ? { subject: y.subject, teacherId: y.teacherId } : null });
+      keys[k] = 1;
+      if (x) keys[String(x.teacherId) + '|' + x.day + '|' + x.period] = 1;
+      if (y) keys[String(y.teacherId) + '|' + y.day + '|' + y.period] = 1;
+    });
+    return { changed: changed, changeCount: changed.length, changedKeys: keys };
+  }
+
+  /*
+   * redistributeSelected(state, {teacherIds, days, seed}) — re-place only
+   * the selected teachers' lessons on the selected days; every other cell
+   * stays exactly as-is. Selected lessons move among class slots that are
+   * free once the selected lessons are lifted (plus genuinely empty class
+   * slots on those days when the timetable is incomplete), respecting
+   * teacher/class double-booking, formal lessons, free conditions and the
+   * Friday 1–2 fairness shape. Pure proposal: nothing is applied here.
+   * -> {ok, cells, changed, changeCount, qualityBefore, qualityAfter}
+   *    | {ok:false, error}
+   */
+  function redistributeSelected(state, opts) {
+    opts = opts || {};
+    var teacherIds = arr(opts.teacherIds).map(String);
+    var days = arr(opts.days).map(function (d) { return num(d, -1); })
+      .filter(function (d) { return d >= 0 && d < CONFIG.DAYS.length; });
+    if (!teacherIds.length) return { ok: false, error: 'اختر معلماً واحداً على الأقل لإعادة التوزيع.' };
+    if (!days.length) return { ok: false, error: 'اختر يوماً واحداً على الأقل لإعادة التوزيع.' };
+    var tSet = {}, dSet = {};
+    teacherIds.forEach(function (id) { tSet[id] = 1; });
+    days.forEach(function (d) { dSet[d] = 1; });
+    var ppd = configOf(state).periodsPerDay;
+    var all = cellsOf(state);
+    var selected = [], fixed = [];
+    all.forEach(function (c) {
+      if (!c.formal && tSet[String(c.teacherId)] && dSet[c.day]) selected.push(c);
+      else fixed.push(c);
+    });
+    if (!selected.length)
+      return { ok: false, error: 'لا حصص للمعلمين المختارين في الأيام المختارة لإعادة توزيعها.' };
+    // Occupancy from fixed cells + formal lessons.
+    var classBusy = {}, teacherBusy = {};
+    fixed.forEach(function (c) {
+      if (!c.formal) classBusy[String(c.classId) + '|' + c.day + '|' + c.period] = 1;
+      teacherBusy[String(c.teacherId) + '|' + c.day + '|' + c.period] = 1;
+    });
+    formalCells(state).forEach(function (c) {
+      teacherBusy[String(c.teacherId) + '|' + c.day + '|' + c.period] = 1;
+    });
+    // Candidate slots per class on the selected days.
+    var slotsByClass = {};
+    arr(state.classes).map(String).forEach(function (cid) {
+      var list = [];
+      days.forEach(function (d) {
+        for (var p = 1; p <= num(ppd[d]); p++)
+          if (!classBusy[cid + '|' + d + '|' + p]) list.push({ day: d, period: p });
+      });
+      slotsByClass[cid] = list;
+    });
+    var units = selected.map(function (c) {
+      return { classId: String(c.classId), subject: c.subject, teacherId: c.teacherId,
+        vacancy: !!c.vacancy, fromDay: c.day, fromPeriod: c.period };
+    });
+    // Domains, with an explicit reason when a lesson can go nowhere.
+    var domains = units.map(function (u) {
+      var t = teacherById(state, u.teacherId);
+      return arr(slotsByClass[u.classId]).filter(function (s) {
+        return !teacherBusy[String(u.teacherId) + '|' + s.day + '|' + s.period] &&
+          !isFreeBlocked(state, t, u.subject, s.day, s.period);
+      });
+    });
+    for (var i = 0; i < units.length; i++) {
+      if (!domains[i].length) {
+        return { ok: false, error: 'تعذّرت إعادة التوزيع: حصة ' + units[i].subject +
+          ' لشعبة ' + classLabel(units[i].classId) + ' مع ' + teacherName(state, units[i].teacherId) +
+          ' لا تجد أي توقيت متاح في الأيام المختارة دون كسر شرط تفريغ أو تعارض. لم يتغير شيء.' };
+      }
+    }
+    var qualityBefore = timetableQuality(state).overall;
+    var shortDay = ppd.indexOf(Math.min.apply(null, ppd.filter(function (x) { return num(x) > 0; })));
+    var teacherTotals = {};
+    all.forEach(function (c) { if (!c.formal) teacherTotals[c.teacherId] = (teacherTotals[c.teacherId] || 0) + 1; });
+    var seed = opts.seed != null ? num(opts.seed, 42) : 42;
+
+    function solveAttempt(rng) {
+      var usedClass = {}, usedTeacher = {}, placed = new Array(units.length).fill(null);
+      var nodes = 0, nodeLimit = 60000;
+      // Value score: prefer a genuinely different, balanced placement.
+      function valueScore(idx, s) {
+        var u = units[idx], score = rng() * 6;
+        if (s.day !== u.fromDay || s.period !== u.fromPeriod) score -= 4; // real change
+        // Teacher's load that day (fixed + already placed).
+        var dayLoad = 0;
+        fixed.forEach(function (c) {
+          if (!c.formal && String(c.teacherId) === String(u.teacherId) && c.day === s.day) dayLoad++;
+        });
+        placed.forEach(function (pl, j) {
+          if (pl && String(units[j].teacherId) === String(u.teacherId) && pl.day === s.day) dayLoad++;
+        });
+        var target = dayLoadTargets(teacherTotals[u.teacherId] || 0, ppd)[s.day];
+        score += Math.abs(dayLoad + 1 - target) * (s.day === shortDay ? 14 : 3);
+        if (s.day === shortDay && dayLoad >= 2) score += 120; // Friday stays 1–2
+        // Same subject twice for the class that day (fixed + placed).
+        var repeats = 0;
+        fixed.forEach(function (c) {
+          if (!c.formal && String(c.classId) === u.classId && c.day === s.day && c.subject === u.subject) repeats++;
+        });
+        placed.forEach(function (pl, j) {
+          if (pl && units[j].classId === u.classId && pl.day === s.day && units[j].subject === u.subject) repeats++;
+        });
+        score += repeats * 10;
+        return score;
+      }
+      function search(left) {
+        if (!left) return true;
+        if (++nodes > nodeLimit) return false;
+        // MRV: unplaced unit with fewest currently-free slots.
+        var bestIdx = -1, bestOptions = null;
+        for (var i = 0; i < units.length; i++) {
+          if (placed[i]) continue;
+          var u = units[i];
+          var options = domains[i].filter(function (s) {
+            return !usedClass[u.classId + '|' + s.day + '|' + s.period] &&
+              !usedTeacher[String(u.teacherId) + '|' + s.day + '|' + s.period];
+          });
+          if (!options.length) return false;
+          if (!bestOptions || options.length < bestOptions.length) {
+            bestIdx = i; bestOptions = options;
+            if (options.length === 1) break;
+          }
+        }
+        var unit = units[bestIdx];
+        var scored = bestOptions.map(function (s) { return { slot: s, score: valueScore(bestIdx, s) }; });
+        scored.sort(function (a, b) { return a.score - b.score; });
+        var ordered = scored.map(function (x) { return x.slot; });
+        for (var k = 0; k < ordered.length; k++) {
+          var s = ordered[k];
+          placed[bestIdx] = s;
+          usedClass[unit.classId + '|' + s.day + '|' + s.period] = 1;
+          usedTeacher[String(unit.teacherId) + '|' + s.day + '|' + s.period] = 1;
+          if (search(left - 1)) return true;
+          placed[bestIdx] = null;
+          delete usedClass[unit.classId + '|' + s.day + '|' + s.period];
+          delete usedTeacher[String(unit.teacherId) + '|' + s.day + '|' + s.period];
+          if (nodes > nodeLimit) return false;
+        }
+        return false;
+      }
+      if (!search(units.length)) return null;
+      return placed;
+    }
+
+    var best = null;
+    for (var attempt = 0; attempt < 24; attempt++) {
+      var rng = mulberry32(seed + attempt * 104729);
+      var placed = solveAttempt(rng);
+      if (!placed) continue;
+      var proposed = fixed.concat(units.map(function (u, idx) {
+        var cell = { day: placed[idx].day, period: placed[idx].period,
+          classId: u.classId, subject: u.subject, teacherId: u.teacherId };
+        if (u.vacancy) cell.vacancy = true;
+        return cell;
+      })).sort(function (x, y) {
+        return x.day - y.day || x.period - y.period ||
+          String(x.classId).localeCompare(String(y.classId));
+      });
+      var conflicts = validateCells(state, proposed.concat(formalCells(state)));
+      if (conflicts.length) continue;
+      var diff = timetableDiff(all, proposed);
+      var qState = clone(state); qState.timetable = clone(state.timetable || {});
+      qState.timetable.cells = proposed;
+      var qualityAfter = timetableQuality(qState).overall;
+      var rank = qualityAfter * 10 + Math.min(diff.changeCount, 20);
+      if (!best || rank > best.rank)
+        best = { cells: proposed, diff: diff, qualityAfter: qualityAfter, rank: rank };
+      if (best.qualityAfter >= qualityBefore && best.diff.changeCount > 0 && attempt >= 11) break;
+    }
+    if (best && best.diff.changeCount === 0) {
+      return { ok: false, noChange: true, error: 'لا توزيع مختلف ممكن للمختارين في الأيام المختارة مع تثبيت بقية الجدول: ' +
+        'حصصهم محصورة في توقيتاتها الحالية. أضف معلمين آخرين يشاركونهم الشعب نفسها أو أياماً أخرى ثم أعد المحاولة. لم يتغير شيء.' };
+    }
+    if (!best) {
+      return { ok: false, error: 'تعذّرت إعادة توزيع الحصص المختارة دون كسر قيود الجدول ' +
+        '(تعارض معلم/شعبة أو شرط تفريغ) مع تثبيت بقية الجدول. جرّب إضافة يوم آخر أو معلم آخر، ولم يتغير شيء.' };
+    }
+    return { ok: true, cells: best.cells, changed: best.diff.changed,
+      changeCount: best.diff.changeCount, changedKeys: best.diff.changedKeys,
+      qualityBefore: qualityBefore, qualityAfter: best.qualityAfter,
+      teacherIds: teacherIds, days: days };
   }
 
   // ---------- absence / cover machinery ----------
@@ -3393,6 +3683,12 @@
     freeCellsForTeacher: freeCellsForTeacher, freeLegend: freeLegend,
     matchingFreeCondition: matchingFreeCondition,
     generate: generate,
+    backupsOf: backupsOf, nextBackupRef: nextBackupRef,
+    createTimetableBackup: createTimetableBackup,
+    restoreTimetableBackup: restoreTimetableBackup,
+    currentTimetableBackedUp: currentTimetableBackedUp,
+    cellsSignature: cellsSignature, timetableDiff: timetableDiff,
+    redistributeSelected: redistributeSelected,
     validateCells: validateCells,
     previewEdit: previewEdit,
     formalCells: formalCells,

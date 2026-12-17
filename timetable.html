@@ -308,6 +308,7 @@
         <span class="spacer"></span>
         <button type="button" class="btn small" id="viewFullscreen" title="عرض الشبكة بملء الشاشة">⛶ ملء الشاشة</button>
         <button type="button" class="btn small" id="viewExcel" title="تصدير الجدول إلى Excel قابل للتحرير">📗 Excel</button>
+        <button type="button" class="btn small" id="viewBackupBtn" title="حفظ نسخة احتياطية من الجدول الحالي بتاريخ ورقم مرجعي">🗄️ حفظ نسخة احتياطية</button>
         <button type="button" class="btn small" id="viewRegenBtn" title="إعادة توليد الجدول ببذرة جديدة بنفس الإعدادات">🔄 إعادة التوليد</button>
         <button type="button" class="btn small primary" id="viewPrintBtn" title="طباعة مصممة: الجدول المدرسي A3/A4 أفقي، أو جداول الصفوف، أو جداول المعلمين">🖨️ طباعة الجداول</button>
       </div>
@@ -325,6 +326,29 @@
       </div>
       <div id="viewGrid"></div>
       <div id="viewFreeLegend"></div>
+    </div>
+    <div class="card" id="backupCard">
+      <h2>🗄️ النسخ الاحتياطية للجدول المولّد</h2>
+      <p class="muted">احفظ نسخة من الجدول الحالي بتاريخ ورقم مرجعي قبل توليد غيره، لتتمكن من الرجوع إليها لاحقاً.
+      تُحفظ النسخ داخل <code>timetable.json</code> مع درجة مؤشر الجودة والبذرة.</p>
+      <div class="btn-row no-print">
+        <button type="button" class="btn primary" id="saveBackupBtn" title="حفظ نسخة احتياطية من الجدول الحالي">🗄️ حفظ نسخة احتياطية</button>
+      </div>
+      <div id="backupList"></div>
+    </div>
+    <div class="card" id="redistCard">
+      <h2>🔀 إعادة توزيع المختار</h2>
+      <p class="muted">اختر معلماً أو عدة معلمين ويوماً أو عدة أيام، فتُعاد إعادة توزيع حصص المختارين في الأيام
+      المختارة فقط مع تثبيت بقية الجدول كما هو. الأوضح اختيار معلمين يشاركون الشعب نفسها.
+      ستعاين النسختين والخلايا المعدّلة بلون مختلف قبل الاعتماد، ولا يتغير الجدول إلا بضغط «اعتماد».</p>
+      <h3>المعلمون</h3>
+      <div class="redist-teachers" id="redistTeachers"></div>
+      <h3>الأيام</h3>
+      <div class="checks" id="redistDays"></div>
+      <div class="btn-row no-print" style="margin-top:.7rem">
+        <button type="button" class="btn primary" id="redistRunBtn" title="إعادة توزيع حصص المختارين في الأيام المختارة ومعاينة النتيجة">🔀 إعادة توزيع المختار</button>
+      </div>
+      <div id="redistPreview"></div>
     </div>
     <div class="card">
       <h2>✏️ التعديل اليدوي على الجدول الأساسي</h2>
@@ -1427,10 +1451,10 @@
           { label: 'إلغاء وتصحيح الخطة', kind: 'primary', value: false },
           { label: 'توليد رغم ذلك', value: true }
         ]
-      }).then(function (ok) { if (ok) doGenerate(); });
+      }).then(function (ok) { if (ok) guardUnsavedBackup(function () { doGenerate(); }); });
       return;
     }
-    doGenerate();
+    guardUnsavedBackup(function () { doGenerate(); });
   });
   function doGenerate(seedOverride) {
     var seed = seedOverride != null ? seedOverride : App.num($('#genSeed').value, 42);
@@ -1444,6 +1468,8 @@
       s.timetable.unplaced = res.unplaced || [];
       s.timetable.complete = !!res.complete && !(res.unplaced || []).length;
       s.timetable.generatedAt = new Date().toISOString();
+      s.timetable.seed = seed;
+      s.timetable.manuallyEdited = false;
       var qRes = App.coreCall('timetableQuality', [s]);
       s.timetable.quality = (!qRes.missing && !qRes.error && qRes.value)
         ? { overall: qRes.value.overall, criteria: qRes.value.criteria } : null;
@@ -1596,10 +1622,12 @@
       renderView();
     };
     if (App.cells().length) {
+      guardUnsavedBackup(function () {
       App.confirm('إعادة التوليد',
         '<p>سيُعاد توليد الجدول ببذرة جديدة (' + nextSeed + ') بنفس الإعدادات، ' +
         'وسيستبدل الجدول الحالي بما فيه أي تعديلات يدوية. هل تتابع؟</p>',
         'إعادة التوليد والاستبدال').then(function (ok) { if (ok) run(); });
+      });
     } else run();
   });
 
@@ -1700,6 +1728,7 @@
       var newCells = preview.cells;
       App.update(function (st) {
         st.timetable.cells = App.normalizeCells(newCells);
+        st.timetable.manuallyEdited = true;
       }, 'manual-edit');
       App.toast('طُبّق التعديل اليدوي على الجدول الأساسي في المسودة. احفظ في الملف عند الجاهزية.');
     });
@@ -1707,6 +1736,253 @@
   document.addEventListener('click', function (e) {
     var td = e.target.closest('[data-edit-cell]');
     if (td) openEditModal(Number(td.dataset.editCell));
+  });
+
+
+  /* ---------- النسخ الاحتياطية + إعادة توزيع المختار ---------- */
+  function saveBackupNow() {
+    var r = App.coreCall('createTimetableBackup', [S()]);
+    if (r.missing || r.error || !r.value || !r.value.ok) {
+      App.toast((r.value && r.value.error) || 'تعذّر حفظ النسخة الاحتياطية.', 'warn');
+      return null;
+    }
+    var backup = r.value.backup;
+    App.update(function (st) {
+      if (!Array.isArray(st.timetableBackups)) st.timetableBackups = [];
+      st.timetableBackups.push(backup);
+    }, 'backup');
+    App.toast('🗄️ حُفظت نسخة احتياطية برقم مرجعي ' + backup.ref + ' (درجة الجودة ' + backup.qualityOverall + '/100). احفظ في الملف لكتابتها في timetable.json.');
+    return backup;
+  }
+  function guardUnsavedBackup(next) {
+    var s = S();
+    if (!App.cells().length || !s.timetable.manuallyEdited) { next(); return; }
+    var r = App.coreCall('currentTimetableBackedUp', [s]);
+    if (!r.missing && !r.error && r.value) { next(); return; }
+    App.modal({
+      title: '⚠️ الجدول الحالي معدّل يدوياً بلا نسخة احتياطية',
+      bodyHTML: '<p>الجدول الحالي فيه تعديلات يدوية لم تُحفظ في نسخة احتياطية، والتوليد الجديد سيستبدله. ' +
+        'يُنصح بحفظ نسخة احتياطية بتاريخ ورقم مرجعي قبل المتابعة حتى يمكنك الرجوع إليه لاحقاً.</p>',
+      actions: [
+        { label: '🗄️ حفظ نسخة احتياطية ثم المتابعة', kind: 'primary', value: 'backup' },
+        { label: 'المتابعة دون حفظ', value: 'skip' },
+        { label: 'إلغاء', value: null }
+      ]
+    }).then(function (choice) {
+      if (choice === 'backup') { if (saveBackupNow()) next(); }
+      else if (choice === 'skip') next();
+    });
+  }
+  $('#saveBackupBtn').addEventListener('click', saveBackupNow);
+  $('#viewBackupBtn').addEventListener('click', saveBackupNow);
+  function backupByRef(ref) {
+    return (S().timetableBackups || []).filter(function (b) { return String(b.ref) === String(ref); })[0] || null;
+  }
+  function backupDiffSummary(backup) {
+    var r = App.coreCall('timetableDiff', [App.cells(), backup.cells || []]);
+    if (r.missing || r.error || !r.value) return '';
+    return r.value.changeCount;
+  }
+  function renderBackups() {
+    var list = (S().timetableBackups || []).slice().reverse();
+    $('#backupList').innerHTML = list.length
+      ? '<div class="backup-list">' + list.map(function (b) {
+          return '<div class="backup-row">' +
+            '<span class="backup-ref">' + esc(b.ref) + '</span>' +
+            '<span>' + esc(App.fmtTime(b.savedAt)) + '</span>' +
+            '<span class="badge info">الجودة ' + esc(b.qualityOverall != null ? b.qualityOverall : '—') + '/100</span>' +
+            '<span class="muted">البذرة ' + esc(b.seed != null ? b.seed : '—') + ' • ' +
+              (b.cells || []).length + ' حصة' + (b.complete ? ' • مكتمل' : ' • غير مكتمل') + '</span>' +
+            '<span class="spacer"></span>' +
+            '<button type="button" class="btn small" data-backup-preview="' + esc(b.ref) + '">👁️ معاينة</button>' +
+            '<button type="button" class="btn small primary" data-backup-restore="' + esc(b.ref) + '">↩️ استعادة</button>' +
+            '<button type="button" class="btn small" data-backup-download="' + esc(b.ref) + '">⬇️ JSON</button>' +
+            '<button type="button" class="btn small danger-outline" data-backup-delete="' + esc(b.ref) + '">🗑️ حذف</button>' +
+            '</div>';
+        }).join('') + '</div>'
+      : '<div class="empty">لا نسخ احتياطية بعد. احفظ نسخة من الجدول الحالي قبل توليد غيره.</div>';
+  }
+  function backupPreviewHTML(backup) {
+    var cells = App.normalizeCells(backup.cells || []);
+    var periods = App.periodsArray(S());
+    var rows = S().classes.map(function (cid) {
+      return '<tr><th class="start sticky-col">شعبة ' + esc(App.classLabel(cid)) + '</th>' +
+        App.days().map(function (d) {
+          var dayCells = [];
+          for (var p = 1; p <= (periods[d.index] || 0); p++) {
+            var c = cells.filter(function (x) {
+              return String(x.classId) === String(cid) && x.day === d.index && x.period === p && !x.formal;
+            })[0];
+            dayCells.push(c ? App.subjectAbbreviation(c.subject) : '—');
+          }
+          return '<td>' + esc(dayCells.join(' • ')) + '</td>';
+        }).join('') + '</tr>';
+    }).join('');
+    return '<p>المرجع <b class="backup-ref">' + esc(backup.ref) + '</b> — حُفظت ' + esc(App.fmtTime(backup.savedAt)) +
+      '، درجة الجودة ' + esc(backup.qualityOverall != null ? backup.qualityOverall : '—') + '/100، البذرة ' +
+      esc(backup.seed != null ? backup.seed : '—') + '، ' + cells.length + ' حصة.</p>' +
+      '<p class="muted">مقارنة بالجدول الحالي: ' + backupDiffSummary(backup) + ' خلية مختلفة (شعبة/يوم/حصة).</p>' +
+      '<div class="table-wrap"><table class="tt-grid"><thead><tr><th class="start sticky-col">الشعبة</th>' +
+      App.days().map(function (d) { return '<th>' + esc(d.name) + '</th>'; }).join('') +
+      '</tr></thead><tbody>' + rows + '</tbody></table></div>' +
+      '<p class="muted">كل خلية تعرض مواد حصص اليوم بالترتيب مختصرة.</p>';
+  }
+  document.addEventListener('click', function (e) {
+    var btn = e.target.closest ? e.target.closest('[data-backup-preview],[data-backup-restore],[data-backup-download],[data-backup-delete]') : null;
+    if (!btn) return;
+    var ref = btn.dataset.backupPreview || btn.dataset.backupRestore ||
+      btn.dataset.backupDownload || btn.dataset.backupDelete;
+    var backup = backupByRef(ref);
+    if (!backup) { App.toast('النسخة الاحتياطية غير موجودة.', 'warn'); return; }
+    if (btn.dataset.backupPreview) {
+      App.modal({ title: '👁️ معاينة نسخة احتياطية', bodyHTML: backupPreviewHTML(backup), wide: true,
+        actions: [{ label: 'إغلاق', kind: 'primary', value: true }] });
+    } else if (btn.dataset.backupDownload) {
+      App.downloadBlob(new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' }),
+        'timetable-backup-' + backup.ref + '.json');
+    } else if (btn.dataset.backupDelete) {
+      App.confirm('حذف نسخة احتياطية',
+        '<p>سيُحذف النسخ الاحتياطي <b class="backup-ref">' + esc(backup.ref) + '</b> نهائياً من المسودة. هل تتابع؟</p>',
+        'حذف').then(function (ok) {
+          if (!ok) return;
+          App.update(function (st) {
+            st.timetableBackups = (st.timetableBackups || []).filter(function (b) {
+              return String(b.ref) !== String(ref);
+            });
+          }, 'backup');
+          App.toast('حُذفت النسخة الاحتياطية ' + ref + '.');
+        });
+    } else if (btn.dataset.backupRestore) {
+      App.confirm('استعادة نسخة احتياطية',
+        '<p>ستُستعاد النسخة <b class="backup-ref">' + esc(backup.ref) + '</b> (' + esc(App.fmtTime(backup.savedAt)) +
+        '، الجودة ' + esc(backup.qualityOverall != null ? backup.qualityOverall : '—') + '/100) بدل الجدول الحالي.</p>' +
+        '<p class="muted">مقارنة مختصرة بالحالي: ' + backupDiffSummary(backup) +
+        ' خلية مختلفة. إن كان الحالي مهماً احفظه نسخة احتياطية أولاً.</p>',
+        'استعادة النسخة').then(function (ok) {
+          if (!ok) return;
+          var r = App.coreCall('restoreTimetableBackup', [S(), ref]);
+          if (r.missing || r.error || !r.value || !r.value.ok) {
+            App.toast((r.value && r.value.error) || 'تعذّرت الاستعادة.', 'err'); return;
+          }
+          var restored = r.value.timetable;
+          App.update(function (st) { st.timetable = restored; }, 'backup-restore');
+          App.toast('↩️ استُعيدت النسخة الاحتياطية ' + ref + '. احفظ في الملف عند الجاهزية.');
+        });
+    }
+  });
+
+  var redistProposal = null, redistCompareMode = 'side';
+  function renderRedist() {
+    var teachers = App.sortTeachersForDisplay(S().teachers);
+    var checkedT = {};
+    App.$all('#redistTeachers input:checked').forEach(function (i) { checkedT[i.value] = 1; });
+    $('#redistTeachers').innerHTML = teachers.length ? teachers.map(function (t) {
+      var subj = App.subjectAbbreviation((t.subjects || [])[0] || t.dept || '');
+      return '<label><input type="checkbox" value="' + esc(t.id) + '"' +
+        (checkedT[String(t.id)] ? ' checked' : '') + '> ' + esc(App.shortTeacherName(t.name)) +
+        (subj ? ' <span class="muted">(' + esc(subj) + ')</span>' : '') + '</label>';
+    }).join('') : '<span class="muted">لا معلمون بعد.</span>';
+    var checkedD = {};
+    App.$all('#redistDays input:checked').forEach(function (i) { checkedD[i.value] = 1; });
+    $('#redistDays').innerHTML = App.days().map(function (d) {
+      return '<label><input type="checkbox" value="' + d.index + '"' +
+        (checkedD[String(d.index)] ? ' checked' : '') + '> ' + esc(d.name) + '</label>';
+    }).join('');
+    if (!redistProposal) $('#redistPreview').innerHTML = '';
+  }
+  function redistGridHTML(cells, proposal, title) {
+    var periods = App.periodsArray(S());
+    var lookup = {};
+    App.normalizeCells(cells).forEach(function (c) {
+      if (!c.formal) lookup[String(c.teacherId) + '|' + c.day + '|' + c.period] = c;
+    });
+    var head1 = '<tr><th class="start sticky-col" rowspan="2">المعلم</th>' + proposal.days.map(function (d) {
+      return '<th class="day-group day-end" colspan="' + (periods[d] || 0) + '">' + esc(App.dayName(d)) + '</th>';
+    }).join('') + '</tr>';
+    var head2 = '<tr>' + proposal.days.map(function (d) {
+      var out = '';
+      for (var p = 1; p <= (periods[d] || 0); p++) out += '<th class="period-head">' + p + '</th>';
+      return out;
+    }).join('') + '</tr>';
+    var body = proposal.teacherIds.map(function (tid) {
+      var tds = proposal.days.map(function (d) {
+        var out = '';
+        for (var p = 1; p <= (periods[d] || 0); p++) {
+          var c = lookup[String(tid) + '|' + d + '|' + p];
+          var changed = proposal.changedKeys && proposal.changedKeys[String(tid) + '|' + d + '|' + p];
+          out += '<td class="cell teacher-cell' + (changed ? ' redist-changed' : '') + '"' +
+            (c ? ' title="' + esc(c.subject + ' — شعبة ' + App.classLabel(c.classId)) + '"' : '') + '>' +
+            (c ? '<span class="section-label">' + esc(App.classLabel(c.classId)) + '</span>' +
+              '<span class="cell-tag">' + esc(App.subjectAbbreviation(c.subject)) + '</span>' : '—') + '</td>';
+        }
+        return out;
+      }).join('');
+      return '<tr><th class="start sticky-col teacher-head">' + esc(App.shortTeacherName(App.teacherName(tid))) + '</th>' + tds + '</tr>';
+    }).join('');
+    return '<div><h3>' + esc(title) + '</h3><div class="table-wrap teacher-rows-wrap">' +
+      '<table class="tt-grid teacher-rows"><thead>' + head1 + head2 + '</thead><tbody>' + body +
+      '</tbody></table></div></div>';
+  }
+  function renderRedistPreview() {
+    var box = $('#redistPreview');
+    if (!redistProposal) { box.innerHTML = ''; return; }
+    var p = redistProposal;
+    var grids = redistCompareMode === 'current'
+      ? redistGridHTML(App.cells(), p, 'النسخة الحالية')
+      : redistCompareMode === 'proposed'
+        ? redistGridHTML(p.cells, p, 'النسخة المقترحة')
+        : redistGridHTML(App.cells(), p, 'النسخة الحالية') + redistGridHTML(p.cells, p, 'النسخة المقترحة');
+    box.innerHTML =
+      '<div class="alert info">معاينة إعادة التوزيع: <b>' + p.changeCount + ' خلية معدّلة</b>، ' +
+      'درجة الجودة ' + p.qualityBefore + ' ← <b>' + p.qualityAfter + '</b>/100. ' +
+      '<span class="redist-legend-changed"></span> الخلايا المعدّلة مظللة مؤقتاً حتى الاعتماد، ' +
+      'ولم يتغير الجدول الفعلي بعد.</div>' +
+      '<div class="btn-row no-print">' +
+      '<button type="button" class="btn small' + (redistCompareMode === 'side' ? ' primary' : '') + '" data-redist-mode="side">جنباً إلى جنب</button>' +
+      '<button type="button" class="btn small' + (redistCompareMode === 'current' ? ' primary' : '') + '" data-redist-mode="current">الحالية فقط</button>' +
+      '<button type="button" class="btn small' + (redistCompareMode === 'proposed' ? ' primary' : '') + '" data-redist-mode="proposed">المقترحة فقط</button>' +
+      '<span class="spacer"></span>' +
+      '<button type="button" class="btn primary" id="redistApproveBtn">✅ اعتماد إعادة التوزيع</button>' +
+      '<button type="button" class="btn" id="redistCancelBtn">إلغاء دون تغيير</button></div>' +
+      '<div class="redist-compare' + (redistCompareMode === 'side' ? ' side-by-side' : '') + '">' + grids + '</div>';
+    App.$all('[data-redist-mode]', box).forEach(function (b) {
+      b.addEventListener('click', function () { redistCompareMode = b.dataset.redistMode; renderRedistPreview(); });
+    });
+    $('#redistApproveBtn').addEventListener('click', function () {
+      var proposed = p.cells;
+      redistProposal = null;
+      App.update(function (st) {
+        st.timetable.previousQuality = st.timetable.quality || null;
+        st.timetable.cells = App.normalizeCells(proposed);
+        st.timetable.manuallyEdited = true;
+        var qRes = App.coreCall('timetableQuality', [st]);
+        st.timetable.quality = (!qRes.missing && !qRes.error && qRes.value)
+          ? { overall: qRes.value.overall, criteria: qRes.value.criteria } : st.timetable.quality;
+      }, 'redistribute');
+      App.toast('✅ اعتُمدت إعادة توزيع المختار (' + p.changeCount + ' خلية معدّلة). احفظ في الملف عند الجاهزية.');
+    });
+    $('#redistCancelBtn').addEventListener('click', function () {
+      redistProposal = null;
+      renderRedistPreview();
+      App.toast('أُلغيت إعادة التوزيع؛ لم يتغير الجدول.');
+    });
+  }
+  $('#redistRunBtn').addEventListener('click', function () {
+    if (!App.cells().length) { App.toast('لا جدول مولّد بعد لإعادة توزيع حصصه.', 'warn'); return; }
+    var teacherIds = App.$all('#redistTeachers input:checked').map(function (i) { return i.value; });
+    var days = App.$all('#redistDays input:checked').map(function (i) { return Number(i.value); });
+    var seed = App.num($('#genSeed').value, 42) + Math.floor(Math.random() * 1000);
+    var r = App.coreCall('redistributeSelected', [S(), { teacherIds: teacherIds, days: days, seed: seed }]);
+    if (r.missing || r.error || !r.value || !r.value.ok) {
+      redistProposal = null;
+      $('#redistPreview').innerHTML = '<div class="alert err">⛔ ' +
+        esc((r.value && r.value.error) || 'تعذّرت إعادة التوزيع.') + '</div>';
+      return;
+    }
+    redistProposal = r.value;
+    redistCompareMode = 'side';
+    renderRedistPreview();
+    $('#redistPreview').scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
 
   /* ---------- تصدير للبوابة ---------- */
@@ -1961,7 +2237,7 @@
   function renderAll(state, label) {
     if (['load-file', 'upload-json', 'dummy', 'replace'].indexOf(label) >= 0) thirdDraft = null;
     renderSettings(); renderClasses(); renderTeachers(); renderStaffing(); renderFree();
-    renderVacancy(); renderGenerate(); renderView(); renderEdit(); renderExport();
+    renderVacancy(); renderGenerate(); renderView(); renderBackups(); renderRedist(); renderEdit(); renderExport();
     renderTiming(); renderDuties();
   }
   App.onChange(renderAll);
