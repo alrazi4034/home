@@ -457,13 +457,31 @@
     var r = coreCall('buildTiming', [timingOf(state), periodsArray(state)]);
     return (!r.missing && !r.error && isObj(r.value)) ? r.value : { settings: timingOf(state), days: [] };
   }
-  function periodTimeLabel(state, day, period) {
-    var r = coreCall('periodTimeLabel', [state, day, period]);
+  function periodTimeLabel(state, day, period, groupOrClassId) {
+    var r = coreCall('periodTimeLabel', [state, day, period, groupOrClassId]);
     return (!r.missing && !r.error && r.value) ? String(r.value) : '';
+  }
+  function shortTeacherName(name) {
+    var r = coreCall('shortTeacherName', [name]);
+    if (!r.missing && !r.error && r.value) return String(r.value);
+    return String(name == null ? '' : name).trim().split(/\s+/).slice(0, 2).join(' ');
+  }
+  function mergeFreeRuns(cells) {
+    var r = coreCall('mergeFreeRuns', [cells]);
+    if (!r.missing && !r.error && Array.isArray(r.value)) return r.value;
+    return (cells || []).map(function (_, i) { return { start: i, span: 1, free: null }; });
+  }
+  function dutyPeriodTime(periodId, day) {
+    var r = coreCall('dutyPeriodTime', [App.state, periodId, day]);
+    return (!r.missing && !r.error && r.value) ? r.value : null;
+  }
+  function teacherDuties(teacherId) {
+    var r = coreCall('teacherDuties', [App.state, teacherId]);
+    return (!r.missing && !r.error && Array.isArray(r.value)) ? r.value : [];
   }
   function dutiesOf(state) {
     var r = coreCall('dutiesOf', [state]);
-    return (!r.missing && !r.error && isObj(r.value)) ? r.value : { types: [], assignments: {}, includeSupport: true, includeReserve: false };
+    return (!r.missing && !r.error && isObj(r.value)) ? r.value : { periods: [], places: [], assignments: {}, maxPerTeacher: 3, teacherLimits: {}, includeSupport: true, includeReserve: false };
   }
   function autoAssignDuties(state) {
     var r = coreCall('autoAssignDuties', [state]);
@@ -1249,10 +1267,12 @@
   /* ---------------- Excel export (TT sheets) ---------------- */
   function normalizeSheets(raw) {
     var out = [];
-    function push(name, rows) {
+    function push(name, rows, meta) {
       if (!Array.isArray(rows)) return;
       out.push({
         name: String(name || 'ورقة').slice(0, 31),
+        merges: (meta && meta.merges) || [], colWidths: (meta && meta.colWidths) || null,
+        freeze: (meta && meta.freeze) || null, fit: (meta && meta.fit) || null,
         rows: rows.map(function (r) {
           if (Array.isArray(r)) return r;
           if (isObj(r)) return Object.keys(r).map(function (k) { return r[k]; });
@@ -1263,7 +1283,10 @@
     if (Array.isArray(raw)) raw.forEach(function (s, i) {
       if (isObj(s)) push(s.name || s.title || ('ورقة ' + (i + 1)), s.rows || s.data || s.aoa);
     });
-    else if (isObj(raw)) Object.keys(raw).forEach(function (k) { push(k, raw[k]); });
+    else if (isObj(raw)) Object.keys(raw).forEach(function (k) {
+      var v = raw[k];
+      if (isObj(v) && Array.isArray(v.rows)) push(k, v.rows, v); else push(k, v);
+    });
     return out.filter(function (s) { return s.rows.length; });
   }
   function exportSheetsToExcel(sheets, fileName) {
@@ -1274,6 +1297,15 @@
     list.forEach(function (s) {
       var ws = window.XLSX.utils.aoa_to_sheet(s.rows);
       ws['!views'] = [{ RTL: true }];
+      if (s.merges && s.merges.length) ws['!merges'] = s.merges;
+      if (s.colWidths) ws['!cols'] = s.colWidths.map(function (w) { return { wch: w }; });
+      if (s.freeze) ws['!freeze'] = s.freeze;
+      if (s.fit) {
+        ws.sheetProperties = ws.sheetProperties || {};
+        ws.sheetProperties.pageSetUpPr = { fitToPage: true };
+        ws.pageSetup = { orientation: s.fit.orientation || 'landscape',
+          paperSize: s.fit.paper === 'A3' ? 8 : 9, fitToWidth: 1, fitToHeight: 1 };
+      }
       window.XLSX.utils.book_append_sheet(wb, ws, s.name);
     });
     window.XLSX.writeFile(wb, fileName);
@@ -1333,38 +1365,55 @@
         (subtitle ? '<div class="p-sub">' + esc(subtitle) + '</div>' : '') + '</div>' +
         '<div class="p-date">تاريخ التفعيل: <b>' + esc(dateLabel) + '</b></div></div>';
     }
-    function weekTable(map, cellText, freeMap) {
+    function weekTable(map, cellText, freeMap, dutyRows) {
       var maxP = Math.max.apply(null, periods);
       var h = '<table><thead><tr><th class="day">اليوم</th>' +
-        Array.from({ length: maxP }, function (_, i) {
-          return '<th>' + (i + 1) + '<span class="ptime">' + esc(periodTimeLabel(s, 0, i + 1)) + '</span></th>';
-        }).join('') +
+        Array.from({ length: maxP }, function (_, i) { return '<th>' + (i + 1) + '</th>'; }).join('') +
         '</tr></thead><tbody>';
       DAY_DEFS.forEach(function (d, di) {
         h += '<tr><th class="day">' + esc(d.name) + '</th>';
+        var dayCells = [];
         for (var p = 1; p <= maxP; p++) {
-          if (p > periods[di]) { h += '<td class="off">—</td>'; continue; }
+          if (p > periods[di]) { dayCells.push({ empty: true, off: true }); continue; }
           var cell = map[di + ':' + p];
           var free = freeMap ? freeMap[di + ':' + p] : (cell ? freeInfoAt(cell.teacherId, di, p, cell.subject) : null);
-          var gc = cell && !free ? gradeColor(cell.classId) : null;
-          h += '<td' + (free ? freeCellStyle(free) : (gc ? ' style="background:' + gc.bg + ';border-top:3px solid ' + gc.strong + '"' : '')) + '>' +
-            (cell ? cellText(cell) + (free ? '<span class="free-tag">' + esc(free.label) + '</span>' : '')
-                  : (free ? '<b class="free-label">' + esc(free.fullDay ? free.label : free.short) + '</b>' : '')) + '</td>';
+          dayCells.push({ empty: !cell, cell: cell, free: free, period: p });
         }
+        mergeFreeRuns(dayCells).forEach(function (run) {
+          var c = dayCells[run.start];
+          var de = (run.start + run.span - 1) === maxP - 1 ? ' day-end' : '';
+          if (run.free) {
+            h += '<td class="free-cell' + de + '" colspan="' + run.span + '"' + freeCellStyle(run.free) +
+              '><b class="free-label">' + esc(run.free.label) + '</b></td>';
+            return;
+          }
+          if (c.off) { h += '<td class="off' + de + '">—</td>'; return; }
+          var gc = c.cell && !c.free ? gradeColor(c.cell.classId) : null;
+          h += '<td class="' + de.trim() + '"' + (c.free ? freeCellStyle(c.free) :
+            (gc ? ' style="background:' + gc.bg + ';border-top:3px solid ' + gc.strong + '"' : '')) + '>' +
+            (c.cell ? cellText(c.cell) + (c.free ? '<span class="free-tag">' + esc(c.free.label) + '</span>' : '') : '') + '</td>';
+        });
         h += '</tr>';
+        if (dutyRows) {
+          var todays = dutyRows.filter(function (x) { return x.day === di; });
+          if (todays.length) h += '<tr class="duty-row"><th class="day">مناوبة</th><td colspan="' + maxP + '">' +
+            todays.map(function (x) {
+              return '📌 ' + esc(x.periodName) + ' — ' + esc(x.placeName) +
+                (x.time ? ' (' + esc(x.time) + ')' : '');
+            }).join(' &nbsp;•&nbsp; ') + '</td></tr>';
+        }
       });
       return h + '</tbody></table>';
     }
     var pages = [];
     if (kind === 'school') {
       var rows = teacherRowsData();
-      var head1 = '<tr><th class="start" rowspan="2">المعلم</th>' + DAY_DEFS.map(function (d, di) {
+      var head1 = '<tr><th rowspan="2">النصاب</th><th class="start" rowspan="2">المعلم</th>' + DAY_DEFS.map(function (d, di) {
         return '<th colspan="' + periods[di] + '" class="day-end">' + esc(d.name) + '</th>';
       }).join('') + '</tr>';
       var head2 = '<tr>' + DAY_DEFS.map(function (d, di) {
         var o = ''; for (var p = 1; p <= periods[di]; p++)
-          o += '<th' + (p === periods[di] ? ' class="day-end"' : '') + '>' + p +
-            '<span class="ptime">' + esc(periodTimeLabel(s, di, p)) + '</span></th>';
+          o += '<th' + (p === periods[di] ? ' class="day-end"' : '') + '>' + p + '</th>';
         return o;
       }).join('') + '</tr>';
       var prevG = null;
@@ -1372,18 +1421,23 @@
         var g = subjectAbbreviation(r.dept || (r.subjects || [])[0] || '');
         var gs = g !== prevG; prevG = g;
         var load = r.load || {};
-        var tds = r.cells.map(function (c) {
-          var de = c.period === periods[c.day] ? ' day-end' : '';
-          if (c.empty && c.free) return '<td class="free-cell' + de + '"' + freeCellStyle(c.free) +
-            ' title="تفريغ: ' + esc(c.free.label) + '">' + esc(c.free.fullDay ? c.free.label : c.free.short) + '</td>';
+        var tds = mergeFreeRuns(r.cells).map(function (run) {
+          var c = r.cells[run.start];
+          var last = r.cells[run.start + run.span - 1];
+          var de = last.period === periods[last.day] ? ' day-end' : '';
+          if (run.free) return '<td class="free-cell' + de + '" colspan="' + run.span + '"' +
+            freeCellStyle(run.free) + ' title="تفريغ: ' + esc(run.free.label) + '">' +
+            esc(run.free.label) + '</td>';
           if (c.empty) return '<td class="off' + de + '">—</td>';
           var gc = c.free ? null : gradeColor(c.classId);
-          return '<td class="' + de.trim() + '"' + (c.free ? freeCellStyle(c.free) : (gc ? ' style="background:' + gc.bg + '"' : '')) + '>' +
+          return '<td class="' + de.trim() + '"' + (c.free ? freeCellStyle(c.free) :
+            (gc ? ' style="background:' + gc.bg + '"' : '')) + '>' +
             esc(c.label) + (c.free ? '<span class="free-tag">' + esc(c.free.short) + '</span>' : '') + '</td>';
         }).join('');
-        return '<tr' + (gs ? ' class="group-start"' : '') + '><th class="start">' + esc(r.name) +
+        return '<tr' + (gs ? ' class="group-start"' : '') + '><td class="load-col"><b>' + num(load.total) +
+          '</b></td><th class="start" title="' + esc(r.name) + '">' + esc(shortTeacherName(r.name)) +
           '<span class="meta">' + esc(subjectAbbreviations(r.subjects || []).join('، ')) +
-          ' • النصاب ' + num(load.total) + '</span></th>' + tds + '</tr>';
+          '</span></th>' + tds + '</tr>';
       }).join('');
       pages.push('<section class="page">' + head('الجدول المدرسي الأسبوعي', 'صف لكل معلم — الخلية هي الشعبة') +
         '<table class="school"><thead>' + head1 + head2 + '</thead><tbody>' + body + '</tbody></table>' +
@@ -1396,7 +1450,7 @@
           head('جدول شعبة ' + classLabel(cid), gc ? 'الصف ' + gc.grade + ' — لون الصف: ' + gc.name : '') +
           weekTable(map, function (cell) {
             return '<b>' + esc(subjectAbbreviation(cell.subject)) + '</b><span>' +
-              esc(App.teacherName(cell.teacherId)) + '</span>';
+              esc(shortTeacherName(App.teacherName(cell.teacherId))) + '</span>';
           }) + legendHTML() + '</section>');
       });
     } else { // teachers
@@ -1405,13 +1459,14 @@
         var map = printCellLookup(cells, function (c) { return String(c.teacherId) === String(t.id) && !c.formal; });
         var load = loads[t.id] || {};
         pages.push('<section class="page">' +
-          head('جدول المعلم: ' + t.name,
+          head('جدول المعلم: ' + shortTeacherName(t.name),
             subjectAbbreviations(t.subjects || []).join('، ') + ' • النصاب ' + num(load.total) +
             (num(load.vacancy) ? ' (منه سد شاغر ' + num(load.vacancy) + ')' : '')) +
           weekTable(map, function (cell) {
             return '<b>' + esc(classLabel(cell.classId)) + '</b><span>' +
               esc(subjectAbbreviation(cell.subject)) + '</span>';
-          }, freeCellsForTeacher(t.id)) + legendHTML() + '</section>');
+          }, freeCellsForTeacher(t.id),
+            kind === 'teachersDuties' ? teacherDuties(t.id) : null) + legendHTML() + '</section>');
       });
     }
     function legendHTML() {
@@ -1428,13 +1483,15 @@
       '<title>طباعة الجدول — مدرسة الرازي</title><style>' +
       '@page{size:' + pageSize + ' landscape;margin:8mm}' +
       '*{box-sizing:border-box}body{font-family:"Segoe UI",Tahoma,Arial,sans-serif;margin:0;color:#1f2937}' +
-      '.page{page-break-after:always;padding:2mm}.page:last-child{page-break-after:auto}' +
+      '.page{page-break-after:always;padding:0;height:100%;display:flex;flex-direction:column;overflow:hidden}.page:last-child{page-break-after:auto}' +
+      'html,body{height:100%}.page table{flex:1;height:100%;table-layout:fixed}' +
+      '.load-col{font-weight:800;background:#e6f4f1}.duty-row td{text-align:right;background:#fff7ed;font-weight:700}' +
       '.p-head{display:flex;align-items:center;gap:14px;border-bottom:3px solid #0b5a54;padding-bottom:8px;margin-bottom:10px}' +
       '.p-head img{width:64px;height:64px;object-fit:contain}' +
       '.p-titles{flex:1}.p-school{font-size:15px;color:#0b5a54;font-weight:700}' +
       '.p-title{font-size:22px;font-weight:800}.p-sub{color:#64748b;font-size:13px}' +
       '.p-date{font-size:14px;border:1.5px solid #0b5a54;border-radius:8px;padding:6px 12px}' +
-      'table{border-collapse:collapse;width:100%;font-size:' + (kind === 'school' ? '10.5px' : '13px') + '}' +
+      'table{border-collapse:collapse;width:100%;font-size:' + (kind === 'school' ? Math.max(6.5, Math.min(11, 340 / Math.max(10, teacherRowsData().length))) + 'px' : '13px') + '}' +
       'th,td{border:1px solid #94a3b8;padding:' + (kind === 'school' ? '2.5px 1px' : '7px 4px') + ';text-align:center;vertical-align:middle}' +
       'thead th{background:#0f766e;color:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
       'th.start{text-align:right;white-space:nowrap}th.day{background:#e6f4f1;color:#0b5a54;white-space:nowrap}' +
@@ -1500,23 +1557,36 @@
   }
   function printDuties() {
     var s = App.state, duties = dutiesOf(s);
-    var rows = duties.types.map(function (t) {
-      return '<tr><th class="start">' + esc(t.name) + '</th>' + DAY_DEFS.map(function (d, di) {
-        var tid = (duties.assignments[t.id] || {})[di];
-        return '<td>' + esc(tid ? teacherName(tid) : '—') + '</td>';
-      }).join('') + '</tr>';
-    }).join('');
+    var rows = '';
+    duties.periods.forEach(function (per) {
+      var t0 = dutyPeriodTime(per.id, 0);
+      duties.places.forEach(function (pl) {
+        rows += '<tr><th class="start">' + esc(per.name) + '<span class="meta">' +
+          esc(t0 ? t0.start + '–' + t0.end : '') + '</span></th><th class="start">' + esc(pl.name) +
+          (pl.safety ? '<span class="meta">ضباط سلامة</span>' : '') + '</th>' +
+          DAY_DEFS.map(function (d, di) {
+            if (pl.safety) return '<td class="safety">ضباط سلامة</td>';
+            var ids = (((duties.assignments[per.id] || {})[pl.id] || {})[di]) || [];
+            return '<td>' + esc(ids.map(function (id) {
+              return shortTeacherName(teacherName(id));
+            }).join('، ') || '—') + '</td>';
+          }).join('') + '</tr>';
+      });
+    });
     var html = '<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><style>' +
-      '@page{size:A4 landscape;margin:8mm}body{font-family:"Segoe UI",Tahoma,Arial,sans-serif}' +
+      '@page{size:A4 landscape;margin:8mm}html,body{height:100%}body{font-family:"Segoe UI",Tahoma,Arial,sans-serif;margin:0}' +
+      '.page{height:100%;display:flex;flex-direction:column;overflow:hidden}' +
       '.p-head{display:flex;align-items:center;gap:14px;border-bottom:3px solid #0b5a54;padding-bottom:8px;margin-bottom:10px}' +
       '.p-head img{width:64px;height:64px;object-fit:contain}.p-title{font-size:22px;font-weight:800}' +
-      'table{border-collapse:collapse;width:100%;font-size:14px}th,td{border:1px solid #94a3b8;padding:8px;text-align:center}' +
+      'table{border-collapse:collapse;width:100%;flex:1;height:100%;table-layout:fixed;font-size:11px}' +
+      'th,td{border:1px solid #94a3b8;padding:3px;text-align:center;vertical-align:middle}' +
       'thead th{background:#0f766e;color:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
-      'th.start{text-align:right}</style></head><body><section class="page">' +
+      'th.start{text-align:right}.meta{display:block;font-size:.8em;color:#64748b;font-weight:400}' +
+      'td.safety{background:#fef3c7;font-weight:700}</style></head><body><section class="page">' +
       '<div class="p-head"><img src="./school_logo.png" alt="" onerror="this.style.display=\'none\'">' +
       '<div><div style="color:#0b5a54;font-weight:700">مدرسة الرازي</div>' +
       '<div class="p-title">جدول المناوبات الأسبوعي</div></div></div>' +
-      '<table><thead><tr><th class="start">المناوبة</th>' +
+      '<table><thead><tr><th class="start">الفترة</th><th class="start">المكان</th>' +
       DAY_DEFS.map(function (d) { return '<th>' + esc(d.name) + '</th>'; }).join('') +
       '</tr></thead><tbody>' + rows + '</tbody></table></section></body></html>';
     var root = document.getElementById('designedPrintRoot');
@@ -1531,6 +1601,9 @@
       }).join(',') + '{';
     });
     root.innerHTML = '<style>' + css + '</style>' + (bodyMatch ? bodyMatch[1] : '');
+    var pageStyle = document.getElementById('printPageSize');
+    if (!pageStyle) { pageStyle = document.createElement('style'); pageStyle.id = 'printPageSize'; document.head.appendChild(pageStyle); }
+    pageStyle.textContent = '@page{size:A4 landscape;margin:8mm}';
     document.body.classList.add('print-designed');
     var cleanup = function () {
       document.body.classList.remove('print-designed');
@@ -1559,6 +1632,7 @@
         { label: 'الجدول المدرسي A4 أفقي', value: 'school:A4' },
         { label: 'جداول الصفوف (صفحة لكل شعبة)', value: 'classes:A4' },
         { label: 'جداول المعلمين (صفحة لكل معلم)', value: 'teachers:A4' },
+        { label: 'جداول المعلمين مع المناوبات', value: 'teachersDuties:A4' },
         { label: 'إلغاء', value: false }
       ]
     }).then(function (choice) {
@@ -1759,7 +1833,7 @@
   function teacherRowsHTML(cellAttrsFn) {
     var periods = periodsArray(App.state);
     var rows = teacherRowsData();
-    var head1 = '<tr><th class="start sticky-col" rowspan="2">المعلم</th>' +
+    var head1 = '<tr><th class="sticky-col load-col" rowspan="2">النصاب</th><th class="start sticky-col" rowspan="2">المعلم</th>' +
       DAY_DEFS.map(function (d, di) {
         return '<th class="day-group day-end" colspan="' + periods[di] + '">' + esc(d.name) + '</th>';
       }).join('') + '</tr>';
@@ -1775,19 +1849,23 @@
       var load = r.load || {};
       var abbr = (r.subjectAbbreviations && r.subjectAbbreviations.length)
         ? r.subjectAbbreviations.join('، ') : subjectAbbreviations(r.subjects || []).join('، ');
-      var header = '<th class="start sticky-col teacher-head" title="' + esc(r.subject || r.dept || r.role || '') + '">' + esc(r.name) +
+      var header = '<td class="sticky-col load-col"><b>' + num(load.total) + '</b></td>' +
+        '<th class="start sticky-col teacher-head" title="' + esc(r.name + ' — ' + (r.subject || r.dept || r.role || '')) + '">' +
+        esc(shortTeacherName(r.name)) +
         '<span class="teacher-meta">' + esc(abbr || subjectAbbreviation(r.dept || '') || r.role || '') +
-        ' • النصاب ' + num(load.total) +
-        (num(load.vacancy) ? ' (منه سد شاغر ' + num(load.vacancy) + ')' : '') +
+        (num(load.vacancy) ? ' • سد شاغر ' + num(load.vacancy) : '') +
         (num(load.formal) ? ' • شكلية ' + num(load.formal) : '') +
         (r.manual ? ' • مضاف يدوياً' : '') + '</span></th>';
-      var tds = r.cells.map(function (c) {
-        var dayEnd = c.period === periods[c.day] ? ' day-end' : '';
-        if (c.empty && c.free) return '<td class="cell teacher-cell free-cell' + dayEnd + '"' + freeCellStyle(c.free) +
-          ' title="تفريغ: ' + esc(c.free.label) + ' — ' + esc(c.dayName) + ' الحصة ' + c.period + '">' +
-          '<span class="free-label">' + esc(c.free.fullDay ? c.free.label : c.free.short) + '</span></td>';
+      var tds = mergeFreeRuns(r.cells).map(function (run) {
+        var c = r.cells[run.start];
+        var last = r.cells[run.start + run.span - 1];
+        var dayEnd = last.period === periods[last.day] ? ' day-end' : '';
+        if (run.free) return '<td class="cell teacher-cell free-cell' + dayEnd + '" colspan="' + run.span + '"' +
+          freeCellStyle(run.free) + ' title="تفريغ: ' + esc(run.free.label) + '">' +
+          '<span class="free-label">' + esc(run.free.label) + '</span></td>';
         if (c.empty) return '<td class="cell empty-cell teacher-cell' + dayEnd + '">—</td>';
-        var cls = 'cell teacher-cell' + (c.free ? ' free-cell' : gradeClass(c.classId)) + dayEnd + (c.formal ? ' formal' : '') + (c.vacancy ? ' vacancy' : '');
+        var cls = 'cell teacher-cell' + (c.free ? ' free-cell' : gradeClass(c.classId)) + dayEnd +
+          (c.formal ? ' formal' : '') + (c.vacancy ? ' vacancy' : '');
         var attrs = cellAttrsFn ? (cellAttrsFn(c, r) || '') : '';
         var title = esc((c.subject || '') + ' — شعبة ' + c.label + ' — ' + c.dayName + ' الحصة ' + c.period +
           (c.vacancy ? ' (سد شاغر)' : '') + (c.formal ? ' (شكلية)' : ''));
@@ -1901,7 +1979,7 @@
     var free = opts.free || freeInfoAt(cell.teacherId, cell.day, cell.period, cell.subject);
     var cls = 'cell' + (free ? ' free-cell' : gradeClass(cell.classId)) + (cell.formal ? ' formal' : '') + (cell.status ? ' ' + cell.status : '');
     var attrs = opts.attrs ? ' ' + opts.attrs : '';
-    var who = opts.who != null ? opts.who : App.teacherName(cell.teacherId);
+    var who = opts.who != null ? opts.who : shortTeacherName(App.teacherName(cell.teacherId));
     var extra = cell.status === 'cover' ? ' (احتياط)' : cell.status === 'swap' ? ' (تبديل)' : cell.status === 'cancel' ? ' (ملغاة)' : '';
     var fullSubject = canonicalSubject(cell.subject || 'حصة');
     return '<td class="' + cls + '"' + (free ? freeCellStyle(free) : '') + attrs +
@@ -1960,6 +2038,8 @@
   App.printDesignedInPage = printDesignedInPage; App.printDuties = printDuties;
   App.timingOf = timingOf; App.buildTiming = buildTiming; App.periodTimeLabel = periodTimeLabel;
   App.dutiesOf = dutiesOf; App.autoAssignDuties = autoAssignDuties;
+  App.shortTeacherName = shortTeacherName; App.mergeFreeRuns = mergeFreeRuns;
+  App.dutyPeriodTime = dutyPeriodTime; App.teacherDuties = teacherDuties;
   App.activitySubjects = activitySubjects; App.previewActivitySubjects = previewActivitySubjects;
   App.gradeColor = gradeColor; App.gradeClass = gradeClass;
   App.freeCellsForTeacher = freeCellsForTeacher; App.freeInfoAt = freeInfoAt;
