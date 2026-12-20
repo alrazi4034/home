@@ -604,7 +604,7 @@
 
   var App = {
     state: null,
-    meta: { draftSavedAt: null, fileName: null, fileMeta: null, fileWrittenAt: null, linked: false },
+    meta: { draftSavedAt: null, draftBaseSavedAt: null, draftConflict: false, fileName: null, fileMeta: null, fileWrittenAt: null, linked: false },
     listeners: [],
     portal: { workbook: null, teacherRows: null, headers: null, fileName: null },
     onChange: function (fn) { App.listeners.push(fn); },
@@ -640,8 +640,27 @@
   };
 
   /* ---------------- draft (localStorage, shared by both pages) ---------------- */
-  function saveDraft() {
+  function existingDraftSavedAt() {
     try {
+      var raw = localStorage.getItem(DRAFT_KEY);
+      if (!raw) return null;
+      var o = JSON.parse(raw);
+      return o.savedAt || (o.meta && o.meta.savedAt) || null;
+    } catch (e) { return null; }
+  }
+  function saveDraft(force) {
+    try {
+      if (!force) {
+        var existing = existingDraftSavedAt();
+        var dec = coreCall('draftWriteDecision', [existing, App.meta.draftBaseSavedAt]);
+        var blocked = (!dec.missing && !dec.error && dec.value && dec.value.ok === false) ||
+          (existing && App.meta.draftBaseSavedAt && new Date(existing) > new Date(App.meta.draftBaseSavedAt));
+        if (blocked) {
+          App.meta.draftConflict = true;
+          toast('تنبيه: حُفظت مسودة أحدث من تبويب آخر، فلم أكتب فوقها حتى لا يضيع عمله. أعد تحميل الصفحة لاعتماد أحدث مسودة.', 'err');
+          return false;
+        }
+      }
       var payload = null;
       var r = coreCall('makeDraft', [App.state]);
       if (!r.missing && !r.error && isObj(r.value) && isObj(r.value.state)) {
@@ -656,6 +675,10 @@
       });
       localStorage.setItem(DRAFT_KEY, payload);
       App.meta.draftSavedAt = new Date().toISOString();
+      try { App.meta.draftBaseSavedAt = JSON.parse(payload).savedAt || App.meta.draftSavedAt; }
+      catch (e) { App.meta.draftBaseSavedAt = App.meta.draftSavedAt; }
+      App.meta.draftConflict = false;
+      return true;
     } catch (e) {
       toast('تعذّر حفظ المسودة محلياً: ' + e.message, 'err');
     }
@@ -1484,7 +1507,7 @@
       '<title>طباعة الجدول — مدرسة الرازي</title><style>' +
       '@page{size:' + pageSize + ' landscape;margin:8mm}' +
       '*{box-sizing:border-box}body{font-family:"Segoe UI",Tahoma,Arial,sans-serif;margin:0;color:#1f2937}' +
-      '.page{page-break-after:always;padding:0;height:100%;display:flex;flex-direction:column;overflow:hidden}.page:last-child{page-break-after:auto}' +
+      '.page{page-break-after:always;padding:0;height:' + (pageSize === 'A3' ? '281mm' : '190mm') + ';display:flex;flex-direction:column;overflow:hidden}.page:last-child{page-break-after:auto}' +
       'html,body{height:100%}.page table{flex:1;height:100%;table-layout:fixed}' +
       '.load-col{font-weight:800;background:#e6f4f1}.duty-row td{text-align:right;background:#fff7ed;font-weight:700}' +
       '.p-head{display:flex;align-items:center;gap:14px;border-bottom:3px solid #0b5a54;padding-bottom:8px;margin-bottom:10px}' +
@@ -1492,7 +1515,7 @@
       '.p-titles{flex:1}.p-school{font-size:15px;color:#0b5a54;font-weight:700}' +
       '.p-title{font-size:22px;font-weight:800}.p-sub{color:#64748b;font-size:13px}' +
       '.p-date{font-size:14px;border:1.5px solid #0b5a54;border-radius:8px;padding:6px 12px}' +
-      'table{border-collapse:collapse;width:100%;font-size:' + (kind === 'school' ? Math.max(6.5, Math.min(11, 340 / Math.max(10, teacherRowsData().length))) + 'px' : '13px') + '}' +
+      'table{border-collapse:collapse;width:100%;font-size:' + (kind === 'school' ? printFitFontPx(teacherRowsData().length + 2, pageSize) + 'px' : '13px') + '}' +
       'th,td{border:1px solid #94a3b8;padding:' + (kind === 'school' ? '2.5px 1px' : '7px 4px') + ';text-align:center;vertical-align:middle}' +
       'thead th{background:#0f766e;color:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
       'th.start{text-align:right;white-space:nowrap}th.day{background:#e6f4f1;color:#0b5a54;white-space:nowrap}' +
@@ -1556,14 +1579,24 @@
     window.addEventListener('afterprint', cleanup);
     setTimeout(function () { window.print(); }, 80);
   }
+  function printFitFontPx(rows, size) {
+    var r = coreCall('printFitFontPx', [rows, size]);
+    if (!r.missing && !r.error && typeof r.value === 'number') return r.value;
+    var usable = size === 'A3' ? 980 : 600;
+    return Math.max(4.5, Math.min(11, Math.floor((usable / Math.max(1, rows + 1)) * 0.52 * 10) / 10));
+  }
   function printDuties() {
     var s = App.state, duties = dutiesOf(s);
     var rows = '';
     duties.periods.forEach(function (per) {
       var t0 = dutyPeriodTime(per.id, 0);
+      var tf = dutyPeriodTime(per.id, 4);
       duties.places.forEach(function (pl) {
         rows += '<tr><th class="start">' + esc(per.name) + '<span class="meta">' +
-          esc(t0 ? t0.start + '–' + t0.end : '') + '</span></th><th class="start">' + esc(pl.name) +
+          esc(t0 ? t0.start + '–' + t0.end : '—') +
+          (tf && (!t0 || tf.start !== t0.start || tf.end !== t0.end)
+            ? ' • جمعة ' + esc(tf.start + '–' + tf.end)
+            : (!tf ? ' • لا فترة جمعة' : '')) + '</span></th><th class="start">' + esc(pl.name) +
           (pl.safety ? '<span class="meta">ضباط سلامة</span>' : '') + '</th>' +
           DAY_DEFS.map(function (d, di) {
             if (pl.safety) return '<td class="safety">ضباط سلامة</td>';
@@ -1576,11 +1609,11 @@
     });
     var html = '<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><style>' +
       '@page{size:A4 landscape;margin:8mm}html,body{height:100%}body{font-family:"Segoe UI",Tahoma,Arial,sans-serif;margin:0}' +
-      '.page{height:100%;display:flex;flex-direction:column;overflow:hidden}' +
-      '.p-head{display:flex;align-items:center;gap:14px;border-bottom:3px solid #0b5a54;padding-bottom:8px;margin-bottom:10px}' +
-      '.p-head img{width:64px;height:64px;object-fit:contain}.p-title{font-size:22px;font-weight:800}' +
-      'table{border-collapse:collapse;width:100%;flex:1;height:100%;table-layout:fixed;font-size:11px}' +
-      'th,td{border:1px solid #94a3b8;padding:3px;text-align:center;vertical-align:middle}' +
+      '.page{height:190mm;display:flex;flex-direction:column;overflow:hidden;page-break-after:avoid}' +
+      '.p-head{display:flex;align-items:center;gap:14px;border-bottom:3px solid #0b5a54;padding-bottom:6px;margin-bottom:6px}' +
+      '.p-head img{width:44px;height:44px;object-fit:contain}.p-title{font-size:19px;font-weight:800}' +
+      'table{border-collapse:collapse;width:100%;flex:1;height:100%;table-layout:fixed;font-size:' + printFitFontPx(duties.periods.length * duties.places.length, 'A4') + 'px}' +
+      'th,td{border:1px solid #94a3b8;padding:1px;text-align:center;vertical-align:middle;line-height:1.15}' +
       'thead th{background:#0f766e;color:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
       'th.start{text-align:right}.meta{display:block;font-size:.8em;color:#64748b;font-weight:400}' +
       'td.safety{background:#fef3c7;font-weight:700}</style></head><body><section class="page">' +
@@ -1997,11 +2030,24 @@
     if (draft) {
       App.state = draft.state;
       App.meta.draftSavedAt = draft.savedAt;
+      App.meta.draftBaseSavedAt = draft.savedAt;
       App.meta.fileMeta = draft.fileMeta;
       App.meta.fileName = draft.fileName;
     } else {
       App.state = defaultState();
     }
+    if (window.addEventListener) window.addEventListener('storage', function (e) {
+      if (e.key !== DRAFT_KEY || !e.newValue) return;
+      var d = loadDraft();
+      if (!d || (App.meta.draftBaseSavedAt && d.savedAt &&
+          new Date(d.savedAt) <= new Date(App.meta.draftBaseSavedAt))) return;
+      App.state = d.state;
+      App.meta.draftSavedAt = d.savedAt;
+      App.meta.draftBaseSavedAt = d.savedAt;
+      App.meta.fileMeta = d.fileMeta; App.meta.fileName = d.fileName;
+      App.emit('external-draft');
+      toast('حُدّثت المسودة من تبويب آخر، فاعتمدت أحدث نسخة هنا حتى لا يضيع أي عمل.', 'warn');
+    });
     if (opts.headerEl) mountHeader(opts.headerEl, opts);
     restoreHandle().then(function () { renderStatus(); });
     if (!core()) {

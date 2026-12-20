@@ -289,6 +289,18 @@ a.logo-wrap:hover{outline:2px solid rgba(255,255,255,.7)}
 .tt-grid td.cell .free-tag{font-weight:800}
 .free-legend{margin-top:.5rem}
 .free-reason-chip{display:inline-block;padding:.1em .6em;border-radius:999px;font-weight:700;border:2px solid}
+
+/* العرض البصري لتوزيع الاحتياط */
+table.visual-cover td.visual-cell{min-width:118px;vertical-align:top}
+table.visual-cover td.absent-need{outline:3px solid #dc2626;outline-offset:-3px;cursor:pointer;background:#fee2e2}
+table.visual-cover td.selected-need{outline:4px solid #991b1b;outline-offset:-4px}
+table.visual-cover td.candidate{outline:3px solid #16a34a;outline-offset:-3px;background:#dcfce7!important;cursor:pointer}
+table.visual-cover td.candidate:hover{outline-width:4px}
+table.visual-cover td.candidate-chosen{background:#bbf7d0!important;outline-color:#15803d}
+table.visual-cover td.ineligible{opacity:.45}
+.need-tag,.cand-tag{display:block;font-size:.72rem;font-weight:800;margin-top:.2rem}
+.need-tag{color:#991b1b}.cand-tag{color:#166534}
+.visual-detail{border:2px solid var(--teal);border-radius:10px;padding:.7rem .9rem;margin:.6rem 0;background:var(--teal-soft)}
 .load-col{background:#e6f4f1;font-weight:800;text-align:center;min-width:52px}
 .timing-groups{display:grid;grid-template-columns:1fr 1fr;gap:16px}
 @media(max-width:900px){.timing-groups{grid-template-columns:1fr}}

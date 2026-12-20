@@ -1677,7 +1677,15 @@
           }).join('');
         }
         daySel.value = String(cell.day); fillPeriods(); perSel.value = String(cell.period);
-        daySel.addEventListener('change', fillPeriods);
+        function invalidatePreview() {
+          preview = null;
+          root.querySelector('#editPreviewResult').innerHTML =
+            '<div class="alert warn">تغيّر الاختيار بعد المعاينة؛ عاين من جديد قبل الاعتماد.</div>';
+        }
+        daySel.addEventListener('change', function () { fillPeriods(); invalidatePreview(); });
+        perSel.addEventListener('change', invalidatePreview);
+        root.querySelector('#editSwapCell').addEventListener('change', invalidatePreview);
+        root.querySelector('#editTeacher').addEventListener('change', invalidatePreview);
         App.$all('input[name=editType]', root).forEach(function (radio) {
           radio.addEventListener('change', function () {
             preview = null;
@@ -2145,6 +2153,15 @@
   $('#dutiesTable').addEventListener('change', function (e) {
     var key = e.target.dataset.dutyAssign; if (!key) return;
     var parts = key.split(':');
+    if (e.target.value) {
+      var vr = App.coreCall('validateDutyAssignment',
+        [S(), e.target.value, Number(parts[2]), parts[0], parts[1]]);
+      if (!vr.missing && !vr.error && vr.value && vr.value.ok === false) {
+        App.toast('رُفض تعيين المناوبة: ' + (vr.value.errors || []).join('؛ '), 'err');
+        renderDuties();
+        return;
+      }
+    }
     App.update(function (s) {
       s.duties = App.dutiesOf(s);
       var per = s.duties.assignments[parts[0]] = s.duties.assignments[parts[0]] || {};
