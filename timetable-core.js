@@ -944,7 +944,7 @@
       });
     }
     return { periods: periods, places: places, assignments: assignments,
-      maxPerTeacher: Math.max(0, Math.floor(num(r.maxPerTeacher, d.maxPerTeacher)) || d.maxPerTeacher),
+      maxPerTeacher: r.maxPerTeacher == null || r.maxPerTeacher === '' ? d.maxPerTeacher : Math.max(0, Math.floor(num(r.maxPerTeacher, d.maxPerTeacher))),
       teacherLimits: limits,
       includeSupport: r.includeSupport !== false,
       includeReserve: r.includeReserve === true };
@@ -1039,6 +1039,7 @@
     var unfilled = 0;
     for (var day = 0; day < CONFIG.DAYS.length; day++) {
       duties.periods.forEach(function (per) {
+        if (!dutyPeriodTime(state, per.id, day)) return; // e.g. no prayer break on Friday
         var inPeriod = {};
         duties.places.forEach(function (pl) {
           arr(((assignments[per.id] || {})[pl.id] || {})[day]).forEach(function (id) { inPeriod[id] = 1; });
@@ -2527,12 +2528,25 @@
     var workingEvents = clone(ctx.events || absence.events);
     var collected = collectCoverNeeds(state, ctx);
     return collected.needs.map(function (need) {
+      // Full candidate pool (approved events only) is kept on the proposal so
+      // the UI can filter out teachers chosen for another class at the same
+      // slot dynamically — and restore them when that choice is cancelled.
       var substitutes = rankSubstitutes(state, {
+        date: ctx.date, weekId: ctx.weekId, day: need.day, period: need.period,
+        classId: need.classId, subject: need.subject, absentIds: need.absentIds,
+        events: ctx.events || absence.events,
+        cancellations: ctx.cancellations || absence.cancellations
+      });
+      // The automatic proposal itself is sequenced against earlier proposals
+      // (workingEvents) so the same teacher is never proposed twice at a slot.
+      var sequenced = rankSubstitutes(state, {
         date: ctx.date, weekId: ctx.weekId, day: need.day, period: need.period,
         classId: need.classId, subject: need.subject, absentIds: need.absentIds,
         events: workingEvents, cancellations: ctx.cancellations || absence.cancellations
       });
-      var proposed = substitutes.length ? substitutes[0] : null;
+      var proposed = sequenced.length ? sequenced[0] : null;
+      if (proposed && !substitutes.some(function (x) { return String(x.teacherId) === String(proposed.teacherId); }))
+        substitutes = [proposed].concat(substitutes);
       if (proposed) {
         workingEvents.push({
           id: null, date: ctx.date || null, weekId: ctx.weekId != null ? ctx.weekId : null,
@@ -2544,13 +2558,239 @@
       return {
         date: need.date, weekId: need.weekId, day: need.day, period: need.period,
         classId: need.classId, subject: need.subject, absentTeacherId: need.absentTeacherId,
-        substitutes: substitutes,
+        absentIds: need.absentIds, substitutes: substitutes,
         proposedTeacherId: proposed ? proposed.teacherId : null,
         exceptional: proposed ? !!proposed.exceptional : false,
         needsDecision: !proposed,
         reason: proposed ? proposed.reason : 'لا يوجد بديل صالح — تحتاج قرارًا'
       };
     });
+  }
+
+
+  // ---------- proposal choice exclusion (no double assignment) ----------
+  function chosenTeacherOfProposal(p) {
+    if (!p) return null;
+    if (p.chosenTeacherId !== undefined) return p.chosenTeacherId || null;
+    return p.proposedTeacherId || null;
+  }
+  // Teachers already chosen for OTHER proposals at the same day+period.
+  function assignedElsewhereAtSlot(proposals, index) {
+    var me = arr(proposals)[index], taken = {};
+    if (!me) return taken;
+    arr(proposals).forEach(function (p, i) {
+      if (i === index || p.day !== me.day || p.period !== me.period) return;
+      var id = chosenTeacherOfProposal(p);
+      if (id != null) taken[String(id)] = p;
+    });
+    return taken;
+  }
+  /*
+   * availableSubstitutes(proposals, index): the proposal's ranked substitutes
+   * minus anyone already chosen for another class at the same day+period,
+   * renumbered by priority. Cancelling that other choice (chosenTeacherId='')
+   * makes the teacher available again, since the full list is kept on the
+   * proposal and only filtered here.
+   */
+  function availableSubstitutes(proposals, index) {
+    var p = arr(proposals)[index];
+    if (!p) return [];
+    var taken = assignedElsewhereAtSlot(proposals, index);
+    return arr(p.substitutes).filter(function (x) {
+      return !taken[String(x.teacherId)];
+    }).map(function (x, i) {
+      var copy = clone(x); copy.priority = i + 1; return copy;
+    });
+  }
+  function proposalChoiceConflicts(proposals) {
+    var seen = {}, conflicts = [];
+    arr(proposals).forEach(function (p, i) {
+      var id = chosenTeacherOfProposal(p);
+      if (id == null) return;
+      var k = p.day + ':' + p.period + ':' + id;
+      if (seen[k] != null) conflicts.push({ teacherId: id, day: p.day, period: p.period, indexes: [seen[k], i] });
+      else seen[k] = i;
+    });
+    return conflicts;
+  }
+  // Chosen proposals (except `exceptIndex`) as cover events, so swap/rank
+  // machinery treats those teachers as busy at that slot.
+  function proposalChoiceEvents(proposals, exceptIndex, ctx) {
+    ctx = ctx || {};
+    var events = [];
+    arr(proposals).forEach(function (p, i) {
+      if (i === exceptIndex) return;
+      var id = chosenTeacherOfProposal(p);
+      if (id == null) return;
+      events.push({
+        id: null, date: ctx.date || p.date || null,
+        weekId: ctx.weekId != null ? ctx.weekId : (p.weekId != null ? p.weekId : null),
+        type: 'cover', day: p.day, period: p.period, classId: p.classId,
+        subject: p.subject, absentTeacherId: p.absentTeacherId,
+        coverTeacherId: id, swapWith: null, proposed: true
+      });
+    });
+    return events;
+  }
+  /*
+   * visualCoverCandidates(state, ctx, proposals, index)
+   * For the visual (full-grid) cover view: eligible candidates for proposal
+   * `index`, ranked by the current priority with anyone already chosen for
+   * another class at the same slot excluded, plus every other teacher with
+   * the reason they are ineligible at that slot.
+   */
+  function visualCoverCandidates(state, ctx, proposals, index) {
+    ctx = ctx || {};
+    var p = arr(proposals)[index];
+    if (!p) return { eligible: [], ineligible: [] };
+    var absence = absenceOf(state);
+    var baseEvents = ctx.events || absence.events;
+    var events = baseEvents.concat(proposalChoiceEvents(proposals, index, ctx));
+    var cancellations = ctx.cancellations || absence.cancellations;
+    var absentIds = arr(p.absentIds).slice();
+    arr(absence.records).forEach(function (r) {
+      if (r.day !== p.day || !eventMatchesCtx(r, ctx)) return;
+      if (r.periods === 'all' || !arr(r.periods).length || arr(r.periods).indexOf(p.period) >= 0)
+        if (absentIds.map(String).indexOf(String(r.teacherId)) < 0) absentIds.push(r.teacherId);
+    });
+    if (p.absentTeacherId != null && absentIds.map(String).indexOf(String(p.absentTeacherId)) < 0)
+      absentIds.push(p.absentTeacherId);
+    var eligible = rankSubstitutes(state, {
+      date: ctx.date, weekId: ctx.weekId, day: p.day, period: p.period,
+      classId: p.classId, subject: p.subject, absentIds: absentIds,
+      events: events, cancellations: cancellations
+    }).map(function (x, i) { var c = clone(x); c.priority = i + 1; return c; });
+    var eligibleIds = {};
+    eligible.forEach(function (x) { eligibleIds[String(x.teacherId)] = 1; });
+    var taken = assignedElsewhereAtSlot(proposals, index);
+    var occ = slotOccupancy(state, p.day, p.period, events, cancellations, ctx);
+    var absentSet = {};
+    absentIds.forEach(function (id) { absentSet[String(id)] = 1; });
+    var loads = teacherLoads(state);
+    var ineligible = [];
+    teachersOf(state).forEach(function (t) {
+      if (eligibleIds[String(t.id)]) return;
+      var reason;
+      if (taken[String(t.id)])
+        reason = 'معيّن لشعبة ' + classLabel(taken[String(t.id)].classId) + ' في الحصة نفسها';
+      else if (absentSet[String(t.id)]) reason = 'غائب في هذه الحصة';
+      else if (occ.busy[t.id] && occ.busy[t.id].kind === 'lesson')
+        reason = 'يدرّس شعبة ' + classLabel(occ.busy[t.id].classId) + ' في هذه الحصة';
+      else if (occ.busy[t.id]) reason = 'لديه احتياط/تبديل معتمد في هذه الحصة';
+      else if (isFreeBlocked(state, t, p.subject, p.day, p.period)) {
+        var fc = matchingFreeCondition(state, t, p.subject, p.day, p.period);
+        reason = 'مفرَّغ بشرط تفريغ' + (fc ? ' (' + freeReasonInfo(fc).label + ')' : '');
+      } else {
+        var load = loads[t.id] || { base: 0, vacancy: 0, max: effectiveMax(state, t) };
+        var covers = coversThisWeek(state, t.id, ctx.weekId, baseEvents);
+        reason = (load.base + load.vacancy + covers >= load.max)
+          ? 'بلغ الحد الأقصى للنصاب (' + load.max + ')'
+          : 'غير مؤهل في هذه الحصة';
+      }
+      ineligible.push({ teacherId: t.id, name: t.name, reason: reason });
+    });
+    return { eligible: eligible, ineligible: ineligible };
+  }
+
+
+  // All teachers absent at a slot, from absence records (not only ctx).
+  function absentIdsAtSlot(state, ctx, day, period) {
+    ctx = ctx || {}; var ids = [], seen = {};
+    function add(id){ if(id!=null && !seen[String(id)]){seen[String(id)]=1;ids.push(id);} }
+    arr(ctx.absentIds).forEach(add);
+    if (ctx.absentTeacherId != null && day === ctx.day && period === ctx.period) add(ctx.absentTeacherId);
+    absenceOf(state).records.forEach(function (r) {
+      if (r.day !== day || !eventMatchesCtx(r, ctx)) return;
+      if (r.periods === 'all' || !arr(r.periods).length || arr(r.periods).indexOf(period) >= 0) add(r.teacherId);
+    });
+    return ids;
+  }
+  function isAbsentAt(state, ctx, teacherId, day, period) {
+    return absentIdsAtSlot(state, ctx, day, period).map(String).indexOf(String(teacherId)) >= 0;
+  }
+  /*
+   * validateApprovalEvents(state, events, ctx) -> {ok, errors[]}
+   * Final conflict check run at approval time (not only at proposal time):
+   * duplicate teacher at a slot, absent cover teacher, teacher busy with a
+   * lesson/approved event, free-condition block, swap chain sanity.
+   */
+  function validateApprovalEvents(state, events, ctx) {
+    ctx = ctx || {}; var errors = [], absence = absenceOf(state);
+    var existing = ctx.events || absence.events;
+    var cancellations = ctx.cancellations || absence.cancellations;
+    var seen = {};
+    arr(events).forEach(function (ev) {
+      var teachers = [];
+      if (ev.type === 'cover') teachers.push({ id: ev.coverTeacherId, day: ev.day, period: ev.period, subject: ev.subject, classId: ev.classId });
+      if (ev.type === 'swap') {
+        if (arr(ev.chain).length) arr(ev.chain).forEach(function (st) {
+          teachers.push({ id: st.teacherId, day: st.day != null ? st.day : ev.day, period: st.period != null ? st.period : ev.period, subject: st.toSubject, classId: st.toClassId, chainFrom: st.fromClassId });
+        });
+        else {
+          teachers.push({ id: ev.coverTeacherId, day: ev.day, period: ev.period, subject: ev.subject, classId: ev.classId, swapFrom: ev.swapWith && ev.swapWith.day === ev.day && ev.swapWith.period === ev.period ? ev.swapWith.classId : null });
+          if (ev.swapWith) teachers.push({ id: ev.absentTeacherId, day: ev.swapWith.day, period: ev.swapWith.period, subject: ev.swapWith.subject, classId: ev.swapWith.classId, isAbsentTeacher: true });
+        }
+      }
+      teachers.forEach(function (x) {
+        if (x.id == null || x.id === '') { errors.push('حدث بلا معلم معيّن'); return; }
+        var k = x.day + ':' + x.period + ':' + x.id;
+        if (seen[k]) errors.push(teacherName(state, x.id) + ' معيّن مرتين في ' + CONFIG.DAYS[x.day] + ' الحصة ' + x.period);
+        seen[k] = 1;
+        if (isAbsentAt(state, ctx, x.id, x.day, x.period) && !x.isAbsentTeacher)
+          errors.push(teacherName(state, x.id) + ' غائب في ' + CONFIG.DAYS[x.day] + ' الحصة ' + x.period + ' فلا يغطي');
+        if (x.isAbsentTeacher && isAbsentAt(state, ctx, x.id, x.day, x.period))
+          errors.push(teacherName(state, x.id) + ' غائب أيضاً في حصة التبديل المقابلة');
+        var occ = slotOccupancy(state, x.day, x.period, existing, cancellations, ctx);
+        var busy = occ.busy[x.id];
+        var ownLesson = busy && busy.kind === 'lesson' &&
+          (String(busy.classId) === String(x.chainFrom) || String(busy.classId) === String(x.swapFrom) ||
+           (x.isAbsentTeacher && String(busy.classId) === String(x.classId)));
+        if (busy && !ownLesson && !(busy.kind === 'lesson' && String(busy.classId) === String(x.classId) && ev.type === 'cover' && String(x.id) === String(ev.absentTeacherId)))
+          errors.push(teacherName(state, x.id) + ' مشغول في ' + CONFIG.DAYS[x.day] + ' الحصة ' + x.period + ' (شعبة ' + classLabel(busy.classId) + ')');
+        var t = teacherById(state, x.id);
+        if (t && isFreeBlocked(state, t, x.subject, x.day, x.period))
+          errors.push(teacherName(state, x.id) + ' مفرَّغ بشرط تفريغ في ' + CONFIG.DAYS[x.day] + ' الحصة ' + x.period);
+      });
+    });
+    return { ok: !errors.length, errors: errors };
+  }
+  /*
+   * validateDutyAssignment(state, teacherId, day, periodId, placeId)
+   * Manual duty pick check: period exists that day, not already in another
+   * place same period, no lesson conflict, within limit / not exempt.
+   */
+  function validateDutyAssignment(state, teacherId, day, periodId, placeId) {
+    var errors = [], duties = dutiesOf(state);
+    if (teacherId == null || teacherId === '') return { ok: true, errors: [] };
+    if (!dutyPeriodTime(state, periodId, Number(day)))
+      errors.push('هذه الفترة غير موجودة في توقيت ' + CONFIG.DAYS[Number(day)] + ' (مثل استراحة الصلاة يوم الجمعة)');
+    duties.places.forEach(function (pl) {
+      if (String(pl.id) === String(placeId)) return;
+      var ids = (((duties.assignments[periodId] || {})[pl.id] || {})[day]) || [];
+      if (ids.map(String).indexOf(String(teacherId)) >= 0)
+        errors.push(teacherName(state, teacherId) + ' معيّن أصلاً في «' + pl.name + '» في الفترة نفسها');
+    });
+    if (dutyConflict(state, teacherId, Number(day), periodId))
+      errors.push(teacherName(state, teacherId) + ' لديه حصة تتعارض زمنياً مع هذه المناوبة');
+    var counts = dutyCounts(duties), limit = teacherDutyLimit(duties, teacherId);
+    var already = (((duties.assignments[periodId] || {})[placeId] || {})[day] || []).map(String).indexOf(String(teacherId)) >= 0;
+    if (!already && (counts[teacherId] || 0) >= limit)
+      errors.push(teacherName(state, teacherId) + ' بلغ حد المناوبات (' + limit + ') أو مستثنى منها');
+    return { ok: !errors.length, errors: errors };
+  }
+  // Draft write guard: refuse to overwrite a draft newer than the one this
+  // tab based its state on (another tab saved in between).
+  function draftWriteDecision(existingSavedAt, baseSavedAt) {
+    if (!existingSavedAt) return { ok: true };
+    if (!baseSavedAt) return { ok: false, reason: 'newer-draft' };
+    return new Date(existingSavedAt) > new Date(baseSavedAt)
+      ? { ok: false, reason: 'newer-draft' } : { ok: true };
+  }
+  // Print fit: font px so `rows` rows fit one landscape page.
+  function printFitFontPx(rows, size) {
+    var usable = (size === 'A3' ? 980 : 600); // px after header/margins, approx
+    var rowH = usable / Math.max(1, rows + 1);
+    return Math.max(4.5, Math.min(11, Math.floor(rowH * 0.52 * 10) / 10));
   }
 
   // ---------- swaps ----------
@@ -2598,8 +2838,7 @@
     var absence = absenceOf(state);
     var events = ctx.events || absence.events;
     var cancellations = ctx.cancellations || absence.cancellations;
-    var absentIds = arr(ctx.absentIds).slice();
-    if (ctx.absentTeacherId != null && absentIds.indexOf(ctx.absentTeacherId) < 0) absentIds.push(ctx.absentTeacherId);
+    var absentIds = absentIdsAtSlot(state, ctx, ctx.day, ctx.period);
     var occ = slotOccupancy(state, ctx.day, ctx.period, events, cancellations, ctx);
 
     // 1) Direct same-day exchange when absent teacher is present later/earlier.
@@ -2699,8 +2938,7 @@
     var absence = absenceOf(state);
     var events = ctx.events || absence.events;
     var cancellations = ctx.cancellations || absence.cancellations;
-    var absentIds = arr(ctx.absentIds).slice();
-    if (ctx.absentTeacherId != null && absentIds.indexOf(ctx.absentTeacherId) < 0) absentIds.push(ctx.absentTeacherId);
+    var absentIds = absentIdsAtSlot(state, ctx, ctx.day, ctx.period);
     var freeNow = rankInternal(state, {
       date: ctx.date, weekId: ctx.weekId, day: ctx.day, period: ctx.period,
       classId: ctx.classId, subject: ctx.subject, absentIds: absentIds,
@@ -2861,7 +3099,7 @@
       return {
         date: need.date, weekId: need.weekId, day: need.day, period: need.period,
         classId: need.classId, subject: need.subject, absentTeacherId: need.absentTeacherId,
-        substitutes: rankSubstitutes(state, {
+        absentIds: need.absentIds, substitutes: rankSubstitutes(state, {
           date: ctx.date, weekId: ctx.weekId, day: need.day, period: need.period,
           classId: need.classId, subject: need.subject, absentIds: need.absentIds,
           events: events, cancellations: cancellations
@@ -3693,6 +3931,17 @@
     previewEdit: previewEdit,
     formalCells: formalCells,
     rankSubstitutes: rankSubstitutes,
+    chosenTeacherOfProposal: chosenTeacherOfProposal,
+    assignedElsewhereAtSlot: assignedElsewhereAtSlot,
+    availableSubstitutes: availableSubstitutes,
+    proposalChoiceConflicts: proposalChoiceConflicts,
+    proposalChoiceEvents: proposalChoiceEvents,
+    visualCoverCandidates: visualCoverCandidates,
+    absentIdsAtSlot: absentIdsAtSlot,
+    validateApprovalEvents: validateApprovalEvents,
+    validateDutyAssignment: validateDutyAssignment,
+    draftWriteDecision: draftWriteDecision,
+    printFitFontPx: printFitFontPx,
     proposeCovers: proposeCovers,
     proposeSwap: proposeSwap,
     proposeCrossDaySwap: proposeCrossDaySwap,
