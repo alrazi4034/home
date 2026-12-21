@@ -929,7 +929,12 @@
           if (!byDay || typeof byDay !== 'object') return;
           assignments[per.id][pl.id] = {};
           Object.keys(byDay).forEach(function (day) {
-            var ids = arr(byDay[day]).filter(function (x) { return x != null && x !== ''; });
+            // One teacher once per duty cell: a legacy duplicate in a
+            // required-2 cell must not count (or display) twice.
+            var seenIds = {}, ids = arr(byDay[day]).filter(function (x) {
+              if (x == null || x === '' || seenIds[String(x)]) return false;
+              seenIds[String(x)] = 1; return true;
+            });
             if (ids.length) assignments[per.id][pl.id][day] = ids;
           });
         });
@@ -2697,7 +2702,10 @@
   function absentIdsAtSlot(state, ctx, day, period) {
     ctx = ctx || {}; var ids = [], seen = {};
     function add(id){ if(id!=null && !seen[String(id)]){seen[String(id)]=1;ids.push(id);} }
-    arr(ctx.absentIds).forEach(add);
+    // ctx.absentIds describes the ctx slot only; it must not leak into the
+    // counterpart day of a cross-day swap.
+    if (ctx.day == null || (day === ctx.day && period === ctx.period))
+      arr(ctx.absentIds).forEach(add);
     if (ctx.absentTeacherId != null && day === ctx.day && period === ctx.period) add(ctx.absentTeacherId);
     absenceOf(state).records.forEach(function (r) {
       if (r.day !== day || !eventMatchesCtx(r, ctx)) return;
@@ -2718,6 +2726,20 @@
     ctx = ctx || {}; var errors = [], absence = absenceOf(state);
     var existing = ctx.events || absence.events;
     var cancellations = ctx.cancellations || absence.cancellations;
+    // Week scope, not selected-date scope: a cross-day swap's counterpart
+    // lesson sits on another date of the same week, so filtering absence
+    // records / approved events by ctx.date would blind this final check
+    // to an absence or approved cover registered on that other day after
+    // the proposals were opened. Same weekId + day is the same date, so
+    // dropping the date cannot pull in another week.
+    var weekId = ctx.weekId;
+    if (weekId == null) arr(events).forEach(function (ev) {
+      if (weekId == null && ev && ev.weekId != null) weekId = ev.weekId;
+    });
+    var weekCtx = weekId != null
+      ? { weekId: weekId, day: ctx.day, period: ctx.period,
+          absentIds: ctx.absentIds, absentTeacherId: ctx.absentTeacherId }
+      : ctx;
     var seen = {};
     arr(events).forEach(function (ev) {
       var teachers = [];
@@ -2736,11 +2758,11 @@
         var k = x.day + ':' + x.period + ':' + x.id;
         if (seen[k]) errors.push(teacherName(state, x.id) + ' معيّن مرتين في ' + CONFIG.DAYS[x.day] + ' الحصة ' + x.period);
         seen[k] = 1;
-        if (isAbsentAt(state, ctx, x.id, x.day, x.period) && !x.isAbsentTeacher)
+        if (isAbsentAt(state, weekCtx, x.id, x.day, x.period) && !x.isAbsentTeacher)
           errors.push(teacherName(state, x.id) + ' غائب في ' + CONFIG.DAYS[x.day] + ' الحصة ' + x.period + ' فلا يغطي');
-        if (x.isAbsentTeacher && isAbsentAt(state, ctx, x.id, x.day, x.period))
+        if (x.isAbsentTeacher && isAbsentAt(state, weekCtx, x.id, x.day, x.period))
           errors.push(teacherName(state, x.id) + ' غائب أيضاً في حصة التبديل المقابلة');
-        var occ = slotOccupancy(state, x.day, x.period, existing, cancellations, ctx);
+        var occ = slotOccupancy(state, x.day, x.period, existing, cancellations, weekCtx);
         var busy = occ.busy[x.id];
         var ownLesson = busy && busy.kind === 'lesson' &&
           (String(busy.classId) === String(x.chainFrom) || String(busy.classId) === String(x.swapFrom) ||
@@ -2765,10 +2787,13 @@
     if (!dutyPeriodTime(state, periodId, Number(day)))
       errors.push('هذه الفترة غير موجودة في توقيت ' + CONFIG.DAYS[Number(day)] + ' (مثل استراحة الصلاة يوم الجمعة)');
     duties.places.forEach(function (pl) {
-      if (String(pl.id) === String(placeId)) return;
       var ids = (((duties.assignments[periodId] || {})[pl.id] || {})[day]) || [];
-      if (ids.map(String).indexOf(String(teacherId)) >= 0)
-        errors.push(teacherName(state, teacherId) + ' معيّن أصلاً في «' + pl.name + '» في الفترة نفسها');
+      if (ids.map(String).indexOf(String(teacherId)) < 0) return;
+      // Same place too: picking the same teacher for the second slot of a
+      // required-2 cell is one person, not two duties.
+      errors.push(String(pl.id) === String(placeId)
+        ? teacherName(state, teacherId) + ' معيّن أصلاً في «' + pl.name + '» في الفترة نفسها، فلا يُختار مرتين في الخلية نفسها'
+        : teacherName(state, teacherId) + ' معيّن أصلاً في «' + pl.name + '» في الفترة نفسها');
     });
     if (dutyConflict(state, teacherId, Number(day), periodId))
       errors.push(teacherName(state, teacherId) + ' لديه حصة تتعارض زمنياً مع هذه المناوبة');
