@@ -4895,12 +4895,12 @@
     var rows = order.map(function (subject) {
       // Demand per actual section (activity subjects may cover chosen
       // sections only); periodsByGrade keeps the grade-plan label.
-      var periodsByGrade = {}, demand = 0, relevantClasses = 0;
+      var periodsByGrade = {}, demand = 0, relevantClasses = 0, sectionCounts = [];
       grades.forEach(function (g) { periodsByGrade[g] = Math.max(0, num(matrix[g][subject])); });
       classPlans.forEach(function (cp) {
         var per = SUPPORT_SUBJECTS.indexOf(subject) >= 0 ? 0 : Math.max(0, num(cp[subject]));
         demand += per;
-        if (per > 0) relevantClasses++;
+        if (per > 0) { relevantClasses++; sectionCounts.push(per); }
       });
       var distinct = [];
       grades.forEach(function (g) {
@@ -4936,21 +4936,83 @@
         if (m.toSubject === subject) scheduledLessons -= m.cellMovedCount;
       });
       scheduledLessons = Math.max(0, scheduledLessons);
-      var capacity = matched.reduce(function (a, t) { return a + Math.max(0, effectiveMax(state, t)); }, 0);
+      var caps = matched.map(function (t) { return Math.max(0, effectiveMax(state, t)); });
+      var capacity = caps.reduce(function (a, x) { return a + x; }, 0);
       var requiredAtTarget = demand > 0 ? Math.ceil(demand / target) : 0;
       var requiredAtMax = demand > 0 ? Math.ceil(demand / maxLoad) : 0;
-      var gap = requiredAtTarget - current; // >0 deficit, <0 surplus (target basis)
       var uncovered = Math.max(0, demand - capacity);
+      /* Required and deficit/surplus are on the MAX load (Mahmoud):
+         demand 26 with one teacher capped at 25 is a deficit of a
+         teacher even for the single lesson over the cap — never
+         «فائض» while demand exceeds current capacity at max.
+         And capacity is EFFECTIVE, not raw max: sections are given
+         whole, so a subject of 3 lessons per section caps a teacher
+         at 8 sections x 3 = 24, never 25. Surplus exists only if the
+         sections can actually be distributed among the remaining
+         teachers per the plan without anyone exceeding his max;
+         deficit is the fewest extra teachers (at default max) that
+         makes that whole-section distribution feasible. */
+      var gap, requiredTeachers;
+      if (demand === 0) { gap = 0; requiredTeachers = 0; }
+      else {
+        var secs = sectionCounts.slice().sort(function (a, b) { return b - a; });
+        var feasible = function (capList) {
+          var rem = capList.slice().sort(function (a, b) { return b - a; });
+          var memo = {};
+          var go = function (i) {
+            if (i >= secs.length) return true;
+            var key = i + '|' + rem.slice().sort(function (a, b) { return b - a; }).join(',');
+            if (memo[key]) return false;
+            var tried = {};
+            for (var j = 0; j < rem.length; j++) {
+              if (rem[j] < secs[i] || tried[rem[j]]) continue;
+              tried[rem[j]] = 1;
+              rem[j] -= secs[i];
+              if (go(i + 1)) return true;
+              rem[j] += secs[i];
+            }
+            memo[key] = 1;
+            return false;
+          };
+          return go(0);
+        };
+        if (feasible(caps)) {
+          // Surplus: most teachers removable while a feasible
+          // whole-section distribution remains (keep the best subset).
+          var removable = 0;
+          for (var k = 1; k < current && !removable; k++) {
+            var subsets = [];
+            (function pick(start, chosen) {
+              if (chosen.length === k) { subsets.push(chosen.slice()); return; }
+              for (var x = start; x < caps.length; x++) {
+                chosen.push(caps[x]); pick(x + 1, chosen); chosen.pop();
+              }
+            })(0, []);
+            if (subsets.some(feasible)) removable = current - k;
+          }
+          gap = -removable;
+          requiredTeachers = current - removable;
+        } else {
+          gap = 1;
+          while (gap <= secs.length &&
+                 !feasible(caps.concat(Array(gap).fill(maxLoad)))) gap++;
+          if (gap > secs.length) gap = Math.max(1, Math.ceil(uncovered / maxLoad));
+          requiredTeachers = current + gap;
+          uncovered = Math.max(uncovered,
+            demand - caps.reduce(function (a, cap) {
+              var per = secs.length ? secs[secs.length - 1] : 1;
+              return a + Math.floor(cap / per) * per;
+            }, 0));
+        }
+      }
       var status, recommendation;
       if (demand === 0) {
         status = 'جدول مجموعة';
         recommendation = 'جدول مجموعة يدوي خارج الـ36.';
-      } else if (uncovered > 0) {
-        status = 'ينقص ' + Math.max(gap, requiredAtMax - current, 1);
-        recommendation = 'يلزم إسناد إضافي: ' + uncovered + ' حصة بلا تغطية.';
       } else if (gap > 0) {
         status = 'ينقص ' + gap;
-        recommendation = 'ينقص ' + gap + ' معلم.';
+        recommendation = 'ينقص ' + gap + ' معلم' +
+          (uncovered > 0 ? '؛ ' + uncovered + ' حصة فوق الحد الأقصى.' : '.');
       } else if (gap < 0) {
         status = 'فائض ' + (-gap);
         recommendation = 'فائض ' + (-gap) + ' عن الحاجة.';
@@ -4965,7 +5027,8 @@
         currentTeachers: current, capacityAtMax: capacity,
         averageLoad: current > 0 ? round1(demand / current) : null,
         requiredAtMax: requiredAtMax, requiredAtTarget: requiredAtTarget,
-        gapAtTarget: demand > 0 ? gap : 0,
+        requiredTeachers: requiredTeachers, gap: gap,
+        gapAtTarget: demand > 0 ? requiredAtTarget - current : 0,
         deficit: demand > 0 ? Math.max(0, gap) : 0,
         surplus: demand > 0 ? Math.max(0, -gap) : 0,
         uncoveredPeriods: uncovered, scheduledLessons: scheduledLessons,
@@ -4984,6 +5047,7 @@
       currentMatchedTeachers: allRows.reduce(function (a, r) { return a + r.currentTeachers; }, 0),
       capacityAtMax: allRows.reduce(function (a, r) { return a + r.capacityAtMax; }, 0),
       requiredAtMax: allRows.reduce(function (a, r) { return a + r.requiredAtMax; }, 0),
+      requiredTeachers: allRows.reduce(function (a, r) { return a + r.requiredTeachers; }, 0),
       requiredAtTarget: allRows.reduce(function (a, r) { return a + r.requiredAtTarget; }, 0),
       deficitTeachers: allRows.reduce(function (a, r) { return a + r.deficit; }, 0),
       surplusTeachers: allRows.reduce(function (a, r) { return a + r.surplus; }, 0),
@@ -5001,12 +5065,12 @@
       ['احتياج المدرسة من المعلمين لكل مادة', 'النصاب المستهدف', need.targetLoad, 'الحد الأقصى للنصاب', need.maxLoad, 'عدد الشعب', need.classCount],
       ['المادة', 'الاختصار', 'حصص لكل شعبة (حسب الصف)', 'الشعب المعنية', 'إجمالي الطلب الأسبوعي', 'المعلمون الحاليون',
        'الطاقة بالحد الأقصى', 'متوسط نصاب المعلم الحالي', 'المطلوب بالحد الأقصى', 'المطلوب بالنصاب المستهدف',
-       'العجز/الفائض (مستهدف)', 'حصص بلا تغطية', 'الحالة', 'التوصية']
+       'العجز/الفائض (الحد الأقصى)', 'حصص بلا تغطية', 'الحالة', 'التوصية']
     ];
     need.rows.forEach(function (r) {
       sheet.push([r.subject, r.abbreviation, r.periodsLabel, r.classCount, r.demand, r.currentTeachers,
         r.capacityAtMax, r.averageLoad == null ? '' : r.averageLoad, r.requiredAtMax, r.requiredAtTarget,
-        r.demand === 0 ? '' : (r.gapAtTarget > 0 ? 'ينقص ' + r.gapAtTarget : r.gapAtTarget < 0 ? 'فائض ' + (-r.gapAtTarget) : 'كافٍ'),
+        r.demand === 0 ? '' : (r.gap > 0 ? 'ينقص ' + r.gap : r.gap < 0 ? 'فائض ' + (-r.gap) : 'كافٍ'),
         r.uncoveredPeriods, r.status, r.recommendation]);
     });
     var t = need.totals;
