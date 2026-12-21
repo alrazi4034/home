@@ -437,3 +437,12 @@ table.teacher-table td input[type=checkbox]{width:auto}
 table.teacher-table input.max-over{background:var(--ok-bg);color:var(--ok);border-color:#86efac;font-weight:800}
 .teacher-actions{white-space:normal}
 .teacher-actions .btn{margin:.1rem 0}
+
+/* --- 2026-12-21 round 4: sections by grade, mixed plan cell --- */
+.sections-grade-wrap{margin-top:.45rem;overflow-x:hidden}
+table.sections-grade-table th{width:130px;background:var(--teal-soft);color:var(--teal-dark);white-space:nowrap}
+table.sections-grade-table td .checks{gap:.45rem 1rem}
+table.sections-grade-table .num-input{width:56px}
+.plan-mixed-cell{border:1.5px dashed var(--warn);background:var(--warn-bg);color:#92400e;
+  border-radius:8px;padding:.32em .6em;font-weight:800;cursor:pointer;white-space:nowrap}
+.plan-mixed-cell:hover{border-color:var(--err);color:var(--err)}

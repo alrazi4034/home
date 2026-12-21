@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>إدارة الجدول المدرسي — مدرسة الرازي</title>
-<link rel="stylesheet" href="./timetable-ui.css?v=20261221f">
+<link rel="stylesheet" href="./timetable-ui.css?v=20261221g">
 </head>
 <body>
 <header class="app-header" id="appHeader"></header>
@@ -369,13 +369,15 @@
       <div id="thirdOptions">
       <div class="advanced-row advanced-top"><a href="#" class="advanced-link" data-advanced="thirdAdvanced" data-simple="thirdSimple">إعدادات متقدمة</a>
         <span class="muted" id="thirdAdvancedNote"></span></div>
-      <div id="thirdSimple">
+      <!-- Language choice stays visible in simple AND advanced settings;
+           the custom-name field appears only for «لغة أخرى». -->
       <div class="form-grid">
         <div class="field"><label for="thirdLanguageSelect">اللغة</label>
           <select id="thirdLanguageSelect"></select></div>
         <div class="field" id="thirdCustomWrap" hidden><label for="thirdCustomName">اسم لغة أخرى</label>
           <input type="text" id="thirdCustomName" placeholder="مثال: اللغة الألمانية"></div>
       </div>
+      <div id="thirdSimple">
       <h3>الصفوف التي تُدرَّس فيها وحصصها الأسبوعية</h3>
       <div id="thirdGrades" class="checks"></div>
       </div>
@@ -659,10 +661,10 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="./datalink.js?v=20261221f"></script>
-<script src="./timetable-core.js?v=20261221f"></script>
-<script src="./timetable-app.js?v=20261221f"></script>
-<script src="./qrcode-lib.js?v=20261221f"></script>
+<script src="./datalink.js?v=20261221g"></script>
+<script src="./timetable-core.js?v=20261221g"></script>
+<script src="./timetable-app.js?v=20261221g"></script>
+<script src="./qrcode-lib.js?v=20261221g"></script>
 <script>
 (function () {
   'use strict';
@@ -819,6 +821,28 @@
     S().teachers.forEach(function (t) { if (t.dept) seen[t.dept] = 1; });
     return Object.keys(seen).sort();
   }
+  // Sections grouped one grade per row, as a table easy on the eye
+  // (activity subjects + third language advanced settings).
+  function sectionsByGradeTableHTML(classes, renderLabel) {
+    if (!classes.length) return '<span class="muted">لا شعب مُدخلة بعد.</span>';
+    var names = { 5: 'الخامس', 6: 'السادس', 7: 'السابع', 8: 'الثامن' };
+    var grades = [];
+    classes.forEach(function (c) {
+      var g = gradeOfCode(c);
+      if (g != null && grades.indexOf(g) < 0) grades.push(g);
+    });
+    grades.sort(function (a, b) { return a - b; });
+    return '<div class="table-wrap sections-grade-wrap"><table class="sections-grade-table"><tbody>' +
+      grades.map(function (g) {
+        var secs = classes.filter(function (c) { return gradeOfCode(c) === g; })
+          .sort(function (a, b) {
+            return String(a).localeCompare(String(b), undefined, { numeric: true });
+          });
+        return '<tr><th class="start">الصف ' + (names[g] || g) + ' (' + g + ')</th>' +
+          '<td class="start"><span class="checks">' +
+          secs.map(renderLabel).join('') + '</span></td></tr>';
+      }).join('') + '</tbody></table></div>';
+  }
   function statusBanner() {
     var tt = S().timetable, cells = App.cells().length;
     if (!cells) return '<div class="alert info">لا يوجد جدول مولّد بعد. أكمل الشعب والمعلمين ثم «توليد الجدول».</div>';
@@ -864,13 +888,17 @@
     }).join('') + '<option value="__custom"' + (isCustom ? ' selected' : '') + '>لغة أخرى…</option>';
     $('#thirdCustomWrap').hidden = !isCustom;
     if (isCustom) $('#thirdCustomName').value = d.language;
-    $('#thirdGrades').innerHTML = [5, 6, 7, 8].map(function (g) {
-      var checked = d.grades.indexOf(g) >= 0;
-      return '<label>الصف ' + g + ' <input type="checkbox" data-third-grade="' + g + '"' +
-        (checked ? ' checked' : '') + '> ' +
-        '<input type="number" min="0" max="10" style="width:64px" data-third-periods="' + g +
-        '" value="' + App.num(d.periods[g], 2) + '" title="حصص اللغة الثالثة أسبوعياً للصف ' + g + '"> حصة</label>';
-    }).join('');
+    var gradeNames = { 5: 'الخامس', 6: 'السادس', 7: 'السابع', 8: 'الثامن' };
+    $('#thirdGrades').innerHTML =
+      '<div class="table-wrap sections-grade-wrap"><table class="sections-grade-table"><tbody>' +
+      [5, 6, 7, 8].map(function (g) {
+        var checked = d.grades.indexOf(g) >= 0;
+        return '<tr><th class="start">الصف ' + gradeNames[g] + ' (' + g + ')</th>' +
+          '<td class="start"><label><input type="checkbox" data-third-grade="' + g + '"' +
+          (checked ? ' checked' : '') + '> تُدرَّس فيه</label> ' +
+          '<input type="number" min="0" max="10" style="width:64px" data-third-periods="' + g +
+          '" value="' + App.num(d.periods[g], 2) + '" title="حصص اللغة الثالثة أسبوعياً للصف ' + g + '"> حصة أسبوعياً</td></tr>';
+      }).join('') + '</tbody></table></div>';
     var thirdMode = Array.isArray(d.sections) ? 'chosen' : 'all';
     var allClasses = S().classes.slice();
     $('#thirdSections').innerHTML =
@@ -879,7 +907,7 @@
       '<label><input type="radio" name="thirdMode" value="chosen" data-third-mode="chosen"' +
         (thirdMode === 'chosen' ? ' checked' : '') + '> شعب مختارة</label>' +
       (thirdMode === 'chosen'
-        ? '<div class="checks">' + (allClasses.length ? allClasses.map(function (c) {
+        ? sectionsByGradeTableHTML(allClasses, function (c) {
             var on = d.sections.indexOf(c) >= 0;
             var per = d.sectionPeriods && d.sectionPeriods[c] != null
               ? d.sectionPeriods[c] : App.num(d.periods[gradeOfCode(c)], 2);
@@ -888,7 +916,7 @@
               (on ? ' <input type="number" min="0" max="10" class="num-input" data-third-section-periods="' +
                 esc(c) + '" value="' + per + '" title="حصص اللغة الثالثة أسبوعياً لشعبة ' +
                 esc(App.classLabel(c)) + '"> حصة' : '') + '</label>';
-          }).join('') : '<span class="muted">لا شعب مُدخلة بعد.</span>') + '</div>'
+          })
         : '');
     $('#thirdAdvancedNote').textContent = thirdMode === 'chosen'
       ? '(استثناء مفعّل: شعب مختارة)' : '';
@@ -911,11 +939,23 @@
     });
     var modeEl = document.querySelector('[data-third-mode]:checked');
     if (modeEl && modeEl.value === 'chosen') {
-      d.sections = App.$all('[data-third-section]:checked').map(function (x) { return x.value; });
-      d.sectionPeriods = {};
-      App.$all('[data-third-section-periods]').forEach(function (inp) {
-        d.sectionPeriods[inp.dataset.thirdSectionPeriods] = Math.max(0, App.num(inp.value, 2));
-      });
+      if (!document.querySelector('[data-third-section]')) {
+        // Just switched from whole grades: start with every section of
+        // the chosen grades checked, then remove individual sections.
+        var inGrades = S().classes.filter(function (c) {
+          return d.grades.indexOf(gradeOfCode(c)) >= 0;
+        });
+        var defThird = App.defaultChosenSections(
+          inGrades.length ? inGrades : S().classes, null, null, d.periods);
+        d.sections = defThird.sections;
+        d.sectionPeriods = defThird.sectionPeriods;
+      } else {
+        d.sections = App.$all('[data-third-section]:checked').map(function (x) { return x.value; });
+        d.sectionPeriods = {};
+        App.$all('[data-third-section-periods]').forEach(function (inp) {
+          d.sectionPeriods[inp.dataset.thirdSectionPeriods] = Math.max(0, App.num(inp.value, 2));
+        });
+      }
     } else if (modeEl) { d.sections = null; d.sectionPeriods = {}; }
     return d;
   }
@@ -971,7 +1011,7 @@
         '<label><input type="radio" name="actMode-' + esc(subj) + '" value="chosen" data-activity-mode="' + esc(subj) + '"' +
           (mode === 'chosen' ? ' checked' : '') + '> شعب مختارة</label>' +
         (mode === 'chosen'
-          ? '<div class="checks">' + (classes.length ? classes.map(function (c) {
+          ? sectionsByGradeTableHTML(classes, function (c) {
               var on = chosen.indexOf(c) >= 0;
               var per = act.sectionPeriods && act.sectionPeriods[subj] &&
                 act.sectionPeriods[subj][c] != null
@@ -982,7 +1022,7 @@
                   esc(subj) + '" data-class="' + esc(c) + '" value="' + per +
                   '" title="حصص ' + esc(subj) + ' أسبوعياً لشعبة ' + esc(App.classLabel(c)) + '"> حصة' : '') +
                 '</label>';
-            }).join('') : '<span class="muted">لا شعب مُدخلة بعد.</span>') + '</div>'
+            })
           : '') +
         '</div>';
     }).join('');
@@ -1008,12 +1048,22 @@
     ACTIVITY_CHOICES.forEach(function (c) {
       var modeEl = document.querySelector('[data-activity-mode="' + c.subject + '"]:checked');
       if (modeEl && modeEl.value === 'chosen') {
-        act.sections[c.subject] = App.$all('[data-activity-section="' + c.subject + '"]:checked')
-          .map(function (x) { return x.value; });
-        act.sectionPeriods[c.subject] = {};
-        App.$all('[data-activity-section-periods="' + c.subject + '"]').forEach(function (inp) {
-          act.sectionPeriods[c.subject][inp.dataset.class] = Math.max(0, App.num(inp.value));
-        });
+        if (!document.querySelector('[data-activity-section="' + c.subject + '"]')) {
+          // Just switched from «كل المدرسة بالتساوي»: every section is
+          // checked by default at the simple-view count; remove the
+          // individual sections that should not take the subject.
+          var defAct = App.defaultChosenSections(
+            S().classes, null, null, App.num(act.periods[c.subject]));
+          act.sections[c.subject] = defAct.sections;
+          act.sectionPeriods[c.subject] = defAct.sectionPeriods;
+        } else {
+          act.sections[c.subject] = App.$all('[data-activity-section="' + c.subject + '"]:checked')
+            .map(function (x) { return x.value; });
+          act.sectionPeriods[c.subject] = {};
+          App.$all('[data-activity-section-periods="' + c.subject + '"]').forEach(function (inp) {
+            act.sectionPeriods[c.subject][inp.dataset.class] = Math.max(0, App.num(inp.value));
+          });
+        }
         // Simple view mirrors the advanced values (single source).
         var vals = Object.keys(act.sectionPeriods[c.subject])
           .map(function (k) { return act.sectionPeriods[c.subject][k]; });
@@ -1050,19 +1100,48 @@
     var distText = ACTIVITY_CHOICES.map(function (c) {
       return c.label + ': ' + (pAct.distribution[c.subject] || 0);
     }).join('، ');
+    // Proposed final state exactly as applying will produce it, so the
+    // preview can list detailed sections when sections differ.
+    var proposed = App.clone(pAct.state);
+    delete proposed.config.planBySection;
+    var proposedSynced = App.syncPlanFromActivityThird(proposed);
+    proposed.config.planByGrade = proposedSynced.config.planByGrade;
+    proposed.config.plan = proposedSynced.config.plan;
+    var sectionDiff = App.officialPlanSectionDiff(S(), proposed);
+    var diffTable;
+    if (sectionDiff.hasDifferences) {
+      diffTable = '<div class="alert err">⚠️ تنبيه تأكيد: توجد شعب مختلفة عن شعب في الخطة المقترحة (' +
+        sectionDiff.differingClasses.map(function (c) {
+          return esc(App.classLabel(c));
+        }).join('، ') +
+        ')؛ راجع الشعب التفصيلية أدناه ثم أكّد التطبيق أو ألغِ.</div>' +
+        '<div class="table-wrap"><table><thead><tr><th>الشعبة</th><th class="start">التغييرات</th><th>المجموع</th></tr></thead><tbody>' +
+        sectionDiff.rows.map(function (r) {
+          return '<tr><td>' + esc(App.classLabel(r.classId)) +
+            (r.differsFromSiblings ? ' ⚠' : '') + '</td><td class="start">' +
+            (r.changes.length
+              ? r.changes.map(function (c) {
+                  return esc(c.abbreviation) + ' ' + c.from + ' ← ' + c.to;
+                }).join('، ')
+              : 'دون تغيير') +
+            '</td><td>' + r.totalBefore + ' ← <b>' + r.totalAfter + '</b></td></tr>';
+        }).join('') + '</tbody></table></div>';
+    } else {
+      diffTable = '<div class="table-wrap"><table><thead><tr><th>الصف</th><th class="start">التغييرات</th><th>المجموع</th></tr></thead><tbody>' +
+        pAct.diff.map(function (r) {
+          return '<tr><td>الصف ' + r.grade + '</td><td class="start">' +
+            (r.changes.length
+              ? r.changes.map(function (c) { return esc(c.abbreviation) + ' ' + c.from + ' ← ' + c.to; }).join('، ')
+              : 'دون تغيير') +
+            '</td><td>' + r.totalBefore + ' ← <b>' + r.totalAfter + '</b></td></tr>';
+        }).join('') + '</tbody></table></div>';
+    }
     var body = '<p>مواد النشاط: <b>' + (act.enabled ? esc(distText) + ' لكل شعبة معنية' : 'غير مفعّلة، ستُصفَّر حصصها') + '</b>. ' +
       'اللغة الثالثة: <b>' + (third.enabled ? esc(third.language) + ' لصفوف ' + third.grades.join('، ') : 'غير مفعّلة') + '</b>. ' +
       'حصص مادة النشاط تُحسب في خطة شعبها المختارة فقط، ومجموع كل شعبة يبقى 36 بضبط الإنجليزية. ' +
       'لن تُحذف بيانات المعلمين أو الشعب أو الجدول الحالي.</p>' +
-      '<div class="table-wrap"><table><thead><tr><th>الصف</th><th class="start">التغييرات</th><th>المجموع</th></tr></thead><tbody>' +
-      pAct.diff.map(function (r) {
-        return '<tr><td>الصف ' + r.grade + '</td><td class="start">' +
-          (r.changes.length
-            ? r.changes.map(function (c) { return esc(c.abbreviation) + ' ' + c.from + ' ← ' + c.to; }).join('، ')
-            : 'دون تغيير') +
-          '</td><td>' + r.totalBefore + ' ← <b>' + r.totalAfter + '</b></td></tr>';
-      }).join('') + '</tbody></table></div>' +
-      pThird.warnings.concat(pAct.warnings).map(function (w) {
+      diffTable +
+      App.dedupeWarnings(pThird.warnings.concat(pAct.warnings)).map(function (w) {
         return '<div class="alert warn">⚠️ ' + esc(w) + '</div>';
       }).join('') +
       '<p class="muted">بعد التطبيق راجع احتياج المعلمين وأعد توليد الجدول. الحفظ في <code>timetable.json</code> يبقى بزر «حفظ في الملف».</p>';
@@ -1119,6 +1198,22 @@
         .map(function (x) { var row = x.row, i = x.i;
         return '<tr><td class="start"><input type="text" data-plan-name="' + i + '" value="' + esc(row.subject) + '"></td>' +
           pm.grades.map(function (g) {
+            var cellVals = App.planCellSectionValues(s, row.subject, g);
+            if (cellVals.mixed) {
+              // Sections of this grade differ: no single misleading
+              // number. Blank cell + marker; clicking opens the
+              // advanced per-section detail.
+              var detail = Object.keys(cellVals.byClass).map(function (c) {
+                return App.classLabel(c) + ': ' + cellVals.byClass[c];
+              }).join('، ');
+              return '<td><button type="button" class="plan-mixed-cell" data-plan-mixed="' +
+                esc(row.subject) + '" data-plan-mixed-grade="' + g + '" title="' +
+                esc('شعب الصف ' + g + ' مختلفة في ' + row.subject + ' (' + detail +
+                  '). اضغط لفتح الإعدادات المتقدمة — تفاصيل الشعب.') +
+                '" aria-label="' + esc(row.subject + ' للصف ' + g +
+                  ': عددان مختلفان بين الشعب، افتح تفاصيل الشعب') +
+                '">⚠ عددان</button></td>';
+            }
             return '<td><input type="number" min="0" max="36" style="width:64px" data-plan-count="' + i +
               '" data-plan-grade="' + g + '" value="' + row.counts[g] + '" aria-label="' +
               esc(row.subject) + ' للصف ' + g + '"></td>';
@@ -1244,6 +1339,14 @@
     thirdDraft = null; activityDraft = null;
   });
   $('#planTable').addEventListener('click', function (e) {
+    var mixedBtn = e.target.closest('[data-plan-mixed]');
+    if (mixedBtn) {
+      var link = document.querySelector('[data-advanced="planAdvanced"]');
+      var adv = document.getElementById('planAdvanced');
+      if (link && adv && adv.hidden) link.click();
+      if (adv) adv.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
     var btn = e.target.closest('[data-plan-del]'); if (!btn) return;
     var pm = App.planMatrix(S());
     pm.rows.splice(Number(btn.dataset.planDel), 1);
