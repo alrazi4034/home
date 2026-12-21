@@ -505,3 +505,19 @@ table.teacher-table td.load-cell.load-over{color:var(--err)}
 .teacher-actions .icon-btn{display:inline-flex;align-items:center;justify-content:center;
   width:2rem;height:2rem;padding:0;margin:.1rem .12rem;font-size:1rem;line-height:1}
 .vacancy-entry{margin-top:1.1rem;border-top:1px solid var(--line);padding-top:.4rem}
+
+/* --- 2026-12-22 round 2: smaller action icons, 5% margins, class chips,
+   vacancy-cover chips, summarized staffing table --- */
+#panel-settings{width:90%} /* 5% margin each side */
+.teacher-actions .icon-btn{width:1.55rem;height:1.55rem;margin:.05rem .08rem;font-size:.85rem}
+.teacher-classes{font-size:.78rem;line-height:1.9}
+.class-grade-chip{display:inline-block;border:1px solid;border-radius:999px;
+  padding:.02em .55em;margin:.05rem .1rem;font-weight:700;white-space:nowrap}
+.lesson-chip.vacancy-cover{background:#fef3c7;border-color:#d97706;color:#92400e}
+.drop-target .target-chips{display:flex;flex-wrap:wrap;gap:.35rem;margin-top:.45rem}
+.drop-target .target-chips .lesson-chip{font-size:.82rem;padding:.22em .7em}
+.target-cover-count{color:#92400e;font-weight:800;font-size:.82rem}
+table.staffing-table td.staffing-rec{font-size:.86rem;line-height:1.5}
+.plan-vacancy-cell{background:#fef3c7!important;color:#92400e;font-weight:800}
+.vacancy-plan-note{border:1.5px solid #d97706;background:#fffbeb;color:#92400e;
+  border-radius:10px;padding:.55rem .85rem;margin:.55rem 0;font-weight:600}

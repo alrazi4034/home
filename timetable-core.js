@@ -1625,13 +1625,119 @@
       for (var p = 1; p <= (ppd[d] || 0); p++) out.push({ day: d, period: p });
     return out;
   }
+  /*
+   * Net vacancy-cover moves (سد الشواغر بالسحب والإفلات), opposite moves
+   * cancelled: dragging a lesson over and back is zero, not two moves.
+   * Each record is {fromTeacherId,toTeacherId,classId,subject,toSubject,
+   * count,cellMovedCount}; subject is the lesson's subject before the
+   * move and toSubject the subject it becomes with the taker (a اجتماعيات
+   * lesson taken by a دراما teacher becomes a دراما lesson for that
+   * section). Legacy records without toSubject are inferred from the
+   * teachers' subjects so old cross-subject moves reflect too.
+   */
+  function netRedistributedMoves(state) {
+    var third = thirdLanguageOf(state);
+    var net = {}, order = [];
+    arr(state && state.redistributedLessons).forEach(function (r) {
+      var n = Math.max(0, Math.floor(num(r && r.count)));
+      if (!n || !r.fromTeacherId || !r.toTeacherId) return;
+      if (String(r.fromTeacherId) === String(r.toTeacherId)) return;
+      var from = teacherById(state, r.fromTeacherId);
+      var to = teacherById(state, r.toTeacherId);
+      var subject = resolveSubject(r.subject || '', third);
+      var toSubject = r.toSubject ? resolveSubject(r.toSubject, third) : null;
+      if (!toSubject) {
+        var fromSubs = from ? arr(from.subjects).map(function (x) { return resolveSubject(x, third); }) : [];
+        var toSubs = to ? arr(to.subjects).map(function (x) { return resolveSubject(x, third); }) : [];
+        if (fromSubs.length && fromSubs.indexOf(subject) < 0 && toSubs.indexOf(subject) >= 0) {
+          toSubject = subject; subject = fromSubs[0];
+        } else if (toSubs.length && toSubs.indexOf(subject) < 0) {
+          toSubject = toSubs[0];
+        } else toSubject = subject;
+      }
+      var moved = r.cellMovedCount != null
+        ? Math.max(0, Math.min(n, Math.floor(num(r.cellMovedCount)))) : n;
+      var a = String(r.fromTeacherId), b = String(r.toTeacherId);
+      var lo = a < b ? a : b, hi = a < b ? b : a;
+      var sign = a === lo ? 1 : -1;
+      var nSubject = sign > 0 ? subject : toSubject;
+      var nToSubject = sign > 0 ? toSubject : subject;
+      var k = [lo, hi, String(r.classId || ''), nSubject, nToSubject].join('|');
+      if (!net[k]) {
+        net[k] = { lo: lo, hi: hi, classId: String(r.classId || ''),
+          subject: nSubject, toSubject: nToSubject, signed: 0, signedMoved: 0 };
+        order.push(k);
+      }
+      net[k].signed += sign * n;
+      net[k].signedMoved += sign * moved;
+    });
+    var out = [];
+    order.forEach(function (k) {
+      var m = net[k];
+      if (!m.signed) return;
+      var flip = m.signed < 0;
+      var count = Math.abs(m.signed);
+      out.push({
+        fromTeacherId: flip ? m.hi : m.lo,
+        toTeacherId: flip ? m.lo : m.hi,
+        classId: m.classId,
+        subject: flip ? m.toSubject : m.subject,
+        toSubject: flip ? m.subject : m.toSubject,
+        count: count,
+        cellMovedCount: Math.max(0, Math.min(count, flip ? -m.signedMoved : m.signedMoved))
+      });
+    });
+    return out;
+  }
+  // Plan overlay from vacancy cover: {classId:{subject:delta}}. The stored
+  // official plan is never rewritten; this layer sits on top of it, so
+  // returning a lesson restores the original cell exactly.
+  function vacancyPlanAdjustments(state) {
+    var out = {};
+    netRedistributedMoves(state).forEach(function (m) {
+      if (!m.classId || m.subject === m.toSubject) return;
+      if (!out[m.classId]) out[m.classId] = {};
+      out[m.classId][m.subject] = (out[m.classId][m.subject] || 0) - m.count;
+      out[m.classId][m.toSubject] = (out[m.classId][m.toSubject] || 0) + m.count;
+    });
+    Object.keys(out).forEach(function (c) {
+      Object.keys(out[c]).forEach(function (x) { if (!out[c][x]) delete out[c][x]; });
+      if (!Object.keys(out[c]).length) delete out[c];
+    });
+    return out;
+  }
+  function vacancyPlanNotes(state) {
+    var adj = vacancyPlanAdjustments(state);
+    var clean = clone(state || {});
+    clean.redistributedLessons = [];
+    var notes = [];
+    Object.keys(adj).sort().forEach(function (classId) {
+      var original = planForClass(clean, classId);
+      Object.keys(adj[classId]).sort().forEach(function (subject) {
+        var delta = adj[classId][subject];
+        notes.push({ classId: classId, subject: subject, delta: delta,
+          original: Math.max(0, num(original[subject])),
+          effective: Math.max(0, num(original[subject]) + delta) });
+      });
+    });
+    return notes;
+  }
+  // Chips a teacher took as vacancy cover, expanded one per lesson, so the
+  // redistribution dialog can show them at the taker (and drag them back).
+  function redistributedChipsForTeacher(state, teacherId) {
+    var chips = [];
+    netRedistributedMoves(state).forEach(function (m) {
+      if (String(m.toTeacherId) !== String(teacherId)) return;
+      for (var i = 0; i < m.count; i++)
+        chips.push({ classId: m.classId, subject: m.toSubject,
+          fromSubject: m.subject, fromTeacherId: m.fromTeacherId,
+          vacancyCover: true });
+    });
+    return chips;
+  }
   function planForClass(state, classId) {
     var grade = gradeOfClass(classId);
     var plan = grade != null ? planForGrade(state, grade) : clone(configOf(state).plan);
-    // Activity subjects taught only to chosen sections: excluded sections
-    // get 0 for that subject and English absorbs the periods (total stays).
-    // Third language per section: chosen sections / per-section counts
-    // differ from the grade row; English absorbs the difference.
     var third = thirdLanguageOf(state);
     if (third.enabled) {
       var desired = thirdPeriodsForClass(third, classId);
@@ -1649,16 +1755,11 @@
       var desired = (!act.enabled || act.subjects.indexOf(x) < 0 || excluded) ? 0
         : (perSection[String(classId)] != null ? perSection[String(classId)]
           : Math.max(0, Math.floor(num(act.periods[x]))));
-      // Only overlay when the subject is managed by activity settings or
-      // an exception exists; a plain grade-plan value stays authoritative
-      // for subjects not chosen as activity subjects.
       if ((excluded || perSection[String(classId)] != null) && desired !== num(plan[x])) {
         plan['اللغة الانجليزية'] = Math.max(0, num(plan['اللغة الانجليزية']) + num(plan[x]) - desired);
         plan[x] = desired;
       }
     });
-    // Per-section plan details (advanced «تفاصيل الشعب»): absolute counts
-    // for this section only, on top of the grade plan.
     var bySection = state && state.config ? state.config.planBySection : null;
     if (bySection && bySection[classId] && typeof bySection[classId] === 'object')
       Object.keys(bySection[classId]).forEach(function (name) {
@@ -1671,10 +1772,17 @@
       if (typeof rp[classId] === 'object') {
         Object.keys(rp[classId]).forEach(function (s) { plan[resolveSubject(s, thirdLanguageOf(state))] = Math.max(0, num(rp[classId][s])); });
       } else if (v.subject) {
-        // reducedPlan {classId: count} = reduced count of the vacancy subject
         plan[resolveSubject(v.subject, thirdLanguageOf(state))] = Math.max(0, num(rp[classId]));
       }
     }
+    // Vacancy-cover overlay (سد الشواغر): a lesson moved from اجتماعيات to
+    // a دراما teacher makes this section's effective plan دراما +1 /
+    // اجتماعيات -1 (total stays 36). The stored official plan underneath
+    // is untouched; returning the lesson removes the delta exactly.
+    var adj = vacancyPlanAdjustments(state)[String(classId)];
+    if (adj) Object.keys(adj).forEach(function (subject) {
+      plan[subject] = Math.max(0, num(plan[subject]) + adj[subject]);
+    });
     return plan;
   }
 
@@ -1926,7 +2034,11 @@
       // are honoured first, exactly as pinned, even above a cap that was
       // lowered later — the overload must stay visible, not silently move.
       var pinned = explicit[lessonAssignmentKey(combo.classId, combo.subject)];
+      var pinnedZero = {};
       if (pinned && typeof pinned === 'object') {
+        Object.keys(pinned).forEach(function (tid) {
+          if (Math.floor(num(pinned[tid])) <= 0) pinnedZero[String(tid)] = 1;
+        });
         Object.keys(pinned).sort().forEach(function (tid) {
           var m = metaById[String(tid)];
           var want = Math.max(0, Math.floor(num(pinned[tid])));
@@ -1944,6 +2056,7 @@
       while (left > 0) {
         var best = null;
         combo.matching.forEach(function (t) {
+          if (pinnedZero[String(t.id)]) return; // explicitly moved away: never refill
           if (load[t.id] >= (metaById[String(t.id)] || {}).max) return;
           if (!best || load[t.id] < load[best.id] ||
               (load[t.id] === load[best.id] && String(t.id) < String(best.id))) best = t;
@@ -2036,11 +2149,10 @@
         total: 0, max: effectiveMax(state, t), _vacCells: 0,
         deficit: 0, redistributedIn: 0, redistributedOut: 0 };
     });
-    arr(state && state.redistributedLessons).forEach(function (r) {
-      var n = Math.max(0, Math.floor(num(r && r.count)));
-      if (!n) return;
-      if (out[r.toTeacherId]) out[r.toTeacherId].redistributedIn += n;
-      if (out[r.fromTeacherId]) out[r.fromTeacherId].redistributedOut += n;
+    var netMoves = netRedistributedMoves(state);
+    netMoves.forEach(function (r) {
+      if (out[r.toTeacherId]) out[r.toTeacherId].redistributedIn += r.count;
+      if (out[r.fromTeacherId]) out[r.fromTeacherId].redistributedOut += r.count;
     });
     if (cells.length) {
       // A generated timetable exists: loads come from its cells in one
@@ -2053,6 +2165,15 @@
       Object.keys(out).forEach(function (id) {
         out[id].vacancy = out[id]._vacCells > 0
           ? out[id]._vacCells : Math.floor(num(alloc[id]));
+      });
+      // Accepted vacancy moves whose generated cell could not move yet
+      // (no free slot for the taker) still count in loads immediately:
+      // the distribution is pinned and regeneration will place them.
+      netMoves.forEach(function (r) {
+        var unreflected = r.count - r.cellMovedCount;
+        if (unreflected <= 0) return;
+        if (out[r.fromTeacherId]) out[r.fromTeacherId].base -= unreflected;
+        if (out[r.toTeacherId]) out[r.toTeacherId].base += unreflected;
       });
     } else {
       var req = requiredLessons(state);
@@ -2122,6 +2243,34 @@
           chips.push({ classId: String(e.classId), subject: e.subject });
       });
     }
+    if (cells.length) {
+      // Moves accepted without a movable generated cell: the chip leaves
+      // the source teacher here even though the old cell still shows him
+      // until regeneration.
+      netRedistributedMoves(state).forEach(function (m) {
+        if (String(m.fromTeacherId) !== String(teacherId)) return;
+        var remove = m.count - m.cellMovedCount;
+        for (var i = chips.length - 1; i >= 0 && remove > 0; i--) {
+          if (chips[i].classId === m.classId && chips[i].subject === m.subject) {
+            chips.splice(i, 1); remove--;
+          }
+        }
+      });
+    }
+    // Mark (or add) the lessons this teacher took as vacancy cover, so
+    // the dialog shows how many he took and which of them are سد شاغر.
+    redistributedChipsForTeacher(state, teacherId).forEach(function (cover) {
+      var found = null;
+      chips.forEach(function (chip) {
+        if (!found && !chip.vacancyCover && chip.classId === cover.classId &&
+            chip.subject === cover.subject) found = chip;
+      });
+      if (found) {
+        found.vacancyCover = true;
+        found.fromSubject = cover.fromSubject;
+        found.fromTeacherId = cover.fromTeacherId;
+      } else chips.push(cover);
+    });
     chips.sort(function (a, b) {
       return String(a.classId).localeCompare(String(b.classId), undefined, { numeric: true }) ||
         String(a.subject).localeCompare(String(b.subject));
@@ -2166,7 +2315,22 @@
     if (!from) return fail('المعلم المصدر غير معروف.');
     if (!to) return fail('المعلم الهدف غير معروف.');
     if (String(from.id) === String(to.id)) return fail('لا يمكن نقل الحصة إلى المعلم نفسه.');
-    if (to.vacancyEligible !== true)
+    // The lesson becomes the taker's subject (اجتماعيات taken by a دراما
+    // teacher is a دراما lesson for that section), unless he teaches the
+    // lesson's own subject, in which case it stays that subject.
+    var third = thirdLanguageOf(state);
+    var toSubs = arr(to.subjects).map(function (x) { return resolveSubject(x, third); });
+    var toSubject = move.toSubject ? resolveSubject(move.toSubject, third)
+      : (toSubs.indexOf(subject) >= 0 || !toSubs.length ? subject : toSubs[0]);
+    // Dragging a cover lesson back to its original teacher is an undo,
+    // not a new vacancy assignment: eligibility/max guards do not apply.
+    var isReturn = netRedistributedMoves(state).some(function (m) {
+      return String(m.fromTeacherId) === String(to.id) &&
+        String(m.toTeacherId) === String(from.id) &&
+        m.classId === classId && m.subject === toSubject &&
+        m.toSubject === subject && m.count > 0;
+    });
+    if (!isReturn && to.vacancyEligible !== true)
       return fail(to.name + ' غير مؤهل لسد الشاغر؛ فعّل «مؤهل لسد الشاغر» له أولاً.');
     if (isGroupTeacher(to))
       return fail(to.name + ' معلم مجموعة وحصصه يدوية مستقلة، لا تُسند إليه حصص صف.');
@@ -2174,20 +2338,28 @@
     // subjects (e.g. a اجتماعيات lesson taken by a دراما teacher).
     var loads = teacherLoads(state);
     var toLoad = loads[to.id] || { total: 0, max: effectiveMax(state, to) };
-    if (toLoad.total + 1 > toLoad.max)
+    if (!isReturn && toLoad.total + 1 > toLoad.max)
       return fail('النقل سيجعل نصاب ' + to.name + ' ' + (toLoad.total + 1) +
         ' متجاوزاً أعلى نصابه ' + toLoad.max + '.');
-    // Current distribution of this class+subject, to pin it whole.
-    var dist = {}, fromCount = 0;
+    // Current distributions of this class+subject (and of the taker's
+    // subject when it differs), to pin them whole for regeneration.
+    var dist = {}, targetDist = {}, fromCount = 0;
     requiredLessons(state).forEach(function (e) {
-      if (e.vacancy || String(e.classId) !== classId || e.subject !== subject || !e.teacherId) return;
-      dist[e.teacherId] = (dist[e.teacherId] || 0) + e.count;
-      if (String(e.teacherId) === String(from.id)) fromCount += e.count;
+      if (e.vacancy || String(e.classId) !== classId || !e.teacherId) return;
+      if (e.subject === subject) {
+        dist[e.teacherId] = (dist[e.teacherId] || 0) + e.count;
+        if (String(e.teacherId) === String(from.id)) fromCount += e.count;
+      }
+      if (toSubject !== subject && e.subject === toSubject)
+        targetDist[e.teacherId] = (targetDist[e.teacherId] || 0) + e.count;
     });
     if (!fromCount)
       return fail(from.name + ' لا يدرّس ' + subject + ' لشعبة ' + classLabel(classId) + '.');
-    // If a timetable is generated, one real cell must move too, into a
-    // slot where the target is free and not release-blocked.
+    // Setup phase: generation is the last step, so a move is accepted
+    // whenever the taker is eligible and within his max — never refused
+    // for lack of a free slot in the current generated timetable. If a
+    // generated cell can move into a free slot it does; otherwise the
+    // pinned distribution carries the move and regeneration places it.
     var cells = cellsOf(state), cellToMove = null;
     if (cells.length) {
       var busy = {};
@@ -2198,21 +2370,24 @@
       for (var i = 0; i < cells.length; i++) {
         var c = cells[i];
         if (String(c.teacherId) !== String(from.id) || c.formal || c.vacancy) continue;
-        if (String(c.classId) !== classId || resolveSubject(c.subject, thirdLanguageOf(state)) !== subject) continue;
+        if (String(c.classId) !== classId || resolveSubject(c.subject, third) !== subject) continue;
         if (busy[c.day + ':' + c.period]) continue;
-        if (isFreeBlocked(state, to, subject, c.day, c.period)) continue;
+        if (isFreeBlocked(state, to, toSubject, c.day, c.period)) continue;
         cellToMove = c; break;
       }
-      if (!cellToMove)
-        return fail('لا توجد حصة مولّدة من ' + subject + ' لشعبة ' + classLabel(classId) +
-          ' في توقيت يكون فيه ' + to.name + ' متفرغاً؛ جرّب شعبة أخرى أو أعد التوليد بعد النقل.');
     }
     dist[from.id] -= 1;
-    if (dist[from.id] <= 0) delete dist[from.id];
-    dist[to.id] = (dist[to.id] || 0) + 1;
+    if (dist[from.id] < 0) dist[from.id] = 0; // explicit zero: never refill
     state.lessonAssignments = lessonAssignmentsOf(state);
-    state.lessonAssignments[lessonAssignmentKey(classId, subject)] = dist;
-    if (cellToMove) cellToMove.teacherId = to.id;
+    if (toSubject === subject) {
+      dist[to.id] = (dist[to.id] || 0) + 1;
+      state.lessonAssignments[lessonAssignmentKey(classId, subject)] = dist;
+    } else {
+      state.lessonAssignments[lessonAssignmentKey(classId, subject)] = dist;
+      targetDist[to.id] = (targetDist[to.id] || 0) + 1;
+      state.lessonAssignments[lessonAssignmentKey(classId, toSubject)] = targetDist;
+    }
+    if (cellToMove) { cellToMove.teacherId = to.id; cellToMove.subject = toSubject; }
     // Track who took vacancy lessons from whom, so the teachers table can
     // show «(N سد شاغر)» for the taker consistently after every move.
     state.redistributedLessons = arr(state.redistributedLessons);
@@ -2220,13 +2395,22 @@
     state.redistributedLessons.forEach(function (r) {
       if (String(r.fromTeacherId) === String(from.id) &&
           String(r.toTeacherId) === String(to.id) &&
-          String(r.classId) === classId && r.subject === subject) rec = r;
+          String(r.classId) === classId && r.subject === subject &&
+          resolveSubject(r.toSubject || subject, third) === toSubject) rec = r;
     });
-    if (rec) rec.count = Math.max(0, Math.floor(num(rec.count))) + 1;
-    else state.redistributedLessons.push({ fromTeacherId: from.id,
-      toTeacherId: to.id, classId: classId, subject: subject, count: 1 });
+    if (rec) {
+      rec.toSubject = toSubject;
+      if (rec.cellMovedCount == null)
+        rec.cellMovedCount = Math.max(0, Math.floor(num(rec.count)));
+      rec.count = Math.max(0, Math.floor(num(rec.count))) + 1;
+      rec.cellMovedCount += cellToMove ? 1 : 0;
+    } else state.redistributedLessons.push({ fromTeacherId: from.id,
+      toTeacherId: to.id, classId: classId, subject: subject,
+      toSubject: toSubject, count: 1, cellMovedCount: cellToMove ? 1 : 0 });
     return { ok: true, errors: [], classId: classId, subject: subject,
-      fromTeacherId: from.id, toTeacherId: to.id, movedCell: !!cellToMove };
+      toSubject: toSubject, fromTeacherId: from.id, toTeacherId: to.id,
+      movedCell: !!cellToMove,
+      needsRegeneration: cells.length > 0 && !cellToMove };
   }
 
   /*
@@ -2243,33 +2427,12 @@
   function vacancySummary(state) {
     var loads = teacherLoads(state);
     var third = thirdLanguageOf(state);
-    var net = {}, order = [];
-    arr(state && state.redistributedLessons).forEach(function (r) {
-      var n = Math.max(0, Math.floor(num(r && r.count)));
-      if (!n || !r.fromTeacherId || !r.toTeacherId) return;
-      if (String(r.fromTeacherId) === String(r.toTeacherId)) return;
-      var a = String(r.fromTeacherId), b = String(r.toTeacherId);
-      var lo = a < b ? a : b, hi = a < b ? b : a;
-      var subject = resolveSubject(r.subject || '', third);
-      var k = [lo, hi, String(r.classId || ''), subject].join('|');
-      if (!net[k]) {
-        net[k] = { lo: lo, hi: hi, classId: String(r.classId || ''),
-          subject: subject, signed: 0 };
-        order.push(k);
-      }
-      net[k].signed += (a === lo ? n : -n);
-    });
-    var moves = [];
-    order.forEach(function (k) {
-      var m = net[k];
-      if (!m.signed) return; // opposite moves cancel out completely
-      var fromId = m.signed > 0 ? m.lo : m.hi;
-      var toId = m.signed > 0 ? m.hi : m.lo;
-      moves.push({ fromTeacherId: fromId,
-        fromName: teacherName(state, fromId),
-        toTeacherId: toId, toName: teacherName(state, toId),
-        classId: m.classId, subject: m.subject,
-        count: Math.abs(m.signed), legacy: false });
+    var moves = netRedistributedMoves(state).map(function (m) {
+      return { fromTeacherId: m.fromTeacherId,
+        fromName: teacherName(state, m.fromTeacherId),
+        toTeacherId: m.toTeacherId, toName: teacherName(state, m.toTeacherId),
+        classId: m.classId, subject: m.subject, toSubject: m.toSubject,
+        count: m.count, legacy: false };
     });
     var v = (state && state.vacancy) || {};
     var vSubject = v.subject ? resolveSubject(v.subject, third) : '';
@@ -2293,8 +2456,30 @@
     }).sort(function (a, b) {
       return b.deficit - a.deficit || String(a.name).localeCompare(String(b.name));
     });
+    // One line per teacher pair, all sections moved between them grouped
+    // (Mahmoud: no repeating «من محمود إلى بشير» once per section).
+    var groupedMoves = [], groupIndex = {};
+    moves.forEach(function (m) {
+      var key = String(m.fromTeacherId) + '|' + String(m.toTeacherId) + '|' + (m.legacy ? 'L' : '');
+      if (!groupIndex[key]) {
+        groupIndex[key] = { fromTeacherId: m.fromTeacherId, fromName: m.fromName,
+          toTeacherId: m.toTeacherId, toName: m.toName, legacy: !!m.legacy,
+          items: [], totalCount: 0 };
+        groupedMoves.push(groupIndex[key]);
+      }
+      groupIndex[key].items.push({ classId: m.classId, subject: m.subject,
+        toSubject: m.toSubject || m.subject, count: m.count });
+      groupIndex[key].totalCount += m.count;
+    });
+    groupedMoves.forEach(function (g) {
+      g.items.sort(function (a, b) {
+        return String(a.classId).localeCompare(String(b.classId), undefined, { numeric: true }) ||
+          String(a.subject).localeCompare(String(b.subject));
+      });
+    });
     return {
       moves: moves,
+      groupedMoves: groupedMoves,
       movedTotal: moves.reduce(function (a, m) { return a + m.count; }, 0),
       uncoveredTeachers: uncoveredTeachers,
       uncoveredTotal: uncoveredTeachers.reduce(function (a, t) { return a + t.deficit; }, 0),
@@ -4233,8 +4418,10 @@
    * effective max load. Required = ceil(demand / load). Surplus/deficit
    * is measured against the fair/target load (default 20, editable and
    * persisted in config.targetLoad); the max-load requirement is shown
-   * alongside. Zero-demand subjects (support/role subjects) are reported
-   * separately and never counted as a deficit or a usable surplus.
+   * alongside. Summary only: subjects not in the plan at all (e.g.
+   * Japanese/Spanish unless added) are hidden; support/group subjects
+   * (special education, learning resources, jiu-jitsu) appear only when
+   * their teachers actually have schedules (formal/group lessons).
    */
   function staffingNeeds(state, targetLoad) {
     var cfg = configOf(state);
@@ -4295,6 +4482,11 @@
         return subs.indexOf(subject) >= 0;
       });
       var current = matched.length;
+      var scheduledLessons = matched.reduce(function (a, t) {
+        return a + arr(t.formalLessons).length;
+      }, 0) + arr(state && state.timetable && state.timetable.cells).filter(function (c) {
+        return canonicalSubject(c.subject) === subject;
+      }).length;
       var capacity = matched.reduce(function (a, t) { return a + Math.max(0, effectiveMax(state, t)); }, 0);
       var requiredAtTarget = demand > 0 ? Math.ceil(demand / target) : 0;
       var requiredAtMax = demand > 0 ? Math.ceil(demand / maxLoad) : 0;
@@ -4302,32 +4494,20 @@
       var uncovered = Math.max(0, demand - capacity);
       var status, recommendation;
       if (demand === 0) {
-        status = 'لا طلب في الخطة';
-        if (isThirdLanguageSubject(subject, third) && !third.enabled) {
-          recommendation = 'خيار اللغة الثالثة غير مفعّل، فلا حصص لها في الخطة. فعّله من بطاقة «اللغة الثالثة» في الإعدادات إن كانت المدرسة تدرّسها.';
-        } else if (isThirdLanguageSubject(subject, third) && third.enabled && subject !== third.language) {
-          recommendation = 'اللغة الثالثة المختارة هي ' + third.language + '؛ هذه اللغة غير مستخدمة في الخطة الحالية.';
-        } else {
-          recommendation = current > 0
-            ? 'لا حصص لهذه المادة في الخطة الحالية؛ المعلمون الحاليون (' + current + ') قد يخدمون الدعم أو أدواراً خاصة، ولا يُحتسبون فائضاً قابلاً للنقل تلقائياً.'
-            : 'لا حصص لهذه المادة في الخطة الحالية ولا معلمون لها؛ لا احتياج حالياً.';
-        }
+        status = 'جدول مجموعة';
+        recommendation = 'جدول مجموعة يدوي خارج الـ36.';
       } else if (uncovered > 0) {
         status = 'ينقص ' + Math.max(gap, requiredAtMax - current, 1);
-        recommendation = 'عاجل: الطلب ' + demand + ' حصة وطاقة المعلمين الحاليين بالحد الأقصى ' + capacity +
-          ' فقط، فيبقى ' + uncovered + ' حصة بلا تغطية. يلزم تعيين أو إسناد إضافي قبل توليد جدول مكتمل.';
+        recommendation = 'يلزم إسناد إضافي: ' + uncovered + ' حصة بلا تغطية.';
       } else if (gap > 0) {
         status = 'ينقص ' + gap;
-        recommendation = 'ينقص ' + gap + ' معلم للوصول إلى النصاب المستهدف (' + target + ' حصة)؛ العدد الحالي يغطي الطلب فقط برفع الأنصبة حتى ' +
-          round1(demand / Math.max(current, 1)) + ' حصة للمعلم في المتوسط (الحد الأقصى ' + maxLoad + ').';
+        recommendation = 'ينقص ' + gap + ' معلم.';
       } else if (gap < 0) {
         status = 'فائض ' + (-gap);
-        recommendation = 'العدد الحالي أعلى من الاحتياج عند النصاب المستهدف بمقدار ' + (-gap) +
-          '؛ يمكن تخفيف الأنصبة أو توظيف الفائض في الاحتياط والدعم وسد الشواغر.';
+        recommendation = 'فائض ' + (-gap) + ' عن الحاجة.';
       } else {
         status = 'كافٍ';
-        recommendation = 'العدد الحالي مطابق للاحتياج عند النصاب المستهدف (' + target + ' حصة)؛ متوسط النصاب ' +
-          round1(demand / Math.max(current, 1)) + ' حصة للمعلم.';
+        recommendation = 'كافٍ؛ لا احتياج.';
       }
       return {
         subject: subject, abbreviation: subjectAbbreviation(subject),
@@ -4339,22 +4519,27 @@
         gapAtTarget: demand > 0 ? gap : 0,
         deficit: demand > 0 ? Math.max(0, gap) : 0,
         surplus: demand > 0 ? Math.max(0, -gap) : 0,
-        uncoveredPeriods: uncovered,
+        uncoveredPeriods: uncovered, scheduledLessons: scheduledLessons,
         status: status, recommendation: recommendation
       };
     });
+    var allRows = rows;
+    rows = rows.filter(function (r) {
+      return r.demand > 0 ||
+        (SUPPORT_SUBJECTS.indexOf(r.subject) >= 0 && r.scheduledLessons > 0);
+    });
     var totals = {
       classCount: classCount,
-      demand: rows.reduce(function (a, r) { return a + r.demand; }, 0),
+      demand: allRows.reduce(function (a, r) { return a + r.demand; }, 0),
       currentTeachers: teachers.length,
-      currentMatchedTeachers: rows.reduce(function (a, r) { return a + r.currentTeachers; }, 0),
-      capacityAtMax: rows.reduce(function (a, r) { return a + r.capacityAtMax; }, 0),
-      requiredAtMax: rows.reduce(function (a, r) { return a + r.requiredAtMax; }, 0),
-      requiredAtTarget: rows.reduce(function (a, r) { return a + r.requiredAtTarget; }, 0),
-      deficitTeachers: rows.reduce(function (a, r) { return a + r.deficit; }, 0),
-      surplusTeachers: rows.reduce(function (a, r) { return a + r.surplus; }, 0),
-      uncoveredPeriods: rows.reduce(function (a, r) { return a + r.uncoveredPeriods; }, 0),
-      zeroDemandTeachers: rows.reduce(function (a, r) { return a + (r.demand === 0 ? r.currentTeachers : 0); }, 0)
+      currentMatchedTeachers: allRows.reduce(function (a, r) { return a + r.currentTeachers; }, 0),
+      capacityAtMax: allRows.reduce(function (a, r) { return a + r.capacityAtMax; }, 0),
+      requiredAtMax: allRows.reduce(function (a, r) { return a + r.requiredAtMax; }, 0),
+      requiredAtTarget: allRows.reduce(function (a, r) { return a + r.requiredAtTarget; }, 0),
+      deficitTeachers: allRows.reduce(function (a, r) { return a + r.deficit; }, 0),
+      surplusTeachers: allRows.reduce(function (a, r) { return a + r.surplus; }, 0),
+      uncoveredPeriods: allRows.reduce(function (a, r) { return a + r.uncoveredPeriods; }, 0),
+      zeroDemandTeachers: allRows.reduce(function (a, r) { return a + (r.demand === 0 ? r.currentTeachers : 0); }, 0)
     };
     return {
       targetLoad: target, maxLoad: maxLoad, classCount: classCount,
@@ -4379,7 +4564,7 @@
     sheet.push(['الإجمالي', '', '', t.classCount, t.demand, t.currentTeachers, t.capacityAtMax, '',
       t.requiredAtMax, t.requiredAtTarget,
       'عجز ' + t.deficitTeachers + ' / فائض ' + t.surplusTeachers, t.uncoveredPeriods, '',
-      'المعلمون الحاليون إجمالي فريد؛ العجز والفائض لا يلغي أحدهما الآخر لأنهما في مواد مختلفة. معلمو المواد بلا طلب في الخطة: ' + t.zeroDemandTeachers + '.']);
+      'العجز والفائض في مواد مختلفة.']);
     return sheet;
   }
 
@@ -4835,6 +5020,10 @@
     overloadedTeacherLessons: overloadedTeacherLessons,
     vacancyRedistributionTargets: vacancyRedistributionTargets,
     redistributeLesson: redistributeLesson,
+    netRedistributedMoves: netRedistributedMoves,
+    vacancyPlanAdjustments: vacancyPlanAdjustments,
+    vacancyPlanNotes: vacancyPlanNotes,
+    redistributedChipsForTeacher: redistributedChipsForTeacher,
     vacancySummary: vacancySummary,
     effectiveMax: effectiveMax,
     isFreeBlocked: isFreeBlocked,

@@ -136,7 +136,8 @@
   var PURE_STATE_CALLS = {
     teacherLoads: 1, requiredLessons: 1, timetableQuality: 1,
     staffingNeeds: 1, teacherRowsView: 1, planMatrix: 1,
-    overloadedTeacherLessons: 1, vacancyRedistributionTargets: 1
+    overloadedTeacherLessons: 1, vacancyRedistributionTargets: 1,
+    vacancyPlanAdjustments: 1, vacancyPlanNotes: 1, redistributedChipsForTeacher: 1
   };
   function coreCall(name, args) {
     var TT = core();
@@ -2078,7 +2079,8 @@
     if (!r.missing && !r.error && r.value && Array.isArray(r.value.rows)) return r.value;
     return null;
   }
-  function staffingNeedsHTML() {
+  function staffingNeedsHTML(opts) {
+    opts = opts || {};
     var need = staffingNeedsData();
     if (!need) return '<div class="empty">تعذّر حساب احتياج المعلمين؛ وحدة الجدول الأساسية غير محمّلة.</div>';
     var t = need.totals;
@@ -2086,44 +2088,49 @@
       '<div class="kpi"><span class="num">' + t.demand + '</span><span class="lbl">حصة طلب أسبوعي</span></div>' +
       '<div class="kpi"><span class="num">' + t.currentTeachers + '</span><span class="lbl">معلم حالي</span></div>' +
       '<div class="kpi"><span class="num">' + t.requiredAtTarget + '</span><span class="lbl">مطلوب بالنصاب المستهدف (' + need.targetLoad + ')</span></div>' +
-      '<div class="kpi"><span class="num">' + t.requiredAtMax + '</span><span class="lbl">مطلوب بالحد الأقصى (' + need.maxLoad + ')</span></div>' +
       '<div class="kpi"><span class="num">' + t.deficitTeachers + '</span><span class="lbl">عجز في مواد محددة</span></div>' +
+      '<div class="kpi"><span class="num">' + t.surplusTeachers + '</span><span class="lbl">فائض في مواد محددة</span></div>' +
       '<div class="kpi"><span class="num">' + t.uncoveredPeriods + '</span><span class="lbl">حصة بلا تغطية</span></div>' +
       '</div>';
-    var thirdNote = need.thirdLanguage
-      ? (need.thirdLanguage.enabled
-          ? '<div class="alert info">اللغة الثالثة مفعّلة: <b>' + esc(need.thirdLanguage.language) + '</b> لصفوف ' +
-            esc(need.thirdLanguage.grades.join('، ')) + '. يُحسب طلب كل مادة من خطة كل شعبة على حدة، ' +
-            'وتدخل اللغة الثالثة في سد الشواغر والاحتياط كمادة عادية.</div>'
-          : '<div class="alert info">اللغة الثالثة غير مفعّلة، فلا طلب لها هنا. تفعيلها من بطاقة «اللغة الثالثة» في الإعدادات.</div>')
+    var thirdNote = (need.thirdLanguage && need.thirdLanguage.enabled)
+      ? '<div class="alert info">اللغة الثالثة: <b>' + esc(need.thirdLanguage.language) +
+        '</b> لصفوف ' + esc(need.thirdLanguage.grades.join('، ')) + '.</div>'
       : '';
-    var head = '<tr><th class="start">المادة</th><th>حصص/شعبة حسب الصف</th><th>الشعب المعنية</th><th>الطلب الأسبوعي</th>' +
-      '<th>الحاليون</th><th>الطاقة بالحد الأقصى</th><th>متوسط النصاب الحالي</th>' +
-      '<th>المطلوب بالحد الأقصى</th><th>المطلوب بالمستهدف</th><th>العجز/الفائض</th>' +
-      '<th>بلا تغطية</th><th>الحالة</th><th class="start">التوصية</th></tr>';
-    var body = need.rows.map(function (r) {
+    // Summarized decision table only: subject, weekly demand, current,
+    // required, deficit/surplus, status, recommendation. Calculation
+    // details (capacity at max, average load, required at both caps)
+    // were removed at Mahmoud's request; recommendation gets the width.
+    var rows = need.rows.filter(function (r) {
+      return !opts.shortagesOnly || r.deficit > 0 || r.uncoveredPeriods > 0;
+    });
+    var head = '<tr><th class="start">المادة</th><th>الطلب الأسبوعي</th>' +
+      '<th>الحاليون</th><th>المطلوب</th><th>العجز/الفائض</th>' +
+      '<th>الحالة</th><th class="start">التوصية</th></tr>';
+    var body = rows.map(function (r) {
       var cls = r.uncoveredPeriods > 0 ? 'needs-decision' : r.deficit > 0 ? 'exceptional' : r.demand === 0 ? 'staffing-zero' : '';
       var gap = r.demand === 0 ? '—' : r.gapAtTarget > 0 ? 'ينقص ' + r.gapAtTarget
         : r.gapAtTarget < 0 ? 'فائض ' + (-r.gapAtTarget) : 'كافٍ';
       var badge = r.uncoveredPeriods > 0 ? 'err' : r.deficit > 0 ? 'warn' : r.demand === 0 ? 'info' : 'ok';
       return '<tr' + (cls ? ' class="' + cls + '"' : '') + '>' +
         '<td class="start" title="' + esc(r.subject) + '"><b>' + esc(r.abbreviation) + '</b></td>' +
-        '<td>' + esc(r.periodsLabel != null ? r.periodsLabel : r.periodsPerClass) + '</td><td>' + r.classCount + '</td><td><b>' + r.demand + '</b></td>' +
-        '<td>' + r.currentTeachers + '</td><td>' + r.capacityAtMax + '</td>' +
-        '<td>' + (r.averageLoad == null ? '—' : r.averageLoad) + '</td>' +
-        '<td>' + r.requiredAtMax + '</td><td><b>' + r.requiredAtTarget + '</b></td>' +
-        '<td>' + esc(gap) + '</td><td>' + r.uncoveredPeriods + '</td>' +
+        '<td><b>' + r.demand + '</b></td><td>' + r.currentTeachers + '</td>' +
+        '<td><b>' + r.requiredAtTarget + '</b></td>' +
+        '<td>' + esc(gap) + '</td>' +
         '<td><span class="badge ' + badge + '">' + esc(r.status) + '</span></td>' +
         '<td class="start staffing-rec">' + esc(r.recommendation) + '</td></tr>';
     }).join('');
-    var total = '<tr class="total-row"><td class="start">الإجمالي</td><td>—</td><td>' + t.classCount + '</td>' +
-      '<td>' + t.demand + '</td><td>' + t.currentTeachers + '</td><td>' + t.capacityAtMax + '</td><td>—</td>' +
-      '<td>' + t.requiredAtMax + '</td><td>' + t.requiredAtTarget + '</td>' +
-      '<td>عجز ' + t.deficitTeachers + ' / فائض ' + t.surplusTeachers + '</td>' +
-      '<td>' + t.uncoveredPeriods + '</td><td></td>' +
-      '<td class="start staffing-rec">العجز والفائض في مواد مختلفة فلا يلغي أحدهما الآخر. ' +
-      'معلمو مواد بلا طلب في الخطة (دعم/أدوار): ' + t.zeroDemandTeachers + '.</td></tr>';
-    return thirdNote + kpis + '<div class="table-wrap staffing-wrap"><table class="staffing-table"><thead>' + head +
+    if (!rows.length)
+      body = '<tr><td colspan="7">✅ لا نواقص: كل المواد كافية عند النصاب المستهدف.</td></tr>';
+    var total = '<tr class="total-row"><td class="start">الإجمالي</td>' +
+      '<td>' + t.demand + '</td><td>' + t.currentTeachers + '</td>' +
+      '<td>' + t.requiredAtTarget + '</td>' +
+      '<td>عجز ' + t.deficitTeachers + ' / فائض ' + t.surplusTeachers + '</td><td></td>' +
+      '<td class="start staffing-rec">العجز والفائض في مواد مختلفة.</td></tr>';
+    return thirdNote + kpis +
+      '<div class="table-wrap staffing-wrap"><table class="staffing-table">' +
+      '<colgroup><col style="width:13%"><col style="width:11%"><col style="width:9%">' +
+      '<col style="width:9%"><col style="width:13%"><col style="width:11%">' +
+      '<col style="width:34%"></colgroup><thead>' + head +
       '</thead><tbody>' + body + total + '</tbody></table></div>';
   }
 
@@ -2295,6 +2302,14 @@
   App.linkJsonFile = linkJsonFile; App.loadFromJsonFile = loadFromJsonFile;
   App.teacherRowsData = teacherRowsData; App.teacherRowsHTML = teacherRowsHTML;
   App.staffingNeedsData = staffingNeedsData; App.staffingNeedsHTML = staffingNeedsHTML;
+  App.vacancyPlanAdjustments = function (state) {
+    var r = coreCall('vacancyPlanAdjustments', [state]);
+    return (!r.missing && !r.error && isObj(r.value)) ? r.value : {};
+  };
+  App.vacancyPlanNotes = function (state) {
+    var r = coreCall('vacancyPlanNotes', [state]);
+    return (!r.missing && !r.error && Array.isArray(r.value)) ? r.value : [];
+  };
   App.canonicalSubject = canonicalSubject; App.canonicalSubjects = canonicalSubjects;
   App.subjectAbbreviation = subjectAbbreviation; App.subjectAbbreviations = subjectAbbreviations;
   App.gridHTML = gridHTML; App.cellLookup = cellLookup; App.defaultCellHTML = defaultCellHTML;
