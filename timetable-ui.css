@@ -177,7 +177,7 @@ table.teacher-rows thead th.sticky-col{top:0}
 table.teacher-rows .sticky-col{position:sticky;right:0;z-index:3;background:#fff;min-width:190px;max-width:230px;box-shadow:-2px 0 0 var(--line)}
 table.teacher-rows thead .sticky-col{z-index:5;background:var(--teal)}
 table.teacher-rows th.teacher-head{background:#f8fafb;text-align:right;vertical-align:middle}
-table.teacher-rows .teacher-meta{display:block;font-size:.76rem;font-weight:500;color:var(--muted)}
+table.teacher-rows .teacher-meta{display:inline;font-size:.68rem;font-weight:500;color:var(--muted);margin-inline-start:.35em;white-space:nowrap}
 table.teacher-rows td.teacher-cell{min-width:44px;height:40px;padding:.2em .15em}
 table.teacher-rows .section-label{font-weight:800;color:var(--teal-dark);display:block;white-space:nowrap}
 table.teacher-rows .cell-tag{display:block;font-size:.64rem;font-weight:700;color:var(--warn);white-space:nowrap}
@@ -550,10 +550,11 @@ table.staffing-table td.staffing-rec{font-size:.86rem;line-height:1.5}
   overflow:hidden;text-overflow:ellipsis}
 .edit-grid-full .edit-lesson .who{font-size:.68rem;white-space:nowrap;
   overflow:hidden;text-overflow:ellipsis}
-#editGrid:fullscreen{background:#fff;padding:.6rem;overflow:auto}
+#editGrid:fullscreen,#viewGrid:fullscreen{background:#fff;padding:.6rem;overflow:auto}
 #editGrid:fullscreen .edit-full-wrap{max-height:none}
-/* Step 10 = teacher-rows view: teacher column a little narrower, then
-   a very small load column, section-only cells horizontal one line. */
+/* Step 10 + view tab teacher-rows (same table, Mahmoud 2026-12-22):
+   teacher column first and a little narrower, then a very small load
+   column, subject beside the name, section-only cells one line. */
 table.edit-teacher-rows{width:100%;table-layout:fixed;font-size:.78rem}
 table.edit-teacher-rows .edit-teacher-col{width:118px;min-width:118px;max-width:118px;
   position:sticky;right:0;z-index:3;background:#fff;white-space:nowrap;
@@ -570,8 +571,8 @@ table.edit-teacher-rows .section-label{white-space:nowrap;font-weight:800}
 .edit-section{cursor:grab;border-radius:6px;padding:.05em .1em}
 .edit-section:active{cursor:grabbing}
 .edit-section:hover{outline:2px solid var(--teal);outline-offset:-2px}
-#editGrid:fullscreen table.edit-teacher-rows{font-size:.82rem}
-#editGrid:fullscreen table.edit-teacher-rows td.teacher-cell{height:40px}
+#editGrid:fullscreen table.edit-teacher-rows,#viewGrid:fullscreen table.edit-teacher-rows{font-size:.82rem}
+#editGrid:fullscreen table.edit-teacher-rows td.teacher-cell,#viewGrid:fullscreen table.edit-teacher-rows td.teacher-cell{height:40px}
 .edit-grid td.edit-slot.drag-over{outline:2px dashed var(--teal);outline-offset:-2px;background:var(--teal-soft)}
 .edit-grid td.edit-conflict-slot{background:#fee2e2!important}
 .edit-lesson{border:1.5px solid var(--teal);background:var(--teal-soft);color:var(--teal-dark);
@@ -583,3 +584,14 @@ table.edit-teacher-rows .section-label{white-space:nowrap;font-weight:800}
 .edit-teacher-chip{border:1.5px solid var(--line);border-radius:999px;padding:.3em .8em;
   cursor:grab;background:#fff;font-weight:700;font-size:.85rem}
 .edit-teacher-chip:active{cursor:grabbing}
+
+/* Print of the shared teacher-rows table (view tab + step 10): no
+   sticky columns on paper, teacher first then very small load, name
+   and subject beside it wrap instead of truncating. */
+@media print{
+  table.edit-teacher-rows .edit-teacher-col{position:static;width:15%;min-width:0;max-width:none;
+    white-space:normal;overflow:visible;box-shadow:none}
+  table.edit-teacher-rows .edit-load-col{position:static;width:3.5%;min-width:0;max-width:none;
+    box-shadow:none}
+  table.teacher-rows .teacher-meta{white-space:normal}
+}

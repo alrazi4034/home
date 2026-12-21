@@ -1559,7 +1559,7 @@
     var pages = [];
     if (kind === 'school') {
       var rows = teacherRowsData();
-      var head1 = '<tr><th rowspan="2">النصاب</th><th class="start" rowspan="2">المعلم</th>' + DAY_DEFS.map(function (d, di) {
+      var head1 = '<tr><th class="start" rowspan="2">المعلم</th><th rowspan="2">النصاب</th>' + DAY_DEFS.map(function (d, di) {
         return '<th colspan="' + periods[di] + '" class="day-end">' + esc(d.name) + '</th>';
       }).join('') + '</tr>';
       var head2 = '<tr>' + DAY_DEFS.map(function (d, di) {
@@ -1585,13 +1585,14 @@
             (gc ? ' style="background:' + gc.bg + '"' : '')) + '>' +
             esc(c.label) + (c.free ? '<span class="free-tag">' + esc(c.free.short) + '</span>' : '') + '</td>';
         }).join('');
-        return '<tr' + (gs ? ' class="group-start"' : '') + '><td class="load-col"><b>' + num(load.total) +
-          '</b></td><th class="start" title="' + esc(r.name) + '">' + esc(shortTeacherName(r.name)) +
+        return '<tr' + (gs ? ' class="group-start"' : '') +
+          '><th class="start" title="' + esc(r.name) + '">' + esc(shortTeacherName(r.name)) +
           '<span class="meta">' + esc(subjectAbbreviations(r.subjects || []).join('، ')) +
-          '</span></th>' + tds + '</tr>';
+          '</span></th><td class="load-col"><b>' + num(load.total) +
+          '</b></td>' + tds + '</tr>';
       }).join('');
       pages.push('<section class="page">' + head('الجدول المدرسي الأسبوعي', 'صف لكل معلم — الخلية هي الشعبة') +
-        '<table class="school"><thead>' + head1 + head2 + '</thead><tbody>' + body + '</tbody></table>' +
+        '<table class="school"><colgroup><col class="p-teacher-col"><col class="p-load-col"></colgroup><thead>' + head1 + head2 + '</thead><tbody>' + body + '</tbody></table>' +
         legendHTML() + '</section>');
     } else if (kind === 'classes') {
       s.classes.forEach(function (cid) {
@@ -1676,7 +1677,7 @@
       '*{box-sizing:border-box}body{font-family:"Segoe UI",Tahoma,Arial,sans-serif;margin:0;color:#1f2937}' +
       '.page{page-break-after:always;padding:0;height:' + (pageSize === 'A3' ? '281mm' : '190mm') + ';display:flex;flex-direction:column;overflow:hidden}.page:last-child{page-break-after:auto}' +
       'html,body{height:100%}.page table{flex:1;height:100%;table-layout:fixed}' +
-      '.load-col{font-weight:800;background:#e6f4f1}.duty-row td{text-align:right;background:#fff7ed;font-weight:700}' +
+      '.load-col{font-weight:800;background:#e6f4f1}.p-teacher-col{width:15%}.p-load-col{width:3.5%}' + '.duty-row td{text-align:right;background:#fff7ed;font-weight:700}' +
       '.p-head{display:flex;align-items:center;gap:14px;border-bottom:3px solid #0b5a54;padding-bottom:8px;margin-bottom:10px}' +
       '.p-head img{width:64px;height:64px;object-fit:contain}' +
       '.p-titles{flex:1}.p-school{font-size:15px;color:#0b5a54;font-weight:700}' +
@@ -1689,7 +1690,7 @@
       'td span{display:block;font-size:.82em;color:#475569}td.off{background:#f1f5f9;color:#94a3b8}' +
       '.day-end{border-inline-end:3.5px solid #0b5a54!important}' +
       'tr.group-start td,tr.group-start th{border-top:3.5px solid #0b5a54!important}' +
-      '.meta{display:block;font-size:.8em;color:#64748b;font-weight:400}' +
+      '.meta{display:inline;font-size:.75em;color:#64748b;font-weight:400;margin-inline-start:.35em;white-space:nowrap}' +
       '.ptime{display:block;font-size:.72em;font-weight:400;opacity:.85;direction:ltr}' +
       '.legend{display:flex;gap:16px;margin-top:8px;font-size:12px}' +
       '.legend i{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-2px;margin-inline-end:5px}' +
@@ -2030,7 +2031,10 @@
   function teacherRowsHTML(cellAttrsFn) {
     var periods = periodsArray(App.state);
     var rows = teacherRowsData();
-    var head1 = '<tr><th class="sticky-col load-col" rowspan="2">النصاب</th><th class="start sticky-col" rowspan="2">المعلم</th>' +
+    // Same layout as step 10 «العرض والتعديل» (Mahmoud 2026-12-22):
+    // teacher column first (narrower), then a very small load column;
+    // the subject sits beside the teacher's name in a smaller font.
+    var head1 = '<tr><th class="start sticky-col edit-teacher-col" rowspan="2">المعلم</th><th class="sticky-col edit-load-col" rowspan="2">النصاب</th>' +
       DAY_DEFS.map(function (d, di) {
         return '<th class="day-group day-end" colspan="' + periods[di] + '">' + esc(d.name) + '</th>';
       }).join('') + '</tr>';
@@ -2046,13 +2050,13 @@
       var load = r.load || {};
       var abbr = (r.subjectAbbreviations && r.subjectAbbreviations.length)
         ? r.subjectAbbreviations.join('، ') : subjectAbbreviations(r.subjects || []).join('، ');
-      var header = '<td class="sticky-col load-col"><b>' + num(load.total) + '</b></td>' +
-        '<th class="start sticky-col teacher-head" title="' + esc(r.name + ' — ' + (r.subject || r.dept || r.role || '')) + '">' +
+      var header = '<th class="start sticky-col edit-teacher-col teacher-head" title="' + esc(r.name + ' — ' + (r.subject || r.dept || r.role || '')) + '">' +
         esc(shortTeacherName(r.name)) +
         '<span class="teacher-meta">' + esc(abbr || subjectAbbreviation(r.dept || '') || r.role || '') +
         ((num(load.vacancy) + num(load.redistributedIn)) ? ' • سد شاغر ' + (num(load.vacancy) + num(load.redistributedIn)) : '') +
         (num(load.formal) ? ' • مجموعة ' + num(load.formal) : '') +
-        (r.manual ? ' • مضاف يدوياً' : '') + '</span></th>';
+        (r.manual ? ' • مضاف يدوياً' : '') + '</span></th>' +
+        '<td class="sticky-col edit-load-col"><b>' + num(load.total) + '</b></td>';
       var tds = mergeFreeRuns(r.cells).map(function (run) {
         var c = r.cells[run.start];
         var last = r.cells[run.start + run.span - 1];
@@ -2076,7 +2080,7 @@
       }).join('');
       return '<tr' + (groupStart ? ' class="subject-group-start"' : '') + '>' + header + tds + '</tr>';
     }).join('');
-    return '<div class="table-wrap teacher-rows-wrap"><table class="tt-grid teacher-rows">' +
+    return '<div class="table-wrap teacher-rows-wrap"><table class="tt-grid teacher-rows edit-teacher-rows">' +
       '<thead>' + head1 + head2 + '</thead><tbody>' + body + '</tbody></table></div>' + freeLegendHTML();
   }
 
