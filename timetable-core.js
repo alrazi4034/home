@@ -977,6 +977,44 @@
       problems.push('اختر صفاً واحداً على الأقل تُدرَّس فيه اللغة الثالثة.');
     return problems;
   }
+  /*
+   * Switching from «كل المدرسة بالتساوي» to «شعب مختارة» starts from the
+   * current whole-school state: every section is checked by default (with
+   * the simple-view period count), and the user removes individual
+   * sections. An existing chosen list is returned unchanged.
+   * fallback: a period count, or a map keyed by classId then grade.
+   */
+  function defaultChosenSections(classes, currentSections, currentPeriods, fallback) {
+    var list = arr(classes).map(String);
+    if (Array.isArray(currentSections)) {
+      return { sections: currentSections.map(String),
+        sectionPeriods: clone(currentPeriods || {}) };
+    }
+    var periods = {};
+    list.forEach(function (c) {
+      var v = fallback;
+      if (fallback && typeof fallback === 'object')
+        v = fallback[c] != null ? fallback[c] : fallback[gradeOfClass(c)];
+      periods[c] = Math.max(0, Math.floor(num(v)));
+    });
+    return { sections: list.slice(), sectionPeriods: periods };
+  }
+  // Warnings from chained previews (third language + activity) must not
+  // repeat the same notice: exact duplicates and the generated-timetable
+  // notice (worded slightly differently by each preview) appear once.
+  function dedupeWarnings(warnings) {
+    var seen = {}, out = [];
+    arr(warnings).forEach(function (w) {
+      var text = String(w == null ? '' : w).trim();
+      if (!text) return;
+      var key = text.indexOf('يوجد جدول مولّد حالياً') === 0
+        ? 'generated-timetable' : text;
+      if (seen[key]) return;
+      seen[key] = 1;
+      out.push(text);
+    });
+    return out;
+  }
   // Subjects shown in the plan matrix: only the chosen third language,
   // and any subject whose cells are all zero is hidden (re-addable).
   function planRowVisible(state, subject, counts) {
@@ -1657,6 +1695,79 @@
         return { grade: g, groups: groups };
       });
     return { slots: slots, grades: grades };
+  }
+
+  /*
+   * planCellSectionValues(state, subject, grade) -> {values, byClass, mixed}
+   * The distinct weekly counts this subject actually has in the grade's
+   * sections. mixed=true means sections differ (e.g. French 1 in 5/1+5/2
+   * but 2 in 5/3), so the simple grade plan must not show one misleading
+   * number for the cell. Vacancy reduced-plan effects are excluded.
+   */
+  function planCellSectionValues(state, subject, grade) {
+    var clean = clone(state || {});
+    clean.vacancy = null;
+    var subj = resolveSubject(subject, thirdLanguageOf(clean));
+    var byClass = {}, values = [];
+    arr(clean.classes).map(String)
+      .filter(function (c) { return gradeOfClass(c) === Number(grade); })
+      .sort()
+      .forEach(function (c) {
+        var v = num(planForClass(clean, c)[subj]);
+        byClass[c] = v;
+        if (values.indexOf(v) < 0) values.push(v);
+      });
+    values.sort(function (a, b) { return a - b; });
+    return { values: values, byClass: byClass, mixed: values.length > 1 };
+  }
+  /*
+   * officialPlanSectionDiff(before, after) -> {rows, hasDifferences,
+   * differingClasses}. Per-section changes between the current plan and a
+   * proposed official plan, so the confirmation preview can list detailed
+   * sections (not only grades) whenever sections of a grade differ from
+   * each other in the proposed plan. Vacancy effects are excluded.
+   */
+  function officialPlanSectionDiff(before, after) {
+    function cleanState(s) { var c = clone(s || {}); c.vacancy = null; return c; }
+    var b = cleanState(before), a = cleanState(after);
+    var classes = arr(a.classes).length ? arr(a.classes).map(String)
+      : arr(b.classes).map(String);
+    classes = classes.slice().sort();
+    var afterPlans = {}, signatures = {};
+    classes.forEach(function (c) {
+      afterPlans[c] = planForClass(a, c);
+      signatures[c] = Object.keys(afterPlans[c]).sort()
+        .map(function (x) { return x + '=' + num(afterPlans[c][x]); }).join('|');
+    });
+    var differing = {};
+    classes.forEach(function (c) {
+      var siblings = classes.filter(function (x) {
+        return gradeOfClass(x) === gradeOfClass(c);
+      });
+      if (siblings.some(function (x) { return signatures[x] !== signatures[c]; }))
+        differing[c] = 1;
+    });
+    var rows = classes.map(function (c) {
+      var beforePlan = planForClass(b, c), afterPlan = afterPlans[c];
+      var names = {};
+      Object.keys(beforePlan).concat(Object.keys(afterPlan))
+        .forEach(function (x) { names[x] = 1; });
+      var changes = Object.keys(names).sort().filter(function (x) {
+        return num(beforePlan[x]) !== num(afterPlan[x]);
+      }).map(function (x) {
+        return { subject: x, abbreviation: subjectAbbreviation(x),
+          from: num(beforePlan[x]), to: num(afterPlan[x]) };
+      });
+      return { classId: c, grade: gradeOfClass(c), changes: changes,
+        totalBefore: Object.keys(beforePlan)
+          .reduce(function (s, x) { return s + num(beforePlan[x]); }, 0),
+        totalAfter: Object.keys(afterPlan)
+          .reduce(function (s, x) { return s + num(afterPlan[x]); }, 0),
+        differsFromSiblings: !!differing[c] };
+    });
+    var differingClasses = classes.filter(function (c) { return differing[c]; });
+    return { rows: rows, hasDifferences: differingClasses.length > 0,
+      differingClasses: differingClasses };
   }
 
   // ---------- free (تفريغ) conditions ----------
@@ -4359,6 +4470,10 @@
     syncPlanFromActivityThird: syncPlanFromActivityThird,
     applyPlanCellEdit: applyPlanCellEdit,
     officialPlanProblems: officialPlanProblems,
+    defaultChosenSections: defaultChosenSections,
+    dedupeWarnings: dedupeWarnings,
+    planCellSectionValues: planCellSectionValues,
+    officialPlanSectionDiff: officialPlanSectionDiff,
     teacherTypeLabel: teacherTypeLabel,
     sortTeachersForDisplay: sortTeachersForDisplay,
     addManualTeacher: addManualTeacher,

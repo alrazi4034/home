@@ -2172,6 +2172,28 @@
     var r = coreCall('officialPlanProblems', [activity, third]);
     return (!r.missing && !r.error && Array.isArray(r.value)) ? r.value : [];
   };
+  App.defaultChosenSections = function (classes, current, periods, fallback) {
+    var r = coreCall('defaultChosenSections', [classes, current, periods, fallback]);
+    if (!r.missing && !r.error && r.value) return r.value;
+    return Array.isArray(current)
+      ? { sections: current.slice(), sectionPeriods: clone(periods || {}) }
+      : { sections: asArray(classes).map(String), sectionPeriods: {} };
+  };
+  App.dedupeWarnings = function (warnings) {
+    var r = coreCall('dedupeWarnings', [warnings]);
+    return (!r.missing && !r.error && Array.isArray(r.value)) ? r.value
+      : asArray(warnings).filter(function (w, i, a) { return a.indexOf(w) === i; });
+  };
+  App.planCellSectionValues = function (state, subject, grade) {
+    var r = coreCall('planCellSectionValues', [state, subject, grade]);
+    return (!r.missing && !r.error && r.value) ? r.value
+      : { values: [], byClass: {}, mixed: false };
+  };
+  App.officialPlanSectionDiff = function (before, after) {
+    var r = coreCall('officialPlanSectionDiff', [before, after]);
+    return (!r.missing && !r.error && r.value) ? r.value
+      : { rows: [], hasDifferences: false, differingClasses: [] };
+  };
   App.isGroupTeacher = function (t) {
     var r = coreCall('isGroupTeacher', [t]);
     return (!r.missing && !r.error) ? !!r.value : false;
