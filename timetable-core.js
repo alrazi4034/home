@@ -2547,7 +2547,14 @@
     var load = loads[teacherId] || { base: 0, vacancy: 0, formal: 0, total: 0, max: 0 };
     var chips = [];
     var cells = cellsOf(state);
-    if (cells.length) {
+    // Same source as teacherLoads: while an approved distribution (or
+    // a vacancy-cover reset) awaits regeneration, the old cells still
+    // name the old teachers — reading chips from them lost lessons
+    // (محمود أمين: load 23 from the pins, only 20 chips from stale
+    // cells). Chips then come from the pinned required lessons.
+    var useCells = cells.length && !state.planDistributionPending &&
+      !state.vacancyCoverResetPending;
+    if (useCells) {
       cells.forEach(function (c) {
         if (String(c.teacherId) !== String(teacherId) || c.formal || c.vacancy) return;
         chips.push({ classId: String(c.classId), subject: c.subject });
@@ -2559,7 +2566,7 @@
           chips.push({ classId: String(e.classId), subject: e.subject });
       });
     }
-    if (cells.length) {
+    if (useCells) {
       // Moves accepted without a movable generated cell: the chip leaves
       // the source teacher here even though the old cell still shows him
       // until regeneration.
