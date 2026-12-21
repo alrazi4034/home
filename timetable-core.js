@@ -1875,6 +1875,44 @@
           cellMovedCount: cellMovedFor(taker.id, classId, subject, toSubject, missing) });
       });
     });
+    // Generated cells are evidence too: a اجتماعيات cell taught by the
+    // music teacher (البشير's 4 social chips, no pins, no records) is a
+    // cover lesson whose owner is the section's اجتماعيات teacher.
+    var cellGroups = {};
+    cellsOf(state).forEach(function (c) {
+      if (!c || c.formal || c.vacancy) return;
+      var taker = teacherById(state, c.teacherId);
+      if (!taker || isGroupTeacher(taker)) return;
+      var subject = resolveSubject(c.subject || '', third);
+      if (!subject || SUPPORT_SUBJECTS.indexOf(subject) >= 0) return;
+      if (subsOf(taker).indexOf(subject) >= 0) return;
+      var k = [taker.id, classCode(c.classId), subject].join('|');
+      if (!cellGroups[k]) cellGroups[k] = { taker: taker,
+        classId: classCode(c.classId), subject: subject, count: 0 };
+      cellGroups[k].count++;
+    });
+    Object.keys(cellGroups).sort().forEach(function (k) {
+      var g = cellGroups[k];
+      var owner = inferOwner(g.subject, g.classId, g.taker,
+        pinDist(g.classId, g.subject));
+      if (!owner || String(owner.id) === String(g.taker.id)) return;
+      var toSubject = subsOf(g.taker)[0] || g.subject;
+      // Gross, not net: a returned lesson whose legacy cell could not
+      // move yet must not be resurrected by its own cell evidence.
+      var gross = 0;
+      arr(state.redistributedLessons).forEach(function (r) {
+        if (r && String(r.fromTeacherId) === String(owner.id) &&
+            String(r.toTeacherId) === String(g.taker.id) &&
+            String(r.classId) === g.classId && r.subject === g.subject &&
+            resolveSubject(r.toSubject || g.subject, third) === toSubject)
+          gross += Math.max(0, Math.floor(num(r.count)));
+      });
+      var missing = g.count - gross;
+      if (missing <= 0) return;
+      records.push({ fromTeacherId: owner.id, toTeacherId: g.taker.id,
+        classId: g.classId, subject: g.subject, toSubject: toSubject,
+        count: missing, cellMovedCount: missing });
+    });
     return state;
   }
   // Plan overlay from vacancy cover: {classId:{subject:delta}}. The stored
@@ -2533,7 +2571,20 @@
     // the dialog shows how many he took and which of them are سد شاغر.
     redistributedChipsForTeacher(state, teacherId).forEach(function (cover) {
       var found = null;
-      chips.forEach(function (chip) {
+      if (cover.fromSubject && cover.fromSubject !== cover.subject) {
+        // Legacy generated cell still carries the original subject
+        // (اجتماعية 5/2 at البشير): mark that very chip, keep its
+        // displayed subject, and carry the held subject for ↩️/drag.
+        chips.forEach(function (chip) {
+          if (!found && !chip.vacancyCover && chip.classId === cover.classId &&
+              chip.subject === cover.fromSubject) found = chip;
+        });
+        if (found) {
+          found.displaySubject = found.subject;
+          found.subject = cover.subject;
+        }
+      }
+      if (!found) chips.forEach(function (chip) {
         if (!found && !chip.vacancyCover && chip.classId === cover.classId &&
             chip.subject === cover.subject) found = chip;
       });
@@ -2653,10 +2704,16 @@
         if (String(c.teacherId) === String(to.id) && !c.formal)
           busy[c.day + ':' + c.period] = 1;
       });
+      // A return prefers the legacy cell still carrying the original
+      // subject (اجتماعية at البشير), so the evidence itself moves
+      // back and load migration never resurrects the returned move.
+      var cellSubjects = isReturn && toSubject !== subject
+        ? [toSubject, subject] : [subject];
+      for (var si2 = 0; si2 < cellSubjects.length && !cellToMove; si2++)
       for (var i = 0; i < cells.length; i++) {
         var c = cells[i];
         if (String(c.teacherId) !== String(from.id) || c.formal || c.vacancy) continue;
-        if (String(c.classId) !== classId || resolveSubject(c.subject, third) !== subject) continue;
+        if (String(c.classId) !== classId || resolveSubject(c.subject, third) !== cellSubjects[si2]) continue;
         if (busy[c.day + ':' + c.period]) continue;
         if (isFreeBlocked(state, to, toSubject, c.day, c.period)) continue;
         cellToMove = c; break;
