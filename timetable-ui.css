@@ -369,3 +369,11 @@ table.visual-cover td.visual-cell{min-width:0;overflow-wrap:break-word}
   .reserve-subpanel.print-active{display:block!important}
   .reserve-subtabs{display:none!important}
 }
+
+/* Info icons: long explanations hidden until tapped */
+.info-btn{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;
+  border:1.5px solid var(--teal);background:var(--teal-soft);color:var(--teal-dark);font-weight:900;font-style:italic;
+  font-size:.85rem;line-height:1;padding:0;margin:.15rem 0;vertical-align:middle}
+.info-btn:hover{background:var(--teal);color:#fff}
+.info-hidden{display:none!important}
+@media print{.info-btn{display:none!important}}
