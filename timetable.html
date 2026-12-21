@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>إدارة الجدول المدرسي — مدرسة الرازي</title>
-<link rel="stylesheet" href="./timetable-ui.css?v=20261222b">
+<link rel="stylesheet" href="./timetable-ui.css?v=20261222c">
 </head>
 <body>
 <header class="app-header" id="appHeader"></header>
@@ -632,10 +632,10 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="./datalink.js?v=20261222b"></script>
-<script src="./timetable-core.js?v=20261222b"></script>
-<script src="./timetable-app.js?v=20261222b"></script>
-<script src="./qrcode-lib.js?v=20261222b"></script>
+<script src="./datalink.js?v=20261222c"></script>
+<script src="./timetable-core.js?v=20261222c"></script>
+<script src="./timetable-app.js?v=20261222c"></script>
+<script src="./qrcode-lib.js?v=20261222c"></script>
 <script>
 (function () {
   'use strict';
@@ -1887,37 +1887,48 @@
         : '<input type="text" id="freeTargetText" placeholder="اسم القسم (أو أقسام مفصولة بفواصل)">';
     }
   }
+  var PERIOD_ORDINALS = ['الأولى', 'الثانية', 'الثالثة', 'الرابعة',
+    'الخامسة', 'السادسة', 'السابعة', 'الثامنة', 'التاسعة', 'العاشرة'];
   function renderFreeDays() {
+    // Days only — no separate «نطاق التفريغ» section. Pressing a day
+    // shows all its periods (الأولى إلى الثامنة) under the days row for
+    // multi-selection, all checked by default; beside the day, in
+    // parentheses, what was chosen: «(جميع الحصص)» or «(الأولى، الثانية)».
+    var openPanel = '';
     $('#freeDays').innerHTML = App.days().map(function (d) {
       var chosen = freeDayPeriods[d.index];
       var all = freeDayAllPeriods(d.index);
       var summary = !chosen ? ''
-        : chosen.length >= all.length ? 'كل الحصص'
-        : 'حصص ' + chosen.join('، ');
+        : chosen.length >= all.length ? '(جميع الحصص)'
+        : '(' + chosen.map(function (per) {
+            return PERIOD_ORDINALS[per - 1] || ('الحصة ' + per);
+          }).join('، ') + ')';
       var open = freeOpenDay === d.index && !!chosen;
-      return '<div class="free-day-wrap">' +
-        '<button type="button" class="free-day-btn' + (chosen ? ' selected' : '') +
-          '" data-free-day="' + d.index + '" aria-expanded="' + open + '">' +
-          esc(d.name) + (summary ? ' <small>(' + esc(summary) + ')</small>' : '') + ' ▾</button>' +
-        (open
-          ? '<div class="free-day-menu" data-free-day-menu="' + d.index + '">' +
-            '<div class="free-day-menu-head"><b>حصص ' + esc(d.name) + '</b>' +
-            '<button type="button" class="btn small" data-free-day-all="' + d.index + '">كل الحصص</button>' +
-            '<button type="button" class="btn small danger" data-free-day-clear="' + d.index + '">إلغاء اليوم</button></div>' +
-            all.map(function (per) {
-              return '<label><input type="checkbox" class="free-day-period" data-day="' + d.index +
-                '" value="' + per + '"' + (chosen.indexOf(per) >= 0 ? ' checked' : '') +
-                '> الحصة ' + per + '</label>';
-            }).join('') + '</div>'
-          : '') +
-        '</div>';
-    }).join('');
+      if (open) {
+        openPanel = '<div class="free-day-panel" data-free-day-menu="' + d.index + '">' +
+          '<div class="free-day-menu-head"><b>حصص تفريغ ' + esc(d.name) + '</b>' +
+          '<button type="button" class="btn small" data-free-day-all="' + d.index + '">جميع الحصص</button>' +
+          '<button type="button" class="btn small danger" data-free-day-clear="' + d.index + '">إلغاء اليوم</button></div>' +
+          '<div class="free-period-chips">' + all.map(function (per) {
+            return '<label class="dept-chip"><input type="checkbox" class="free-day-period" data-day="' +
+              d.index + '" value="' + per + '"' +
+              (chosen.indexOf(per) >= 0 ? ' checked' : '') + '> ' +
+              esc(PERIOD_ORDINALS[per - 1] || ('الحصة ' + per)) + '</label>';
+          }).join('') + '</div></div>';
+      }
+      return '<button type="button" class="free-day-btn' + (chosen ? ' selected' : '') +
+        '" data-free-day="' + d.index + '" aria-expanded="' + open + '">' +
+        esc(d.name) + (summary ? ' <small>' + esc(summary) + '</small>' : '') + '</button>';
+    }).join('') + openPanel;
     var selectedDays = Object.keys(freeDayPeriods).map(Number).sort(function (a, b) { return a - b; });
     $('#freeDaysSummary').textContent = selectedDays.length
       ? 'سيُفرَّغ: ' + selectedDays.map(function (day) {
           var chosen = freeDayPeriods[day], all = freeDayAllPeriods(day);
           return App.dayName(day) + (chosen.length >= all.length
-            ? ' كاملاً' : ' (حصص ' + chosen.join('، ') + ')');
+            ? ' (جميع الحصص)'
+            : ' (' + chosen.map(function (per) {
+                return PERIOD_ORDINALS[per - 1] || ('الحصة ' + per);
+              }).join('، ') + ')');
         }).join('؛ ') + '.'
       : 'لم تختر يوماً بعد؛ اضغط يوماً لتفعيله وتحديد حصصه.';
   }
