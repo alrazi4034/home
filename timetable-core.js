@@ -1556,7 +1556,8 @@
       planBySection: (c.planBySection && typeof c.planBySection === 'object') ? c.planBySection : {},
       periodsPerDay: arr(c.periodsPerDay).length ? c.periodsPerDay : CONFIG.periodsPerDay,
       ranking: c.ranking || CONFIG.defaultRanking,
-      targetLoad: c.targetLoad != null && num(c.targetLoad) > 0 ? num(c.targetLoad) : CONFIG.defaultTargetLoad
+      targetLoad: c.targetLoad != null && num(c.targetLoad) > 0 ? num(c.targetLoad) : CONFIG.defaultTargetLoad,
+      constraints: normalizeConstraints(c.constraints)
     };
   }
   function effectiveMax(state, teacher) {
@@ -1588,7 +1589,8 @@
         thirdLanguage: clone(CONFIG.defaultThirdLanguage),
         activitySubjects: clone(CONFIG.defaultActivitySubjects),
         periodsPerDay: CONFIG.periodsPerDay.slice(),
-        ranking: CONFIG.defaultRanking
+        ranking: CONFIG.defaultRanking,
+        constraints: normalizeConstraints(null)
       },
       classes: [],
       teachers: [],
@@ -2491,7 +2493,7 @@
         if (out[r.toTeacherId]) out[r.toTeacherId].base += unreflected;
       });
     } else {
-      var req = requiredLessons(state);
+    var req = requiredLessons(state);
       req.forEach(function (e) {
         var o = out[e.teacherId];
         if (!o) return;
@@ -2636,12 +2638,18 @@
         sameSubject: !wanted || arr(t.subjects).some(function (x) {
           return resolveSubject(x, third) === wanted;
         }),
-        total: load.total, max: load.max, ok: !reason, reason: reason };
+        total: load.total, max: load.max, ok: !reason, reason: reason,
+        _rank: teacherDisplayRank(t) };
     }).sort(function (a, b) {
-      return (a.ok === b.ok ? 0 : a.ok ? -1 : 1) ||
-        (a.sameSubject === b.sameSubject ? 0 : a.sameSubject ? -1 : 1) ||
-        a.total - b.total || String(a.name).localeCompare(String(b.name));
-    });
+      // Stable places (Mahmoud): eligible teachers never swap places
+      // when a lesson moves — music stays first, drama second, as first
+      // shown. Order is by subject display rank, then name/id only;
+      // never by load, eligibility-to-take, or same-subject, all of
+      // which change during redistribution and shuffled the rows.
+      return a._rank - b._rank ||
+        String(a.name).localeCompare(String(b.name)) ||
+        String(a.teacherId).localeCompare(String(b.teacherId));
+    }).map(function (x) { delete x._rank; return x; });
   }
   function redistributeLesson(state, move) {
     move = move || {};
@@ -3435,6 +3443,160 @@
   }
 
 
+
+  /* ---------- القيود (step 8): إلزامي / إن أمكن ----------
+     Mahmoud picks which constraints are on, each one's priority
+     (mandatory / optional) and their order. Mandatory is
+     a hard filter during generation (or reported unmet); optional constraints weigh into placement penalty + attempt score by rank.
+     Stored in config.constraints — optional, old files get defaults. */
+  var CONSTRAINT_DEFS = [
+    { key: 'maxConsecutive', label: 'حد أقصى للحصص المتتالية للمعلم',
+      desc: 'لا تتجاوز سلسلة حصص المعلم المتتالية الحد المختار (3 أو 4).',
+      priority: 'optional', value: 4 },
+    { key: 'dayBalance', label: 'توزيع متناسق على الأيام',
+      desc: 'لا يوم مثقل للمعلم ويوم آخر خفيف؛ حصصه موزعة بتناسق على الأسبوع.',
+      priority: 'optional' },
+    { key: 'noRepeatSubjectDay', label: 'لا تكرار للمادة للشعبة في اليوم',
+      desc: 'إلا حصتين متتاليتين مقصودتين (حصة مزدوجة).',
+      priority: 'optional' },
+    { key: 'noHeavyConsecutive', label: 'لا مادتان ثقيلتان متتاليتان للشعبة',
+      desc: 'الرياضيات والعلوم والعربية والإنجليزية لا تتلاحق للشعبة نفسها.',
+      priority: 'optional' },
+    { key: 'noFirstLast', label: 'لا حصة أولى وأخيرة للمعلم في اليوم نفسه',
+      desc: 'يوم المعلم لا يمتد من أول حصة إلى آخر حصة.',
+      priority: 'optional' },
+    { key: 'subjectSpread', label: 'انتشار حصص المادة على أيام الأسبوع',
+      desc: 'حصص المادة للشعبة منتشرة على الأيام لا مكدسة في يوم أو يومين.',
+      priority: 'optional' },
+    { key: 'heavyLate', label: 'تجنب المواد الثقيلة في آخر حصتين',
+      desc: 'المواد الثقيلة أبكر في اليوم لتركيز الطلاب.',
+      priority: 'optional' },
+    { key: 'fridayLight', label: 'جمعة خفيفة متوازنة',
+      desc: 'حصة أو حصتان لكل معلم يوم الجمعة، لا أكثر.',
+      priority: 'optional' },
+    { key: 'loadFairness', label: 'عدالة النصاب بين معلمي المادة نفسها',
+      desc: 'أنصبة معلمي المادة الواحدة متقاربة قدر الإمكان.',
+      priority: 'optional' }
+  ];
+  var CONSTRAINT_DEF_BY_KEY = {};
+  CONSTRAINT_DEFS.forEach(function (d) { CONSTRAINT_DEF_BY_KEY[d.key] = d; });
+  var CONSTRAINT_PRIORITIES = [
+    { value: 'mandatory', label: 'إلزامي' },
+    { value: 'optional', label: 'إن أمكن' }
+  ];
+  function normalizeConstraints(raw) {
+    var list = Array.isArray(raw) ? raw : [];
+    var byKey = {};
+    list.forEach(function (c) { if (c && c.key) byKey[c.key] = c; });
+    var ordered = [];
+    list.forEach(function (c) {
+      var def = CONSTRAINT_DEF_BY_KEY[c && c.key];
+      if (def && ordered.indexOf(def) < 0) ordered.push(def);
+    });
+    CONSTRAINT_DEFS.forEach(function (d) { if (ordered.indexOf(d) < 0) ordered.push(d); });
+    return ordered.map(function (def, i) {
+      var c = byKey[def.key] || {};
+      // Two priorities only (Mahmoud): إلزامي / إن أمكن. Legacy
+      // important/preferred values migrate to إن أمكن.
+      var pri = c.priority === 'mandatory' ? 'mandatory'
+        : ['optional', 'important', 'preferred'].indexOf(c.priority) >= 0
+          ? 'optional' : def.priority;
+      var out = { key: def.key, label: def.label, desc: def.desc,
+        enabled: c.enabled !== false, priority: pri, order: i };
+      if (def.key === 'maxConsecutive')
+        out.value = num(c.value) === 3 ? 3 : 4;
+      return out;
+    });
+  }
+  function constraintsOf(state) {
+    return normalizeConstraints(state && state.config && state.config.constraints);
+  }
+  function constraintWeight(c) {
+    var base = c.priority === 'mandatory' ? 10000 : 40;
+    return base * (1 - (c.order || 0) * 0.09); // earlier in list weighs more
+  }
+  /* constraintViolations(state, cells) -> [{key,label,priority,count}]
+     for enabled constraints only; count = number of breaches. */
+  function constraintViolations(state, cellsOpt) {
+    var cells = arr(cellsOpt || cellsOf(state)).filter(function (c) { return !c.formal; });
+    // Direct reads (not configOf): this runs per generation attempt.
+    var ppd = arr(state && state.config && state.config.periodsPerDay).length
+      ? state.config.periodsPerDay : CONFIG.periodsPerDay;
+    var cons = constraintsOf(state).filter(function (c) { return c.enabled; });
+    var byKey = {}; cons.forEach(function (c) { byKey[c.key] = c; });
+    var counts = {};
+    function add(key, n) { if (byKey[key] && n > 0) counts[key] = (counts[key] || 0) + n; }
+    var tp = {}, td = {}, totals = {}, csd = {}, csTotal = {}, classSlot = {};
+    cells.forEach(function (c) {
+      var k = c.teacherId + '|' + c.day;
+      (tp[k] = tp[k] || []).push(c.period);
+      td[k] = (td[k] || 0) + 1;
+      totals[c.teacherId] = (totals[c.teacherId] || 0) + 1;
+      var ck = c.classId + '|' + c.subject + '|' + c.day;
+      (csd[ck] = csd[ck] || []).push(c.period);
+      var tk = c.classId + '|' + c.subject;
+      csTotal[tk] = (csTotal[tk] || 0) + 1;
+      classSlot[c.classId + '|' + c.day + '|' + c.period] = canonicalSubject(c.subject);
+    });
+    var limit = byKey.maxConsecutive ? byKey.maxConsecutive.value : 4;
+    Object.keys(tp).forEach(function (k) {
+      var ps = tp[k].slice().sort(function (a, b) { return a - b; });
+      var run = 1;
+      for (var i = 1; i <= ps.length; i++) {
+        if (i < ps.length && ps[i] === ps[i - 1] + 1) run++;
+        else { if (run > limit) add('maxConsecutive', run - limit); run = 1; }
+      }
+      var day = Number(k.split('|')[1]);
+      if (ps.indexOf(1) >= 0 && ps.indexOf(num(ppd[day])) >= 0 && num(ppd[day]) > 1)
+        add('noFirstLast', 1);
+    });
+    Object.keys(totals).forEach(function (tid) {
+      var targets = dayLoadTargets(totals[tid], ppd);
+      ppd.forEach(function (x, day) {
+        if (!num(x)) return;
+        var load = td[tid + '|' + day] || 0;
+        var dev = Math.abs(load - targets[day]);
+        if (dev > 1) add('dayBalance', Math.ceil(dev - 1));
+        if (num(x) <= 4 && load > 2) add('fridayLight', load - 2);
+      });
+    });
+    Object.keys(csd).forEach(function (k) {
+      var ps = csd[k].slice().sort(function (a, b) { return a - b; });
+      if (ps.length > 2) add('noRepeatSubjectDay', ps.length - 2);
+      else if (ps.length === 2 && ps[1] !== ps[0] + 1) add('noRepeatSubjectDay', 1);
+      var tk = k.split('|').slice(0, 2).join('|');
+      var cap = Math.max(1, Math.ceil((csTotal[tk] || 0) / 5));
+      if (ps.length > cap) add('subjectSpread', ps.length - cap);
+    });
+    cells.forEach(function (c) {
+      var subj = canonicalSubject(c.subject);
+      if (HEAVY_SUBJECTS.indexOf(subj) < 0) return;
+      if (num(ppd[c.day]) >= 6 && c.period >= num(ppd[c.day]) - 1) add('heavyLate', 1);
+      var next = classSlot[c.classId + '|' + c.day + '|' + (c.period + 1)];
+      if (next && HEAVY_SUBJECTS.indexOf(next) >= 0) add('noHeavyConsecutive', 1);
+    });
+    var subjLoads = {};
+    teachersOf(state).forEach(function (t) {
+      if (!(totals[t.id] > 0)) return;
+      var subj = canonicalSubjects(t.subjects)[0] || canonicalSubject(t.dept || '');
+      if (subj) (subjLoads[subj] = subjLoads[subj] || []).push(totals[t.id]);
+    });
+    Object.keys(subjLoads).forEach(function (subj) {
+      var loads = subjLoads[subj];
+      if (loads.length > 1) {
+        var spread = Math.max.apply(null, loads) - Math.min.apply(null, loads);
+        if (spread > 1) add('loadFairness', spread - 1);
+      }
+    });
+    return cons.filter(function (c) { return counts[c.key] > 0; })
+      .map(function (c) {
+        return { key: c.key, label: c.label, priority: c.priority,
+          priorityLabel: (CONSTRAINT_PRIORITIES.filter(function (p) {
+            return p.value === c.priority;
+          })[0] || {}).label || c.priority, count: counts[c.key] };
+      });
+  }
+
   /* ---------- مؤشرات جودة الجدول (timetable quality) ---------- */
   var HEAVY_SUBJECTS = ['الرياضيات', 'العلوم', 'اللغة العربية', 'اللغة الانجليزية'];
   function qualityBand(score) { return score >= 85 ? 'good' : score >= 65 ? 'mid' : 'bad'; }
@@ -3576,6 +3738,15 @@
         blockedCache[k] = isFreeBlocked(state, teacherMap[tid], subject, day, period);
       return blockedCache[k];
     }
+    var consList = constraintsOf(state).filter(function (c) { return c.enabled; });
+    var consByKey = {};
+    consList.forEach(function (c) { consByKey[c.key] = c; });
+    var consWeights = {}, hasMandatory = false;
+    consList.forEach(function (c) {
+      consWeights[c.key] = constraintWeight(c) / 10;
+      if (c.priority === 'mandatory') hasMandatory = true;
+    });
+    function consW(key) { return consWeights[key] || 0; }
     var req = requiredLessons(state);
     var unplacedSeed = [];
     var units = [];
@@ -3619,13 +3790,23 @@
     }
 
     function attempt(rng, jitter) {
-      var remaining = placeable.map(function (u) { return { classId: u.classId, subject: u.subject, teacherId: u.teacherId, vacancy: u.vacancy }; });
+      var remaining = placeable.map(function (u) {
+        return { classId: u.classId, subject: u.subject, teacherId: u.teacherId,
+          vacancy: u.vacancy, _canon: canonicalSubject(u.subject),
+          _heavy: HEAVY_SUBJECTS.indexOf(canonicalSubject(u.subject)) >= 0 };
+      });
       var cells = [];
       var classSubjectDay = {}, teacherDay = {}, teacherPeriodsDay = {};
+      var classSlotSubject = {}, classSubjectDayPeriods = {};
       var ppdArr = configOf(state).periodsPerDay;
       var totalSlotsAll = ppdArr.reduce(function (a, b) { return a + num(b); }, 0) || 36;
       var teacherTotals = {};
       placeable.forEach(function (u) { teacherTotals[u.teacherId] = (teacherTotals[u.teacherId] || 0) + 1; });
+      var classSubjectTotals = {};
+      placeable.forEach(function (u) {
+        var k = u.classId + '|' + u.subject;
+        classSubjectTotals[k] = (classSubjectTotals[k] || 0) + 1;
+      });
       function penalty(u, slot) {
         var p = 0;
         p += (classSubjectDay[key3(u.classId, u.subject, slot.day)] || 0) * 12; // spread subject over days
@@ -3658,7 +3839,75 @@
         // Filling the whole day leaves no break at all.
         if (num(ppdArr[slot.day]) >= 6 && dayLoad + 1 >= num(ppdArr[slot.day])) p += 25;
         if (Object.keys(periods).length && !periods[slot.period - 1] && !periods[slot.period + 1]) p += 1.0; // gaps
+        // Step-8 constraints (إلزامي hard-filtered below; إن أمكن weighs here)
+        var runLimit = consByKey.maxConsecutive ? consByKey.maxConsecutive.value : 4;
+        if (run > runLimit) p += (run - runLimit) * consW('maxConsecutive');
+        else if (run === runLimit) p += consW('maxConsecutive') * 0.2;
+        p += Math.max(0, Math.abs(dayLoad + 1 - target) - 1) * consW('dayBalance') * 0.5;
+        var csPeriods = classSubjectDayPeriods[key3(u.classId, u.subject, slot.day)] || [];
+        if (csPeriods.length >= 2 ||
+            (csPeriods.length === 1 && Math.abs(csPeriods[0] - slot.period) !== 1))
+          p += consW('noRepeatSubjectDay');
+        var spreadCap = Math.max(1, Math.ceil(
+          (classSubjectTotals[u.classId + '|' + u.subject] || 0) / 5));
+        if (csPeriods.length >= spreadCap) p += consW('subjectSpread');
+        if (u._heavy) {
+          var adj = [classSlotSubject[key3(u.classId, slot.day, slot.period - 1)],
+                     classSlotSubject[key3(u.classId, slot.day, slot.period + 1)]];
+          if (adj.some(function (x) { return x && HEAVY_SUBJECTS.indexOf(x) >= 0; }))
+            p += consW('noHeavyConsecutive');
+          if (num(ppdArr[slot.day]) >= 6 && slot.period >= num(ppdArr[slot.day]) - 1)
+            p += consW('heavyLate');
+        }
+        if ((slot.period === 1 && periods[num(ppdArr[slot.day])]) ||
+            (slot.period === num(ppdArr[slot.day]) && periods[1]))
+          p += consW('noFirstLast');
+        if (isShort && dayLoad >= 2) p += (dayLoad - 1) * consW('fridayLight');
         return p + rng() * jitter;
+      }
+      function mandatoryViolation(u, slot) {
+        var periods = teacherPeriodsDay[key3(u.teacherId, slot.day, '')] || {};
+        var dayLoad = teacherDay[key3(u.teacherId, slot.day, '')] || 0;
+        var csPeriods = classSubjectDayPeriods[key3(u.classId, u.subject, slot.day)] || [];
+        var subjC = canonicalSubject(u.subject);
+        for (var ci = 0; ci < consList.length; ci++) {
+          var c = consList[ci];
+          if (c.priority !== 'mandatory') continue;
+          if (c.key === 'maxConsecutive') {
+            var run = 1, q;
+            for (q = slot.period - 1; periods[q]; q--) run++;
+            for (q = slot.period + 1; periods[q]; q++) run++;
+            if (run > c.value) return c;
+          } else if (c.key === 'dayBalance') {
+            var tgt = dayLoadTargets(teacherTotals[u.teacherId] || 0, ppdArr)[slot.day];
+            if (dayLoad + 1 > Math.ceil(tgt) + 1) return c;
+          } else if (c.key === 'noRepeatSubjectDay') {
+            if (csPeriods.length >= 2 ||
+                (csPeriods.length === 1 && Math.abs(csPeriods[0] - slot.period) !== 1))
+              return c;
+          } else if (c.key === 'subjectSpread') {
+            var cap = Math.max(1, Math.ceil(
+              (classSubjectTotals[u.classId + '|' + u.subject] || 0) / 5));
+            if (csPeriods.length >= cap) return c;
+          } else if (c.key === 'noHeavyConsecutive' &&
+                     HEAVY_SUBJECTS.indexOf(subjC) >= 0) {
+            var adj = [classSlotSubject[key3(u.classId, slot.day, slot.period - 1)],
+                       classSlotSubject[key3(u.classId, slot.day, slot.period + 1)]];
+            if (adj.some(function (x) { return x && HEAVY_SUBJECTS.indexOf(x) >= 0; }))
+              return c;
+          } else if (c.key === 'noFirstLast') {
+            if ((slot.period === 1 && periods[num(ppdArr[slot.day])]) ||
+                (slot.period === num(ppdArr[slot.day]) && periods[1])) return c;
+          } else if (c.key === 'heavyLate') {
+            if (HEAVY_SUBJECTS.indexOf(subjC) >= 0 && num(ppdArr[slot.day]) >= 6 &&
+                slot.period >= num(ppdArr[slot.day]) - 1) return c;
+          } else if (c.key === 'fridayLight') {
+            if (num(ppdArr[slot.day]) <= 4 && dayLoad >= 2) return c;
+          }
+          // loadFairness: teacher assignment is fixed before generation,
+          // so it weighs in attempt scoring/reporting, not placement.
+        }
+        return null;
       }
       for (var si = 0; si < allSlots.length; si++) {
         var slot = allSlots[si];
@@ -3674,6 +3923,7 @@
         var options = {}; // classId -> [{teacherId, unit, score}]
         remaining.forEach(function (u) {
           if (blocked(u.teacherId, u.subject, slot.day, slot.period)) return;
+          if (hasMandatory && mandatoryViolation(u, slot)) return;
           var list = options[u.classId] = options[u.classId] || [];
           var found = null;
           for (var i = 0; i < list.length; i++) if (String(list[i].teacherId) === String(u.teacherId)) found = list[i];
@@ -3756,6 +4006,10 @@
           teacherDay[key3(u.teacherId, slot.day, '')] = (teacherDay[key3(u.teacherId, slot.day, '')] || 0) + 1;
           var pk = key3(u.teacherId, slot.day, '');
           (teacherPeriodsDay[pk] = teacherPeriodsDay[pk] || {})[slot.period] = 1;
+          classSlotSubject[key3(u.classId, slot.day, slot.period)] = u._canon;
+          (classSubjectDayPeriods[key3(u.classId, u.subject, slot.day)] =
+            classSubjectDayPeriods[key3(u.classId, u.subject, slot.day)] || [])
+            .push(slot.period);
         });
         remaining = remaining.filter(function (u) { return !usedUnits.has(u); });
         // Feasibility prune
@@ -3811,6 +4065,10 @@
           }
         }
       });
+      constraintViolations(state, cells).forEach(function (v) {
+        var c = consByKey[v.key];
+        if (c) score += v.count * constraintWeight(c) / 3;
+      });
       return score;
     }
 
@@ -3845,8 +4103,13 @@
     });
     var loadsState = clone(state || {});
     loadsState.timetable = { cells: cells, generatedAt: null, complete: unplaced.length === 0, unplaced: unplaced };
+    var finalViolations = constraintViolations(state, cells);
     return {
       cells: cells,
+      constraintViolations: finalViolations,
+      mandatoryUnmet: finalViolations.filter(function (v) {
+        return v.priority === 'mandatory';
+      }),
       unplaced: unplaced,
       complete: unplaced.length === 0,
       loads: teacherLoads(loadsState),
@@ -5174,6 +5437,28 @@
   // Independent manual timetable for group teachers (معلم مجموعة):
   // their lessons are added by hand, sit outside the 36, and never
   // conflict with class lessons or with each other.
+
+  // Add one group-teacher lesson with NO restrictions (Mahmoud): no max
+  // load, no repeat limit, no conflict checks — three lessons for 5/1
+  // and none for 5/2 is the school's call. Only a real day/period/class
+  // is required so the weekly grid can show it.
+  function addGroupLesson(state, teacherId, lesson) {
+    var t = teacherById(state, teacherId);
+    if (!t) return { ok: false, errors: ['معلم غير معروف: ' + teacherId] };
+    lesson = lesson || {};
+    var day = Math.floor(num(lesson.day, -1));
+    var period = Math.floor(num(lesson.period, 0));
+    var ppd = configOf(state).periodsPerDay;
+    if (day < 0 || day >= CONFIG.DAYS.length || period < 1 ||
+        period > num(ppd[day]))
+      return { ok: false, errors: ['يوم أو حصة خارج الأسبوع'] };
+    if (!lesson.classId) return { ok: false, errors: ['شعبة غير معروفة'] };
+    t.formalLessons = arr(t.formalLessons);
+    var entry = { day: day, period: period, classId: String(lesson.classId),
+      label: String(lesson.label || teacherTypeLabel(t)) };
+    t.formalLessons.push(entry);
+    return { ok: true, lesson: entry, count: t.formalLessons.length };
+  }
   function groupTeachersView(state) {
     return sortTeachersForDisplay(teachersOf(state).filter(isGroupTeacher)).map(function (t) {
       return {
@@ -5267,6 +5552,12 @@
         return subs.indexOf(subject) >= 0;
       });
       var current = matched.length;
+      var currentReserve = matched.filter(function (t) {
+        return teacherTypeOf(t) === 'reserve';
+      }).length;
+      var currentBasic = current - currentReserve;
+      var currentLabel = currentReserve
+        ? currentBasic + ' + ' + currentReserve + ' احتياط' : String(current);
       var scheduledLessons = matched.reduce(function (a, t) {
         return a + arr(t.formalLessons).length;
       }, 0) + arr(state && state.timetable && state.timetable.cells).filter(function (c) {
@@ -5367,7 +5658,9 @@
         subject: subject, abbreviation: subjectAbbreviation(subject),
         periodsPerClass: perClass, periodsLabel: periodsLabel, periodsByGrade: periodsByGrade,
         classCount: relevantClasses, totalClassCount: classCount, demand: demand,
-        currentTeachers: current, capacityAtMax: capacity,
+        currentTeachers: current, currentBasicTeachers: currentBasic,
+        currentReserveTeachers: currentReserve, currentLabel: currentLabel,
+        capacityAtMax: capacity,
         averageLoad: current > 0 ? round1(demand / current) : null,
         requiredAtMax: requiredAtMax, requiredAtTarget: requiredAtTarget,
         requiredTeachers: requiredTeachers, gap: gap,
@@ -5387,6 +5680,12 @@
       classCount: classCount,
       demand: allRows.reduce(function (a, r) { return a + r.demand; }, 0),
       currentTeachers: teachers.length,
+      currentReserveTeachers: teachers.filter(function (t) {
+        return teacherTypeOf(t) === 'reserve';
+      }).length,
+      currentBasicTeachers: teachers.filter(function (t) {
+        return teacherTypeOf(t) !== 'reserve';
+      }).length,
       currentMatchedTeachers: allRows.reduce(function (a, r) { return a + r.currentTeachers; }, 0),
       capacityAtMax: allRows.reduce(function (a, r) { return a + r.capacityAtMax; }, 0),
       requiredAtMax: allRows.reduce(function (a, r) { return a + r.requiredAtMax; }, 0),
@@ -5411,7 +5710,7 @@
        'العجز/الفائض (الحد الأقصى)', 'حصص بلا تغطية', 'الحالة', 'التوصية']
     ];
     need.rows.forEach(function (r) {
-      sheet.push([r.subject, r.abbreviation, r.periodsLabel, r.classCount, r.demand, r.currentTeachers,
+      sheet.push([r.subject, r.abbreviation, r.periodsLabel, r.classCount, r.demand, r.currentLabel,
         r.capacityAtMax, r.averageLoad == null ? '' : r.averageLoad, r.requiredAtMax, r.requiredAtTarget,
         r.demand === 0 ? '' : (r.gap > 0 ? 'ينقص ' + r.gap : r.gap < 0 ? 'فائض ' + (-r.gap) : 'كافٍ'),
         r.uncoveredPeriods, r.status, r.recommendation]);
@@ -5862,6 +6161,9 @@
     defaultDuties: defaultDuties, normalizeDuties: normalizeDuties,
     dutiesOf: dutiesOf, autoAssignDuties: autoAssignDuties,
     generationMetrics: generationMetrics, timetableQuality: timetableQuality,
+    CONSTRAINT_DEFS: CONSTRAINT_DEFS, CONSTRAINT_PRIORITIES: CONSTRAINT_PRIORITIES,
+    normalizeConstraints: normalizeConstraints, constraintsOf: constraintsOf,
+    constraintViolations: constraintViolations, addGroupLesson: addGroupLesson,
     dayLoadTargets: dayLoadTargets,
     thirdLanguageSuggestion: thirdLanguageSuggestion,
     defaultState: defaultState,

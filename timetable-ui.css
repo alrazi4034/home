@@ -595,3 +595,17 @@ table.edit-teacher-rows .section-label{white-space:nowrap;font-weight:800}
     box-shadow:none}
   table.teacher-rows .teacher-meta{white-space:normal}
 }
+/* Step 8 constraints + group week grid + edit totals strip */
+.constraints-table td{vertical-align:top}
+.constraint-off{opacity:.55}
+.group-week-grid td.group-slot{min-width:90px;min-height:34px;vertical-align:top}
+.group-class-chip{cursor:grab}
+.edit-totals-strip{display:flex;flex-wrap:wrap;gap:.35rem;align-items:center;margin:.5rem 0;padding:.45rem .6rem;background:var(--teal-soft,#e6f4f1);border:1px solid #bfe3dc;border-radius:10px}
+.edit-total-chip{background:#fff;border:1px solid #bfe3dc;border-radius:999px;padding:.12rem .55rem;font-size:.82rem;white-space:nowrap}
+.edit-total-chip.bad{background:#fef2f2;border-color:#fecaca;color:#b91c1c;font-weight:700}
+.teacher-mark{font-size:.8rem}
+.teacher-mark.bad{color:#b91c1c}
+.edit-row-head{cursor:pointer}
+.edit-row-head.selected-row{background:var(--teal-soft,#e6f4f1);outline:2px solid var(--teal,#0f766e)}
+.edit-row-actions{display:flex;flex-wrap:wrap;gap:.45rem;align-items:center;margin:.45rem 0}
+.edit-section.move-selected{outline:3px solid #d97706;background:#fef3c7}
