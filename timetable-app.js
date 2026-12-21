@@ -2313,6 +2313,7 @@
   App.loadDummyData = loadDummyData; App.dummyState = dummyState; App.saveToJsonFile = saveToJsonFile;
   App.linkJsonFile = linkJsonFile; App.loadFromJsonFile = loadFromJsonFile;
   App.teacherRowsData = teacherRowsData; App.teacherRowsHTML = teacherRowsHTML;
+  App.mergeFreeRuns = mergeFreeRuns; App.freeCellStyle = freeCellStyle;
   App.staffingNeedsData = staffingNeedsData; App.staffingNeedsHTML = staffingNeedsHTML;
   App.vacancyPlanAdjustments = function (state) {
     var r = coreCall('vacancyPlanAdjustments', [state]);
