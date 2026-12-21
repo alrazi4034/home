@@ -3395,5 +3395,30 @@
   renderAll();
 })();
 </script>
+<script>
+(function () {
+  'use strict';
+  /* Long explanations hidden behind info icons; tap to read in a modal.
+     Titles, buttons and error/warning alerts are never hidden. */
+  var App = window.RaziTTApp;
+  document.querySelectorAll('main p.muted, main .note').forEach(function (el) {
+    if (el.id) return;
+    var text = (el.textContent || '').trim();
+    if (text.length < 90) return;
+    var html = el.innerHTML;
+    var card = el.closest('.card');
+    var heading = card ? card.querySelector('h2,h3') : null;
+    var title = heading ? heading.textContent.trim() : 'شرح';
+    var btn = document.createElement('button');
+    btn.type = 'button'; btn.className = 'info-btn no-print'; btn.textContent = 'i';
+    btn.title = 'إظهار الشرح'; btn.setAttribute('aria-label', 'إظهار شرح: ' + title);
+    btn.addEventListener('click', function () {
+      App.modal({ title: 'ℹ️ ' + title, bodyHTML: '<div class="note">' + html + '</div>' });
+    });
+    el.parentNode.insertBefore(btn, el);
+    el.classList.add('info-hidden');
+  });
+})();
+</script>
 </body>
 </html>
