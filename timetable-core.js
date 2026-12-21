@@ -63,7 +63,10 @@
     thirdLanguages: ['اللغة الفرنسية', 'اللغة الصينية', 'اللغة الاسبانية', 'اللغة اليابانية'],
     defaultThirdLanguage: {
       enabled: false, language: 'اللغة الفرنسية', grades: [6, 7, 8],
-      periods: { '5': 2, '6': 2, '7': 2, '8': 2 }
+      periods: { '5': 2, '6': 2, '7': 2, '8': 2 },
+      // sections: null = whole chosen grades; array = only these sections
+      // (advanced exception). sectionPeriods: {classId: n} per-section count.
+      sections: null, sectionPeriods: {}
     },
     defaultPlan: {                            // weekly lessons per class (sum 36)
       'التربية الاسلامية': 3,
@@ -90,7 +93,7 @@
     defaultRanking: 'leastCovers',            // 'leastCovers' | 'leastTotal'
     // Optional activity subjects (مواد النشاط): school picks which are
     // taught and their total periods per section (default 2).
-    defaultActivitySubjects: { enabled: true, subjects: ['الفنون السمعية'], total: 2, sections: {} }
+    defaultActivitySubjects: { enabled: true, subjects: ['الفنون السمعية'], total: 2, periods: { 'الفنون السمعية': 2 }, sections: {} }
   };
   /* ======================= end of CONFIG ======================= */
 
@@ -380,7 +383,30 @@
       var v = t.periods && typeof t.periods === 'object' ? t.periods[g] : null;
       periods[g] = v == null ? 2 : Math.max(0, Math.floor(num(v)));
     });
-    return { enabled: !!t.enabled, language: language, grades: grades, periods: periods };
+    var sections = Array.isArray(t.sections)
+      ? t.sections.map(String).filter(function (x, i, a) { return x && a.indexOf(x) === i; }) : null;
+    var sectionPeriods = {};
+    if (t.sectionPeriods && typeof t.sectionPeriods === 'object')
+      Object.keys(t.sectionPeriods).forEach(function (c) {
+        sectionPeriods[String(c)] = Math.max(0, Math.floor(num(t.sectionPeriods[c])));
+      });
+    return { enabled: !!t.enabled, language: language, grades: grades, periods: periods,
+      sections: sections, sectionPeriods: sectionPeriods };
+  }
+  // Does the third language apply to this section? Chosen-sections mode
+  // (advanced exception) overrides the whole-grade choice.
+  function thirdAppliesToClass(third, classId) {
+    var t = normalizeThirdLanguage(third);
+    if (!t.enabled) return false;
+    if (Array.isArray(t.sections)) return t.sections.indexOf(String(classId)) >= 0;
+    return t.grades.indexOf(gradeOfClass(classId)) >= 0;
+  }
+  function thirdPeriodsForClass(third, classId) {
+    var t = normalizeThirdLanguage(third);
+    if (!thirdAppliesToClass(t, classId)) return 0;
+    if (t.sectionPeriods[String(classId)] != null) return t.sectionPeriods[String(classId)];
+    var g = gradeOfClass(classId);
+    return Math.max(0, Math.floor(num(t.periods[g], 2)));
   }
   function thirdLanguageOf(state) {
     return normalizeThirdLanguage(state && state.config ? state.config.thirdLanguage : null);
@@ -506,10 +532,14 @@
       if (!matrix[g]) { matrix[g] = planForGrade(next, g); grades.push(g); }
     });
     grades.sort(function (a, b) { return a - b; });
+    var classesAll = arr(next.classes).map(String);
     var diff = [];
     grades.forEach(function (g) {
       var row = clone(matrix[g]);
-      var applies = third.enabled && third.grades.indexOf(g) >= 0;
+      var inGrade = classesAll.filter(function (c) { return gradeOfClass(c) === g; });
+      var applies = third.enabled && (Array.isArray(third.sections)
+        ? inGrade.some(function (c) { return thirdAppliesToClass(third, c); })
+        : third.grades.indexOf(g) >= 0);
       var langOld = 0;
       CONFIG.thirdLanguages.concat(['اللغة الثالثة', third.language]).forEach(function (name) {
         if (row[name] != null && name !== third.language) { langOld += num(row[name]); }
@@ -517,7 +547,9 @@
       langOld += num(row[third.language]);
       var socialOld = num(row['الدراسات الاجتماعية']), englishOld = num(row['اللغة الانجليزية']);
       var socialNew = applies ? 2 : 3;
-      var langNew = applies ? Math.max(0, Math.floor(num(third.periods[g], 2))) : 0;
+      var langNew = !applies ? 0 : (Array.isArray(third.sections) && inGrade.length
+        ? Math.max.apply(null, inGrade.map(function (c) { return thirdPeriodsForClass(third, c); }).concat([0]))
+        : Math.max(0, Math.floor(num(third.periods[g], 2))));
       var englishNew = englishOld + socialOld + langOld - socialNew - langNew;
       if (englishNew < 0) englishNew = 0;
       var before = clone(row);
@@ -541,8 +573,14 @@
     var warnings = [];
     if (arr(next.timetable && next.timetable.cells).length)
       warnings.push('يوجد جدول مولّد حالياً؛ لن يُحذف، لكن يُنصح بإعادة توليده بعد تطبيق الخطة حتى يعكس التوزيع الجديد.');
-    if (third.enabled && !third.grades.length)
+    if (third.enabled && !third.grades.length && !Array.isArray(third.sections))
       warnings.push('لم تُختر أي صفوف للغة الثالثة؛ لن تُضاف حصصها لأي صف.');
+    if (third.enabled && Array.isArray(third.sections) && !third.sections.length)
+      warnings.push('وضع الشعب المختارة مفعّل للغة الثالثة دون اختيار أي شعبة؛ لن تُضاف حصصها لأي شعبة.');
+    if (next.config.planBySection && Object.keys(next.config.planBySection).length) {
+      warnings.push('توجد تفاصيل خطة خاصة بشعب معينة؛ ستُلغى عند تطبيق الخطة الرسمية لتعكس التوزيع الجديد.');
+      delete next.config.planBySection;
+    }
     return { settings: third, state: next, diff: diff, warnings: warnings };
   }
   // Hint (never auto-apply) when imported teachers include a third-language
@@ -592,6 +630,18 @@
       if (!subjects.length) subjects = d.subjects.slice();
     } else subjects = d.subjects.slice();
     var total = t && t.total != null ? Math.max(0, Math.floor(num(t.total, d.total))) : d.total;
+    // periods: per-subject weekly count (each activity subject on its own).
+    // Old saved settings only had one total: derive the even split from it.
+    var periods = {};
+    if (t && t.periods && typeof t.periods === 'object' && Object.keys(t.periods).length) {
+      ACTIVITY_SUBJECTS.forEach(function (x) {
+        var v = t.periods[x];
+        periods[x] = v == null ? 0 : Math.max(0, Math.floor(num(v)));
+      });
+      total = subjects.reduce(function (a, x) { return a + periods[x]; }, 0);
+    } else {
+      periods = distributeActivityPeriods(total, subjects);
+    }
     var enabled = t && t.enabled != null ? !!t.enabled : subjects.length > 0;
     // sections: {subject: [classId,...]} chosen sections; missing/null = all school.
     var sections = {};
@@ -604,7 +654,7 @@
           sections[c] = list.map(String).filter(function (x, i, a) { return x && a.indexOf(x) === i; });
       });
     }
-    return { enabled: enabled, subjects: subjects, total: total, sections: sections };
+    return { enabled: enabled, subjects: subjects, total: total, periods: periods, sections: sections };
   }
   function activitySubjectsOf(state) {
     return normalizeActivitySubjects(state && state.config ? state.config.activitySubjects : null, state);
@@ -633,8 +683,10 @@
     var next = clone(state || {});
     if (!next.config || typeof next.config !== 'object') next.config = {};
     var act = normalizeActivitySubjects(settings, null);
-    var dist = act.enabled ? distributeActivityPeriods(act.total, act.subjects)
-      : distributeActivityPeriods(0, []);
+    var dist = {};
+    ACTIVITY_SUBJECTS.forEach(function (x) {
+      dist[x] = act.enabled && act.subjects.indexOf(x) >= 0 ? Math.max(0, Math.floor(num(act.periods[x]))) : 0;
+    });
     var matrix = planByGradeOf(next);
     var grades = Object.keys(matrix).map(Number).sort(function (a, b) { return a - b; });
     var classes = arr(next.classes).map(String);
@@ -672,6 +724,13 @@
     var warnings = [];
     if (act.enabled && !act.subjects.length && act.total > 0)
       warnings.push('لم تُختر أي مادة نشاط؛ ستُصفَّر حصص الأنشطة وتُضاف إلى الإنجليزية للحفاظ على المجموع.');
+    var slotsW = weeklySlots(next);
+    if (act.enabled && act.total > slotsW)
+      warnings.push('مجموع حصص مواد النشاط (' + act.total + ') يتجاوز حصص الأسبوع (' + slotsW + ')؛ راجع حصص كل مادة.');
+    if (next.config.planBySection && Object.keys(next.config.planBySection).length) {
+      warnings.push('توجد تفاصيل خطة خاصة بشعب معينة؛ ستُلغى عند تطبيق الخطة الرسمية لتعكس التوزيع الجديد.');
+      delete next.config.planBySection;
+    }
     if (arr(next.timetable && next.timetable.cells).length)
       warnings.push('يوجد جدول مولّد حالياً؛ يُنصح بإعادة توليده بعد تطبيق مواد النشاط.');
     return { settings: act, distribution: dist, state: next, diff: diff, warnings: warnings };
@@ -1128,6 +1187,19 @@
     s.config.plan = canonicalPlan(s.config.plan && Object.keys(s.config.plan).length ? s.config.plan : CONFIG.defaultPlan, third);
     s.config.planByGrade = planByGradeOf(s);
     s.config.activitySubjects = activitySubjectsOf(s);
+    if (s.config.planBySection && typeof s.config.planBySection === 'object') {
+      var migratedSections = {};
+      Object.keys(s.config.planBySection).forEach(function (classId) {
+        var row = s.config.planBySection[classId];
+        if (!row || typeof row !== 'object') return;
+        migratedSections[classId] = {};
+        Object.keys(row).forEach(function (name) {
+          migratedSections[classId][resolveSubject(name, third)] =
+            Math.max(0, Math.floor(num(row[name])));
+        });
+      });
+      s.config.planBySection = migratedSections;
+    }
     if (!Array.isArray(s.timetableBackups)) s.timetableBackups = [];
     s.timing = normalizeTiming(s.timing);
     s.duties = normalizeDuties(s.duties);
@@ -1180,6 +1252,7 @@
       planByGrade: planByGradeOf(state),
       thirdLanguage: third,
       activitySubjects: activitySubjectsOf(state),
+      planBySection: (c.planBySection && typeof c.planBySection === 'object') ? c.planBySection : {},
       periodsPerDay: arr(c.periodsPerDay).length ? c.periodsPerDay : CONFIG.periodsPerDay,
       ranking: c.ranking || CONFIG.defaultRanking,
       targetLoad: c.targetLoad != null && num(c.targetLoad) > 0 ? num(c.targetLoad) : CONFIG.defaultTargetLoad
@@ -1253,6 +1326,17 @@
     var plan = grade != null ? planForGrade(state, grade) : clone(configOf(state).plan);
     // Activity subjects taught only to chosen sections: excluded sections
     // get 0 for that subject and English absorbs the periods (total stays).
+    // Third language per section: chosen sections / per-section counts
+    // differ from the grade row; English absorbs the difference.
+    var third = thirdLanguageOf(state);
+    if (third.enabled) {
+      var desired = thirdPeriodsForClass(third, classId);
+      var current = num(plan[third.language]);
+      if (desired !== current) {
+        plan[third.language] = desired;
+        plan['اللغة الانجليزية'] = Math.max(0, num(plan['اللغة الانجليزية']) + current - desired);
+      }
+    }
     var act = activitySubjectsOf(state);
     ACTIVITY_SUBJECTS.forEach(function (x) {
       var chosen = act.sections[x];
@@ -1261,6 +1345,14 @@
         plan[x] = 0;
       }
     });
+    // Per-section plan details (advanced «تفاصيل الشعب»): absolute counts
+    // for this section only, on top of the grade plan.
+    var bySection = state && state.config ? state.config.planBySection : null;
+    if (bySection && bySection[classId] && typeof bySection[classId] === 'object')
+      Object.keys(bySection[classId]).forEach(function (name) {
+        plan[resolveSubject(name, thirdLanguageOf(state))] =
+          Math.max(0, Math.floor(num(bySection[classId][name])));
+      });
     var v = (state && state.vacancy) || {};
     var rp = v.reducedPlan;
     if (rp && rp[classId] != null) {
@@ -1272,6 +1364,39 @@
       }
     }
     return plan;
+  }
+
+  /*
+   * planSectionGroups(state) -> {slots, grades:[{grade, groups:
+   * [{classes:[..], plan:{subject:count}, total, ok}]}]}
+   * Sections of a grade with identical plans share one column; a grade
+   * splits into several columns only when its sections actually differ
+   * (activity / third-language exceptions or per-section plan details).
+   */
+  function planSectionGroups(state) {
+    var slots = weeklySlots(state);
+    var byGrade = {};
+    arr(state && state.classes).map(String).forEach(function (c) {
+      var g = gradeOfClass(c);
+      if (g == null) return;
+      (byGrade[g] = byGrade[g] || []).push(c);
+    });
+    var grades = Object.keys(byGrade).map(Number).sort(function (a, b) { return a - b; })
+      .map(function (g) {
+        var groups = [], seen = {};
+        byGrade[g].slice().sort().forEach(function (c) {
+          var plan = planForClass(state, c);
+          var sig = Object.keys(plan).sort().map(function (x) { return x + '=' + num(plan[x]); }).join('|');
+          if (!seen[sig]) {
+            var total = Object.keys(plan).reduce(function (a, x) { return a + num(plan[x]); }, 0);
+            seen[sig] = { classes: [], plan: plan, total: total, ok: total === slots };
+            groups.push(seen[sig]);
+          }
+          seen[sig].classes.push(c);
+        });
+        return { grade: g, groups: groups };
+      });
+    return { slots: slots, grades: grades };
   }
 
   // ---------- free (تفريغ) conditions ----------
@@ -3992,6 +4117,9 @@
     classLabel: classLabel, nextSectionCode: nextSectionCode,
     slots: slots,
     planForClass: planForClass,
+    planSectionGroups: planSectionGroups,
+    thirdAppliesToClass: thirdAppliesToClass,
+    thirdPeriodsForClass: thirdPeriodsForClass,
     requiredLessons: requiredLessons,
     teacherLoads: teacherLoads,
     effectiveMax: effectiveMax,

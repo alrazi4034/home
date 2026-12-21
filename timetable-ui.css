@@ -415,3 +415,14 @@ tr.needs-decision td{background:#fee2e2;color:#991b1b;font-weight:700}
 .wizard-unsaved{color:#b91c1c;font-weight:900;background:#fff;border:1.5px solid #dc2626;
   border-radius:999px;padding:.05em .7em}
 @media print{.tab-panel.active{border:none;padding:0}}
+
+/* --- 2026-12-21: compact general settings, advanced links, pale chips --- */
+.inline-field{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;margin:.35rem 0}
+.num-input{width:64px;text-align:center}
+.periods-table{border-collapse:collapse;width:auto;max-width:100%}
+.periods-table th,.periods-table td{border:1px solid var(--line);padding:.35rem .5rem;text-align:center;white-space:nowrap}
+.advanced-row{margin-top:.7rem}
+.advanced-link{font-size:.82rem;color:var(--muted,#64748b);text-decoration:underline;cursor:pointer}
+.advanced-link:hover{color:var(--teal-dark)}
+.grade-row{background:#fff;border:1px solid var(--line)}
+.section-chip{font-size:.92rem;color:#334155}

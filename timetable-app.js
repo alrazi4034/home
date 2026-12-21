@@ -362,6 +362,10 @@
     var c = state && state.config ? state.config.activitySubjects : null;
     return c && Array.isArray(c.subjects) ? c : { subjects: ['الفنون السمعية'], total: 2 };
   }
+  function planSectionGroups(state) {
+    var r = coreCall('planSectionGroups', [state]);
+    return (!r.missing && !r.error && r.value) ? r.value : { slots: 36, grades: [] };
+  }
   function previewActivitySubjects(state, settings) {
     var r = coreCall('previewActivitySubjects', [state, settings]);
     return (!r.missing && !r.error) ? r.value : null;
@@ -1937,7 +1941,7 @@
     var thirdNote = need.thirdLanguage
       ? (need.thirdLanguage.enabled
           ? '<div class="alert info">اللغة الثالثة مفعّلة: <b>' + esc(need.thirdLanguage.language) + '</b> لصفوف ' +
-            esc(need.thirdLanguage.grades.join('، ')) + '. يُحسب طلب كل مادة من خطة كل صف × شعب ذلك الصف، ' +
+            esc(need.thirdLanguage.grades.join('، ')) + '. يُحسب طلب كل مادة من خطة كل شعبة على حدة، ' +
             'وتدخل اللغة الثالثة في سد الشواغر والاحتياط كمادة عادية.</div>'
           : '<div class="alert info">اللغة الثالثة غير مفعّلة، فلا طلب لها هنا. تفعيلها من بطاقة «اللغة الثالثة» في الإعدادات.</div>')
       : '';
@@ -2086,6 +2090,7 @@
   App.shortTeacherName = shortTeacherName; App.mergeFreeRuns = mergeFreeRuns;
   App.dutyPeriodTime = dutyPeriodTime; App.teacherDuties = teacherDuties;
   App.activitySubjects = activitySubjects; App.previewActivitySubjects = previewActivitySubjects;
+  App.planSectionGroups = planSectionGroups;
   App.gradeColor = gradeColor; App.gradeClass = gradeClass;
   App.freeCellsForTeacher = freeCellsForTeacher; App.freeInfoAt = freeInfoAt;
   App.freeLegendHTML = freeLegendHTML; App.emptyFreeCellHTML = emptyFreeCellHTML;
