@@ -1540,6 +1540,8 @@
         if (step.toSubject) step.toSubject = resolveSubject(step.toSubject, third);
       });
     });
+    // Legacy سد الشاغر records (missing / stale ids) heal from the pins.
+    migrateRedistributedLessons(s);
     return s;
   }
   function configOf(state) {
@@ -1688,6 +1690,192 @@
       });
     });
     return out;
+  }
+  /*
+   * migrateRedistributedLessons(state) — heal legacy سد الشاغر records
+   * on load. Old versions pinned the distribution in lessonAssignments
+   * but wrote no redistributedLessons record (or a record whose owner /
+   * taker id no longer exists after portal re-import, or with legacy
+   * field names / a '5/1' class label). The pins still drive loads, so
+   * the taker showed the lessons (e.g. 3 اجتماعيات at the music
+   * teacher) with no 🧩 mark and no ↩️ return, and planDistribution
+   * counted the full demand back to the owner (29 in the message vs
+   * 26 in the table). Migration normalizes every record it can and
+   * reconstructs missing ones from the pins, without losing any move:
+   * a cross-subject pin (teacher pinned in a subject he does not teach)
+   * or a split same-subject pin is redistribution evidence, because
+   * plan distribution pins whole sections to one teacher only.
+   * Idempotent: recorded counts are subtracted before reconstructing.
+   */
+  function migrateRedistributedLessons(state) {
+    if (!state || typeof state !== 'object') return state;
+    var teachers = teachersOf(state);
+    if (!teachers.length) return state;
+    var third = thirdLanguageOf(state);
+    function subsOf(t) {
+      return arr(t && t.subjects).map(function (x) { return resolveSubject(x, third); });
+    }
+    function findTeacher(id, name) {
+      var t = id != null && id !== '' ? teacherById(state, id) : null;
+      if (t) return t;
+      var wanted = String(name || '').trim();
+      if (!wanted) return null;
+      for (var i = 0; i < teachers.length; i++)
+        if (String(teachers[i].name || '').trim() === wanted) return teachers[i];
+      return null;
+    }
+    function classCode(v) {
+      var s = String(v == null ? '' : v).trim();
+      var m = s.match(/^(\d+)\s*\/\s*(\d+)$/);
+      return m ? m[1] + m[2] : s;
+    }
+    var pins = lessonAssignmentsOf(state);
+    function pinDist(classId, subject) {
+      var d = pins[lessonAssignmentKey(classId, subject)];
+      return (d && typeof d === 'object' && !Array.isArray(d)) ? d : null;
+    }
+    // Original owner of a subject lesson in a section: a teacher of the
+    // subject, preferring an explicit zero in the pin (moved away), then
+    // one whose sections include this section.
+    function inferOwner(subject, classId, taker, dist) {
+      var best = null, bestScore = -1;
+      teachers.forEach(function (t) {
+        if (isGroupTeacher(t) || (taker && String(t.id) === String(taker.id))) return;
+        if (subsOf(t).indexOf(subject) < 0) return;
+        var score = 0;
+        if (dist && dist[t.id] != null && Math.floor(num(dist[t.id])) <= 0) score += 4;
+        var cls = arr(t.classes).map(String);
+        if (cls.indexOf(String(classId)) >= 0) score += 2;
+        else if (!cls.length) score += 1;
+        if (score > bestScore ||
+            (score === bestScore && best && String(t.id) < String(best.id))) {
+          best = t; bestScore = score;
+        }
+      });
+      return best;
+    }
+    function inferTaker(subject, classId, owner) {
+      var dist = pinDist(classId, subject);
+      if (!dist) return null;
+      var best = null, bestCount = 0;
+      Object.keys(dist).forEach(function (tid) {
+        var t = teacherById(state, tid);
+        var n = Math.floor(num(dist[tid]));
+        if (!t || n <= 0 || (owner && String(t.id) === String(owner.id))) return;
+        if (subsOf(t).indexOf(subject) >= 0) return;
+        if (n > bestCount) { best = t; bestCount = n; }
+      });
+      return best;
+    }
+    function inferToSubject(subject, from, to) {
+      var fromSubs = subsOf(from), toSubs = subsOf(to);
+      if (fromSubs.length && fromSubs.indexOf(subject) < 0 &&
+          toSubs.indexOf(subject) >= 0) return subject;
+      if (toSubs.length && toSubs.indexOf(subject) < 0) return toSubs[0];
+      return subject;
+    }
+    var records = [];
+    arr(state.redistributedLessons).forEach(function (r) {
+      if (!r || typeof r !== 'object') return;
+      var count = Math.max(0, Math.floor(num(
+        r.count != null ? r.count : (r.lessons != null ? r.lessons : r.n))));
+      if (!count) return;
+      var classId = classCode(r.classId != null ? r.classId :
+        (r.class != null ? r.class : r.section));
+      var subject = resolveSubject(r.subject || r.fromSubject || '', third);
+      var from = findTeacher(
+        r.fromTeacherId != null ? r.fromTeacherId :
+          (r.fromId != null ? r.fromId :
+            (r.originalTeacherId != null ? r.originalTeacherId :
+              (r.sourceTeacherId != null ? r.sourceTeacherId : r.from))),
+        r.fromName || r.fromTeacherName || r.originalTeacherName);
+      var to = findTeacher(
+        r.toTeacherId != null ? r.toTeacherId :
+          (r.toId != null ? r.toId :
+            (r.targetTeacherId != null ? r.targetTeacherId :
+              (r.teacherId != null ? r.teacherId : r.to))),
+        r.toName || r.toTeacherName);
+      if (!from && subject && classId)
+        from = inferOwner(subject, classId, to, pinDist(classId, subject));
+      if (!to && subject && classId)
+        to = inferTaker(subject, classId, from);
+      if (!from || !to || String(from.id) === String(to.id) || !classId) {
+        records.push(r); // unrepairable: keep, never lose a recorded move
+        return;
+      }
+      if (!subject) subject = subsOf(from)[0] || subsOf(to)[0] || '';
+      var toSubject = r.toSubject ? resolveSubject(r.toSubject, third)
+        : inferToSubject(subject, from, to);
+      records.push({ fromTeacherId: from.id, toTeacherId: to.id,
+        classId: classId, subject: subject, toSubject: toSubject,
+        count: count,
+        cellMovedCount: r.cellMovedCount != null
+          ? Math.max(0, Math.min(count, Math.floor(num(r.cellMovedCount))))
+          : count });
+    });
+    state.redistributedLessons = records;
+    // Reconstruct moves the pins prove but no record carries.
+    var clean = clone(state); clean.redistributedLessons = [];
+    function recordedNet(fromId, toId, classId, subject, toSubject) {
+      var n = 0;
+      netRedistributedMoves(state).forEach(function (m) {
+        if (String(m.fromTeacherId) === String(fromId) &&
+            String(m.toTeacherId) === String(toId) &&
+            m.classId === String(classId) && m.subject === subject &&
+            m.toSubject === toSubject) n += m.count;
+      });
+      return n;
+    }
+    function cellMovedFor(toId, classId, subject, toSubject, missing) {
+      var cells = cellsOf(state);
+      if (!cells.length) return missing;
+      var n = 0;
+      cells.forEach(function (c) {
+        if (String(c.teacherId) === String(toId) && !c.formal &&
+            String(c.classId) === String(classId) &&
+            (resolveSubject(c.subject, third) === subject ||
+             resolveSubject(c.subject, third) === toSubject)) n++;
+      });
+      return Math.min(missing, n);
+    }
+    Object.keys(pins).sort().forEach(function (key) {
+      var cut = key.indexOf('|');
+      if (cut < 0) return;
+      var classId = classCode(key.slice(0, cut));
+      var subject = resolveSubject(key.slice(cut + 1), third);
+      var dist = pins[key];
+      if (!dist || typeof dist !== 'object' || Array.isArray(dist)) return;
+      var planCount = Math.max(0, Math.floor(num(planForClass(clean, classId)[subject])));
+      var positives = Object.keys(dist).filter(function (tid) {
+        return Math.floor(num(dist[tid])) > 0 && teacherById(state, tid);
+      });
+      positives.forEach(function (tid) {
+        var taker = teacherById(state, tid);
+        var n = Math.floor(num(dist[tid]));
+        var crossSubject = subsOf(taker).indexOf(subject) < 0;
+        var owner = null;
+        if (crossSubject) {
+          owner = inferOwner(subject, classId, taker, dist);
+        } else if (positives.length > 1 && n < planCount &&
+            arr(taker.classes).map(String).indexOf(classId) < 0) {
+          // Split same-subject pin: the section's own subject teacher
+          // kept part and this teacher (section not among his) took rest.
+          owner = inferOwner(subject, classId, taker, dist);
+          if (owner && arr(owner.classes).map(String).indexOf(classId) < 0 &&
+              arr(owner.classes).length) owner = null;
+        }
+        if (!owner || String(owner.id) === String(taker.id)) return;
+        var toSubject = crossSubject
+          ? (subsOf(taker)[0] || subject) : subject;
+        var missing = n - recordedNet(owner.id, taker.id, classId, subject, toSubject);
+        if (missing <= 0) return;
+        records.push({ fromTeacherId: owner.id, toTeacherId: taker.id,
+          classId: classId, subject: subject, toSubject: toSubject,
+          count: missing,
+          cellMovedCount: cellMovedFor(taker.id, classId, subject, toSubject, missing) });
+      });
+    });
+    return state;
   }
   // Plan overlay from vacancy cover: {classId:{subject:delta}}. The stored
   // official plan is never rewritten; this layer sits on top of it, so
@@ -2233,7 +2421,11 @@
     Object.keys(out).forEach(function (id) {
       out[id].redistributedIn = redistributedChipsForTeacher(state, id).length;
     });
-    if (cells.length) {
+    // An approved plan distribution awaiting regeneration: the old
+    // cells still name the old teachers, so loads read the pinned
+    // distribution (requiredLessons) until generation catches up.
+    var useCells = cells.length && !(state && state.planDistributionPending);
+    if (useCells) {
       // A generated timetable exists: loads come from its cells in one
       // pass. requiredLessons() is not needed and must not be recomputed.
       cells.forEach(function (c) {
@@ -2274,7 +2466,7 @@
     // of that class+subject — the owner of the vacancy — so the teachers
     // table can show «(5 عجز غير مغطى)» beside his load and it shrinks
     // as lessons are redistributed to eligible teachers.
-    var shortfall = cells.length
+    var shortfall = useCells
       ? arr(state && state.timetable && state.timetable.unplaced)
       : (typeof req !== 'undefined' && req ? (req.unassigned || []) : []);
     var third = thirdLanguageOf(state);
@@ -2306,6 +2498,7 @@
    * regeneration keeps it, and one generated cell is reassigned too when
    * a timetable exists, so loads update immediately. */
   function overloadedTeacherLessons(state, teacherId) {
+    migrateRedistributedLessons(state);
     var loads = teacherLoads(state);
     var load = loads[teacherId] || { base: 0, vacancy: 0, formal: 0, total: 0, max: 0 };
     var chips = [];
@@ -2524,6 +2717,7 @@
    * generated cells unwind exactly.
    */
   function returnRedistributedLesson(state, move) {
+    migrateRedistributedLessons(state);
     move = move || {};
     var holder = teacherById(state, move.fromTeacherId);
     var classId = String(move.classId || '');
@@ -2583,6 +2777,10 @@
    * teacher are reported in unassigned, never invented.
    */
   function planDistribution(state) {
+    // Heal legacy cover records on a clone first: demand must reflect
+    // lessons already moved as سد شاغر, or the approval message counts
+    // them back to the owner (29) while the table shows 26.
+    state = migrateRedistributedLessons(clone(state || {}));
     var classes = arr(state && state.classes).map(String).slice().sort();
     var third = thirdLanguageOf(state);
     var teachers = teachersOf(state).filter(function (t) { return !isGroupTeacher(t); });
@@ -2657,6 +2855,7 @@
    * (سد الشاغر) — are preserved exactly.
    */
   function applyPlanDistribution(state, proposal) {
+    migrateRedistributedLessons(state);
     var p = proposal || planDistribution(state);
     var third = thirdLanguageOf(state);
     var distributedSubjects = {};
@@ -2688,6 +2887,11 @@
       state.lessonAssignments[key] = dist;
     });
     state.planDistributionPinKeys = Object.keys(ownPins).sort();
+    // Approved distribution must show in the teachers table at once,
+    // even when an older generated timetable still carries the old
+    // teachers in its cells: loads read the pins until regeneration
+    // (syncRedistributedCellMoved clears this after generation).
+    state.planDistributionPending = cellsOf(state).length > 0;
     return p;
   }
 
@@ -2782,6 +2986,7 @@
     arr(state && state.redistributedLessons).forEach(function (r) {
       if (r) r.cellMovedCount = Math.max(0, Math.floor(num(r.count)));
     });
+    if (state) state.planDistributionPending = false;
     return state;
   }
 
@@ -5545,6 +5750,7 @@
     planDistribution: planDistribution,
     applyPlanDistribution: applyPlanDistribution,
     remapTeacherIds: remapTeacherIds,
+    migrateRedistributedLessons: migrateRedistributedLessons,
     syncRedistributedCellMoved: syncRedistributedCellMoved,
     effectiveMax: effectiveMax,
     isFreeBlocked: isFreeBlocked,

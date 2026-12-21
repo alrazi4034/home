@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>إدارة الجدول المدرسي — مدرسة الرازي</title>
-<link rel="stylesheet" href="./timetable-ui.css?v=20261222i">
+<link rel="stylesheet" href="./timetable-ui.css?v=20261222j">
 </head>
 <body>
 <header class="app-header" id="appHeader"></header>
@@ -602,10 +602,10 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="./datalink.js?v=20261222i"></script>
-<script src="./timetable-core.js?v=20261222i"></script>
-<script src="./timetable-app.js?v=20261222i"></script>
-<script src="./qrcode-lib.js?v=20261222i"></script>
+<script src="./datalink.js?v=20261222j"></script>
+<script src="./timetable-core.js?v=20261222j"></script>
+<script src="./timetable-app.js?v=20261222j"></script>
+<script src="./qrcode-lib.js?v=20261222j"></script>
 <script>
 (function () {
   'use strict';
@@ -720,7 +720,7 @@
         'config.planByGrade', 'config.planBySection'],
     4: ['config.plan', 'config.planByGrade', 'config.planBySection'],
     5: ['teachers', 'lessonAssignments', 'redistributedLessons',
-        'vacancy', 'planDistributionPinKeys'],
+        'vacancy', 'planDistributionPinKeys', 'planDistributionPending'],
     6: ['freeConditions'],
     7: ['config.targetLoad'],
     9: ['timetable'],
@@ -1683,8 +1683,8 @@
         '<div class="alert err">' +
         p.overMax.map(function (o) {
           return '<b>' + esc(o.name) + '</b> (' + o.total + ' من ' + o.max + ')';
-        }).join(' و') +
-        ' تعدّوا النصاب بهذا التوزيع، هل توافق؟ إن وافقت أُعطوا فوق النصاب، ' +
+        }).join('<br>') +
+        '<br>تعدّوا النصاب بهذا التوزيع، هل توافق؟ إن وافقت أُعطوا فوق النصاب، ' +
         'وإن لم توافق لم يُعطوا ولم يتغير شيء.</div>' + unassignedNote,
         'أوافق، أعطهم فوق النصاب').then(function (ok) {
           if (ok) apply();
