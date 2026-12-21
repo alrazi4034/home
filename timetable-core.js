@@ -500,7 +500,12 @@
   function weeklySlots(state) {
     return configOf(state).periodsPerDay.reduce(function (a, b) { return a + num(b); }, 0);
   }
-  // Per-grade totals + plain-language validation against weekly periods.
+  // Per-grade and per-section totals + plain-language validation against
+  // weekly periods. A section whose total differs from the weekly slots
+  // (e.g. an advanced exception English could not absorb) is flagged so
+  // the UI can show the red warning even when its grade row totals 36.
+  // Vacancy reduced-plan effects are excluded: they lower a total on
+  // purpose and are not a plan error.
   function planValidation(state) {
     var matrix = planByGradeOf(state), slots = weeklySlots(state);
     var grades = Object.keys(matrix).map(Number).sort(function (a, b) { return a - b; });
@@ -508,7 +513,17 @@
       var total = Object.keys(matrix[g]).reduce(function (a, s) { return a + num(matrix[g][s]); }, 0);
       return { grade: g, total: total, slots: slots, diff: total - slots, ok: total === slots };
     });
-    return { slots: slots, rows: rows, ok: rows.every(function (r) { return r.ok; }) };
+    var clean = clone(state || {});
+    clean.vacancy = null;
+    var sections = arr(state && state.classes).map(String).map(function (c) {
+      var plan = planForClass(clean, c);
+      var total = Object.keys(plan).reduce(function (a, s) { return a + num(plan[s]); }, 0);
+      return { classId: c, grade: gradeOfClass(c), total: total, slots: slots,
+        diff: total - slots, ok: total === slots };
+    });
+    return { slots: slots, rows: rows, sections: sections,
+      ok: rows.every(function (r) { return r.ok; }) &&
+        sections.every(function (r) { return r.ok; }) };
   }
   /*
    * One-click fix suggestion for a grade whose total != weekly slots:
@@ -839,9 +854,17 @@
     var subj = resolveSubject(subject, third);
     value = Math.max(0, Math.floor(num(value)));
     var matrix = planByGradeOf(next);
+    var prevGradeValue = (grade != null && matrix[grade]) ? num(matrix[grade][subj]) : null;
     if (grade != null && matrix[grade]) matrix[grade][subj] = value;
     next.config.planByGrade = matrix;
-    if (ACTIVITY_SUBJECTS.indexOf(subj) >= 0) {
+    if (ACTIVITY_SUBJECTS.indexOf(subj) >= 0 &&
+        !(prevGradeValue != null && prevGradeValue === value &&
+          !(Array.isArray(classes) && classes.length))) {
+      // An unchanged whole-grade cell re-synced because another subject
+      // was edited must not touch activity settings: rewriting them from
+      // the grade rows would silently erase per-section exceptions
+      // (e.g. الفنون السمعية 5/2 = 1 while 5/1 = 3). Only the edited
+      // subject/grade syncs; exceptions stand until changed explicitly.
       var act = activitySubjectsOf(next);
       act.enabled = true;
       if (act.subjects.indexOf(subj) < 0 && value > 0) act.subjects.push(subj);
@@ -860,22 +883,57 @@
         act.periods[subj] = value;
         var gradeVals = Object.keys(matrix).map(function (g) { return num(matrix[g][subj]); });
         var differs = gradeVals.some(function (v) { return v !== value; });
+        // Existing per-section exceptions stand unless changed explicitly:
+        // a section whose count differed from the edited grade's old value
+        // (or belongs to another grade) keeps its count; sections that
+        // followed the old grade value follow the new one.
+        var existingPeriods = (act.sectionPeriods && act.sectionPeriods[subj]) || {};
+        function preservedCount(c) {
+          if (existingPeriods[c] == null) return null;
+          if (gradeOfClass(c) === Number(grade) &&
+              num(existingPeriods[c]) === prevGradeValue) return null;
+          return num(existingPeriods[c]);
+        }
         if (differs && arr(next.classes).length) {
           // Grades disagree: represent it as chosen sections with a
-          // per-section count taken from each grade row.
-          act.sections[subj] = arr(next.classes).map(String).filter(function (c) {
-            return num((matrix[gradeOfClass(c)] || {})[subj]) > 0;
-          });
+          // per-section count taken from each grade row, preserving any
+          // existing exception that differs from its grade row.
           act.sectionPeriods[subj] = {};
           arr(next.classes).map(String).forEach(function (c) {
-            act.sectionPeriods[subj][c] = num((matrix[gradeOfClass(c)] || {})[subj]);
+            var kept = preservedCount(c);
+            act.sectionPeriods[subj][c] = kept != null ? kept
+              : num((matrix[gradeOfClass(c)] || {})[subj]);
+          });
+          act.sections[subj] = arr(next.classes).map(String).filter(function (c) {
+            return num(act.sectionPeriods[subj][c]) > 0;
           });
           if (!act.sections[subj].length) delete act.sections[subj];
-        } else if (act.sectionPeriods[subj]) delete act.sectionPeriods[subj];
+        } else if (act.sectionPeriods[subj]) {
+          // Grades now agree on the general count: drop only entries that
+          // merely followed it, keep differing exceptions.
+          var keptPeriods = {};
+          Object.keys(existingPeriods).forEach(function (c) {
+            var kept = preservedCount(c);
+            if (kept != null && kept !== value) keptPeriods[c] = kept;
+          });
+          if (Object.keys(keptPeriods).length) {
+            act.sectionPeriods[subj] = keptPeriods;
+            if (!Array.isArray(act.sections[subj]))
+              act.sections[subj] = arr(next.classes).map(String).filter(function (c) {
+                return keptPeriods[c] == null ? value > 0 : keptPeriods[c] > 0;
+              });
+          } else delete act.sectionPeriods[subj];
+        }
       }
       act.total = act.subjects.reduce(function (a, x) { return a + Math.max(0, Math.floor(num(act.periods[x]))); }, 0);
       next.config.activitySubjects = act;
-    } else if (isThirdLanguageSubject(subj, third)) {
+    } else if (isThirdLanguageSubject(subj, third) &&
+        !(prevGradeValue != null && prevGradeValue === value &&
+          !(Array.isArray(classes) && classes.length))) {
+      // Same guard as activity: an unchanged whole-grade cell (including
+      // a non-chosen third language at 0) re-synced because another
+      // subject was edited must not rewrite third-language settings or
+      // erase its per-section exceptions.
       var t = thirdLanguageOf(next);
       t.language = subj === 'اللغة الثالثة' ? t.language : subj;
       if (Array.isArray(classes) && classes.length) {
