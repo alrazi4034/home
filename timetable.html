@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>إدارة الجدول المدرسي — مدرسة الرازي</title>
-<link rel="stylesheet" href="./timetable-ui.css?v=20261222e">
+<link rel="stylesheet" href="./timetable-ui.css?v=20261222f">
 </head>
 <body>
 <header class="app-header" id="appHeader"></header>
@@ -35,8 +35,8 @@
         <span class="spacer"></span>
         <button type="button" class="btn small" id="viewFullscreen" title="عرض الشبكة بملء الشاشة">⛶ ملء الشاشة</button>
         <button type="button" class="btn small" id="viewExcel" title="تصدير الجدول إلى Excel قابل للتحرير">📗 Excel</button>
-        <button type="button" class="btn small" id="viewBackupBtn" title="حفظ نسخة احتياطية من الجدول الحالي بتاريخ ورقم مرجعي">🗄️ حفظ نسخة احتياطية</button>
-        <button type="button" class="btn small" id="viewRegenBtn" title="إعادة توليد الجدول ببذرة جديدة بنفس الإعدادات">🔄 إعادة التوليد</button>
+        <button type="button" class="btn small" id="exportImportBtn" title="استيراد ملف البوابة أولاً لمعاينة الفروق">⬇️ استيراد من البوابة</button>
+        <button type="button" class="btn small primary" id="exportPortalBtn" title="معاينة الفروق ثم الاعتماد والكتابة">📤 تصدير للبوابة (معاينة وتأكيد)</button>
         <button type="button" class="btn small primary" id="viewPrintBtn" title="طباعة مصممة: الجدول المدرسي A3/A4 أفقي، أو جداول الصفوف، أو جداول المعلمين">🖨️ طباعة الجداول</button>
       </div>
       <div id="viewStatus"></div>
@@ -45,7 +45,7 @@
         <span><span class="sw" style="background:#f5f3ff"></span>حصة مجموعة يدوية</span>
         <span><span class="sw" style="background:#fef3c7"></span>حصة سد شاغر</span>
         <span>عرض «صف لكل معلم»: صف لكل معلم وعمود لكل حصة في الأيام الخمسة، والخلية هي الشعبة.</span>
-        <span>انقر أي حصة لتعديلها يدوياً (نقل/مبادلة/تغيير معلم) مع معاينة قبل الاعتماد.</span>
+        <span>هذا التبويب للعرض فقط: راجع الجدول هنا ثم اطبع أو صدّر إلى Excel أو إلى البوابة. التعديل في الخطوة الأخيرة «العرض والتعديل» من إعدادات الجدول.</span>
         <span><span class="grade-dot" style="background:#dcfce7;border:2px solid #16a34a"></span>الخامس أخضر</span>
         <span><span class="grade-dot" style="background:#dbeafe;border:2px solid #2563eb"></span>السادس أزرق</span>
         <span><span class="grade-dot" style="background:#fef9c3;border:2px solid #ca8a04"></span>السابع أصفر</span>
@@ -54,39 +54,13 @@
       <div id="viewGrid"></div>
       <div id="viewFreeLegend"></div>
     </div>
-    <div class="card" id="backupCard">
-      <h2>🗄️ النسخ الاحتياطية للجدول المولّد</h2>
-      <p class="muted">احفظ نسخة من الجدول الحالي بتاريخ ورقم مرجعي قبل توليد غيره، لتتمكن من الرجوع إليها لاحقاً.
-      تُحفظ النسخ داخل <code>timetable.json</code> مع درجة مؤشر الجودة والبذرة.</p>
-      <div class="btn-row no-print">
-        <button type="button" class="btn primary" id="saveBackupBtn" title="حفظ نسخة احتياطية من الجدول الحالي">🗄️ حفظ نسخة احتياطية</button>
-      </div>
-      <div id="backupList"></div>
-    </div>
-    <div class="card" id="redistCard">
-      <h2>🔀 إعادة توزيع المختار</h2>
-      <p class="muted">اختر معلماً أو عدة معلمين ويوماً أو عدة أيام، فتُعاد إعادة توزيع حصص المختارين في الأيام
-      المختارة فقط مع تثبيت بقية الجدول كما هو. الأوضح اختيار معلمين يشاركون الشعب نفسها.
-      ستعاين النسختين والخلايا المعدّلة بلون مختلف قبل الاعتماد، ولا يتغير الجدول إلا بضغط «اعتماد».</p>
-      <h3>المعلمون</h3>
-      <div class="redist-teachers" id="redistTeachers"></div>
-      <h3>الأيام</h3>
-      <div class="checks" id="redistDays"></div>
-      <div class="btn-row no-print" style="margin-top:.7rem">
-        <button type="button" class="btn primary" id="redistRunBtn" title="إعادة توزيع حصص المختارين في الأيام المختارة ومعاينة النتيجة">🔀 إعادة توزيع المختار</button>
-      </div>
-      <div id="redistPreview"></div>
-    </div>
     <div class="card">
-      <h2>✏️ التعديل اليدوي على الجدول الأساسي</h2>
-      <div class="note">هذا تعديل دائم على الجدول الأساسي نفسه، وليس تبديلاً مؤقتاً بسبب غياب أسبوع بعينه
-      (ذلك في تاب «توزيع الاحتياط والتقارير»). اختر الشعبة ثم انقر الحصة: نقلها إلى توقيت آخر،
-      أو مبادلتها مع حصة أخرى، أو تغيير معلمها. تُعاين النتيجة وتُرفض التعارضات الحقيقية قبل الاعتماد.</div>
-      <div class="btn-row no-print">
-        <label for="editClass">الشعبة</label>
-        <select id="editClass"></select>
-      </div>
-      <div id="editGrid"></div>
+      <h2>📤 تصدير الجدول المعتمد إلى البوابة</h2>
+      <p class="muted">راجع الجدول أعلاه أولاً؛ لا تصدير قبل مراجعته من هنا. تُكتب أعمدة الأيام
+      (الاثنين–الجمعة) وعمود «الصفوف» فقط في ورقة «المعلمين والجداول» بملف <b>بيانات المدرسة.xlsx</b>،
+      مع الحفاظ على بقية الأوراق والصفوف. الحفظ في <code>timetable.json</code> لا يصدّر شيئاً تلقائياً،
+      والتصدير فقط بزر «تصدير للبوابة» أعلاه وبعد تأكيد معاينة الفروق. يُنصح بتنزيل نسخة احتياطية من البوابة قبل التصدير.</p>
+      <div id="exportStatus"></div>
     </div>
       </section>
 
@@ -454,26 +428,6 @@
       <div class="btn-row no-print" style="margin-top:.7rem">
         <button type="button" class="btn primary" id="addTeacherBtn" title="إضافة معلم غير موجود في البوابة">➕ إضافة معلم</button>
       </div>
-      <div class="vacancy-entry">
-      <h3>🧩 شاغر حقيقي بلا صاحب والخطة المخفّضة</h3>
-      <p class="muted">عند وجود شاغر في مادة بلا معلم أصلاً، أدخل مادته وإجمالي حصصه هنا ووزّعها على معلمين مؤهلين
-      (مثال: شاغر 10 حصص يوزَّع 4+4+2). إن لم تكفِ التوزيعات، يقترح النظام خطة مخفّضة لبعض الشعب تُعرض
-      للمعاينة ولا تُعتمد إلا بموافقتك، دون تغيير الخطة الافتراضية نفسها. اللغة الثالثة المفعّلة تظهر هنا
-      كمادة عادية يمكن سد شاغرها. ملخص ما وُزّع كله للعرض والموافقة في الخطوة 8.</p>
-      <div class="form-grid">
-        <div class="field"><label for="vacSubject">مادة الشاغر</label><select id="vacSubject"></select></div>
-        <div class="field"><label for="vacTotal">إجمالي حصص الشاغر</label>
-          <input type="number" id="vacTotal" min="0" max="200"></div>
-      </div>
-      <div id="vacAlloc"></div>
-      <div id="vacSummary"></div>
-      <div class="btn-row no-print">
-        <button type="button" class="btn" id="vacReducedBtn" title="اقتراح خطة مخفّضة عند عدم كفاية التوزيع">📉 اقتراح خطة مخفّضة (معاينة)</button>
-        <button type="button" class="btn danger" id="vacClearReducedBtn" title="إلغاء الخطة المخفّضة المعتمدة">إلغاء الخطة المخفّضة</button>
-        <button type="button" class="btn danger" id="vacClearBtn" title="مسح الشاغر وتوزيعاته">مسح الشاغر</button>
-      </div>
-      <div id="vacReducedInfo"></div>
-      </div>
     </div>
         <div class="btn-row no-print" data-wizard-actions="5"></div>
       </div>
@@ -553,34 +507,18 @@
 <div class="card">
       <h2>🧩 الشواغر (سد الشاغر) — ملخص وموافقة</h2>
       <p class="muted">هذه الخطوة للعرض والموافقة فقط، دون أي تعديل منها: ملخص صافي لما وُزّع من معلم إلى
-      معلم آخر كسد شواغر (الحركات المتعاكسة تُلغي بعضها)، مع توزيعات الشاغر الحقيقي بلا صاحب، وما بقي
-      غير مغطى من عجز كل معلم. التعديل كله في خطوة المعلمين: التوزيع بالسحب والإفلات من زر 🔀 بجانب
-      المعلم الزائد عن نصابه، وإدخال الشاغر الحقيقي والخطة المخفّضة أسفل جدول المعلمين.</p>
+      معلم آخر كسد شواغر (الحركات المتعاكسة تُلغي بعضها)، وما بقي غير مغطى من عجز كل معلم.
+      التعديل كله في خطوة المعلمين: التوزيع بالسحب والإفلات من زر 🔀 الظاهر بجانب كل معلم.</p>
       <div id="vacancySummaryView"></div>
     </div>
       </div>
     </div>
     <div class="wizard-step" data-step="9">
       <button type="button" class="wizard-head" data-wizard-head="9" aria-expanded="false">
-        <span>الخطوة 9: أنصبة المعلمين وحصص معلمي المجموعة</span><span class="wizard-state" data-wizard-state="9"></span>
+        <span>الخطوة 9: المراجعة والتوليد</span><span class="wizard-state" data-wizard-state="9"></span>
         <span class="wizard-edit">تعديل</span>
       </button>
       <div class="wizard-body" data-wizard-body="9" hidden>
-<div class="card">
-      <h2>📊 أنصبة المعلمين</h2>
-      <p class="muted">الأساسي + سد الشاغر = المجموع الفعلي. حصص معلمي المجموعة اليدوية في خانة منفصلة ولا تدخل في المجموع.</p>
-      <div id="loadsTable"></div>
-    </div>
-<div class="card"><h2>👥 جدول معلمي المجموعة المستقل</h2><p class="muted">حصص معلم المجموعة تُضاف يدوياً من زر 👥 بجانب كل معلم مجموعة في خطوة المعلمين، بجدول مستقل خارج حصص الصفوف الـ36، دون حساب أي تعارض مع المعلمين الأساسيين أو فيما بينهم، وتظهر في الطباعة منفصلة عن جدول الصفوف.</p><div id="groupTeachersTable"></div></div>
-        <div class="btn-row no-print" data-wizard-actions="9"></div>
-      </div>
-    </div>
-    <div class="wizard-step" data-step="10">
-      <button type="button" class="wizard-head" data-wizard-head="10" aria-expanded="false">
-        <span>الخطوة 10: المراجعة والتوليد</span><span class="wizard-state" data-wizard-state="10"></span>
-        <span class="wizard-edit">تعديل</span>
-      </button>
-      <div class="wizard-body" data-wizard-body="10" hidden>
 <div class="card"><h2>✅ قائمة التحقق قبل التوليد</h2><div id="wizardChecklist"></div></div>
 <div class="card">
       <h2>🗓️ توليد الجدول الأساسي</h2>
@@ -599,29 +537,54 @@
       <div id="genQuality"></div>
       <div id="unplacedPanel"></div>
     </div>
-        <div class="btn-row no-print" data-wizard-actions="10"></div>
+        <div class="btn-row no-print" data-wizard-actions="9"></div>
       </div>
     </div>
-    <div class="wizard-step" data-step="11">
-      <button type="button" class="wizard-head" data-wizard-head="11" aria-expanded="false">
-        <span>الخطوة 11: تصدير الجدول للبوابة</span><span class="wizard-state" data-wizard-state="11"></span>
+    <div class="wizard-step" data-step="10">
+      <button type="button" class="wizard-head" data-wizard-head="10" aria-expanded="false">
+        <span>الخطوة 10: العرض والتعديل</span><span class="wizard-state" data-wizard-state="10"></span>
         <span class="wizard-edit">تعديل</span>
       </button>
-      <div class="wizard-body" data-wizard-body="11" hidden>
-<div class="card">
-      <h2>📤 تصدير الجدول المعتمد إلى البوابة</h2>
-      <p class="muted">تُكتب أعمدة الأيام (الاثنين–الجمعة، رموز شعب مفصولة بشرطة و<code>0</code> للفارغ) وعمود «الصفوف»
-      فقط في ورقة «المعلمين والجداول» بملف <b>بيانات المدرسة.xlsx</b>، مع الحفاظ على بقية الأوراق والصفوف.
-      هذا زر خاص مستقل تماماً: الحفظ في <code>timetable.json</code> لا يصدّر شيئاً للبوابة تلقائياً، والتصدير يحدث فقط عند ضغط زر «تصدير للبوابة» وبعد تأكيد المعاينة. لا كتابة قبل معاينة الفروق واعتمادها صراحة. يُنصح بتنزيل نسخة احتياطية من البوابة قبل التصدير.</p>
-      <div id="exportStatus"></div>
+      <div class="wizard-body" data-wizard-body="10" hidden>
+    <div class="card">
+      <h2>✏️ العرض والتعديل — تعديل مباشر على الجدول نفسه</h2>
+      <div class="note">آخر فرصة للتعديل قبل العرض النهائي: اسحب أي حصة وأفلتها على توقيت فارغ لنقلها،
+      أو على حصة أخرى لمبادلتهما، واسحب أي معلم من القائمة أسفل الجدول وأفلته على حصة لتغيير معلمها
+      أو على توقيت فارغ لإضافة حصته هناك. أو انقر الحصة لتعديلها بمعاينة. التعارضات الخاطئة تظهر في
+      الأعلى فوراً، والحفظ هنا يحفظ في عرض الجدول، مع تنبيه قبل الحفظ إن بقيت تعارضات قائمة.</div>
+      <div id="editConflicts"></div>
       <div class="btn-row no-print">
-        <button type="button" class="btn" id="exportImportBtn" title="استيراد ملف البوابة أولاً لمعاينة الفروق">⬇️ استيراد من البوابة</button>
-        <button type="button" class="btn primary" id="exportPortalBtn" title="معاينة الفروق ثم الاعتماد والكتابة">📤 تصدير للبوابة (معاينة وتأكيد)</button>
-        <button type="button" class="btn" id="exportExcelBtn" title="تصدير الجدول إلى Excel">📗 تصدير Excel</button>
-        <button type="button" class="btn" id="exportPrintBtn" title="طباعة مصممة بشعار المدرسة وتاريخ التفعيل">🖨️ طباعة الجداول</button>
+        <label for="editClass">الشعبة</label>
+        <select id="editClass"></select>
       </div>
+      <div id="editGrid"></div>
+      <h3>المعلمون — اسحب معلماً وأفلته على الجدول</h3>
+      <div id="editTeachers" class="edit-teachers"></div>
     </div>
-        <div class="btn-row no-print" data-wizard-actions="11"></div>
+    <div class="card" id="redistCard">
+      <h2>🔀 إعادة توزيع المختار</h2>
+      <p class="muted">اختر معلماً أو عدة معلمين ويوماً أو عدة أيام، فتُعاد إعادة توزيع حصص المختارين في الأيام
+      المختارة فقط مع تثبيت بقية الجدول كما هو. الأوضح اختيار معلمين يشاركون الشعب نفسها.
+      ستعاين النسختين والخلايا المعدّلة بلون مختلف قبل الاعتماد، ولا يتغير الجدول إلا بضغط «اعتماد».</p>
+      <h3>المعلمون</h3>
+      <div class="redist-teachers" id="redistTeachers"></div>
+      <h3>الأيام</h3>
+      <div class="checks" id="redistDays"></div>
+      <div class="btn-row no-print" style="margin-top:.7rem">
+        <button type="button" class="btn primary" id="redistRunBtn" title="إعادة توزيع حصص المختارين في الأيام المختارة ومعاينة النتيجة">🔀 إعادة توزيع المختار</button>
+      </div>
+      <div id="redistPreview"></div>
+    </div>
+    <div class="card" id="backupCard">
+      <h2>🗄️ النسخ الاحتياطية للجدول المولّد</h2>
+      <p class="muted">احفظ نسخة من الجدول الحالي بتاريخ ورقم مرجعي قبل توليد غيره، لتتمكن من الرجوع إليها لاحقاً.
+      تُحفظ النسخ داخل <code>timetable.json</code> مع درجة مؤشر الجودة والبذرة.</p>
+      <div class="btn-row no-print">
+        <button type="button" class="btn primary" id="saveBackupBtn" title="حفظ نسخة احتياطية من الجدول الحالي">🗄️ حفظ نسخة احتياطية</button>
+      </div>
+      <div id="backupList"></div>
+    </div>
+        <div class="btn-row no-print" data-wizard-actions="10"></div>
       </div>
     </div>
   </section>
@@ -639,10 +602,10 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="./datalink.js?v=20261222e"></script>
-<script src="./timetable-core.js?v=20261222e"></script>
-<script src="./timetable-app.js?v=20261222e"></script>
-<script src="./qrcode-lib.js?v=20261222e"></script>
+<script src="./datalink.js?v=20261222f"></script>
+<script src="./timetable-core.js?v=20261222f"></script>
+<script src="./timetable-app.js?v=20261222f"></script>
+<script src="./qrcode-lib.js?v=20261222f"></script>
 <script>
 (function () {
   'use strict';
@@ -760,10 +723,22 @@
     var saveBtn = e.target.closest('[data-wizard-save]');
     if (saveBtn) {
       var sn = Number(saveBtn.dataset.wizardSave);
-      wizardDone[sn] = true; wizardDirty[sn] = false; wizardSnapshot(sn);
-      wizardOpen[sn] = false; // حفظ يطوي الخطوة المفتوحة تلقائياً
-      renderWizardHeads();
-      App.toast('✅ حُفظت تعديلات الخطوة ' + sn + '.');
+      var doSave = function () {
+        wizardDone[sn] = true; wizardDirty[sn] = false; wizardSnapshot(sn);
+        wizardOpen[sn] = false; // حفظ يطوي الخطوة المفتوحة تلقائياً
+        renderWizardHeads();
+        App.toast('✅ حُفظت تعديلات الخطوة ' + sn + '.' +
+          (sn === 10 ? ' وحُفظ الجدول في عرض الجدول.' : ''));
+      };
+      // «العرض والتعديل»: warn before saving while wrong conflicts remain.
+      if (sn === 10 && typeof editConflicts === 'function' && editConflicts().length) {
+        App.confirm('⚠️ تعارضات خاطئة قائمة',
+          '<div class="alert err">في الجدول ' + editConflicts().length +
+          ' تعارضات خاطئة ظاهرة في أعلى الخطوة. الحفظ الآن سيحفظها في عرض الجدول كما هي. هل تحفظ رغمها؟</div>',
+          'حفظ رغم التعارضات').then(function (ok) { if (ok) doSave(); });
+        return;
+      }
+      doSave();
       return;
     }
     var cancelBtn = e.target.closest('[data-wizard-cancel]');
@@ -1570,10 +1545,9 @@
             '<button type="button" class="btn small icon-btn" data-teacher-edit="' + esc(t.id) + '" title="تعديل الشعب وبيانات المعلم" aria-label="تعديل الشعب وبيانات المعلم">✏️</button>' +
             (group
               ? '<button type="button" class="btn small icon-btn" data-formal="' + esc(t.id) + '" title="حصص معلم المجموعة اليدوية بجدوله المستقل (' + (t.formalLessons || []).length + ' حصة)" aria-label="حصص معلم المجموعة اليدوية بجدوله المستقل">👥</button>'
-              : (load.total > maxVal
-                  ? '<button type="button" class="btn small primary icon-btn" data-redistribute="' + esc(t.id) +
-                    '" title="توزيع حصص الشاغر: نصابه أعلى من المسموح، اسحب حصصه وأفلتها على المؤهلين" aria-label="توزيع حصص الشاغر بالسحب والإفلات على المؤهلين">🔀</button>'
-                  : '')) +
+              : '<button type="button" class="btn small' + (load.total > maxVal ? ' primary' : '') +
+                ' icon-btn" data-redistribute="' + esc(t.id) +
+                '" title="توزيع حصص الشاغر بالسحب والإفلات على المؤهلين، أو إعادة ما أخذه سداً لشاغر إلى معلميه الأساسيين" aria-label="توزيع حصص الشاغر بالسحب والإفلات على المؤهلين">🔀</button>') +
             '<button type="button" class="btn small danger icon-btn" data-teacher-del="' + esc(t.id) + '" title="حذف المعلم" aria-label="حذف المعلم">🗑️</button></td></tr>';
       }).join('') + '</tbody></table></div>';
   }
@@ -1757,7 +1731,13 @@
               '؛ اسحبها عودةً أو إلى مؤهل آخر'
             : 'اسحب هذه الحصة إلى معلم مؤهل، أو اضغطها ثم اضغط المعلم') + '">' +
           esc(App.classLabel(chip.classId)) + ' • ' + esc(App.subjectAbbreviation(chip.subject)) +
-          (chip.vacancyCover ? ' 🧩' : '') + '</button>';
+          (chip.vacancyCover ? ' 🧩' : '') + '</button>' +
+          (chip.vacancyCover
+            ? '<button type="button" class="btn small return-chip" data-return-chip="' +
+              esc(teacherId) + '|' + esc(chip.classId) + '|' + esc(chip.subject) +
+              '" title="إعادة لمعلمها الأساسي' +
+              (chip.originalTeacherId ? ': ' + esc(App.teacherName(chip.originalTeacherId)) : '') +
+              '">↩️ إعادة لمعلمها الأساسي</button>' : '');
       }).join('');
       var targetRows = targets.length ? targets.map(function (tg) {
         var coverR = App.coreCall('redistributedChipsForTeacher', [S(), tg.teacherId]);
@@ -1776,7 +1756,12 @@
                 ? ' (كانت ' + chip.fromSubject + ')' : '') +
               '؛ اسحبها عودةً إلى معلمها أو إلى مؤهل آخر، أو اضغطها ثم اضغط المعلم') + '">' +
             esc(App.classLabel(chip.classId)) + ' • ' + esc(App.subjectAbbreviation(chip.subject)) +
-            ' 🧩</button>';
+            ' 🧩</button>' +
+            '<button type="button" class="btn small return-chip" data-return-chip="' +
+            esc(tg.teacherId) + '|' + esc(chip.classId) + '|' + esc(chip.subject) +
+            '" title="إعادة لمعلمها الأساسي' +
+            (chip.originalTeacherId ? ': ' + esc(App.teacherName(chip.originalTeacherId)) : '') +
+            '">↩️ إعادة لمعلمها الأساسي</button>';
         }).join('');
         return '<div class="drop-target' + (tg.ok ? '' : ' blocked') +
           '" data-drop-teacher="' + esc(tg.teacherId) + '" role="button" tabindex="0" title="' +
@@ -1796,9 +1781,19 @@
             'أو اضغط الحصة ثم اضغط المعلم. كل إفلات ينقل حصة واحدة وتتحدث الأنصبة فوراً، ' +
             'وتظهر الحصص المنقولة عند آخذها رقائقَ 🧩 سد شاغر قابلة للسحب عودةً. ' +
             'النقل يُقبل دون اشتراط توقيت متفرغ في الجدول الحالي، وإعادة التوليد تضع الحصة في موضعها.'
-          : '✅ صار نصاب <b>' + esc(t ? t.name : '') + '</b> ضمن المسموح: <b>' +
-            d.load.total + ' من ' + d.load.max + '</b>. يمكنك إغلاق النافذة، أو متابعة النقل إن أردت.') +
-        '</p><div class="redistribute-grid">' +
+          : '✅ نصاب <b>' + esc(t ? t.name : '') + '</b> ضمن المسموح: <b>' +
+            d.load.total + ' من ' + d.load.max + '</b>. يمكنك مراجعة ما نُقل أو أُخذ سداً لشاغر، ' +
+            'وإعادته لمعلمه الأساسي، أو متابعة النقل إن أردت.') +
+        '</p>' +
+        (function () {
+          var mine = App.coreCall('redistributedChipsForTeacher', [S(), teacherId]);
+          var n = (!mine.missing && !mine.error && Array.isArray(mine.value)) ? mine.value.length : 0;
+          return n ? '<div class="btn-row no-print"><button type="button" class="btn" ' +
+            'data-return-all="' + esc(teacherId) + '" title="إعادة كل حصص سد الشاغر التي أخذها ' +
+            esc(t ? t.name : '') + ' إلى معلميها الأساسيين دفعة واحدة">↩️ إعادة الكل لمعلميهم الأساسيين (' +
+            n + ')</button></div>' : '';
+        })() +
+        '<div class="redistribute-grid">' +
         '<div class="redistribute-col" data-drop-teacher="' + esc(teacherId) +
         '" title="أفلت هنا حصة سد شاغر لإعادتها إلى ' + esc(t ? t.name : '') + '">' +
         '<h3>حصص ' + esc(t ? t.name : '') + ' (' + d.chips.length + ')</h3>' +
@@ -1844,6 +1839,54 @@
     }
     function wire() {
       var root = rootRef; if (!root) return;
+      App.$all('[data-return-chip]', root).forEach(function (btn) {
+        btn.addEventListener('click', function (e) {
+          e.stopPropagation();
+          var parts = btn.dataset.returnChip.split('|');
+          var result = null;
+          App.update(function (st) {
+            var r = App.coreCall('returnRedistributedLesson', [st, {
+              fromTeacherId: parts[0], classId: parts[1], subject: parts[2]
+            }]);
+            result = (!r.missing && !r.error && r.value) ? r.value
+              : { ok: false, errors: ['تعذّرت الإعادة؛ وحدة الجدول الأساسية غير محمّلة.'] };
+          }, 'teachers');
+          if (result && result.ok) {
+            selected = null;
+            wizardDirty[5] = true; renderWizardHeads();
+            var owner = App.teacherById(result.toTeacherId);
+            App.toast('↩️ أُعيدت حصة ' + App.classLabel(parts[1]) + ' إلى معلمها الأساسي ' +
+              (owner ? owner.name : '') + '، ورجعت خطة المواد إلى أصلها. ' +
+              (result.needsRegeneration ? 'أعد التوليد لتظهر في موضعها. ' : '') +
+              'احفظ الخطوة 5 بزر «حفظ».');
+          } else {
+            App.toast('لم تتم الإعادة: ' + ((result && result.errors) || []).join('؛ '), 'err');
+          }
+          refresh();
+        });
+      });
+      App.$all('[data-return-all]', root).forEach(function (btn) {
+        btn.addEventListener('click', function (e) {
+          e.stopPropagation();
+          var result = null;
+          App.update(function (st) {
+            var r = App.coreCall('returnAllRedistributedLessons', [st, btn.dataset.returnAll]);
+            result = (!r.missing && !r.error && r.value) ? r.value
+              : { ok: false, returned: 0, errors: ['تعذّرت الإعادة؛ وحدة الجدول الأساسية غير محمّلة.'] };
+          }, 'teachers');
+          if (result && result.returned) {
+            selected = null;
+            wizardDirty[5] = true; renderWizardHeads();
+            App.toast('↩️ أُعيدت ' + result.returned + ' حصة إلى معلميها الأساسيين دفعة واحدة، ' +
+              'ورجعت خطة المواد إلى أصلها. ' +
+              (result.needsRegeneration ? 'أعد التوليد لتظهر في مواضعها. ' : '') +
+              'احفظ الخطوة 5 بزر «حفظ».');
+          }
+          if (!result || !result.ok)
+            App.toast('لم تتم إعادة الكل: ' + ((result && result.errors) || []).join('؛ '), 'err');
+          refresh();
+        });
+      });
       App.$all('[data-chip]', root).forEach(function (chipEl) {
         chipEl.addEventListener('click', function (e) {
           e.stopPropagation();
@@ -2031,7 +2074,7 @@
       var chosen = freeDayPeriods[d.index];
       var all = freeDayAllPeriods(d.index);
       var summary = !chosen ? ''
-        : chosen.length >= all.length ? '(جميع الحصص)'
+        : all.every(function (per) { return chosen.indexOf(per) >= 0; }) ? '(جميع الحصص)'
         : '(' + chosen.map(function (per) {
             return PERIOD_ORDINALS[per - 1] || ('الحصة ' + per);
           }).join('، ') + ')';
@@ -2056,7 +2099,7 @@
     $('#freeDaysSummary').textContent = selectedDays.length
       ? 'سيُفرَّغ: ' + selectedDays.map(function (day) {
           var chosen = freeDayPeriods[day], all = freeDayAllPeriods(day);
-          return App.dayName(day) + (chosen.length >= all.length
+          return App.dayName(day) + (all.every(function (per) { return chosen.indexOf(per) >= 0; })
             ? ' (جميع الحصص)'
             : ' (' + chosen.map(function (per) {
                 return PERIOD_ORDINALS[per - 1] || ('الحصة ' + per);
@@ -2163,8 +2206,11 @@
     // (periods [] = whole day), partial days grouped by their periods.
     var groups = {}, groupOrder = [];
     selectedDays.forEach(function (day) {
-      var chosen = freeDayPeriods[day].slice().sort(function (a, b) { return a - b; });
-      var isFull = chosen.length >= freeDayAllPeriods(day).length;
+      var allPeriods = freeDayAllPeriods(day);
+      var chosen = freeDayPeriods[day].filter(function (per) {
+        return allPeriods.indexOf(per) >= 0;
+      }).slice().sort(function (a, b) { return a - b; });
+      var isFull = allPeriods.every(function (per) { return chosen.indexOf(per) >= 0; });
       var key = isFull ? 'full' : chosen.join(',');
       if (!groups[key]) {
         groups[key] = { days: [], periods: isFull ? [] : chosen };
@@ -2214,12 +2260,12 @@
         var txt = $('#freeTargetText');
         if (txt) txt.value = (c.targets || []).join('، ');
       }
-      freeDayPeriods = {};
-      var editDays = (c.days || []).length ? c.days : App.days().map(function (d) { return d.index; });
-      editDays.forEach(function (day) {
-        freeDayPeriods[day] = (c.periods || []).length
-          ? c.periods.slice() : freeDayAllPeriods(day);
-      });
+      // Legacy conditions may include Friday with periods beyond its
+      // 4: intersect per day so saving unchanged never turns Friday
+      // into a silent full-day free condition.
+      var editR = App.coreCall('freeConditionEditDays', [S(), c]);
+      freeDayPeriods = (!editR.missing && !editR.error && editR.value) ? editR.value : {};
+      var editDays = Object.keys(freeDayPeriods).map(Number);
       freeOpenDay = editDays.length ? Number(editDays[0]) : null;
       renderFreeDays();
       $('#freeReason').value = ['انتداب', 'اجتماع قسم', 'أخرى'].indexOf(c.reason) >= 0 ? c.reason : 'أخرى';
@@ -2236,42 +2282,11 @@
     App.update(function (s) { s.freeConditions.splice(delIdx, 1); }, 'free');
   });
 
-  /* ---------- الشواغر والأنصبة ---------- */
-  function renderVacancy() {
-    var s = S(), v = s.vacancy || { subject: '', total: 0, allocations: {} };
-    var sel = $('#vacSubject');
-    sel.innerHTML = '<option value="">— لا شاغر —</option>' + subjects().map(function (x) {
-      return '<option value="' + esc(x) + '"' + (x === v.subject ? ' selected' : '') + '>' + esc(x) + '</option>';
-    }).join('');
-    $('#vacTotal').value = v.total || 0;
-    var eligible = App.sortTeachersForDisplay(s.teachers.filter(function (t) { return t.vacancyEligible; }));
-    var alloc = v.allocations || {};
-    var sum = Object.keys(alloc).reduce(function (a, k) { return a + App.num(alloc[k]); }, 0);
-    $('#vacAlloc').innerHTML = eligible.length
-      ? '<h3>توزيع حصص سد الشاغر على المعلمين المؤهلين</h3><div class="table-wrap"><table><thead><tr>' +
-        '<th class="start">المعلم</th><th class="start">المادة</th><th>حصص سد الشاغر</th></tr></thead><tbody>' +
-        eligible.map(function (t) {
-          return '<tr><td class="start">' + esc(t.name) + '</td><td class="start">' + esc((t.subjects || []).join('، ') || t.dept || '') + '</td>' +
-            '<td><input type="number" min="0" max="40" data-vac-alloc="' + esc(t.id) + '" value="' + App.num(alloc[t.id]) + '"></td></tr>';
-        }).join('') + '</tbody></table></div>'
-      : '<div class="empty">لا معلمون مؤهلون لسد الشاغر. فعّل «مؤهل لسد الشاغر» في جدول المعلمين أعلاه.</div>';
-    var total = App.num(v.total);
-    $('#vacSummary').innerHTML = !v.subject && !total
-      ? '<div class="alert info">لا شاغر مُدخل حالياً.</div>'
-      : sum === total
-        ? '<div class="alert ok">✅ مجموع التوزيعات (' + sum + ') يساوي إجمالي الشاغر (' + total + ') في مادة ' + esc(v.subject) + '.</div>'
-        : '<div class="alert warn">⚠️ مجموع التوزيعات (' + sum + ') لا يساوي إجمالي الشاغر (' + total + ') في مادة ' +
-          esc(v.subject || '—') + '؛ الفرق ' + (total - sum) + ' حصة. عدّل التوزيع أو اعتمد خطة مخفّضة بعد معاينتها.</div>';
-    var rp = v.reducedPlan;
-    $('#vacReducedInfo').innerHTML = rp && Object.keys(rp).length
-      ? '<div class="alert warn">خطة مخفّضة معتمدة لمادة ' + esc(v.subject) + ': ' +
-        Object.keys(rp).map(function (c) {
-          return 'شعبة ' + esc(App.classLabel(c)) + ' ← ' + esc(typeof rp[c] === 'object' ? JSON.stringify(rp[c]) : rp[c]) + ' حصص';
-        }).join('؛ ') + '. الخطة الافتراضية نفسها لم تتغيّر.</div>'
-      : '';
-    renderVacancySummaryView();
-    renderLoads();
-  }
+  /* ---------- الشواغر: ملخص الخطوة 8 فقط ----------
+     Ownerless-vacancy / reduced-plan entry was removed at Mahmoud's
+     request; any legacy data stays untouched in timetable.json and
+     its allocations still show in the net summary below. */
+  function renderVacancy() { renderVacancySummaryView(); }
   /* Step 8 is view-and-approve only: net summary of vacancy cover moved
      from teacher to teacher, legacy ownerless allocations included, and
      what remains uncovered. No inputs or edit buttons here. */
@@ -2310,139 +2325,8 @@
             '</td><td><b>' + g.totalCount + '</b></td></tr>';
         }).join('') + '</tbody></table></div>';
     }
-    if (sum.vacancy.subject || sum.vacancy.total) {
-      html += sum.vacancy.uncovered
-        ? '<div class="alert warn">⚠️ شاغر ' + esc(sum.vacancy.subject || '—') + ' بلا صاحب: إجماليه ' +
-          sum.vacancy.total + ' حصة، وُزّع منها ' + sum.vacancy.allocated + '، وبقي ' +
-          sum.vacancy.uncovered + ' حصة غير مغطاة. الإدخال والتوزيع أسفل جدول المعلمين في الخطوة 5.</div>'
-        : '<div class="alert ok">✅ شاغر ' + esc(sum.vacancy.subject) + ' بلا صاحب مغطى كاملاً: ' +
-          sum.vacancy.allocated + ' من ' + sum.vacancy.total + ' حصة.</div>';
-    }
-    if (sum.uncoveredTeachers.length) {
-      html += '<h3>ما بقي غير مغطى من عجز كل معلم — المجموع ' + sum.uncoveredTotal + ' حصة</h3>' +
-        '<div class="table-wrap"><table><thead><tr><th class="start">المعلم</th><th>النصاب</th>' +
-        '<th>عجز غير مغطى</th></tr></thead><tbody>' +
-        sum.uncoveredTeachers.map(function (t) {
-          return '<tr><td class="start">' + esc(t.name) + '</td><td>' + t.total + ' من ' + t.max + '</td>' +
-            '<td><b>' + t.deficit + '</b></td></tr>';
-        }).join('') + '</tbody></table></div>';
-    }
-    var rp = sum.vacancy.reducedPlan;
-    if (rp && Object.keys(rp).length) {
-      html += '<div class="alert warn">خطة مخفّضة معتمدة لمادة ' + esc(sum.vacancy.subject) + ': ' +
-        Object.keys(rp).map(function (c) {
-          return 'شعبة ' + esc(App.classLabel(c)) + ' ← ' + esc(rp[c]) + ' حصص';
-        }).join('؛ ') + '. اعتمادها أو إلغاؤها أسفل جدول المعلمين في الخطوة 5، والخطة الافتراضية نفسها لم تتغيّر.</div>';
-    }
     box.innerHTML = html;
   }
-  function renderLoads() {
-    var s = S(), loads = App.teacherLoads(s);
-    if (!s.teachers.length) { $('#loadsTable').innerHTML = '<div class="empty">لا معلمون بعد.</div>'; return; }
-    $('#loadsTable').innerHTML = '<div class="table-wrap"><table><thead><tr>' +
-      '<th class="start">المعلم</th><th>أساسي</th><th>سد شاغر</th><th>مجموعة يدوية (منفصلة)</th><th>المجموع الفعلي</th><th>الحد الأقصى الفعّال</th><th>الحالة</th>' +
-      '</tr></thead><tbody>' +
-      s.teachers.map(function (t) {
-        var l = loads[t.id] || { base: 0, vacancy: 0, formal: 0, total: 0, maxLoad: null };
-        var over = l.maxLoad != null && l.total > l.maxLoad;
-        return '<tr' + (over ? ' class="exceptional"' : '') + '><td class="start">' + esc(t.name) + '</td>' +
-          '<td>' + Math.max(0, l.base - (l.redistributedIn || 0)) + '</td><td>' +
-          (l.vacancy + (l.redistributedIn || 0)) + '</td><td>' + l.formal + '</td>' +
-          '<td><b>' + l.total + '</b></td><td>' + (l.maxLoad == null ? '—' : l.maxLoad) + '</td>' +
-          '<td>' + (over ? '⚠️ فوق الحد' : 'ضمن الحد') + '</td></tr>';
-      }).join('') + '</tbody></table></div>';
-    renderGroupTeachers();
-  }
-  function renderGroupTeachers() {
-    var box = $('#groupTeachersTable'); if (!box) return;
-    var groups = App.groupTeachersView(S());
-    if (!groups.length) {
-      box.innerHTML = '<div class="empty">لا معلمو مجموعة بعد (التربية الخاصة ومصادر التعلم ومدرب الجيوجتسو).</div>';
-      return;
-    }
-    box.innerHTML = '<div class="table-wrap"><table><thead><tr><th class="start">معلم المجموعة</th>' +
-      '<th class="start">النوع</th><th class="start">حصصه اليدوية</th></tr></thead><tbody>' +
-      groups.map(function (g) {
-        return '<tr><td class="start"><b>' + esc(g.name) + '</b></td><td class="start">' + esc(g.typeLabel) + '</td>' +
-          '<td class="start">' + (g.lessons.length
-            ? g.lessons.map(function (l) {
-                return esc(l.dayName) + ' حصة ' + l.period + ' — شعبة ' + esc(l.classLabel) +
-                  ' (' + esc(l.label) + ')';
-              }).join('؛ ')
-            : 'لا حصص يدوية بعد — أضفها من زر 👥 في خطوة المعلمين.') + '</td></tr>';
-      }).join('') + '</tbody></table></div>';
-  }
-  $('#vacSubject').addEventListener('change', function () {
-    var v = this.value;
-    App.update(function (s) { s.vacancy.subject = v; }, 'vacancy');
-  });
-  $('#vacTotal').addEventListener('change', function () {
-    var v = Math.max(0, App.num(this.value));
-    App.update(function (s) { s.vacancy.total = v; }, 'vacancy');
-  });
-  $('#vacAlloc').addEventListener('change', function (e) {
-    var inp = e.target.closest('[data-vac-alloc]'); if (!inp) return;
-    var id = inp.dataset.vacAlloc, v = Math.max(0, App.num(inp.value));
-    App.update(function (s) {
-      s.vacancy.allocations = s.vacancy.allocations || {};
-      if (v) s.vacancy.allocations[id] = v; else delete s.vacancy.allocations[id];
-    }, 'vacancy');
-  });
-  $('#vacClearBtn').addEventListener('click', function () {
-    App.confirm('مسح الشاغر', '<p>مسح مادة الشاغر وتوزيعاته والخطة المخفّضة؟</p>', 'مسح').then(function (ok) {
-      if (!ok) return;
-      App.update(function (s) { s.vacancy = { subject: '', total: 0, allocations: {}, reducedPlan: null }; }, 'vacancy');
-    });
-  });
-  $('#vacClearReducedBtn').addEventListener('click', function () {
-    App.update(function (s) { s.vacancy.reducedPlan = null; }, 'vacancy');
-    App.toast('أُلغيت الخطة المخفّضة؛ عادت الخطة الافتراضية كاملة عند التوليد.');
-  });
-  $('#vacReducedBtn').addEventListener('click', function () {
-    var s = S(), v = s.vacancy || {};
-    if (!v.subject) { App.toast('اختر مادة الشاغر أولاً.', 'warn'); return; }
-    var allocSum = Object.keys(v.allocations || {}).reduce(function (a, k) { return a + App.num(v.allocations[k]); }, 0);
-    var shortfall = Math.max(0, App.num(v.total) - allocSum);
-    function classPlanCount(c) { return App.num(App.planForClass(s, c)[v.subject]); }
-    var planCount = s.classes.reduce(function (a, c) { return Math.max(a, classPlanCount(c)); }, 0);
-    if (!shortfall) {
-      App.toast('التوزيع الحالي يغطي الشاغر كاملاً؛ لا حاجة لخطة مخفّضة.', 'warn');
-      return;
-    }
-    if (!s.classes.length || planCount < 1) { App.toast('لا شعب أو لا حصص لهذه المادة في الخطة.', 'warn'); return; }
-    // Proposal: reduce the vacancy subject by 1 in `shortfall` classes
-    // (round-robin if shortfall exceeds class count), preview first.
-    var reduced = {}, remaining = shortfall, guard = 0;
-    while (remaining > 0 && guard++ < 500) {
-      for (var i = 0; i < s.classes.length && remaining > 0; i++) {
-        var c = s.classes[i];
-        var cur = reduced[c] != null ? reduced[c] : classPlanCount(c);
-        if (cur > 0) { reduced[c] = cur - 1; remaining--; }
-      }
-    }
-    var uncovered = remaining;
-    var body = '<p>الشاغر ' + App.num(v.total) + ' حصة في <b>' + esc(v.subject) + '</b>، والموزَّع ' + allocSum +
-      '، فيبقى ' + shortfall + ' حصة بلا تغطية. الاقتراح: تخفيض حصص المادة مؤقتاً في الشعب التالية ' +
-      '(الخطة الافتراضية نفسها لا تتغيّر، ويمكن إلغاء التخفيض لاحقاً):</p>' +
-      '<div class="table-wrap"><table><thead><tr><th>الشعبة</th><th>الحالي</th><th>المقترح</th></tr></thead><tbody>' +
-      Object.keys(reduced).map(function (c) {
-        return '<tr><td>' + esc(App.classLabel(c)) + '</td><td>' + classPlanCount(c) + '</td><td><b>' + reduced[c] + '</b></td></tr>';
-      }).join('') + '</tbody></table></div>' +
-      (uncovered ? '<div class="alert err">يبقى ' + uncovered + ' حصة بلا تغطية حتى بعد التخفيض الأقصى.</div>' : '') +
-      '<p class="muted">لن يُعتمد شيء إلا بضغط زر الاعتماد، وستحتاج إعادة توليد الجدول بعدها.</p>';
-    App.modal({
-      title: '📉 معاينة الخطة المخفّضة', bodyHTML: body, wide: true,
-      actions: [
-        { label: 'اعتماد الخطة المخفّضة', kind: 'primary', value: true },
-        { label: 'إلغاء دون تغيير', value: false }
-      ]
-    }).then(function (ok) {
-      if (!ok) return;
-      App.update(function (st) { st.vacancy.reducedPlan = reduced; }, 'vacancy');
-      App.toast('اعتُمدت الخطة المخفّضة في المسودة. أعد توليد الجدول، واحفظ في الملف عند الجاهزية.');
-    });
-  });
-
   /* ---------- توليد الجدول ---------- */
   var qualityExpanded = false;
   function qualityHTML() {
@@ -2645,11 +2529,7 @@
           var free = row && row.teacherId ? App.freeInfoAt(row.teacherId, d.index, p) : null;
           return App.emptyFreeCellHTML(free);
         }
-        var idx = cell.formal ? -1 : cellIndexInState(cell);
-        return App.defaultCellHTML(cell, {
-          who: whoFn(cell),
-          attrs: idx >= 0 ? 'data-edit-cell="' + idx + '" title="انقر لتعديل هذه الحصة يدوياً"' : ''
-        });
+        return App.defaultCellHTML(cell, { who: whoFn(cell) });
       }
     });
   }
@@ -2672,14 +2552,7 @@
     var cells = allDisplayCells();
     if (!cells.length && mode !== 'teacherRows') { $('#viewGrid').innerHTML = '<div class="empty">لا جدول بعد. ولّد الجدول أولاً أو عبّئ البيانات الوهمية.</div>'; return; }
     if (mode === 'teacherRows') {
-      $('#viewGrid').innerHTML = App.teacherRowsHTML(function (c, r) {
-        if (c.empty || c.formal) return '';
-        var idx = cellIndexInState({
-          day: c.day, period: c.period, classId: c.classId,
-          teacherId: r.teacherId, subject: c.subject
-        });
-        return idx >= 0 ? 'data-edit-cell="' + idx + '" title="انقر لتعديل هذه الحصة يدوياً"' : '';
-      });
+      $('#viewGrid').innerHTML = App.teacherRowsHTML(null);
     } else if (mode === 'master') {
       $('#viewGrid').innerHTML = gridFor(s.classes.map(function (c) {
         return { label: 'شعبة ' + App.classLabel(c), lookup: App.cellLookup(cells, function (x) { return String(x.classId) === String(c); }) };
@@ -2699,11 +2572,7 @@
                 return String(c.classId) === String(cid) && Number(c.period) === i + 1;
               })[0];
               if (!cell) return '<td class="cell empty-cell">—</td>';
-              var idx = cell.formal ? -1 : cellIndexInState(cell);
-              return App.defaultCellHTML(cell, {
-                who: App.teacherName(cell.teacherId),
-                attrs: idx >= 0 ? 'data-edit-cell="' + idx + '" title="انقر لتعديل هذه الحصة يدوياً"' : ''
-              });
+              return App.defaultCellHTML(cell, { who: App.teacherName(cell.teacherId) });
             }).join('') + '</tr>';
         }).join('') + '</tbody></table></div>';
     } else if (mode === 'teacher') {
@@ -2720,19 +2589,161 @@
       }], function (cell) { return App.teacherName(cell.teacherId); });
     }
   }
+  function editConflicts() {
+    var r = App.coreCall('timetableConflicts', [S()]);
+    return (!r.missing && !r.error && Array.isArray(r.value)) ? r.value : [];
+  }
+  function renderEditConflicts() {
+    var box = $('#editConflicts'); if (!box) return;
+    var conflicts = editConflicts();
+    box.innerHTML = !App.cells().length ? ''
+      : conflicts.length
+        ? '<div class="alert err">⛔ تنبيه تعارضات خاطئة (' + conflicts.length + '):<ul>' +
+          conflicts.map(function (c) { return '<li>' + esc(c.message || c) + '</li>'; }).join('') +
+          '</ul>صحّحها قبل الحفظ، أو احفظ رغمها بعد التنبيه.</div>'
+        : '<div class="alert ok">✅ لا تعارضات خاطئة في الجدول الحالي.</div>';
+  }
+  function applyDirectEdit(edit, doneMsg) {
+    var result = null;
+    App.update(function (st) {
+      var r = App.coreCall('directEditCells', [st, edit]);
+      result = (!r.missing && !r.error && r.value) ? r.value
+        : { ok: false, errors: ['تعذّر التعديل؛ وحدة الجدول الأساسية غير محمّلة.'], conflicts: [] };
+      if (result.ok) {
+        st.timetable.cells = App.normalizeCells(result.cells);
+        st.timetable.manuallyEdited = true;
+      }
+    }, 'manual-edit');
+    wizardDirty[10] = true; renderWizardHeads();
+    if (result && result.ok) {
+      App.toast(doneMsg + (result.conflicts && result.conflicts.length
+        ? ' ⚠️ ظهرت ' + result.conflicts.length + ' تعارضات خاطئة في الأعلى؛ صحّحها قبل الحفظ.'
+        : ' وحُفظ التعديل في عرض الجدول. اضغط «حفظ» في هذه الخطوة.'),
+        result.conflicts && result.conflicts.length ? 'warn' : '');
+    } else {
+      App.toast('لم يتم التعديل: ' + ((result && result.errors) || []).join('؛ '), 'err');
+    }
+    renderEdit();
+  }
   function renderEdit() {
-    var s = S(), sel = $('#editClass'), prev = sel.value;
+    var s = S(), sel = $('#editClass'); if (!sel) return;
+    var prev = sel.value;
     sel.innerHTML = s.classes.map(function (c) {
       return '<option value="' + esc(c) + '">شعبة ' + esc(App.classLabel(c)) + '</option>';
     }).join('');
     if (s.classes.indexOf(prev) >= 0) sel.value = prev;
-    var cells = allDisplayCells();
-    $('#editGrid').innerHTML = cells.length && sel.value
-      ? gridFor([{
-          label: 'شعبة ' + App.classLabel(sel.value),
-          lookup: App.cellLookup(cells, function (x) { return String(x.classId) === String(sel.value); })
-        }], function (cell) { return App.teacherName(cell.teacherId); })
-      : '<div class="empty">لا جدول بعد. ولّد الجدول أولاً.</div>';
+    renderEditConflicts();
+    var cid = sel.value;
+    var periods = App.periodsArray(s);
+    var maxP = Math.max.apply(null, periods.concat([0]));
+    var stateCells = s.timetable.cells || [];
+    if (!cid) {
+      $('#editGrid').innerHTML = '<div class="empty">لا شعب بعد. أدخل الشعب وولّد الجدول أولاً.</div>';
+    } else {
+      $('#editGrid').innerHTML = '<div class="table-wrap"><table class="tt-grid edit-grid"><thead><tr>' +
+        '<th class="start sticky-col">اليوم / الشعبة ' + esc(App.classLabel(cid)) + '</th>' +
+        Array.from({ length: maxP }, function (_, i) { return '<th>الحصة ' + (i + 1) + '</th>'; }).join('') +
+        '</tr></thead><tbody>' +
+        App.days().map(function (d) {
+          return '<tr><th class="start sticky-col">' + esc(d.name) + '</th>' +
+            Array.from({ length: maxP }, function (_, i) {
+              var per = i + 1;
+              if (per > (periods[d.index] || 0)) return '<td class="cell empty-cell">—</td>';
+              var here = [];
+              stateCells.forEach(function (c, idx) {
+                if (String(c.classId) === String(cid) && Number(c.day) === d.index &&
+                    Number(c.period) === per && !c.formal) here.push({ c: c, idx: idx });
+              });
+              var inner = here.length ? here.map(function (x) {
+                return '<div class="edit-lesson" draggable="true" data-drag-cell="' + x.idx +
+                  '" data-edit-cell="' + x.idx + '" title="اسحب للنقل أو المبادلة، أو انقر للتعديل بمعاينة">' +
+                  '<span class="subject">' + esc(App.subjectAbbreviation(x.c.subject)) + '</span>' +
+                  '<span class="who">' + esc(App.shortTeacherName(App.teacherName(x.c.teacherId))) +
+                  '</span></div>';
+              }).join('') : '<span class="muted">فارغة</span>';
+              return '<td class="cell edit-slot' + (here.length > 1 ? ' edit-conflict-slot' : '') +
+                '" data-drop-slot="' + d.index + ':' + per + '">' + inner + '</td>';
+            }).join('') + '</tr>';
+        }).join('') + '</tbody></table></div>';
+    }
+    var tbox = $('#editTeachers');
+    if (tbox) {
+      tbox.innerHTML = s.teachers.length
+        ? App.sortTeachersForDisplay(s.teachers).map(function (t) {
+            var subj = App.subjectAbbreviation((t.subjects || [])[0] || t.dept || '');
+            return '<span class="edit-teacher-chip" draggable="true" data-drag-teacher="' +
+              esc(t.id) + '" title="اسحب ' + esc(t.name) +
+              ' وأفلته على حصة لتغيير معلمها أو على توقيت فارغ لإضافة حصته">' +
+              esc(App.shortTeacherName(t.name)) +
+              (subj ? ' <span class="muted">(' + esc(subj) + ')</span>' : '') + '</span>';
+          }).join('')
+        : '<span class="muted">لا معلمون بعد.</span>';
+    }
+    wireEditDrag(cid);
+  }
+  function wireEditDrag(cid) {
+    var grid = $('#editGrid'); if (!grid) return;
+    function payload(e) {
+      try { return JSON.parse(e.dataTransfer.getData('text/plain')); } catch (err) { return null; }
+    }
+    App.$all('[data-drag-cell]', grid).forEach(function (el) {
+      el.addEventListener('dragstart', function (e) {
+        e.stopPropagation();
+        if (e.dataTransfer) {
+          e.dataTransfer.effectAllowed = 'move';
+          try { e.dataTransfer.setData('text/plain',
+            JSON.stringify({ kind: 'cell', index: Number(el.dataset.dragCell) })); } catch (err) {}
+        }
+      });
+    });
+    App.$all('[data-drag-teacher]').forEach(function (el) {
+      el.addEventListener('dragstart', function (e) {
+        if (e.dataTransfer) {
+          e.dataTransfer.effectAllowed = 'move';
+          try { e.dataTransfer.setData('text/plain',
+            JSON.stringify({ kind: 'teacher', teacherId: el.dataset.dragTeacher })); } catch (err) {}
+        }
+      });
+    });
+    App.$all('[data-drop-slot]', grid).forEach(function (slot) {
+      slot.addEventListener('dragover', function (e) {
+        e.preventDefault();
+        if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+        slot.classList.add('drag-over');
+      });
+      slot.addEventListener('dragleave', function () { slot.classList.remove('drag-over'); });
+      slot.addEventListener('drop', function (e) {
+        e.preventDefault();
+        slot.classList.remove('drag-over');
+        var data = payload(e); if (!data) return;
+        var parts = slot.dataset.dropSlot.split(':');
+        var day = Number(parts[0]), per = Number(parts[1]);
+        var cells = S().timetable.cells || [];
+        var occupant = -1;
+        cells.forEach(function (c, idx) {
+          if (occupant < 0 && String(c.classId) === String(cid) &&
+              Number(c.day) === day && Number(c.period) === per && !c.formal) occupant = idx;
+        });
+        if (data.kind === 'teacher') {
+          if (occupant >= 0) {
+            applyDirectEdit({ type: 'changeTeacher', cellIndex: occupant, teacherId: data.teacherId },
+              'غُيّر معلم الحصة إلى ' + App.teacherName(data.teacherId) + '.');
+          } else {
+            applyDirectEdit({ type: 'addLesson', classId: cid, day: day, period: per,
+              teacherId: data.teacherId },
+              'أُضيفت حصة ' + App.teacherName(data.teacherId) + ' إلى الجدول.');
+          }
+        } else if (data.kind === 'cell') {
+          if (occupant >= 0 && occupant !== data.index) {
+            applyDirectEdit({ type: 'swap', aIndex: data.index, bIndex: occupant },
+              'بُودلت الحصتان.');
+          } else if (occupant !== data.index) {
+            applyDirectEdit({ type: 'move', cellIndex: data.index, toDay: day, toPeriod: per },
+              'نُقلت الحصة إلى ' + App.dayName(day) + ' الحصة ' + per + '.');
+          }
+        }
+      });
+    });
   }
   $('#viewMode').addEventListener('change', renderView);
   $('#viewEntity').addEventListener('change', renderView);
@@ -2740,23 +2751,6 @@
   $('#viewFullscreen').addEventListener('click', function () { App.toggleFullscreen($('#viewGrid')); });
   $('#viewExcel').addEventListener('click', function () { App.exportTimetableExcel(); });
   $('#viewPrintBtn').addEventListener('click', function () { App.openPrintDesigner(); });
-  $('#viewRegenBtn').addEventListener('click', function () {
-    var nextSeed = App.num($('#genSeed').value, 42) + 1;
-    var run = function () {
-      $('#genSeed').value = nextSeed;
-      doGenerate(nextSeed);
-      renderView();
-    };
-    if (App.cells().length) {
-      guardUnsavedBackup(function () {
-      App.confirm('إعادة التوليد',
-        '<p>سيُعاد توليد الجدول ببذرة جديدة (' + nextSeed + ') بنفس الإعدادات، ' +
-        'وسيستبدل الجدول الحالي بما فيه أي تعديلات يدوية. هل تتابع؟</p>',
-        'إعادة التوليد والاستبدال').then(function (ok) { if (ok) run(); });
-      });
-    } else run();
-  });
-
   function describeCell(c) {
     return esc(c.subject) + ' — شعبة ' + esc(App.classLabel(c.classId)) + ' — ' +
       esc(App.teacherName(c.teacherId)) + ' — ' + esc(App.dayName(c.day)) + ' الحصة ' + c.period;
@@ -2908,7 +2902,6 @@
     });
   }
   $('#saveBackupBtn').addEventListener('click', saveBackupNow);
-  $('#viewBackupBtn').addEventListener('click', saveBackupNow);
   function backupByRef(ref) {
     return (S().timetableBackups || []).filter(function (b) { return String(b.ref) === String(ref); })[0] || null;
   }
@@ -3137,6 +3130,14 @@
       return;
     }
     if (!App.cells().length) { App.toast('لا جدول مولّد لتصديره بعد.', 'warn'); return; }
+    var exportConflicts = (typeof editConflicts === 'function') ? editConflicts() : [];
+    if (exportConflicts.length) {
+      App.confirm('⚠️ تعارضات خاطئة في الجدول',
+        '<div class="alert err">في الجدول ' + exportConflicts.length +
+        ' تعارضات خاطئة. صحّحها من خطوة «العرض والتعديل» في إعدادات الجدول قبل التصدير، أو تابع إلى المعاينة رغمها.</div>',
+        'متابعة إلى المعاينة رغمها').then(function (ok) { if (ok) App.exportToPortal(); });
+      return;
+    }
     if (!S().timetable.complete) {
       App.confirm('جدول غير مكتمل',
         '<div class="alert warn">الجدول الحالي غير مكتمل وفيه حصص بلا توزيع. التصدير سيكتب ما هو موزع فقط ولن يجعله مكتملاً. هل تتابع إلى المعاينة؟</div>',
@@ -3145,8 +3146,6 @@
     }
     App.exportToPortal();
   });
-  $('#exportExcelBtn').addEventListener('click', function () { App.exportTimetableExcel(); });
-  $('#exportPrintBtn').addEventListener('click', function () { App.openPrintDesigner(); });
 
 
   /* ---------- التوزيع الزمني: 5+6 و7+8 + جمعة لكل فئة ---------- */
@@ -3404,8 +3403,9 @@
      renders only what its label affects in the visible panel; hidden
      panels are marked dirty and rendered once when opened. */
   var SETTINGS_RENDERERS = [renderSettings, renderClasses, renderTeachers,
-    renderStaffing, renderFree, renderVacancy, renderGenerate, renderExport];
-  var VIEW_RENDERERS = [renderView, renderBackups, renderRedist, renderEdit];
+    renderStaffing, renderFree, renderVacancy, renderGenerate,
+    renderEdit, renderRedist, renderBackups];
+  var VIEW_RENDERERS = [renderView, renderExport];
   function renderPanel(name) {
     if (name === 'settings') SETTINGS_RENDERERS.forEach(function (fn) { fn(); });
     else if (name === 'view') VIEW_RENDERERS.forEach(function (fn) { fn(); });
@@ -3427,10 +3427,10 @@
     duties: { duties: [renderDuties] },
     timing: { timing: [renderTiming], duties: [renderDuties] },
     generate: { settings: [renderGenerate, renderTeachers], view: VIEW_RENDERERS },
-    'manual-edit': { settings: [renderGenerate, renderTeachers], view: VIEW_RENDERERS },
-    backup: { view: [renderBackups, renderView] },
+    'manual-edit': { settings: [renderGenerate, renderTeachers, renderEdit], view: VIEW_RENDERERS },
+    backup: { settings: [renderBackups], view: [renderView] },
     'backup-restore': { settings: SETTINGS_RENDERERS, view: VIEW_RENDERERS, duties: [renderDuties], timing: [renderTiming] },
-    redistribute: { settings: [renderGenerate, renderTeachers], view: VIEW_RENDERERS },
+    redistribute: { settings: [renderGenerate, renderTeachers, renderEdit, renderRedist], view: VIEW_RENDERERS },
     absence: {}, cancellation: {}, events: {}
   };
   function renderAll(state, label) {

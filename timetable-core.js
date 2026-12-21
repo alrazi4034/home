@@ -1724,13 +1724,41 @@
   }
   // Chips a teacher took as vacancy cover, expanded one per lesson, so the
   // redistribution dialog can show them at the taker (and drag them back).
+  // Trace a cover lesson back through intermediaries to its original
+  // owner: A -> B -> C means C's chip still belongs to A. Returns
+  // {originalTeacherId, originalSubject, chain:[net moves holder-first]}
+  // or null when the teacher holds no such cover lesson.
+  function redistributedOrigin(state, teacherId, classId, subject) {
+    var moves = netRedistributedMoves(state);
+    var chain = [], holder = String(teacherId), held = subject, seen = {};
+    while (true) {
+      var m = null;
+      for (var i = 0; i < moves.length; i++) {
+        if (String(moves[i].toTeacherId) === holder &&
+            String(moves[i].classId) === String(classId) &&
+            moves[i].toSubject === held && moves[i].count > 0) { m = moves[i]; break; }
+      }
+      if (!m) break;
+      var key = holder + '|' + held;
+      if (seen[key]) break; // cycle guard: stop at the last sane owner
+      seen[key] = 1;
+      chain.push(m);
+      holder = String(m.fromTeacherId);
+      held = m.subject;
+    }
+    if (!chain.length) return null;
+    return { originalTeacherId: holder, originalSubject: held, chain: chain };
+  }
   function redistributedChipsForTeacher(state, teacherId) {
     var chips = [];
     netRedistributedMoves(state).forEach(function (m) {
       if (String(m.toTeacherId) !== String(teacherId)) return;
+      var origin = redistributedOrigin(state, teacherId, m.classId, m.toSubject);
       for (var i = 0; i < m.count; i++)
         chips.push({ classId: m.classId, subject: m.toSubject,
           fromSubject: m.subject, fromTeacherId: m.fromTeacherId,
+          originalTeacherId: origin ? origin.originalTeacherId : m.fromTeacherId,
+          originalSubject: origin ? origin.originalSubject : m.subject,
           vacancyCover: true });
     });
     return chips;
@@ -1949,6 +1977,42 @@
       });
     });
     return out;
+  }
+  /*
+   * freeConditionEditDays(state, cond) -> {dayIndex: [period,...]}
+   * How a stored condition loads into the day/period editor. Legacy
+   * conditions may list periods beyond a short day (Friday has 4):
+   * periods are intersected with each day's real periods, and a day
+   * left with none is dropped — so opening a legacy condition that
+   * includes Friday + periods 5-8 and saving it unchanged can never
+   * silently turn Friday into a full-day free condition. An empty
+   * stored periods list still means the whole day, Friday included.
+   */
+  function freeConditionEditDays(state, cond) {
+    var ppd = configOf(state).periodsPerDay;
+    var days = arr(cond && cond.days).length ? arr(cond.days)
+      : CONFIG.DAYS.map(function (_, i) { return i; });
+    var periods = arr(cond && cond.periods).map(Number);
+    var out = {};
+    days.forEach(function (day) {
+      var max = ppd[day] || 0;
+      var all = [];
+      for (var p = 1; p <= max; p++) all.push(p);
+      var chosen = periods.length
+        ? periods.filter(function (x) { return all.indexOf(x) >= 0; })
+        : all;
+      if (chosen.length) out[day] = chosen.slice().sort(function (a, b) { return a - b; });
+    });
+    return out;
+  }
+  // True only when chosen covers every real period of the day (a mere
+  // length match, e.g. [1,2,3,5] on 4-period Friday, is NOT full-day).
+  function freeDayIsFull(state, day, chosen) {
+    var max = configOf(state).periodsPerDay[day] || 0;
+    if (!max || !arr(chosen).length) return false;
+    for (var p = 1; p <= max; p++)
+      if (chosen.indexOf(p) < 0) return false;
+    return true;
   }
   function freeLegend(state) {
     var seen = {}, out = [];
@@ -2269,6 +2333,8 @@
         found.vacancyCover = true;
         found.fromSubject = cover.fromSubject;
         found.fromTeacherId = cover.fromTeacherId;
+        found.originalTeacherId = cover.originalTeacherId;
+        found.originalSubject = cover.originalSubject;
       } else chips.push(cover);
     });
     chips.sort(function (a, b) {
@@ -2411,6 +2477,61 @@
       toSubject: toSubject, fromTeacherId: from.id, toTeacherId: to.id,
       movedCell: !!cellToMove,
       needsRegeneration: cells.length > 0 && !cellToMove };
+  }
+
+  /*
+   * returnRedistributedLesson(state, {fromTeacherId, classId, subject})
+   * «إعادة لمعلمها الأساسي»: one cover lesson held by fromTeacherId goes
+   * straight back to its original owner, even through an intermediary
+   * (A -> B -> C returns C -> A), and even if the owner is not eligible
+   * for vacancy cover or is over his max — it is an undo, not a new
+   * assignment. Implemented as reverse hops so pins, plan overlay and
+   * generated cells unwind exactly.
+   */
+  function returnRedistributedLesson(state, move) {
+    move = move || {};
+    var holder = teacherById(state, move.fromTeacherId);
+    var classId = String(move.classId || '');
+    var subject = resolveSubject(move.subject || '', thirdLanguageOf(state));
+    if (!holder) return { ok: false, errors: ['المعلم الحائز غير معروف.'] };
+    var origin = redistributedOrigin(state, holder.id, classId, subject);
+    if (!origin)
+      return { ok: false, errors: [holder.name + ' لا يحمل حصة سد شاغر ' +
+        subject + ' لشعبة ' + classLabel(classId) + '.'] };
+    var hops = [];
+    for (var i = 0; i < origin.chain.length; i++) {
+      var m = origin.chain[i];
+      var r = redistributeLesson(state, {
+        fromTeacherId: m.toTeacherId, toTeacherId: m.fromTeacherId,
+        classId: classId, subject: m.toSubject, toSubject: m.subject
+      });
+      if (!r.ok) return { ok: false, errors: r.errors, hops: hops };
+      hops.push(r);
+    }
+    return { ok: true, errors: [], hops: hops,
+      fromTeacherId: holder.id, toTeacherId: origin.originalTeacherId,
+      classId: classId, subject: subject,
+      originalSubject: origin.originalSubject,
+      needsRegeneration: hops.some(function (h) { return h.needsRegeneration; }) };
+  }
+  /*
+   * returnAllRedistributedLessons(state, teacherId)
+   * «إعادة الكل لمعلميهم الأساسيين»: every cover lesson this teacher
+   * took goes back to its own original owner in one action.
+   */
+  function returnAllRedistributedLessons(state, teacherId) {
+    var chips = redistributedChipsForTeacher(state, teacherId);
+    var returned = 0, errors = [], needsRegeneration = false;
+    chips.forEach(function (chip) {
+      var r = returnRedistributedLesson(state, {
+        fromTeacherId: teacherId, classId: chip.classId, subject: chip.subject
+      });
+      if (r.ok) { returned++; if (r.needsRegeneration) needsRegeneration = true; }
+      else errors = errors.concat(r.errors || []);
+    });
+    return { ok: errors.length === 0, returned: returned,
+      total: chips.length, errors: errors,
+      needsRegeneration: needsRegeneration };
   }
 
   /*
@@ -2567,6 +2688,62 @@
     return { ok: ok, errors: errors, cells: ok ? proposed : original, proposedCells: proposed };
   }
 
+
+  /*
+   * timetableConflicts(state, cells?) — every wrong conflict in the
+   * current timetable (teacher in two lessons at once, section with
+   * two lessons at once, free-condition breach, over max load...),
+   * for the banner at the top of «العرض والتعديل».
+   */
+  function timetableConflicts(state, cells) {
+    return validateCells(state, arr(cells || cellsOf(state)).concat(formalCells(state)));
+  }
+  /*
+   * directEditCells(state, edit) — direct drag-and-drop editing on the
+   * timetable itself. Unlike previewEdit (which refuses conflicts),
+   * the edit is applied and the resulting conflicts are reported, so
+   * Mahmoud can rearrange freely, see wrong conflicts at the top, and
+   * be warned before saving while any remain. Edits:
+   *  {type:'move', cellIndex, toDay, toPeriod}
+   *  {type:'swap', aIndex, bIndex}
+   *  {type:'changeTeacher', cellIndex, teacherId}
+   *  {type:'addLesson', classId, day, period, teacherId, subject?}
+   *    (dropping a teacher onto an empty slot adds his lesson there)
+   * Returns {ok, errors, cells, conflicts}; state is not mutated.
+   */
+  function directEditCells(state, edit) {
+    var proposed = clone(cellsOf(state));
+    var errors = [];
+    function badIndex(i) { return i == null || i < 0 || i >= proposed.length; }
+    if (!edit || !edit.type) errors.push('نوع تعديل غير معروف');
+    else if (edit.type === 'move') {
+      if (badIndex(edit.cellIndex)) errors.push('حصة غير موجودة');
+      else { proposed[edit.cellIndex].day = edit.toDay; proposed[edit.cellIndex].period = edit.toPeriod; }
+    } else if (edit.type === 'swap') {
+      if (badIndex(edit.aIndex) || badIndex(edit.bIndex)) errors.push('حصة غير موجودة');
+      else {
+        var a = proposed[edit.aIndex], b = proposed[edit.bIndex];
+        var d = a.day, p = a.period; a.day = b.day; a.period = b.period; b.day = d; b.period = p;
+      }
+    } else if (edit.type === 'changeTeacher') {
+      if (badIndex(edit.cellIndex)) errors.push('حصة غير موجودة');
+      else if (!teacherById(state, edit.teacherId)) errors.push('معلم غير معروف: ' + edit.teacherId);
+      else proposed[edit.cellIndex].teacherId = edit.teacherId;
+    } else if (edit.type === 'addLesson') {
+      var t = teacherById(state, edit.teacherId);
+      if (!t) errors.push('معلم غير معروف: ' + edit.teacherId);
+      else if (!edit.classId) errors.push('شعبة غير معروفة');
+      else proposed.push({
+        day: edit.day, period: edit.period, classId: String(edit.classId),
+        subject: resolveSubject(edit.subject || arr(t.subjects)[0] || t.dept || '',
+          thirdLanguageOf(state)),
+        teacherId: t.id
+      });
+    } else errors.push('نوع تعديل غير معروف: ' + edit.type);
+    var ok = errors.length === 0;
+    return { ok: ok, errors: errors, cells: ok ? proposed : clone(cellsOf(state)),
+      conflicts: ok ? timetableConflicts(state, proposed) : timetableConflicts(state) };
+  }
 
   /*
    * generationMetrics(state, cells) — fairness diagnostics for a generated
@@ -4449,6 +4626,10 @@
     function round1(x) { return Math.round(x * 10) / 10; }
     var demandState = clone(state || {});
     if (demandState.vacancy) demandState.vacancy = Object.assign({}, demandState.vacancy, { reducedPlan: null });
+    // Temporary vacancy cover (سد الشواغر) must not leak into staffing
+    // need: moving a اجتماعيات lesson to a دراما teacher does not reduce
+    // the school's real اجتماعيات demand (9 stays 9, not 8).
+    demandState.redistributedLessons = [];
     var classPlans = classes.map(function (c) { return planForClass(demandState, c); });
     var rows = order.map(function (subject) {
       // Demand per actual section (activity subjects may cover chosen
@@ -5020,6 +5201,9 @@
     overloadedTeacherLessons: overloadedTeacherLessons,
     vacancyRedistributionTargets: vacancyRedistributionTargets,
     redistributeLesson: redistributeLesson,
+    redistributedOrigin: redistributedOrigin,
+    returnRedistributedLesson: returnRedistributedLesson,
+    returnAllRedistributedLessons: returnAllRedistributedLessons,
     netRedistributedMoves: netRedistributedMoves,
     vacancyPlanAdjustments: vacancyPlanAdjustments,
     vacancyPlanNotes: vacancyPlanNotes,
@@ -5031,6 +5215,8 @@
     normalizeFreeReason: normalizeFreeReason,
     freeCellsForTeacher: freeCellsForTeacher, freeLegend: freeLegend,
     matchingFreeCondition: matchingFreeCondition,
+    freeConditionEditDays: freeConditionEditDays,
+    freeDayIsFull: freeDayIsFull,
     generate: generate,
     backupsOf: backupsOf, nextBackupRef: nextBackupRef,
     createTimetableBackup: createTimetableBackup,
@@ -5040,6 +5226,8 @@
     redistributeSelected: redistributeSelected,
     validateCells: validateCells,
     previewEdit: previewEdit,
+    directEditCells: directEditCells,
+    timetableConflicts: timetableConflicts,
     formalCells: formalCells,
     rankSubstitutes: rankSubstitutes,
     chosenTeacherOfProposal: chosenTeacherOfProposal,

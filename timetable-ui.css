@@ -521,3 +521,18 @@ table.staffing-table td.staffing-rec{font-size:.86rem;line-height:1.5}
 .plan-vacancy-cell{background:#fef3c7!important;color:#92400e;font-weight:800}
 .vacancy-plan-note{border:1.5px solid #d97706;background:#fffbeb;color:#92400e;
   border-radius:10px;padding:.55rem .85rem;margin:.55rem 0;font-weight:600}
+
+/* --- 2026-12-22 round 3: return-to-owner, العرض والتعديل drag grid --- */
+.return-chip{font-size:.75rem;padding:.12em .55em;margin:.15rem .1rem;vertical-align:middle}
+.edit-grid td.edit-slot{min-width:6.2rem;vertical-align:top}
+.edit-grid td.edit-slot.drag-over{outline:2px dashed var(--teal);outline-offset:-2px;background:var(--teal-soft)}
+.edit-grid td.edit-conflict-slot{background:#fee2e2!important}
+.edit-lesson{border:1.5px solid var(--teal);background:var(--teal-soft);color:var(--teal-dark);
+  border-radius:8px;padding:.25rem .45rem;margin:.15rem 0;cursor:grab;text-align:center}
+.edit-lesson:active{cursor:grabbing}
+.edit-lesson .subject{display:block;font-weight:800;font-size:.85rem}
+.edit-lesson .who{display:block;font-size:.75rem}
+.edit-teachers{display:flex;flex-wrap:wrap;gap:.45rem}
+.edit-teacher-chip{border:1.5px solid var(--line);border-radius:999px;padding:.3em .8em;
+  cursor:grab;background:#fff;font-weight:700;font-size:.85rem}
+.edit-teacher-chip:active{cursor:grabbing}
