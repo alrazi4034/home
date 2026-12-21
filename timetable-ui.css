@@ -472,3 +472,25 @@ table.teacher-table td.load-cell.load-over{color:var(--err)}
 .drop-target.blocked{opacity:.65;cursor:not-allowed}
 .drop-target .drop-load{float:left;font-weight:800;color:var(--teal-dark)}
 .drop-target .load-note{display:block;margin-top:.15rem}
+
+/* --- 2026-12-22: شروط التفريغ — أقسام نظيفة وأيام بقوائم حصص --- */
+.free-targets-field{margin-top:.7rem}
+.dept-chips{display:flex;flex-wrap:wrap;gap:.45rem}
+.dept-chip{display:inline-flex;align-items:center;gap:.4em;border:1px solid var(--line);
+  border-radius:999px;padding:.35em .9em;background:#fff;font-weight:600;cursor:pointer}
+.dept-chip:has(input:checked){background:var(--teal-soft);border-color:var(--teal);color:var(--teal-dark)}
+.free-days{display:flex;flex-wrap:wrap;gap:.5rem;align-items:flex-start;margin:.4rem 0}
+.free-day-wrap{position:relative}
+.free-day-btn{border:1.5px solid var(--line);background:#fff;border-radius:10px;
+  padding:.5em 1em;font-weight:700;color:var(--ink)}
+.free-day-btn.selected{border-color:var(--teal);background:var(--teal-soft);color:var(--teal-dark)}
+.free-day-btn small{color:var(--muted);font-weight:600}
+.free-day-menu{position:absolute;inset-inline-start:0;top:calc(100% + .35rem);z-index:70;
+  min-width:220px;background:#fff;border:1px solid var(--line);border-radius:12px;
+  box-shadow:0 12px 32px rgba(0,0,0,.22);padding:.6rem;display:flex;flex-direction:column;gap:.3rem}
+.free-day-menu label{display:flex;gap:.45em;align-items:center;font-weight:500;cursor:pointer;
+  padding:.25em .4em;border-radius:7px}
+.free-day-menu label:hover{background:#eef2f5}
+.free-day-menu-head{display:flex;gap:.4rem;align-items:center;flex-wrap:wrap;
+  border-bottom:1px solid var(--line);padding-bottom:.45rem;margin-bottom:.3rem}
+.free-day-menu-head b{flex:1}

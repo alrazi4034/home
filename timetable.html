@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>إدارة الجدول المدرسي — مدرسة الرازي</title>
-<link rel="stylesheet" href="./timetable-ui.css?v=20261222a">
+<link rel="stylesheet" href="./timetable-ui.css?v=20261222b">
 </head>
 <body>
 <header class="app-header" id="appHeader"></header>
@@ -476,7 +476,6 @@
             <option value="teacher">معلم بعينه</option>
             <option value="subject">مادة</option>
           </select></div>
-        <div class="field"><label id="freeTargetsLabel">الهدف</label><div id="freeTargets"></div></div>
         <div class="field"><label for="freeReason">سبب التفريغ</label>
           <select id="freeReason">
             <option value="انتداب">انتداب</option>
@@ -486,19 +485,14 @@
         <div class="field" id="freeReasonOtherWrap" hidden><label for="freeReasonOther">السبب (أخرى)</label>
           <input type="text" id="freeReasonOther" placeholder="اكتب سبب التفريغ"></div>
       </div>
+      <div class="field free-targets-field"><label id="freeTargetsLabel">الهدف</label><div id="freeTargets"></div></div>
       <p class="muted">يظهر السبب مكتوباً وملوّناً على الجدول: تفريغ اليوم كاملاً يُكتب سببه في خلايا اليوم،
       وتفريغ الحصص المختارة يُميَّز بلون السبب، مع مفتاح ألوان أسفل الجدول.</p>
-      <h3>الأيام</h3><div class="checks" id="freeDays"></div>
-      <h3>نطاق التفريغ في اليوم المختار</h3>
-      <div class="checks" role="radiogroup" aria-label="نطاق التفريغ">
-        <label><input type="radio" name="freeMode" value="full" checked> اليوم كاملاً</label>
-        <label><input type="radio" name="freeMode" value="periods"> حصص مختارة</label>
-        <span class="multi-dropdown" id="freePeriodsWrap" hidden>
-          <button type="button" class="btn small" id="freePeriodsBtn" aria-haspopup="true" aria-expanded="false">اختر الحصص ▾</button>
-          <span class="multi-menu" id="freePeriods" hidden></span>
-        </span>
-        <span class="muted" id="freePeriodsSummary"></span>
-      </div>
+      <h3>الأيام</h3>
+      <p class="muted">اضغط اليوم لتفعيله وفتح قائمة حصصه؛ كل الحصص محددة افتراضياً،
+      فاختر كل الحصص أو جزءاً منها لكل يوم على حدة.</p>
+      <div class="free-days" id="freeDays"></div>
+      <div class="muted" id="freeDaysSummary"></div>
       <div class="btn-row"><button type="button" class="btn primary" id="addFreeBtn" title="إضافة شرط التفريغ">➕ إضافة الشرط</button><button type="button" class="btn" id="cancelFreeEditBtn" hidden>إلغاء التعديل</button></div>
       <div id="freeList"></div>
     </div>
@@ -638,10 +632,10 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="./datalink.js?v=20261222a"></script>
-<script src="./timetable-core.js?v=20261222a"></script>
-<script src="./timetable-app.js?v=20261222a"></script>
-<script src="./qrcode-lib.js?v=20261222a"></script>
+<script src="./datalink.js?v=20261222b"></script>
+<script src="./timetable-core.js?v=20261222b"></script>
+<script src="./timetable-app.js?v=20261222b"></script>
+<script src="./qrcode-lib.js?v=20261222b"></script>
 <script>
 (function () {
   'use strict';
@@ -1858,37 +1852,78 @@
   $('#staffingPrintA3').addEventListener('click', function () { App.printPage('A3', document.querySelector('[data-wizard-body="7"]')); });
 
   /* ---------- شروط التفريغ ---------- */
+  // Selected days with their own periods: {dayIndex: [period,...]}.
+  // Clicking a day selects it with ALL its periods checked by default and
+  // opens its dropdown; the user then keeps all periods or a part.
+  var freeDayPeriods = {};
+  var freeOpenDay = null;
+  function freeDayAllPeriods(day) {
+    var n = App.periodsArray(S())[day] || 8;
+    return Array.from({ length: n }, function (_, i) { return i + 1; });
+  }
   function renderFreeTargets() {
     var scope = $('#freeScope').value;
     var labels = { dept: 'القسم', depts: 'الأقسام (اختر أكثر من قسم)', teacher: 'المعلم', subject: 'المادة' };
     $('#freeTargetsLabel').textContent = labels[scope];
+    var prevChecked = App.$all('.free-target-check:checked').map(function (c) { return c.value; });
+    var prevSel = $('#freeTargetSelect') ? $('#freeTargetSelect').value : '';
     if (scope === 'teacher') {
       $('#freeTargets').innerHTML = '<select id="freeTargetSelect">' + S().teachers.map(function (t) {
         return '<option value="' + esc(t.id) + '">' + esc(t.name) + '</option>';
       }).join('') + '</select>';
+      if (prevSel) $('#freeTargetSelect').value = prevSel;
     } else if (scope === 'subject') {
       $('#freeTargets').innerHTML = '<select id="freeTargetSelect">' + subjects().map(function (x) {
         return '<option value="' + esc(x) + '">' + esc(x) + '</option>';
       }).join('') + '</select>';
+      if (prevSel) $('#freeTargetSelect').value = prevSel;
     } else {
       var list = depts();
       $('#freeTargets').innerHTML = list.length
-        ? '<div class="checks">' + list.map(function (d) {
-            return '<label><input type="checkbox" class="free-target-check" value="' + esc(d) + '"> ' + esc(d) + '</label>';
+        ? '<div class="dept-chips">' + list.map(function (d) {
+            return '<label class="dept-chip"><input type="checkbox" class="free-target-check" value="' +
+              esc(d) + '"' + (prevChecked.indexOf(d) >= 0 ? ' checked' : '') + '> ' + esc(d) + '</label>';
           }).join('') + '</div>'
         : '<input type="text" id="freeTargetText" placeholder="اسم القسم (أو أقسام مفصولة بفواصل)">';
     }
   }
+  function renderFreeDays() {
+    $('#freeDays').innerHTML = App.days().map(function (d) {
+      var chosen = freeDayPeriods[d.index];
+      var all = freeDayAllPeriods(d.index);
+      var summary = !chosen ? ''
+        : chosen.length >= all.length ? 'كل الحصص'
+        : 'حصص ' + chosen.join('، ');
+      var open = freeOpenDay === d.index && !!chosen;
+      return '<div class="free-day-wrap">' +
+        '<button type="button" class="free-day-btn' + (chosen ? ' selected' : '') +
+          '" data-free-day="' + d.index + '" aria-expanded="' + open + '">' +
+          esc(d.name) + (summary ? ' <small>(' + esc(summary) + ')</small>' : '') + ' ▾</button>' +
+        (open
+          ? '<div class="free-day-menu" data-free-day-menu="' + d.index + '">' +
+            '<div class="free-day-menu-head"><b>حصص ' + esc(d.name) + '</b>' +
+            '<button type="button" class="btn small" data-free-day-all="' + d.index + '">كل الحصص</button>' +
+            '<button type="button" class="btn small danger" data-free-day-clear="' + d.index + '">إلغاء اليوم</button></div>' +
+            all.map(function (per) {
+              return '<label><input type="checkbox" class="free-day-period" data-day="' + d.index +
+                '" value="' + per + '"' + (chosen.indexOf(per) >= 0 ? ' checked' : '') +
+                '> الحصة ' + per + '</label>';
+            }).join('') + '</div>'
+          : '') +
+        '</div>';
+    }).join('');
+    var selectedDays = Object.keys(freeDayPeriods).map(Number).sort(function (a, b) { return a - b; });
+    $('#freeDaysSummary').textContent = selectedDays.length
+      ? 'سيُفرَّغ: ' + selectedDays.map(function (day) {
+          var chosen = freeDayPeriods[day], all = freeDayAllPeriods(day);
+          return App.dayName(day) + (chosen.length >= all.length
+            ? ' كاملاً' : ' (حصص ' + chosen.join('، ') + ')');
+        }).join('؛ ') + '.'
+      : 'لم تختر يوماً بعد؛ اضغط يوماً لتفعيله وتحديد حصصه.';
+  }
   function renderFree() {
     renderFreeTargets();
-    $('#freeDays').innerHTML = App.days().map(function (d) {
-      return '<label><input type="checkbox" class="free-day" value="' + d.index + '"> ' + esc(d.name) + '</label>';
-    }).join('') + '<span class="muted">(دون اختيار = كل الأيام)</span>';
-    var maxP = Math.max.apply(null, App.periodsArray(S()));
-    $('#freePeriods').innerHTML = Array.from({ length: maxP }, function (_, i) {
-      return '<label><input type="checkbox" class="free-period" value="' + (i + 1) + '"> الحصة ' + (i + 1) + '</label>';
-    }).join('');
-    updateFreeMode();
+    renderFreeDays();
     var conds = S().freeConditions || [];
     var scopeNames = { dept: 'قسم', depts: 'أقسام مجتمعة', teacher: 'معلم', subject: 'مادة' };
     $('#freeList').innerHTML = conds.length
@@ -1915,40 +1950,56 @@
   $('#freeReason').addEventListener('change', updateFreeReasonOther);
   function resetFreeForm() {
     freeEditIdx = -1;
+    freeDayPeriods = {};
+    freeOpenDay = null;
     $('#addFreeBtn').textContent = '➕ إضافة الشرط';
     $('#cancelFreeEditBtn').hidden = true;
   }
   $('#cancelFreeEditBtn').addEventListener('click', function () { resetFreeForm(); renderFree(); });
-  function freeMode() {
-    var r = document.querySelector('input[name=freeMode]:checked');
-    return r ? r.value : 'full';
-  }
-  function updateFreeMode() {
-    var selected = freeMode() === 'periods';
-    $('#freePeriodsWrap').hidden = !selected;
-    if (!selected) { $('#freePeriods').hidden = true; $('#freePeriodsSummary').textContent = 'سيُفرَّغ اليوم المختار كاملاً.'; }
-    else updateFreePeriodsSummary();
-  }
-  function updateFreePeriodsSummary() {
-    var chosen = App.$all('.free-period:checked').map(function (c) { return c.value; });
-    $('#freePeriodsBtn').textContent = chosen.length
-      ? 'الحصص المختارة: ' + chosen.join('، ') + ' ▾' : 'اختر الحصص ▾';
-    $('#freePeriodsSummary').textContent = chosen.length
-      ? 'سيُفرَّغ فقط: الحصص ' + chosen.join('، ') + ' من الأيام المختارة.'
-      : 'اختر حصة واحدة على الأقل من القائمة المنسدلة.';
-  }
-  App.$all('input[name=freeMode]').forEach(function (r) {
-    r.addEventListener('change', updateFreeMode);
+  $('#freeDays').addEventListener('click', function (e) {
+    var allBtn = e.target.closest('[data-free-day-all]');
+    if (allBtn) {
+      var dayAll = Number(allBtn.dataset.freeDayAll);
+      freeDayPeriods[dayAll] = freeDayAllPeriods(dayAll);
+      renderFreeDays();
+      return;
+    }
+    var clearBtn = e.target.closest('[data-free-day-clear]');
+    if (clearBtn) {
+      delete freeDayPeriods[Number(clearBtn.dataset.freeDayClear)];
+      freeOpenDay = null;
+      renderFreeDays();
+      return;
+    }
+    var dayBtn = e.target.closest('[data-free-day]');
+    if (dayBtn) {
+      var day = Number(dayBtn.dataset.freeDay);
+      if (!freeDayPeriods[day]) freeDayPeriods[day] = freeDayAllPeriods(day);
+      freeOpenDay = freeOpenDay === day ? null : day;
+      renderFreeDays();
+    }
   });
-  $('#freePeriodsBtn').addEventListener('click', function (e) {
-    e.stopPropagation();
-    var menu = $('#freePeriods');
-    menu.hidden = !menu.hidden;
-    this.setAttribute('aria-expanded', menu.hidden ? 'false' : 'true');
+  $('#freeDays').addEventListener('change', function (e) {
+    if (!e.target.classList || !e.target.classList.contains('free-day-period')) return;
+    var day = Number(e.target.dataset.day);
+    var chosen = App.$all('.free-day-period[data-day="' + day + '"]:checked')
+      .map(function (c) { return Number(c.value); });
+    if (!chosen.length) {
+      App.toast('لا يمكن ترك اليوم بلا حصص؛ أبقِ حصة واحدة على الأقل أو اضغط «إلغاء اليوم».', 'warn');
+      e.target.checked = true;
+      return;
+    }
+    freeDayPeriods[day] = chosen;
+    renderFreeDays();
+    // Re-open the same day menu after re-render so selection can continue.
+    freeOpenDay = day;
+    renderFreeDays();
   });
-  $('#freePeriods').addEventListener('change', updateFreePeriodsSummary);
   document.addEventListener('click', function (e) {
-    if (!e.target.closest('#freePeriodsWrap')) $('#freePeriods').hidden = true;
+    if (freeOpenDay != null && !e.target.closest('#freeDays')) {
+      freeOpenDay = null;
+      renderFreeDays();
+    }
   });
   $('#addFreeBtn').addEventListener('click', function () {
     var scope = $('#freeScope').value, targets = [];
@@ -1960,26 +2011,45 @@
       if (!targets.length && txt) targets = App.splitList(txt.value);
     }
     if (!targets.length) { App.toast('اختر هدف شرط التفريغ أولاً.', 'warn'); return; }
-    var freePeriods = freeMode() === 'periods'
-      ? App.$all('.free-period:checked').map(function (c) { return Number(c.value); }) : [];
-    if (freeMode() === 'periods' && !freePeriods.length) {
-      App.toast('اخترت «حصص مختارة»؛ حدّد حصة واحدة على الأقل من القائمة المنسدلة، أو اختر «اليوم كاملاً».', 'warn');
+    var selectedDays = Object.keys(freeDayPeriods).map(Number).sort(function (a, b) { return a - b; });
+    if (!selectedDays.length) {
+      App.toast('اضغط يوماً واحداً على الأقل لتفعيله وتحديد حصصه.', 'warn');
       return;
     }
+    // One condition per identical period set: full days together
+    // (periods [] = whole day), partial days grouped by their periods.
+    var groups = {}, groupOrder = [];
+    selectedDays.forEach(function (day) {
+      var chosen = freeDayPeriods[day].slice().sort(function (a, b) { return a - b; });
+      var isFull = chosen.length >= freeDayAllPeriods(day).length;
+      var key = isFull ? 'full' : chosen.join(',');
+      if (!groups[key]) {
+        groups[key] = { days: [], periods: isFull ? [] : chosen };
+        groupOrder.push(key);
+      }
+      groups[key].days.push(day);
+    });
     var reason = $('#freeReason').value;
-    var cond = {
-      id: freeEditIdx >= 0 && S().freeConditions[freeEditIdx] ? S().freeConditions[freeEditIdx].id : App.uid('free'),
-      scope: scope, targets: targets,
-      days: App.$all('.free-day:checked').map(function (c) { return Number(c.value); }),
-      periods: freePeriods,
-      reason: reason,
-      reasonOther: reason === 'أخرى' ? $('#freeReasonOther').value.trim() : ''
-    };
     var editing = freeEditIdx >= 0;
+    var editId = editing && S().freeConditions[freeEditIdx]
+      ? S().freeConditions[freeEditIdx].id : null;
+    var conds = groupOrder.map(function (key, i) {
+      return {
+        id: i === 0 && editId ? editId : App.uid('free'),
+        scope: scope, targets: targets.slice(),
+        days: groups[key].days, periods: groups[key].periods,
+        reason: reason,
+        reasonOther: reason === 'أخرى' ? $('#freeReasonOther').value.trim() : ''
+      };
+    });
     App.update(function (s) {
       s.freeConditions = s.freeConditions || [];
-      if (editing && s.freeConditions[freeEditIdx]) s.freeConditions[freeEditIdx] = cond;
-      else s.freeConditions.push(cond);
+      if (editing && s.freeConditions[freeEditIdx]) {
+        s.freeConditions.splice(freeEditIdx, 1);
+        conds.forEach(function (c, i) { s.freeConditions.splice(freeEditIdx + i, 0, c); });
+      } else {
+        conds.forEach(function (c) { s.freeConditions.push(c); });
+      }
     }, 'free');
     resetFreeForm();
     App.toast(editing ? 'حُفظ تعديل شرط التفريغ. أعد توليد الجدول لتطبيقه.'
@@ -2001,11 +2071,14 @@
         var txt = $('#freeTargetText');
         if (txt) txt.value = (c.targets || []).join('، ');
       }
-      App.$all('.free-day').forEach(function (x) { x.checked = (c.days || []).indexOf(Number(x.value)) >= 0; });
-      var mode = (c.periods || []).length ? 'periods' : 'full';
-      App.$all('input[name=freeMode]').forEach(function (r) { r.checked = r.value === mode; });
-      App.$all('.free-period').forEach(function (x) { x.checked = (c.periods || []).indexOf(Number(x.value)) >= 0; });
-      updateFreeMode();
+      freeDayPeriods = {};
+      var editDays = (c.days || []).length ? c.days : App.days().map(function (d) { return d.index; });
+      editDays.forEach(function (day) {
+        freeDayPeriods[day] = (c.periods || []).length
+          ? c.periods.slice() : freeDayAllPeriods(day);
+      });
+      freeOpenDay = editDays.length ? Number(editDays[0]) : null;
+      renderFreeDays();
       $('#freeReason').value = ['انتداب', 'اجتماع قسم', 'أخرى'].indexOf(c.reason) >= 0 ? c.reason : 'أخرى';
       $('#freeReasonOther').value = c.reasonOther || '';
       updateFreeReasonOther();
