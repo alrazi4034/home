@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>إدارة الجدول المدرسي — مدرسة الرازي</title>
-<link rel="stylesheet" href="./timetable-ui.css?v=20261222d">
+<link rel="stylesheet" href="./timetable-ui.css?v=20261222e">
 </head>
 <body>
 <header class="app-header" id="appHeader"></header>
@@ -348,7 +348,7 @@
       <div id="activitySimple">
       <h3>المواد المتاحة وحصص كل مادة أسبوعياً لكل شعبة</h3>
       <div id="activitySubjects"></div>
-      <div id="activityWarn"></div>
+      <div id="activityWarn"></div><div id="activityVacancyNote"></div>
       </div>
       <div id="activityAdvanced" hidden>
         <p class="muted">إعدادات متقدمة تحل محل البسيطة: شعب مختارة لكل مادة بدل كل المدرسة بالتساوي، وعدد حصص كل شعبة بجانبها.</p>
@@ -386,7 +386,7 @@
         <div id="thirdSections"></div>
       </div>
       </div>
-      <span class="muted" id="thirdStatus"></span>
+      <div id="thirdVacancyNote"></div><span class="muted" id="thirdStatus"></span>
     </div>
     <div class="card">
       <h2>✅ تطبيق الخطة الرسمية</h2>
@@ -411,6 +411,7 @@
       (36 افتراضياً): أخضر يعني سليماً، وأحمر يعني يحتاج تصحيحاً قبل التوليد. يمكنك تعديل أي رقم يدوياً بعد تطبيق الخطة الرسمية. تظهر فقط اللغة الثالثة المختارة، وتُخفى المادة التي كل خلاياها أصفار، ويمكن إظهارها مجدداً من «إضافة مادة» بكتابة اسمها.</p>
       <div class="advanced-row advanced-top"><a href="#" class="advanced-link" data-advanced="planAdvanced" data-simple="planSimple">إعدادات متقدمة — تفاصيل الشعب</a>
         <span class="muted" id="planAdvancedNote"></span></div>
+      <div id="planVacancyNote"></div>
       <div id="planSimple">
       <div id="planTable"></div>
       <div class="btn-row">
@@ -479,22 +480,20 @@
     </div>
     <div class="wizard-step" data-step="6">
       <button type="button" class="wizard-head" data-wizard-head="6" aria-expanded="false">
-        <span>الخطوة 6: شروط التفريغ</span><span class="wizard-state" data-wizard-state="6"></span>
+        <span>الخطوة 6: التفريغ</span><span class="wizard-state" data-wizard-state="6"></span>
         <span class="wizard-edit">تعديل</span>
       </button>
       <div class="wizard-body" data-wizard-body="6" hidden>
 <div class="card">
-      <h2>🕐 شروط التفريغ</h2>
-      <p class="muted">شرط يمنع إسناد حصص فعلية في الأوقات المحددة: لقسم كامل، أو أقسام مجتمعة
-      (مثال: العربية والاجتماعيات معاً في الحصة الرابعة يوم الأربعاء)، أو معلم بعينه، أو مادة.
-      ترك الأيام أو الحصص دون اختيار يعني «الكل».</p>
+      <h2>🕐 التفريغ</h2>
+      <p class="muted">شرط يمنع إسناد حصص فعلية في الأوقات المحددة: لأقسام باختيار متعدد
+      (مثال: العربية والاجتماعيات معاً في الحصة الرابعة يوم الأربعاء)، أو مادة واحدة، أو معلم بعينه.</p>
       <div class="form-grid">
         <div class="field"><label for="freeScope">نطاق الشرط</label>
           <select id="freeScope">
-            <option value="dept">قسم واحد</option>
-            <option value="depts">أقسام مجتمعة</option>
-            <option value="teacher">معلم بعينه</option>
+            <option value="depts">أقسام</option>
             <option value="subject">مادة</option>
+            <option value="teacher">معلم بعينه</option>
           </select></div>
         <div class="field"><label for="freeReason">سبب التفريغ</label>
           <select id="freeReason">
@@ -509,8 +508,8 @@
       <p class="muted">يظهر السبب مكتوباً وملوّناً على الجدول: تفريغ اليوم كاملاً يُكتب سببه في خلايا اليوم،
       وتفريغ الحصص المختارة يُميَّز بلون السبب، مع مفتاح ألوان أسفل الجدول.</p>
       <h3>الأيام</h3>
-      <p class="muted">اضغط اليوم لتفعيله وفتح قائمة حصصه؛ كل الحصص محددة افتراضياً،
-      فاختر كل الحصص أو جزءاً منها لكل يوم على حدة.</p>
+      <p class="muted">اضغط اليوم لفتح قائمة حصصه من الأولى إلى الثامنة واختر كل الحصص أو
+      الحصص المراد التفريغ فيها فقط، دون فرض جميع الحصص؛ والضغط على اليوم مرة ثانية يلغي تفعيله.</p>
       <div class="free-days" id="freeDays"></div>
       <div class="muted" id="freeDaysSummary"></div>
       <div class="btn-row"><button type="button" class="btn primary" id="addFreeBtn" title="إضافة شرط التفريغ">➕ إضافة الشرط</button><button type="button" class="btn" id="cancelFreeEditBtn" hidden>إلغاء التعديل</button></div>
@@ -527,14 +526,14 @@
       <div class="wizard-body" data-wizard-body="7" hidden>
 <div class="card">
       <h2>🧑‍🏫 احتياج المدرسة من المعلمين</h2>
-      <p class="muted">يُحسب الاحتياج لكل مادة من خطة كل شعبة على حدة (فاللغة الثالثة ومواد النشاط تُحسب فقط لشعبها المختارة)، ويقارَن بالمعلمين الحاليين
-      المسندة إليهم المادة. «المطلوب» = الطلب ÷ النصاب مقرباً لأعلى. العجز والفائض محسوبان عند النصاب
-      المستهدف العادل، ويظهر بجانبهما الاحتياج عند الحد الأقصى للنصاب من الإعدادات. المواد بلا حصص في الخطة
-      (مثل التربية الخاصة والجيوجتسو) تظهر منفصلة لأن معلميها قد يخدمون الدعم والأدوار الخاصة.</p>
+      <p class="muted">ملخص مبسط فقط: ما في المدرسة، وما تحتاج المدرسة، وما يزيد عن حاجتها.
+      المواد غير الموجودة في الخطة مخفية، والتربية الخاصة ومصادر التعلم والجيوجتسو تظهر فقط إن كان لمعلميها جداول.
+      زر «النواقص فقط» يخفي المواد الكافية.</p>
       <div class="btn-row no-print">
         <label for="staffingTargetLoad">النصاب المستهدف العادل (حصة أسبوعياً)</label>
         <input type="number" id="staffingTargetLoad" min="1" max="40" step="1" style="width:90px"
                title="يُحفظ في إعدادات البرنامج ويُستخدم لحساب الاحتياج">
+        <button type="button" class="btn small" id="staffingFilterBtn" title="إخفاء المواد الكافية وإظهار النواقص فقط كتقرير مبسط">🔎 النواقص فقط</button>
         <span class="spacer"></span>
         <button type="button" class="btn small" id="staffingExcel" title="تصدير الجدول واحتياج المعلمين إلى Excel">📗 Excel</button>
         <button type="button" class="btn small" id="staffingPrintA4" title="طباعة احتياج المعلمين A4 أفقي">🖨️ طباعة A4</button>
@@ -640,10 +639,10 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="./datalink.js?v=20261222d"></script>
-<script src="./timetable-core.js?v=20261222d"></script>
-<script src="./timetable-app.js?v=20261222d"></script>
-<script src="./qrcode-lib.js?v=20261222d"></script>
+<script src="./datalink.js?v=20261222e"></script>
+<script src="./timetable-core.js?v=20261222e"></script>
+<script src="./timetable-app.js?v=20261222e"></script>
+<script src="./qrcode-lib.js?v=20261222e"></script>
 <script>
 (function () {
   'use strict';
@@ -762,6 +761,7 @@
     if (saveBtn) {
       var sn = Number(saveBtn.dataset.wizardSave);
       wizardDone[sn] = true; wizardDirty[sn] = false; wizardSnapshot(sn);
+      wizardOpen[sn] = false; // حفظ يطوي الخطوة المفتوحة تلقائياً
       renderWizardHeads();
       App.toast('✅ حُفظت تعديلات الخطوة ' + sn + '.');
       return;
@@ -803,6 +803,22 @@
     var list = App.planEntries(S()).map(function (e) { return e.subject; });
     var r = App.coreCall('visibleSubjectsForDisplay', [S(), list]);
     return (!r.missing && !r.error && Array.isArray(r.value)) ? r.value : list;
+  }
+  // Vacancy-cover plan overlay notices: effective counts changed by سد
+  // الشواغر, original official plan preserved underneath.
+  function vacancyDelta(classId, subject) {
+    var adj = App.vacancyPlanAdjustments(S());
+    return (adj[String(classId)] && adj[String(classId)][subject]) || 0;
+  }
+  function vacancyNotesHTML(filterFn) {
+    var notes = App.vacancyPlanNotes(S()).filter(filterFn || function () { return true; });
+    if (!notes.length) return '';
+    return '<div class="vacancy-plan-note">⚠️ حُدّثت بناء على سد الشواغر: ' +
+      notes.map(function (n) {
+        return esc(App.classLabel(n.classId)) + ' ' + esc(n.subject) +
+          ' صارت <b>' + n.effective + '</b> بدل ' + n.original;
+      }).join('، ') +
+      '. أصل الخطة الرسمية محفوظ، وإعادة الحصة إلى معلمها ترجع الخلية إلى أصلها ويختفي هذا التنبيه.</div>';
   }
   function depts() {
     var seen = {};
@@ -903,9 +919,14 @@
               (on ? ' checked' : '') + '> ' + esc(App.classLabel(c)) +
               (on ? ' <input type="number" min="0" max="10" class="num-input" data-third-section-periods="' +
                 esc(c) + '" value="' + per + '" title="حصص اللغة الثالثة أسبوعياً لشعبة ' +
-                esc(App.classLabel(c)) + '"> حصة' : '') + '</label>';
+                esc(App.classLabel(c)) + '"> حصة' +
+                (vacancyDelta(c, d.language)
+                  ? ' <small class="target-cover-count">(صارت ' + (per + vacancyDelta(c, d.language)) + ' بسد الشواغر)</small>' : '') : '') + '</label>';
           })
         : '');
+    $('#thirdVacancyNote').innerHTML = vacancyNotesHTML(function (n) {
+      return n.subject === d.language;
+    });
     $('#thirdAdvancedNote').textContent = thirdMode === 'chosen'
       ? '(استثناء مفعّل: شعب مختارة)' : '';
     $('#thirdStatus').textContent = thirdDraftDiffers()
@@ -985,6 +1006,9 @@
     $('#activityWarn').innerHTML = act.enabled && actSum > slotsNow
       ? '<div class="alert err">⚠️ مجموع حصص مواد النشاط (' + actSum + ') يتجاوز حصص الأسبوع (' +
         slotsNow + ')؛ راجع حصص كل مادة قبل التطبيق.</div>' : '';
+    $('#activityVacancyNote').innerHTML = vacancyNotesHTML(function (n) {
+      return ACTIVITY_CHOICES.some(function (c) { return c.subject === n.subject; });
+    });
     $('#activityAdvancedNote').textContent = act.subjects.some(function (x) {
       return Array.isArray(act.sections[x]);
     }) ? '(استثناء مفعّل: شعب مختارة)' : '';
@@ -1008,7 +1032,9 @@
                 (on ? ' checked' : '') + '> ' + esc(App.classLabel(c)) +
                 (on ? ' <input type="number" min="0" max="10" class="num-input" data-activity-section-periods="' +
                   esc(subj) + '" data-class="' + esc(c) + '" value="' + per +
-                  '" title="حصص ' + esc(subj) + ' أسبوعياً لشعبة ' + esc(App.classLabel(c)) + '"> حصة' : '') +
+                  '" title="حصص ' + esc(subj) + ' أسبوعياً لشعبة ' + esc(App.classLabel(c)) + '"> حصة' +
+                  (vacancyDelta(c, subj)
+                    ? ' <small class="target-cover-count">(صارت ' + (per + vacancyDelta(c, subj)) + ' بسد الشواغر)</small>' : '') : '') +
                 '</label>';
             })
           : '') +
@@ -1176,6 +1202,7 @@
     $('#cfgSlotsTotal').textContent = 'مجموع حصص الأسبوع لكل شعبة: ' + slotsTotal + ' حصة.';
     renderThirdCard();
     renderActivityCard();
+    $('#planVacancyNote').innerHTML = vacancyNotesHTML();
     var pm = App.planMatrix(s);
     $('#planTable').innerHTML = '<div class="table-wrap"><table><thead><tr>' +
       '<th class="start">المادة</th>' +
@@ -1201,6 +1228,17 @@
                 '" aria-label="' + esc(row.subject + ' للصف ' + g +
                   ': عددان مختلفان بين الشعب، افتح تفاصيل الشعب') +
                 '">⚠ عددان</button></td>';
+            }
+            var gradeClasses = s.classes.filter(function (c) { return gradeOfCode(c) === g; });
+            var deltas = gradeClasses.map(function (c) { return vacancyDelta(c, row.subject); });
+            var uniformDelta = deltas.length && deltas.every(function (d) { return d === deltas[0]; })
+              ? deltas[0] : 0;
+            if (uniformDelta) {
+              return '<td><input type="number" min="0" max="36" style="width:64px" class="plan-vacancy-cell" readonly' +
+                ' value="' + (row.counts[g] + uniformDelta) + '" title="' +
+                esc('حُدّثت بناء على سد الشواغر: صارت ' + (row.counts[g] + uniformDelta) +
+                  ' بدل ' + row.counts[g] + '، وأصل الخطة محفوظ. إعادة الحصة ترجعها.') +
+                '" aria-label="' + esc(row.subject) + ' للصف ' + g + ' (محدّثة بسد الشواغر)"> ⚠</td>';
             }
             return '<td><input type="number" min="0" max="36" style="width:64px" data-plan-count="' + i +
               '" data-plan-grade="' + g + '" value="' + row.counts[g] + '" aria-label="' +
@@ -1258,6 +1296,14 @@
       }).join('') + '</tr></thead><tbody>' +
       visibleRows.map(function (row) {
         return '<tr><td class="start">' + esc(row.subject) + '</td>' + cols.map(function (c) {
+          var adjusted = c.grp.classes.some(function (x) { return vacancyDelta(x, row.subject); });
+          if (adjusted) {
+            return '<td><input type="number" min="0" max="36" class="num-input plan-vacancy-cell" readonly' +
+              ' value="' + App.num(c.grp.plan[row.subject]) + '" title="' +
+              esc('حُدّثت بناء على سد الشواغر، وأصل الخطة محفوظ. إعادة الحصة إلى معلمها ترجع الخلية إلى أصلها.') +
+              '" aria-label="' + esc(row.subject) + ' لشعب ' + esc(c.grp.classes.join('، ')) +
+              ' (محدّثة بسد الشواغر)"> ⚠</td>';
+          }
           return '<td><input type="number" min="0" max="36" class="num-input" data-section-plan="' +
             esc(row.subject) + '" data-section-classes="' + esc(c.grp.classes.join(',')) +
             '" value="' + App.num(c.grp.plan[row.subject]) + '" aria-label="' + esc(row.subject) +
@@ -1450,11 +1496,32 @@
       });
   });
 
-  function classesSummary(t) {
-    var cls = (t.classes || []).map(function (c) { return App.classLabel(c); });
-    if (!cls.length) return '—';
-    if (cls.length <= 4) return cls.join('، ');
-    return cls.slice(0, 3).join('، ') + ' +' + (cls.length - 3);
+  var GRADE_PLURAL = { 5: 'خوامس', 6: 'سوادس', 7: 'سوابع', 8: 'ثوامن' };
+  function classesSummaryHTML(t) {
+    var mine = (t.classes || []).map(String);
+    if (!mine.length) return '—';
+    var all = S().classes.map(String);
+    var byGrade = {};
+    mine.forEach(function (c) {
+      var g = gradeOfCode(c);
+      if (g == null) g = 0;
+      (byGrade[g] = byGrade[g] || []).push(c);
+    });
+    return Object.keys(byGrade).map(Number).sort(function (a, b) { return a - b; })
+      .map(function (g) {
+        var col = GRADE_COLORS_UI[g] || { bg: '#f1f5f9', strong: '#94a3b8' };
+        var gradeAll = all.filter(function (c) { return gradeOfCode(c) === g; });
+        var whole = gradeAll.length > 0 && gradeAll.every(function (c) {
+          return mine.indexOf(c) >= 0;
+        });
+        var label = whole
+          ? (GRADE_PLURAL[g] || ('الصف ' + g + ' كاملاً'))
+          : byGrade[g].slice().sort(function (a, b) {
+              return String(a).localeCompare(String(b), undefined, { numeric: true });
+            }).map(function (c) { return App.classLabel(c); }).join('، ');
+        return '<span class="class-grade-chip" style="background:' + col.bg +
+          ';border-color:' + col.strong + '">' + esc(label) + '</span>';
+      }).join('');
   }
   function renderTeachers() {
     var s = S(), loads = App.teacherLoads(s);
@@ -1467,8 +1534,8 @@
     }
     var generalMax = App.num(s.config.maxLoad, 25);
     $('#teacherTable').innerHTML = '<div class="table-wrap teacher-table-wrap"><table class="teacher-table">' +
-      '<colgroup><col style="width:23%"><col style="width:17%"><col style="width:16%">' +
-      '<col style="width:14%"><col style="width:10%"><col style="width:9%"><col style="width:11%"></colgroup>' +
+      '<colgroup><col style="width:21%"><col style="width:16%"><col style="width:15%">' +
+      '<col style="width:16%"><col style="width:10%"><col style="width:9%"><col style="width:13%"></colgroup>' +
       '<thead><tr><th class="start">الاسم</th><th class="start">المادة</th><th class="start">النوع</th>' +
       '<th class="start">الشعب</th><th title="النصاب الفعلي من أعلى نصاب؛ تعديل أعلى النصاب من القلم في الإجراءات">النصاب</th>' +
       '<th>مؤهل لسد الشاغر</th><th>إجراءات</th></tr></thead><tbody>' +
@@ -1487,8 +1554,8 @@
               return '<option value="' + tt.value + '"' + (App.teacherTypeOf(t) === tt.value ? ' selected' : '') + '>' + tt.label + '</option>';
             }).join('') + '</select>' +
             '</td>' +
-          '<td class="start" title="' + esc((t.classes || []).map(function (c) { return App.classLabel(c); }).join('، ')) + '">' +
-            esc(classesSummary(t)) + '</td>' +
+          '<td class="start teacher-classes" title="' + esc((t.classes || []).map(function (c) { return App.classLabel(c); }).join('، ')) + '">' +
+            classesSummaryHTML(t) + '</td>' +
           '<td class="load-cell' + (load.total > maxVal ? ' load-over' : '') + '" title="النصاب الفعلي من أعلى نصاب (' +
             maxVal + ')؛ عدّل أعلى النصاب من القلم في الإجراءات">' +
             '<b>' + load.total + ' من ' + maxVal + '</b>' +
@@ -1675,20 +1742,50 @@
       var tr = App.coreCall('vacancyRedistributionTargets', [S(), teacherId, subject]);
       var targets = (!tr.missing && !tr.error && Array.isArray(tr.value)) ? tr.value : [];
       var chips = d.chips.map(function (chip, i) {
-        var isSel = selected && selected.classId === chip.classId &&
+        var isSel = selected && selected.fromTeacherId === teacherId &&
+          selected.classId === chip.classId &&
           selected.subject === chip.subject && selected.index === i;
         return '<button type="button" draggable="true" class="lesson-chip' +
+          (chip.vacancyCover ? ' vacancy-cover' : '') +
           (isSel ? ' selected' : '') + '" data-chip="' + i +
+          '" data-chip-from="' + esc(teacherId) +
           '" data-chip-class="' + esc(chip.classId) + '" data-chip-subject="' + esc(chip.subject) +
-          '" title="اسحب هذه الحصة إلى معلم مؤهل، أو اضغطها ثم اضغط المعلم">' +
-          esc(App.classLabel(chip.classId)) + ' • ' + esc(App.subjectAbbreviation(chip.subject)) + '</button>';
+          '" title="' + esc(chip.vacancyCover
+            ? 'حصة سد شاغر أخذها هذا المعلم' +
+              (chip.fromSubject && chip.fromSubject !== chip.subject
+                ? ' (كانت ' + chip.fromSubject + ')' : '') +
+              '؛ اسحبها عودةً أو إلى مؤهل آخر'
+            : 'اسحب هذه الحصة إلى معلم مؤهل، أو اضغطها ثم اضغط المعلم') + '">' +
+          esc(App.classLabel(chip.classId)) + ' • ' + esc(App.subjectAbbreviation(chip.subject)) +
+          (chip.vacancyCover ? ' 🧩' : '') + '</button>';
       }).join('');
       var targetRows = targets.length ? targets.map(function (tg) {
+        var coverR = App.coreCall('redistributedChipsForTeacher', [S(), tg.teacherId]);
+        var cover = (!coverR.missing && !coverR.error && Array.isArray(coverR.value))
+          ? coverR.value : [];
+        var coverChips = cover.map(function (chip, i) {
+          var isSel = selected && selected.fromTeacherId === tg.teacherId &&
+            selected.classId === chip.classId && selected.subject === chip.subject &&
+            selected.index === i;
+          return '<button type="button" draggable="true" class="lesson-chip vacancy-cover' +
+            (isSel ? ' selected' : '') + '" data-chip="' + i +
+            '" data-chip-from="' + esc(tg.teacherId) +
+            '" data-chip-class="' + esc(chip.classId) + '" data-chip-subject="' + esc(chip.subject) +
+            '" title="' + esc('حصة سد شاغر عند ' + tg.name +
+              (chip.fromSubject && chip.fromSubject !== chip.subject
+                ? ' (كانت ' + chip.fromSubject + ')' : '') +
+              '؛ اسحبها عودةً إلى معلمها أو إلى مؤهل آخر، أو اضغطها ثم اضغط المعلم') + '">' +
+            esc(App.classLabel(chip.classId)) + ' • ' + esc(App.subjectAbbreviation(chip.subject)) +
+            ' 🧩</button>';
+        }).join('');
         return '<div class="drop-target' + (tg.ok ? '' : ' blocked') +
           '" data-drop-teacher="' + esc(tg.teacherId) + '" role="button" tabindex="0" title="' +
           esc(tg.ok ? 'أفلت الحصة هنا لنقلها إلى ' + tg.name : tg.reason) + '">' +
           '<b>' + esc(tg.name) + '</b> <span class="muted">' + esc((tg.subjects || []).join('، ')) + '</span>' +
           '<span class="drop-load">' + tg.total + ' من ' + tg.max + '</span>' +
+          (cover.length
+            ? '<div><span class="target-cover-count">أخذ ' + cover.length +
+              ' سد شاغر:</span><span class="target-chips">' + coverChips + '</span></div>' : '') +
           (tg.ok ? '' : '<small class="load-note">' + esc(tg.reason) + '</small>') + '</div>';
       }).join('')
         : '<div class="empty">لا معلمون مؤهلون لسد الشاغر. فعّل «مؤهل لسد الشاغر» لمن تريد في جدول المعلمين.</div>';
@@ -1696,11 +1793,15 @@
         (d.overloaded
           ? 'نصاب <b>' + esc(t ? t.name : '') + '</b> الآن <b>' + d.load.total + ' من ' + d.load.max +
             '</b>، أي فوق المسموح بـ' + d.excess + ' حصة. اسحب حصة من اليمين وأفلتها على معلم مؤهل في اليسار، ' +
-            'أو اضغط الحصة ثم اضغط المعلم. كل إفلات ينقل حصة واحدة وتتحدث الأنصبة فوراً.'
+            'أو اضغط الحصة ثم اضغط المعلم. كل إفلات ينقل حصة واحدة وتتحدث الأنصبة فوراً، ' +
+            'وتظهر الحصص المنقولة عند آخذها رقائقَ 🧩 سد شاغر قابلة للسحب عودةً. ' +
+            'النقل يُقبل دون اشتراط توقيت متفرغ في الجدول الحالي، وإعادة التوليد تضع الحصة في موضعها.'
           : '✅ صار نصاب <b>' + esc(t ? t.name : '') + '</b> ضمن المسموح: <b>' +
             d.load.total + ' من ' + d.load.max + '</b>. يمكنك إغلاق النافذة، أو متابعة النقل إن أردت.') +
         '</p><div class="redistribute-grid">' +
-        '<div class="redistribute-col"><h3>حصص ' + esc(t ? t.name : '') + ' (' + d.chips.length + ')</h3>' +
+        '<div class="redistribute-col" data-drop-teacher="' + esc(teacherId) +
+        '" title="أفلت هنا حصة سد شاغر لإعادتها إلى ' + esc(t ? t.name : '') + '">' +
+        '<h3>حصص ' + esc(t ? t.name : '') + ' (' + d.chips.length + ')</h3>' +
         '<div class="lesson-chips">' + (chips || '<span class="muted">لا حصص أساسية لهذا المعلم.</span>') + '</div></div>' +
         '<div class="redistribute-col"><h3>المعلمون المؤهلون لسد الشاغر' +
         (subject ? ' — ' + esc(App.subjectAbbreviation(subject)) : '') + '</h3>' + targetRows + '</div></div>';
@@ -1712,9 +1813,14 @@
     }
     function move(chip, targetId) {
       var result = null;
+      var fromId = chip.fromTeacherId || teacherId;
+      if (String(fromId) === String(targetId)) {
+        App.toast('الحصة عند هذا المعلم أصلاً؛ أفلتها على معلم آخر أو عودةً إلى معلمها.', 'warn');
+        return;
+      }
       App.update(function (st) {
         var r = App.coreCall('redistributeLesson', [st, {
-          fromTeacherId: teacherId, toTeacherId: targetId,
+          fromTeacherId: fromId, toTeacherId: targetId,
           classId: chip.classId, subject: chip.subject
         }]);
         result = (!r.missing && !r.error && r.value) ? r.value
@@ -1726,7 +1832,11 @@
         var to = App.teacherById(targetId);
         App.toast('نُقلت حصة ' + App.classLabel(chip.classId) + ' (' +
           App.subjectAbbreviation(chip.subject) + ') إلى ' + (to ? to.name : '') +
-          ' سدّاً للشاغر، وحُدّثت الأنصبة. احفظ الخطوة 5 بزر «حفظ».');
+          ' سدّاً للشاغر، وحُدّثت الأنصبة وخطة المواد. ' +
+          (result.needsRegeneration
+            ? 'لا موضع متفرغ لها في الجدول الحالي، فأعد التوليد لتظهر في موضعها. '
+            : '') +
+          'احفظ الخطوة 5 بزر «حفظ».');
       } else {
         App.toast('لم يتم النقل: ' + ((result && result.errors) || []).join('؛ '), 'err');
       }
@@ -1735,13 +1845,17 @@
     function wire() {
       var root = rootRef; if (!root) return;
       App.$all('[data-chip]', root).forEach(function (chipEl) {
-        chipEl.addEventListener('click', function () {
+        chipEl.addEventListener('click', function (e) {
+          e.stopPropagation();
           selected = { index: Number(chipEl.dataset.chip),
+            fromTeacherId: chipEl.dataset.chipFrom || teacherId,
             classId: chipEl.dataset.chipClass, subject: chipEl.dataset.chipSubject };
           refresh();
         });
         chipEl.addEventListener('dragstart', function (e) {
+          e.stopPropagation();
           selected = { index: Number(chipEl.dataset.chip),
+            fromTeacherId: chipEl.dataset.chipFrom || teacherId,
             classId: chipEl.dataset.chipClass, subject: chipEl.dataset.chipSubject };
           if (e.dataTransfer) {
             e.dataTransfer.effectAllowed = 'move';
@@ -1843,13 +1957,22 @@
 
 
   /* ---------- احتياج المدرسة من المعلمين ---------- */
+  var staffingShortagesOnly = false;
   function renderStaffing() {
     var target = S().config.targetLoad;
     $('#staffingTargetLoad').value = App.num(target) > 0 ? target : 20;
     $('#staffingTable').innerHTML = (!S().classes.length && !S().teachers.length)
       ? '<div class="empty">لا شعب ولا معلمون بعد. استورد من البوابة أو أدخل الشعب والمعلمين أولاً، وسيُحسب الاحتياج تلقائياً.</div>'
-      : App.staffingNeedsHTML();
+      : App.staffingNeedsHTML({ shortagesOnly: staffingShortagesOnly });
   }
+  $('#staffingFilterBtn').addEventListener('click', function () {
+    staffingShortagesOnly = !staffingShortagesOnly;
+    this.textContent = staffingShortagesOnly ? '👁️ إظهار الكل' : '🔎 النواقص فقط';
+    this.title = staffingShortagesOnly
+      ? 'إظهار كل المواد بما فيها الكافية وفائضها'
+      : 'إخفاء المواد الكافية وإظهار النواقص فقط كتقرير مبسط';
+    renderStaffing();
+  });
   $('#staffingTargetLoad').addEventListener('change', function () {
     var v = Math.max(1, Math.min(40, App.num(this.value, 20)));
     App.update(function (s) { s.config.targetLoad = v; }, 'staffing');
@@ -1859,10 +1982,11 @@
   $('#staffingPrintA4').addEventListener('click', function () { App.printPage('A4', document.querySelector('[data-wizard-body="7"]')); });
   $('#staffingPrintA3').addEventListener('click', function () { App.printPage('A3', document.querySelector('[data-wizard-body="7"]')); });
 
-  /* ---------- شروط التفريغ ---------- */
+  /* ---------- التفريغ ---------- */
   // Selected days with their own periods: {dayIndex: [period,...]}.
-  // Clicking a day selects it with ALL its periods checked by default and
-  // opens its dropdown; the user then keeps all periods or a part.
+  // Clicking a day only opens its period dropdown (nothing is forced:
+  // choose all periods or only the wanted ones); clicking the open day
+  // again cancels/deactivates it.
   var freeDayPeriods = {};
   var freeOpenDay = null;
   function freeDayAllPeriods(day) {
@@ -1871,7 +1995,7 @@
   }
   function renderFreeTargets() {
     var scope = $('#freeScope').value;
-    var labels = { dept: 'القسم', depts: 'الأقسام (اختر أكثر من قسم)', teacher: 'المعلم', subject: 'المادة' };
+    var labels = { dept: 'الأقسام (اختيار متعدد)', depts: 'الأقسام (اختيار متعدد)', teacher: 'المعلم بعينه', subject: 'المادة' };
     $('#freeTargetsLabel').textContent = labels[scope];
     var prevChecked = App.$all('.free-target-check:checked').map(function (c) { return c.value; });
     var prevSel = $('#freeTargetSelect') ? $('#freeTargetSelect').value : '';
@@ -1898,9 +2022,9 @@
   var PERIOD_ORDINALS = ['الأولى', 'الثانية', 'الثالثة', 'الرابعة',
     'الخامسة', 'السادسة', 'السابعة', 'الثامنة', 'التاسعة', 'العاشرة'];
   function renderFreeDays() {
-    // Days only — no separate «نطاق التفريغ» section. Pressing a day
-    // shows all its periods (الأولى إلى الثامنة) under the days row for
-    // multi-selection, all checked by default; beside the day, in
+    // Days only. Pressing a day opens its periods (الأولى إلى الثامنة)
+    // under the days row for multi-selection without forcing all of
+    // them; pressing the open day again cancels it. Beside the day, in
     // parentheses, what was chosen: «(جميع الحصص)» or «(الأولى، الثانية)».
     var openPanel = '';
     $('#freeDays').innerHTML = App.days().map(function (d) {
@@ -1911,7 +2035,7 @@
         : '(' + chosen.map(function (per) {
             return PERIOD_ORDINALS[per - 1] || ('الحصة ' + per);
           }).join('، ') + ')';
-      var open = freeOpenDay === d.index && !!chosen;
+      var open = freeOpenDay === d.index;
       if (open) {
         openPanel = '<div class="free-day-panel" data-free-day-menu="' + d.index + '">' +
           '<div class="free-day-menu-head"><b>حصص تفريغ ' + esc(d.name) + '</b>' +
@@ -1920,7 +2044,7 @@
           '<div class="free-period-chips">' + all.map(function (per) {
             return '<label class="dept-chip"><input type="checkbox" class="free-day-period" data-day="' +
               d.index + '" value="' + per + '"' +
-              (chosen.indexOf(per) >= 0 ? ' checked' : '') + '> ' +
+              (chosen && chosen.indexOf(per) >= 0 ? ' checked' : '') + '> ' +
               esc(PERIOD_ORDINALS[per - 1] || ('الحصة ' + per)) + '</label>';
           }).join('') + '</div></div>';
       }
@@ -1938,13 +2062,13 @@
                 return PERIOD_ORDINALS[per - 1] || ('الحصة ' + per);
               }).join('، ') + ')');
         }).join('؛ ') + '.'
-      : 'لم تختر يوماً بعد؛ اضغط يوماً لتفعيله وتحديد حصصه.';
+      : 'لم تختر يوماً بعد؛ اضغط يوماً لفتح حصصه واختيار كلها أو المراد التفريغ فيها فقط.';
   }
   function renderFree() {
     renderFreeTargets();
     renderFreeDays();
     var conds = S().freeConditions || [];
-    var scopeNames = { dept: 'قسم', depts: 'أقسام مجتمعة', teacher: 'معلم', subject: 'مادة' };
+    var scopeNames = { dept: 'أقسام', depts: 'أقسام', teacher: 'معلم بعينه', subject: 'مادة' };
     $('#freeList').innerHTML = conds.length
       ? '<div class="table-wrap"><table><thead><tr><th class="start">النطاق</th><th class="start">الهدف</th><th>السبب</th><th>الأيام</th><th>الحصص</th><th></th></tr></thead><tbody>' +
         conds.map(function (c, i) {
@@ -1993,8 +2117,14 @@
     var dayBtn = e.target.closest('[data-free-day]');
     if (dayBtn) {
       var day = Number(dayBtn.dataset.freeDay);
-      if (!freeDayPeriods[day]) freeDayPeriods[day] = freeDayAllPeriods(day);
-      freeOpenDay = freeOpenDay === day ? null : day;
+      if (freeOpenDay === day) {
+        // Second press on the open day cancels/deactivates it entirely.
+        delete freeDayPeriods[day];
+        freeOpenDay = null;
+      } else {
+        // Open the dropdown only; no period is forced on the user.
+        freeOpenDay = day;
+      }
       renderFreeDays();
     }
   });
@@ -2003,14 +2133,8 @@
     var day = Number(e.target.dataset.day);
     var chosen = App.$all('.free-day-period[data-day="' + day + '"]:checked')
       .map(function (c) { return Number(c.value); });
-    if (!chosen.length) {
-      App.toast('لا يمكن ترك اليوم بلا حصص؛ أبقِ حصة واحدة على الأقل أو اضغط «إلغاء اليوم».', 'warn');
-      e.target.checked = true;
-      return;
-    }
-    freeDayPeriods[day] = chosen;
-    renderFreeDays();
-    // Re-open the same day menu after re-render so selection can continue.
+    if (!chosen.length) delete freeDayPeriods[day];
+    else freeDayPeriods[day] = chosen;
     freeOpenDay = day;
     renderFreeDays();
   });
@@ -2032,7 +2156,7 @@
     if (!targets.length) { App.toast('اختر هدف شرط التفريغ أولاً.', 'warn'); return; }
     var selectedDays = Object.keys(freeDayPeriods).map(Number).sort(function (a, b) { return a - b; });
     if (!selectedDays.length) {
-      App.toast('اضغط يوماً واحداً على الأقل لتفعيله وتحديد حصصه.', 'warn');
+      App.toast('اضغط يوماً واحداً على الأقل واختر حصص التفريغ فيه.', 'warn');
       return;
     }
     // One condition per identical period set: full days together
@@ -2080,7 +2204,7 @@
       var idx = Number(editBtn.dataset.freeEdit), c = (S().freeConditions || [])[idx];
       if (!c) return;
       freeEditIdx = idx;
-      $('#freeScope').value = c.scope; renderFreeTargets();
+      $('#freeScope').value = c.scope === 'dept' ? 'depts' : c.scope; renderFreeTargets();
       if (c.scope === 'teacher' || c.scope === 'subject') {
         var sel = $('#freeTargetSelect'); if (sel) sel.value = (c.targets || [])[0] || '';
       } else {
@@ -2162,13 +2286,28 @@
       html += '<div class="alert ok">✅ لا سد شواغر موزَّعاً ولا عجز غير مغطى حالياً.</div>';
     }
     if (sum.moves.length) {
+      // One «من ← إلى» line per teacher pair; every section moved between
+      // them grouped on that single line.
+      var groups = (sum.groupedMoves && sum.groupedMoves.length) ? sum.groupedMoves
+        : sum.moves.map(function (m) {
+            return { fromName: m.fromName, toName: m.toName, totalCount: m.count,
+              items: [{ classId: m.classId, subject: m.subject,
+                toSubject: m.toSubject || m.subject, count: m.count }] };
+          });
       html += '<h3>ما وُزّع كسد شواغر (صافياً) — المجموع ' + sum.movedTotal + ' حصة</h3>' +
-        '<div class="table-wrap"><table><thead><tr><th class="start">من</th><th class="start">إلى</th>' +
-        '<th>الشعبة</th><th class="start">المادة</th><th>الحصص</th></tr></thead><tbody>' +
-        sum.moves.map(function (m) {
-          return '<tr><td class="start">' + esc(m.fromName) + '</td><td class="start">' + esc(m.toName) + '</td>' +
-            '<td>' + (m.classId ? esc(App.classLabel(m.classId)) : '—') + '</td>' +
-            '<td class="start">' + esc(m.subject || '—') + '</td><td><b>' + m.count + '</b></td></tr>';
+        '<div class="table-wrap"><table><thead><tr><th class="start">من ← إلى</th>' +
+        '<th class="start">الشعب المنقولة</th><th>الحصص</th></tr></thead><tbody>' +
+        groups.map(function (g) {
+          var items = g.items.map(function (it) {
+            return (it.classId ? esc(App.classLabel(it.classId)) + ' ' : '') +
+              esc(App.subjectAbbreviation(it.subject || '')) +
+              (it.toSubject && it.toSubject !== it.subject
+                ? ' ← ' + esc(App.subjectAbbreviation(it.toSubject)) : '') +
+              (it.count > 1 ? ' ×' + it.count : '');
+          }).join('، ');
+          return '<tr><td class="start">من <b>' + esc(g.fromName) + '</b> ← إلى <b>' +
+            esc(g.toName) + '</b></td><td class="start">' + items +
+            '</td><td><b>' + g.totalCount + '</b></td></tr>';
         }).join('') + '</tbody></table></div>';
     }
     if (sum.vacancy.subject || sum.vacancy.total) {
@@ -2384,7 +2523,7 @@
       { ok: !wizardDirtySteps().length, label: wizardDirtySteps().length
           ? 'خطوات لم تُحفظ: ' + wizardDirtySteps().join('، ')
           : 'كل خطوات الإعدادات محفوظة' },
-      { ok: true, label: 'شروط التفريغ: ' + (s.freeConditions || []).length + ' شرط' },
+      { ok: true, label: 'التفريغ: ' + (s.freeConditions || []).length + ' شرط' },
       { ok: true, label: 'اللغة الثالثة: ' + (App.thirdLanguage(s).enabled
           ? App.thirdLanguage(s).language + ' لصفوف ' + App.thirdLanguage(s).grades.join('، ')
           : 'غير مفعّلة') }
