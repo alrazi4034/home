@@ -2096,14 +2096,6 @@
     var need = staffingNeedsData();
     if (!need) return '<div class="empty">تعذّر حساب احتياج المعلمين؛ وحدة الجدول الأساسية غير محمّلة.</div>';
     var t = need.totals;
-    var kpis = '<div class="kpi-row">' +
-      '<div class="kpi"><span class="num">' + t.demand + '</span><span class="lbl">حصة طلب أسبوعي</span></div>' +
-      '<div class="kpi"><span class="num">' + t.currentTeachers + '</span><span class="lbl">معلم حالي</span></div>' +
-      '<div class="kpi"><span class="num">' + t.requiredTeachers + '</span><span class="lbl">مطلوب بالحد الأقصى (' + need.maxLoad + ')</span></div>' +
-      '<div class="kpi"><span class="num">' + t.deficitTeachers + '</span><span class="lbl">عجز في مواد محددة</span></div>' +
-      '<div class="kpi"><span class="num">' + t.surplusTeachers + '</span><span class="lbl">فائض في مواد محددة</span></div>' +
-      '<div class="kpi"><span class="num">' + t.uncoveredPeriods + '</span><span class="lbl">حصة بلا تغطية</span></div>' +
-      '</div>';
     var thirdNote = (need.thirdLanguage && need.thirdLanguage.enabled)
       ? '<div class="alert info">اللغة الثالثة: <b>' + esc(need.thirdLanguage.language) +
         '</b> لصفوف ' + esc(need.thirdLanguage.grades.join('، ')) + '.</div>'
@@ -2125,7 +2117,7 @@
       var badge = r.uncoveredPeriods > 0 ? 'err' : r.deficit > 0 ? 'warn' : r.demand === 0 ? 'info' : 'ok';
       return '<tr' + (cls ? ' class="' + cls + '"' : '') + '>' +
         '<td class="start" title="' + esc(r.subject) + '"><b>' + esc(r.abbreviation) + '</b></td>' +
-        '<td><b>' + r.demand + '</b></td><td>' + r.currentTeachers + '</td>' +
+         '<td><b>' + r.demand + '</b></td><td>' + esc(r.currentLabel || r.currentTeachers) + '</td>' +
         '<td><b>' + r.requiredTeachers + '</b></td>' +
         '<td>' + esc(gap) + '</td>' +
         '<td><span class="badge ' + badge + '">' + esc(r.status) + '</span></td>' +
@@ -2133,12 +2125,15 @@
     }).join('');
     if (!rows.length)
       body = '<tr><td colspan="7">✅ لا نواقص: كل المواد كافية عند الحد الأقصى للنصاب.</td></tr>';
+    var totalCurrent = t.currentReserveTeachers
+      ? t.currentBasicTeachers + ' + ' + t.currentReserveTeachers + ' احتياط'
+      : t.currentTeachers;
     var total = '<tr class="total-row"><td class="start">الإجمالي</td>' +
-      '<td>' + t.demand + '</td><td>' + t.currentTeachers + '</td>' +
+      '<td>' + t.demand + '</td><td>' + esc(totalCurrent) + '</td>' +
       '<td>' + t.requiredTeachers + '</td>' +
       '<td>عجز ' + t.deficitTeachers + ' / فائض ' + t.surplusTeachers + '</td><td></td>' +
       '<td class="start staffing-rec">العجز والفائض في مواد مختلفة.</td></tr>';
-    return thirdNote + kpis +
+    return thirdNote +
       '<div class="table-wrap staffing-wrap"><table class="staffing-table">' +
       '<colgroup><col style="width:13%"><col style="width:11%"><col style="width:9%">' +
       '<col style="width:9%"><col style="width:13%"><col style="width:11%">' +
