@@ -446,3 +446,29 @@ table.sections-grade-table .num-input{width:56px}
 .plan-mixed-cell{border:1.5px dashed var(--warn);background:var(--warn-bg);color:#92400e;
   border-radius:8px;padding:.32em .6em;font-weight:800;cursor:pointer;white-space:nowrap}
 .plan-mixed-cell:hover{border-color:var(--err);color:var(--err)}
+
+/* --- 2026-12-22: hidden must win over .field{display:flex} etc.
+   (فراغ «اسم لغة أخرى» كان يظهر رغم hidden لأن .field تعرض flex) --- */
+[hidden]{display:none!important}
+
+/* --- 2026-12-22: عمود النصاب «15 من 25» + ملاحظات صغيرة رمادية --- */
+table.teacher-table td.load-cell{text-align:center;white-space:nowrap}
+table.teacher-table td.load-cell.load-over{color:var(--err)}
+.load-note{color:#94a3b8;font-size:.78rem;font-weight:600}
+
+/* --- 2026-12-22: توزيع حصص الشاغر بالسحب والإفلات --- */
+.redistribute-grid{display:grid;grid-template-columns:1fr 1fr;gap:1rem;align-items:start}
+@media (max-width:720px){.redistribute-grid{grid-template-columns:1fr}}
+.redistribute-col{border:1px solid var(--line);border-radius:12px;padding:.7rem;background:#fbfcfd}
+.lesson-chips{display:flex;flex-wrap:wrap;gap:.45rem}
+.lesson-chip{border:1.5px solid var(--teal);background:var(--teal-soft);color:var(--teal-dark);
+  border-radius:999px;padding:.35em .9em;font-weight:700;cursor:grab}
+.lesson-chip:active{cursor:grabbing}
+.lesson-chip.selected{background:var(--teal);color:#fff}
+.drop-target{border:1.5px dashed var(--line);border-radius:10px;padding:.55rem .7rem;
+  margin:.45rem 0;background:#fff;cursor:pointer}
+.drop-target:hover{border-color:var(--teal)}
+.drop-target.drag-over{border-color:var(--teal);background:var(--teal-soft)}
+.drop-target.blocked{opacity:.65;cursor:not-allowed}
+.drop-target .drop-load{float:left;font-weight:800;color:var(--teal-dark)}
+.drop-target .load-note{display:block;margin-top:.15rem}

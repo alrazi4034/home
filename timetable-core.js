@@ -178,7 +178,16 @@
    * Exact/alias after Arabic normalization first, then nearest-name fuzzy
    * match. Unmatched labels are kept verbatim (never dropped).
    */
+  var MATCH_SUBJECT_CACHE = {};
   function matchSubject(input) {
+    var cacheKey = String(input == null ? '' : input);
+    if (Object.prototype.hasOwnProperty.call(MATCH_SUBJECT_CACHE, cacheKey))
+      return MATCH_SUBJECT_CACHE[cacheKey];
+    var result = matchSubjectCompute(input);
+    MATCH_SUBJECT_CACHE[cacheKey] = result;
+    return result;
+  }
+  function matchSubjectCompute(input) {
     var original = String(input == null ? '' : input).trim();
     if (!original) return { input: original, subject: '', matched: false, method: 'empty', score: 0 };
     if (CONFIG.portalSubjects.indexOf(original) >= 0)
@@ -1549,7 +1558,12 @@
     };
   }
   function effectiveMax(state, teacher) {
-    var base = teacher && teacher.maxLoad != null ? num(teacher.maxLoad) : configOf(state).maxLoad;
+    // Read the general cap directly: configOf() rebuilds the whole plan /
+    // activity / third-language config and this is asked per teacher per
+    // lesson during load computations.
+    var cfg = (state && state.config) || {};
+    var base = teacher && teacher.maxLoad != null ? num(teacher.maxLoad)
+      : (cfg.maxLoad != null ? num(cfg.maxLoad, CONFIG.defaultMaxLoad) : CONFIG.defaultMaxLoad);
     var adj = state && state.loadAdjustments ? num(state.loadAdjustments[teacher && teacher.id]) : 0;
     return base + adj;
   }
@@ -1846,9 +1860,30 @@
    * (lowest current load first), never exceeding a teacher's effective max;
    * any overflow becomes unassigned with a max-load reason.
    */
+  function lessonAssignmentsOf(state) {
+    var raw = (state && state.lessonAssignments) || {};
+    return (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
+  }
+  function lessonAssignmentKey(classId, subject) {
+    return String(classId) + '|' + String(subject);
+  }
   function requiredLessons(state) {
     var classes = arr(state && state.classes).map(String);
     var teachers = teachersOf(state);
+    var third = thirdLanguageOf(state);
+    // Precompute per-teacher lookup data once instead of resolving subjects
+    // and rebuilding config for every class/subject/teacher combination.
+    var meta = teachers.map(function (t) {
+      var subs = {};
+      arr(t.subjects).forEach(function (x) { subs[resolveSubject(x, third)] = 1; });
+      var cls = arr(t.classes).map(String), clsSet = {};
+      cls.forEach(function (c) { clsSet[c] = 1; });
+      return { t: t, subs: subs, cls: cls, clsSet: clsSet,
+        group: isGroupTeacher(t), max: effectiveMax(state, t) };
+    });
+    var metaById = {};
+    meta.forEach(function (m) { metaById[String(m.t.id)] = m; });
+    var explicit = lessonAssignmentsOf(state);
     var combos = [];
     classes.forEach(function (classId) {
       var plan = planForClass(state, classId);
@@ -1856,13 +1891,10 @@
         var count = Math.max(0, Math.floor(num(plan[subject])));
         if (!count) return;
         if (SUPPORT_SUBJECTS.indexOf(subject) >= 0) return; // group lessons: manual only, outside the 36
-        var matching = teachers.filter(function (t) {
-          if (isGroupTeacher(t)) return false;
-          return arr(t.subjects).some(function (x) {
-            return resolveSubject(x, thirdLanguageOf(state)) === subject;
-          }) &&
-            (!arr(t.classes).length || arr(t.classes).map(String).indexOf(classId) >= 0);
-        });
+        var matching = meta.filter(function (m) {
+          return !m.group && m.subs[subject] &&
+            (!m.cls.length || m.clsSet[classId]);
+        }).map(function (m) { return m.t; });
         combos.push({ classId: classId, subject: subject, count: count, matching: matching });
       });
     });
@@ -1890,6 +1922,21 @@
     }
     combos.forEach(function (combo) {
       var left = combo.count;
+      // Explicit per-section assignments (drag-and-drop redistribution)
+      // are honoured first, exactly as pinned, even above a cap that was
+      // lowered later — the overload must stay visible, not silently move.
+      var pinned = explicit[lessonAssignmentKey(combo.classId, combo.subject)];
+      if (pinned && typeof pinned === 'object') {
+        Object.keys(pinned).sort().forEach(function (tid) {
+          var m = metaById[String(tid)];
+          var want = Math.max(0, Math.floor(num(pinned[tid])));
+          if (!m || m.group || !want || left <= 0) return;
+          var take = Math.min(want, left);
+          addEntry(combo.classId, combo.subject, m.t.id, take);
+          load[m.t.id] += take; left -= take;
+        });
+        if (left <= 0) return;
+      }
       if (!combo.matching.length) {
         addUnassigned(combo.classId, combo.subject, left, 'لا يوجد معلم مسند لهذه المادة في هذه الشعبة');
         return;
@@ -1897,7 +1944,7 @@
       while (left > 0) {
         var best = null;
         combo.matching.forEach(function (t) {
-          if (load[t.id] >= effectiveMax(state, t)) return;
+          if (load[t.id] >= (metaById[String(t.id)] || {}).max) return;
           if (!best || load[t.id] < load[best.id] ||
               (load[t.id] === load[best.id] && String(t.id) < String(best.id))) best = t;
         });
@@ -1982,29 +2029,197 @@
    */
   function teacherLoads(state) {
     var cells = cellsOf(state);
-    var req = requiredLessons(state);
     var alloc = ((state && state.vacancy) || {}).allocations || {};
     var out = {};
     teachersOf(state).forEach(function (t) {
-      var base = 0, vacancy = 0;
-      if (cells.length) {
-        var vacCells = 0;
-        cells.forEach(function (c) {
-          if (String(c.teacherId) !== String(t.id) || c.formal) return;
-          if (c.vacancy) vacCells++; else base++;
-        });
-        vacancy = vacCells > 0 ? vacCells : Math.floor(num(alloc[t.id]));
-      } else {
-        req.forEach(function (e) {
-          if (String(e.teacherId) !== String(t.id)) return;
-          if (e.vacancy) vacancy += e.count; else base += e.count;
-        });
-        if (!vacancy) vacancy = Math.floor(num(alloc[t.id]));
-      }
-      var formal = arr(t.formalLessons).length;
-      out[t.id] = { base: base, vacancy: vacancy, formal: formal, total: base + vacancy, max: effectiveMax(state, t) };
+      out[t.id] = { base: 0, vacancy: 0, formal: arr(t.formalLessons).length,
+        total: 0, max: effectiveMax(state, t), _vacCells: 0,
+        deficit: 0, redistributedIn: 0, redistributedOut: 0 };
+    });
+    arr(state && state.redistributedLessons).forEach(function (r) {
+      var n = Math.max(0, Math.floor(num(r && r.count)));
+      if (!n) return;
+      if (out[r.toTeacherId]) out[r.toTeacherId].redistributedIn += n;
+      if (out[r.fromTeacherId]) out[r.fromTeacherId].redistributedOut += n;
+    });
+    if (cells.length) {
+      // A generated timetable exists: loads come from its cells in one
+      // pass. requiredLessons() is not needed and must not be recomputed.
+      cells.forEach(function (c) {
+        var o = out[c.teacherId];
+        if (!o || c.formal) return;
+        if (c.vacancy) o._vacCells++; else o.base++;
+      });
+      Object.keys(out).forEach(function (id) {
+        out[id].vacancy = out[id]._vacCells > 0
+          ? out[id]._vacCells : Math.floor(num(alloc[id]));
+      });
+    } else {
+      var req = requiredLessons(state);
+      req.forEach(function (e) {
+        var o = out[e.teacherId];
+        if (!o) return;
+        if (e.vacancy) o.vacancy += e.count; else o.base += e.count;
+      });
+      Object.keys(out).forEach(function (id) {
+        if (!out[id].vacancy) out[id].vacancy = Math.floor(num(alloc[id]));
+      });
+    }
+    Object.keys(out).forEach(function (id) {
+      out[id].total = out[id].base + out[id].vacancy;
+      delete out[id]._vacCells;
+    });
+    // «عجز غير مغطى»: lessons no teacher could take (unassigned before
+    // generation, unplaced after it), attributed to the matching teacher
+    // of that class+subject — the owner of the vacancy — so the teachers
+    // table can show «(5 عجز غير مغطى)» beside his load and it shrinks
+    // as lessons are redistributed to eligible teachers.
+    var shortfall = cells.length
+      ? arr(state && state.timetable && state.timetable.unplaced)
+      : (typeof req !== 'undefined' && req ? (req.unassigned || []) : []);
+    var third = thirdLanguageOf(state);
+    shortfall.forEach(function (e) {
+      var n = Math.max(0, Math.floor(num(e && e.count, 1)));
+      if (!n || !e.subject) return;
+      if (e.teacherId && out[e.teacherId]) { out[e.teacherId].deficit += n; return; }
+      var subject = resolveSubject(e.subject, third);
+      var candidates = teachersOf(state).filter(function (t) {
+        return !isGroupTeacher(t) &&
+          arr(t.subjects).some(function (x) { return resolveSubject(x, third) === subject; }) &&
+          (!arr(t.classes).length || arr(t.classes).map(String).indexOf(String(e.classId)) >= 0);
+      });
+      if (!candidates.length) return;
+      candidates.sort(function (a, b) {
+        var ea = (out[a.id].total - out[a.id].max), eb = (out[b.id].total - out[b.id].max);
+        return eb - ea || String(a.id).localeCompare(String(b.id));
+      });
+      out[candidates[0].id].deficit += n;
     });
     return out;
+  }
+
+  /* ---------- vacancy redistribution by drag & drop ----------
+   * An overloaded teacher's lessons are shown as one chip per lesson
+   * occurrence (5/1 twice = two chips). Dragging one chip onto a teacher
+   * who is «مؤهل لسد الشاغر» moves exactly that one lesson: the whole
+   * class+subject distribution is pinned in state.lessonAssignments so
+   * regeneration keeps it, and one generated cell is reassigned too when
+   * a timetable exists, so loads update immediately. */
+  function overloadedTeacherLessons(state, teacherId) {
+    var loads = teacherLoads(state);
+    var load = loads[teacherId] || { base: 0, vacancy: 0, formal: 0, total: 0, max: 0 };
+    var chips = [];
+    var cells = cellsOf(state);
+    if (cells.length) {
+      cells.forEach(function (c) {
+        if (String(c.teacherId) !== String(teacherId) || c.formal || c.vacancy) return;
+        chips.push({ classId: String(c.classId), subject: c.subject });
+      });
+    } else {
+      requiredLessons(state).forEach(function (e) {
+        if (String(e.teacherId) !== String(teacherId) || e.vacancy) return;
+        for (var i = 0; i < e.count; i++)
+          chips.push({ classId: String(e.classId), subject: e.subject });
+      });
+    }
+    chips.sort(function (a, b) {
+      return String(a.classId).localeCompare(String(b.classId), undefined, { numeric: true }) ||
+        String(a.subject).localeCompare(String(b.subject));
+    });
+    return { teacherId: teacherId, load: load, overloaded: load.total > load.max,
+      excess: Math.max(0, load.total - load.max), chips: chips };
+  }
+  function vacancyRedistributionTargets(state, fromTeacherId, subject) {
+    var third = thirdLanguageOf(state);
+    var wanted = subject ? resolveSubject(subject, third) : null;
+    var loads = teacherLoads(state);
+    return teachersOf(state).filter(function (t) {
+      return String(t.id) !== String(fromTeacherId) && t.vacancyEligible === true;
+    }).map(function (t) {
+      var load = loads[t.id] || { total: 0, max: effectiveMax(state, t) };
+      var reason = '';
+      if (isGroupTeacher(t)) reason = 'معلم مجموعة: حصصه يدوية مستقلة';
+      else if (wanted && !arr(t.subjects).some(function (x) {
+        return resolveSubject(x, third) === wanted;
+      })) reason = 'لا يدرّس هذه المادة';
+      else if (load.total + 1 > load.max)
+        reason = 'سيتجاوز أعلى نصابه (' + load.total + '/' + load.max + ')';
+      return { teacherId: t.id, name: t.name, subjects: arr(t.subjects).slice(),
+        total: load.total, max: load.max, ok: !reason, reason: reason };
+    });
+  }
+  function redistributeLesson(state, move) {
+    move = move || {};
+    var from = teacherById(state, move.fromTeacherId);
+    var to = teacherById(state, move.toTeacherId);
+    var classId = String(move.classId || '');
+    var subject = resolveSubject(move.subject || '', thirdLanguageOf(state));
+    function fail(msg) { return { ok: false, errors: [msg] }; }
+    if (!from) return fail('المعلم المصدر غير معروف.');
+    if (!to) return fail('المعلم الهدف غير معروف.');
+    if (String(from.id) === String(to.id)) return fail('لا يمكن نقل الحصة إلى المعلم نفسه.');
+    if (to.vacancyEligible !== true)
+      return fail(to.name + ' غير مؤهل لسد الشاغر؛ فعّل «مؤهل لسد الشاغر» له أولاً.');
+    if (isGroupTeacher(to))
+      return fail(to.name + ' معلم مجموعة وحصصه يدوية مستقلة، لا تُسند إليه حصص صف.');
+    if (!arr(to.subjects).some(function (x) {
+      return resolveSubject(x, thirdLanguageOf(state)) === subject;
+    })) return fail(to.name + ' لا يدرّس مادة ' + subject + '.');
+    var loads = teacherLoads(state);
+    var toLoad = loads[to.id] || { total: 0, max: effectiveMax(state, to) };
+    if (toLoad.total + 1 > toLoad.max)
+      return fail('النقل سيجعل نصاب ' + to.name + ' ' + (toLoad.total + 1) +
+        ' متجاوزاً أعلى نصابه ' + toLoad.max + '.');
+    // Current distribution of this class+subject, to pin it whole.
+    var dist = {}, fromCount = 0;
+    requiredLessons(state).forEach(function (e) {
+      if (e.vacancy || String(e.classId) !== classId || e.subject !== subject || !e.teacherId) return;
+      dist[e.teacherId] = (dist[e.teacherId] || 0) + e.count;
+      if (String(e.teacherId) === String(from.id)) fromCount += e.count;
+    });
+    if (!fromCount)
+      return fail(from.name + ' لا يدرّس ' + subject + ' لشعبة ' + classLabel(classId) + '.');
+    // If a timetable is generated, one real cell must move too, into a
+    // slot where the target is free and not release-blocked.
+    var cells = cellsOf(state), cellToMove = null;
+    if (cells.length) {
+      var busy = {};
+      cells.forEach(function (c) {
+        if (String(c.teacherId) === String(to.id) && !c.formal)
+          busy[c.day + ':' + c.period] = 1;
+      });
+      for (var i = 0; i < cells.length; i++) {
+        var c = cells[i];
+        if (String(c.teacherId) !== String(from.id) || c.formal || c.vacancy) continue;
+        if (String(c.classId) !== classId || resolveSubject(c.subject, thirdLanguageOf(state)) !== subject) continue;
+        if (busy[c.day + ':' + c.period]) continue;
+        if (isFreeBlocked(state, to, subject, c.day, c.period)) continue;
+        cellToMove = c; break;
+      }
+      if (!cellToMove)
+        return fail('لا توجد حصة مولّدة من ' + subject + ' لشعبة ' + classLabel(classId) +
+          ' في توقيت يكون فيه ' + to.name + ' متفرغاً؛ جرّب شعبة أخرى أو أعد التوليد بعد النقل.');
+    }
+    dist[from.id] -= 1;
+    if (dist[from.id] <= 0) delete dist[from.id];
+    dist[to.id] = (dist[to.id] || 0) + 1;
+    state.lessonAssignments = lessonAssignmentsOf(state);
+    state.lessonAssignments[lessonAssignmentKey(classId, subject)] = dist;
+    if (cellToMove) cellToMove.teacherId = to.id;
+    // Track who took vacancy lessons from whom, so the teachers table can
+    // show «(N سد شاغر)» for the taker consistently after every move.
+    state.redistributedLessons = arr(state.redistributedLessons);
+    var rec = null;
+    state.redistributedLessons.forEach(function (r) {
+      if (String(r.fromTeacherId) === String(from.id) &&
+          String(r.toTeacherId) === String(to.id) &&
+          String(r.classId) === classId && r.subject === subject) rec = r;
+    });
+    if (rec) rec.count = Math.max(0, Math.floor(num(rec.count))) + 1;
+    else state.redistributedLessons.push({ fromTeacherId: from.id,
+      toTeacherId: to.id, classId: classId, subject: subject, count: 1 });
+    return { ok: true, errors: [], classId: classId, subject: subject,
+      fromTeacherId: from.id, toTeacherId: to.id, movedCell: !!cellToMove };
   }
 
   // ---------- validation & manual edits ----------
@@ -4532,6 +4747,10 @@
     thirdPeriodsForClass: thirdPeriodsForClass,
     requiredLessons: requiredLessons,
     teacherLoads: teacherLoads,
+    lessonAssignmentsOf: lessonAssignmentsOf,
+    overloadedTeacherLessons: overloadedTeacherLessons,
+    vacancyRedistributionTargets: vacancyRedistributionTargets,
+    redistributeLesson: redistributeLesson,
     effectiveMax: effectiveMax,
     isFreeBlocked: isFreeBlocked,
     FREE_REASONS: FREE_REASONS, freeReasonInfo: freeReasonInfo,

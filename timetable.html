@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>إدارة الجدول المدرسي — مدرسة الرازي</title>
-<link rel="stylesheet" href="./timetable-ui.css?v=20261221g">
+<link rel="stylesheet" href="./timetable-ui.css?v=20261222a">
 </head>
 <body>
 <header class="app-header" id="appHeader"></header>
@@ -443,39 +443,16 @@
       <p class="muted">«أعلى نصاب» يبدأ بقيمة الإعدادات العامة ويمكن رفعه أو خفضه لمعلم بعينه، ويظهر بالأخضر عند تجاوز الافتراضي.
       «مؤهل لسد الشاغر» غير مفعّلة افتراضياً وفعّلها لمن تحتاجه فقط. معلم المجموعة (التربية الخاصة ومصادر التعلم ومدرب الجيوجتسو)
       حصصه يدوية بجدول مستقل خارج الـ36 وتُدار من زر 📌.</p>
-      <div class="btn-row no-print">
-        <span class="muted">إضافة معلم غير موجود في البوابة:</span>
-        <span class="spacer"></span>
-        <span class="muted" id="teacherCount"></span>
-      </div>
-
-      <div class="form-grid no-print" id="manualTeacherForm">
-        <div class="field"><label for="manualName">اسم المعلم المضاف يدوياً</label>
-          <input type="text" id="manualName" placeholder="الاسم"></div>
-        <div class="field"><label for="manualSubject">المادة</label>
-          <input type="text" id="manualSubject" list="subjectList" placeholder="مثال: الرياضيات"></div>
-        <div class="field"><label for="manualClasses">الصفوف/الشعب (مثال 51-52)</label>
-          <input type="text" id="manualClasses" placeholder="51-52"></div>
-        <div class="field"><label for="manualMaxLoad">أعلى نصاب — فارغ يعني الافتراضي العام</label>
-          <input type="number" id="manualMaxLoad" min="0" max="40" placeholder="الافتراضي العام"></div>
-        <div class="field"><label for="manualType">نوع المعلم</label>
-          <select id="manualType">
-            <option value="basic">معلم أساسي</option>
-            <option value="delegated">معلم منتدب</option>
-            <option value="reserve">معلم احتياط</option>
-            <option value="special">معلم تربية خاصة</option>
-            <option value="resources">اختصاصي مصادر تعلم</option>
-            <option value="jiujitsu">مدرب جيوجتسو</option>
-          </select></div>
-        <div class="field"><label>&nbsp;</label>
-          <button type="button" class="btn primary" id="addTeacherBtn" title="إضافة معلم غير موجود في البوابة">➕ إضافة معلم يدوياً</button></div>
-      </div>
+      <div class="btn-row no-print"><span class="spacer"></span><span class="muted" id="teacherCount"></span></div>
       <datalist id="subjectList"></datalist>
       <p class="muted">المعلم المضاف يدوياً يُميَّز بشارة «مضاف يدوياً»، ويُحفظ في <code>timetable.json</code>،
       ويشارك في التوليد وسد الشاغر والاحتياط كغيره، ولا يُحذف عند إعادة الاستيراد من البوابة.
       الأنواع: معلم أساسي، معلم منتدب، معلم احتياط، ومعلم مجموعة (التربية الخاصة ومصادر التعلم ومدرب الجيوجتسو).
       عدّل الشعب من القلم في آخر الجدول.</p>
       <div id="teacherTable"></div>
+      <div class="btn-row no-print" style="margin-top:.7rem">
+        <button type="button" class="btn primary" id="addTeacherBtn" title="إضافة معلم غير موجود في البوابة">➕ إضافة معلم</button>
+      </div>
     </div>
         <div class="btn-row no-print" data-wizard-actions="5"></div>
       </div>
@@ -661,10 +638,10 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="./datalink.js?v=20261221g"></script>
-<script src="./timetable-core.js?v=20261221g"></script>
-<script src="./timetable-app.js?v=20261221g"></script>
-<script src="./qrcode-lib.js?v=20261221g"></script>
+<script src="./datalink.js?v=20261222a"></script>
+<script src="./timetable-core.js?v=20261222a"></script>
+<script src="./timetable-app.js?v=20261222a"></script>
+<script src="./qrcode-lib.js?v=20261222a"></script>
 <script>
 (function () {
   'use strict';
@@ -677,13 +654,22 @@
   var S = function () { return App.state; };
 
   /* ---------- tabs: إعدادات الجدول / عرض الجداول / الاحتياط اليومي ---------- */
+  var activeTab = 'view';
+  var dirtyPanels = {};
   function showTab(name) {
+    activeTab = name;
     App.$all('#mainTabs .tab-btn[data-tab]').forEach(function (b) {
       b.classList.toggle('active', b.dataset.tab === name);
     });
     App.$all('.tab-panel').forEach(function (p) {
       p.classList.toggle('active', p.id === 'panel-' + name);
     });
+    // Hidden panels are not re-rendered on every edit; they render once,
+    // here, when opened after being marked dirty.
+    if (dirtyPanels[name] && typeof renderPanel === 'function') {
+      dirtyPanels[name] = false;
+      renderPanel(name);
+    }
   }
   $('#mainTabs').addEventListener('click', function (e) {
     var btn = e.target.closest('.tab-btn[data-tab]'); if (!btn) return;
@@ -1482,7 +1468,7 @@
       '<colgroup><col style="width:23%"><col style="width:17%"><col style="width:16%">' +
       '<col style="width:14%"><col style="width:10%"><col style="width:9%"><col style="width:11%"></colgroup>' +
       '<thead><tr><th class="start">الاسم</th><th class="start">المادة</th><th class="start">النوع</th>' +
-      '<th class="start">الشعب</th><th title="يبدأ بقيمة الإعدادات العامة (' + generalMax + ') ويمكن رفعه أو خفضه">أعلى نصاب</th>' +
+      '<th class="start">الشعب</th><th title="النصاب الفعلي من أعلى نصاب؛ تعديل أعلى النصاب من القلم في الإجراءات">النصاب</th>' +
       '<th>مؤهل لسد الشاغر</th><th>إجراءات</th></tr></thead><tbody>' +
       App.sortTeachersForDisplay(s.teachers).map(function (t) {
         var load = loads[t.id] || { total: 0, formal: 0 };
@@ -1492,7 +1478,7 @@
         return '<tr data-teacher-row="' + esc(t.id) + '">' +
           '<td class="start"><input type="text" data-tf="name" value="' + esc(t.name) + '">' +
             (t.manual ? '<br><span class="badge manual-badge">مضاف يدوياً</span>' : '') +
-            '<br><small>النصاب الحالي: ' + load.total + (group && load.formal ? ' • مجموعة يدوية: ' + load.formal : '') + '</small></td>' +
+            (group && load.formal ? '<br><small>مجموعة يدوية: ' + load.formal + '</small>' : '') + '</td>' +
           '<td class="start"><input type="text" data-tf="subjects" value="' + esc((t.subjects || []).join('، ')) + '" list="subjectList" title="المادة"></td>' +
           '<td class="start"><select data-tf="teacherType" title="نوع المعلم">' +
             App.TEACHER_TYPES.map(function (tt) {
@@ -1501,15 +1487,24 @@
             (group ? '<br><span class="badge">معلم مجموعة</span>' : '') + '</td>' +
           '<td class="start" title="' + esc((t.classes || []).map(function (c) { return App.classLabel(c); }).join('، ')) + '">' +
             esc(classesSummary(t)) + '</td>' +
-          '<td><input type="number" data-tf="maxLoad" min="1" max="40" value="' + maxVal + '"' +
-            (over ? ' class="max-over" title="أعلى من الافتراضي العام (' + generalMax + ')"' : '') + '></td>' +
+          '<td class="load-cell' + (load.total > maxVal ? ' load-over' : '') + '" title="النصاب الفعلي من أعلى نصاب (' +
+            maxVal + ')؛ عدّل أعلى النصاب من القلم في الإجراءات">' +
+            '<b>' + load.total + ' من ' + maxVal + '</b>' +
+            ((load.vacancy + (load.redistributedIn || 0)) > 0
+              ? '<br><small class="load-note">(' + (load.vacancy + (load.redistributedIn || 0)) + ' سد شاغر)</small>' : '') +
+            ((load.deficit || 0) > 0
+              ? '<br><small class="load-note">(' + load.deficit + ' عجز غير مغطى)</small>' : '') +
+            '</td>' +
           '<td><input type="checkbox" data-tf="vacancyEligible"' + (t.vacancyEligible ? ' checked' : '') +
             ' title="يجوز إسناد حصص سد شاغر لهذا المعلم"></td>' +
           '<td class="teacher-actions">' +
             '<button type="button" class="btn small" data-teacher-edit="' + esc(t.id) + '" title="تعديل الشعب وبيانات المعلم">✏️</button> ' +
             (group
               ? '<button type="button" class="btn small" data-formal="' + esc(t.id) + '" title="حصص معلم المجموعة اليدوية بجدوله المستقل">📌 مجموعة (' + (t.formalLessons || []).length + ')</button> '
-              : '<button type="button" class="btn small" data-vacancy-for="' + esc(t.id) + '" title="فتح توزيع حصص الشاغر على هذا المعلم">🧩</button> ') +
+              : (load.total > maxVal
+                  ? '<button type="button" class="btn small primary" data-redistribute="' + esc(t.id) +
+                    '" title="نصابه أعلى من المسموح: فتح توزيع حصص الشاغر بالسحب والإفلات على المؤهلين">🧩 فتح توزيع حصص الشاغر</button> '
+                  : '')) +
             '<button type="button" class="btn small danger" data-teacher-del="' + esc(t.id) + '" title="حذف المعلم">🗑️</button></td></tr>';
       }).join('') + '</tbody></table></div>';
   }
@@ -1565,28 +1560,61 @@
     });
   }
   $('#addTeacherBtn').addEventListener('click', function () {
-    var name = $('#manualName').value.trim();
-    if (!name) { App.toast('أدخل اسم المعلم المضاف يدوياً أولاً.', 'warn'); $('#manualName').focus(); return; }
-    var subject = $('#manualSubject').value.trim();
-    var input = {
-      name: name, subject: subject,
-      classes: App.splitList($('#manualClasses').value.replace(/-/g, ',')),
-      maxLoad: $('#manualMaxLoad').value === '' ? null : App.num($('#manualMaxLoad').value),
-      teacherType: $('#manualType').value
-    };
-    App.update(function (s) {
-      var r = App.coreCall('addManualTeacher', [s, input]);
-      if (r.missing || r.error) {
-        s.teachers.push({
-          id: App.uid('manual'), name: input.name, dept: subject,
-          subjects: subject ? [subject] : [], classes: input.classes,
-          maxLoad: input.maxLoad, role: 'معلم', teacherType: input.teacherType,
-          manual: true, vacancyEligible: false, formalLessons: []
-        });
+    var classes = S().classes.slice();
+    var body = '<div class="form-grid">' +
+      '<div class="field"><label>الاسم</label><input type="text" id="addTeacherName" placeholder="الاسم"></div>' +
+      '<div class="field"><label>المادة</label><input type="text" id="addTeacherSubject" list="subjectList" placeholder="مثال: الرياضيات"></div>' +
+      '<div class="field"><label>النوع</label><select id="addTeacherType">' +
+        App.TEACHER_TYPES.map(function (tt) {
+          return '<option value="' + tt.value + '">' + tt.label + '</option>';
+        }).join('') + '</select></div>' +
+      '<div class="field"><label>أعلى نصاب — فارغ يعني الافتراضي العام (' + App.num(S().config.maxLoad, 25) + ')</label>' +
+        '<input type="number" id="addTeacherMax" min="1" max="40" placeholder="الافتراضي العام"></div>' +
+      '<div class="field"><label><input type="checkbox" id="addTeacherVacancy"> مؤهل لسد الشاغر</label></div></div>' +
+      '<h3>الشعب التي يدرّسها</h3><div class="checks">' +
+      (classes.length ? classes.map(function (c) {
+        return '<label><input type="checkbox" data-add-class value="' + esc(c) + '"> ' +
+          esc(App.classLabel(c)) + '</label>';
+      }).join('') : '<span class="muted">لا شعب مُدخلة بعد.</span>') + '</div>';
+    var addRoot = null;
+    App.modal({
+      title: '➕ إضافة معلم', bodyHTML: body, wide: true,
+      actions: [
+        { label: 'إضافة المعلم', kind: 'primary', value: true },
+        { label: 'إلغاء', value: false }
+      ],
+      onOpen: function (root) {
+        addRoot = root;
+        var nameEl = root.querySelector('#addTeacherName');
+        if (nameEl) nameEl.focus();
       }
-    }, 'teachers');
-    $('#manualName').value = ''; $('#manualSubject').value = ''; $('#manualClasses').value = '';
-    App.toast('أُضيف المعلم يدوياً وسيُحفظ في timetable.json عند الحفظ في الملف.');
+    }).then(function (ok) {
+      if (!ok || !addRoot) return;
+      var root = addRoot;
+      var name = root.querySelector('#addTeacherName').value.trim();
+      if (!name) { App.toast('أدخل اسم المعلم أولاً.', 'warn'); return; }
+      var subject = root.querySelector('#addTeacherSubject').value.trim();
+      var maxRaw = root.querySelector('#addTeacherMax').value;
+      var input = {
+        name: name, subject: subject,
+        classes: App.$all('[data-add-class]:checked', root).map(function (x) { return x.value; }),
+        maxLoad: maxRaw === '' ? null : App.num(maxRaw),
+        teacherType: root.querySelector('#addTeacherType').value,
+        vacancyEligible: root.querySelector('#addTeacherVacancy').checked
+      };
+      App.update(function (s) {
+        var r = App.coreCall('addManualTeacher', [s, input]);
+        if (r.missing || r.error) {
+          s.teachers.push({
+            id: App.uid('manual'), name: input.name, dept: subject,
+            subjects: subject ? [subject] : [], classes: input.classes,
+            maxLoad: input.maxLoad, role: 'معلم', teacherType: input.teacherType,
+            manual: true, vacancyEligible: input.vacancyEligible, formalLessons: []
+          });
+        }
+      }, 'teachers');
+      App.toast('أُضيف المعلم يدوياً وسيُحفظ في timetable.json عند الحفظ في الملف.');
+    });
   });
   $('#teacherTable').addEventListener('change', function (e) {
     var row = e.target.closest('[data-teacher-row]'); if (!row) return;
@@ -1620,24 +1648,139 @@
         });
     }
     if (formal) editFormalLessons(formal.dataset.formal);
-    var vacFor = e.target.closest('[data-vacancy-for]');
-    if (vacFor) {
-      var vt = App.teacherById(vacFor.dataset.vacancyFor);
-      if (vt && (vt.subjects || []).length) {
-        App.update(function (s) {
-          s.vacancy = s.vacancy || { subject: '', total: 0, allocations: {} };
-          s.vacancy.subject = vt.subjects[0];
-        }, 'vacancy');
-      }
-      openWizardStep(8);
-      setTimeout(function () {
-        var input = document.querySelector('[data-vac-alloc="' + vacFor.dataset.vacancyFor + '"]');
-        if (input) { input.focus(); input.select(); }
-        else App.toast('افتح خطوة احتياج المعلمين والشواغر وفعّل «مؤهل لسد الشاغر» لهذا المعلم ثم وزّع حصص الشاغر.', 'warn');
-      }, 80);
-    }
+    var redist = e.target.closest('[data-redistribute]');
+    if (redist) openRedistribute(redist.dataset.redistribute);
   });
 
+
+  /* ---------- توزيع حصص الشاغر بالسحب والإفلات ----------
+     Right half: every lesson of the overloaded teacher as a chip (5/1
+     twice = two chips). Left half: teachers eligible for vacancy cover.
+     Drag a chip onto a teacher, or tap a chip then tap a teacher. */
+  function openRedistribute(teacherId) {
+    var selected = null; // {classId, subject}
+    var rootRef = null;
+    function data() {
+      var r = App.coreCall('overloadedTeacherLessons', [S(), teacherId]);
+      return (!r.missing && !r.error && r.value) ? r.value
+        : { load: { total: 0, max: 0 }, overloaded: false, excess: 0, chips: [] };
+    }
+    function bodyHTML() {
+      var t = App.teacherById(teacherId);
+      var d = data();
+      var subject = selected ? selected.subject
+        : (d.chips.length ? d.chips[0].subject : ((t && t.subjects) || [])[0]);
+      var tr = App.coreCall('vacancyRedistributionTargets', [S(), teacherId, subject]);
+      var targets = (!tr.missing && !tr.error && Array.isArray(tr.value)) ? tr.value : [];
+      var chips = d.chips.map(function (chip, i) {
+        var isSel = selected && selected.classId === chip.classId &&
+          selected.subject === chip.subject && selected.index === i;
+        return '<button type="button" draggable="true" class="lesson-chip' +
+          (isSel ? ' selected' : '') + '" data-chip="' + i +
+          '" data-chip-class="' + esc(chip.classId) + '" data-chip-subject="' + esc(chip.subject) +
+          '" title="اسحب هذه الحصة إلى معلم مؤهل، أو اضغطها ثم اضغط المعلم">' +
+          esc(App.classLabel(chip.classId)) + ' • ' + esc(App.subjectAbbreviation(chip.subject)) + '</button>';
+      }).join('');
+      var targetRows = targets.length ? targets.map(function (tg) {
+        return '<div class="drop-target' + (tg.ok ? '' : ' blocked') +
+          '" data-drop-teacher="' + esc(tg.teacherId) + '" role="button" tabindex="0" title="' +
+          esc(tg.ok ? 'أفلت الحصة هنا لنقلها إلى ' + tg.name : tg.reason) + '">' +
+          '<b>' + esc(tg.name) + '</b> <span class="muted">' + esc((tg.subjects || []).join('، ')) + '</span>' +
+          '<span class="drop-load">' + tg.total + ' من ' + tg.max + '</span>' +
+          (tg.ok ? '' : '<small class="load-note">' + esc(tg.reason) + '</small>') + '</div>';
+      }).join('')
+        : '<div class="empty">لا معلمون مؤهلون لسد الشاغر. فعّل «مؤهل لسد الشاغر» لمن تريد في جدول المعلمين.</div>';
+      return '<p class="' + (d.overloaded ? 'alert err' : 'alert ok') + '">' +
+        (d.overloaded
+          ? 'نصاب <b>' + esc(t ? t.name : '') + '</b> الآن <b>' + d.load.total + ' من ' + d.load.max +
+            '</b>، أي فوق المسموح بـ' + d.excess + ' حصة. اسحب حصة من اليمين وأفلتها على معلم مؤهل في اليسار، ' +
+            'أو اضغط الحصة ثم اضغط المعلم. كل إفلات ينقل حصة واحدة وتتحدث الأنصبة فوراً.'
+          : '✅ صار نصاب <b>' + esc(t ? t.name : '') + '</b> ضمن المسموح: <b>' +
+            d.load.total + ' من ' + d.load.max + '</b>. يمكنك إغلاق النافذة، أو متابعة النقل إن أردت.') +
+        '</p><div class="redistribute-grid">' +
+        '<div class="redistribute-col"><h3>حصص ' + esc(t ? t.name : '') + ' (' + d.chips.length + ')</h3>' +
+        '<div class="lesson-chips">' + (chips || '<span class="muted">لا حصص أساسية لهذا المعلم.</span>') + '</div></div>' +
+        '<div class="redistribute-col"><h3>المعلمون المؤهلون لسد الشاغر' +
+        (subject ? ' — ' + esc(App.subjectAbbreviation(subject)) : '') + '</h3>' + targetRows + '</div></div>';
+    }
+    function refresh() {
+      if (!rootRef) return;
+      rootRef.querySelector('.modal-body').innerHTML = bodyHTML();
+      wire();
+    }
+    function move(chip, targetId) {
+      var result = null;
+      App.update(function (st) {
+        var r = App.coreCall('redistributeLesson', [st, {
+          fromTeacherId: teacherId, toTeacherId: targetId,
+          classId: chip.classId, subject: chip.subject
+        }]);
+        result = (!r.missing && !r.error && r.value) ? r.value
+          : { ok: false, errors: ['تعذّر النقل؛ وحدة الجدول الأساسية غير محمّلة.'] };
+      }, 'teachers');
+      if (result && result.ok) {
+        selected = null;
+        wizardDirty[5] = true; renderWizardHeads();
+        var to = App.teacherById(targetId);
+        App.toast('نُقلت حصة ' + App.classLabel(chip.classId) + ' (' +
+          App.subjectAbbreviation(chip.subject) + ') إلى ' + (to ? to.name : '') +
+          ' سدّاً للشاغر، وحُدّثت الأنصبة. احفظ الخطوة 5 بزر «حفظ».');
+      } else {
+        App.toast('لم يتم النقل: ' + ((result && result.errors) || []).join('؛ '), 'err');
+      }
+      refresh();
+    }
+    function wire() {
+      var root = rootRef; if (!root) return;
+      App.$all('[data-chip]', root).forEach(function (chipEl) {
+        chipEl.addEventListener('click', function () {
+          selected = { index: Number(chipEl.dataset.chip),
+            classId: chipEl.dataset.chipClass, subject: chipEl.dataset.chipSubject };
+          refresh();
+        });
+        chipEl.addEventListener('dragstart', function (e) {
+          selected = { index: Number(chipEl.dataset.chip),
+            classId: chipEl.dataset.chipClass, subject: chipEl.dataset.chipSubject };
+          if (e.dataTransfer) {
+            e.dataTransfer.effectAllowed = 'move';
+            try { e.dataTransfer.setData('text/plain', JSON.stringify(selected)); } catch (err) { /* ignore */ }
+          }
+          refresh();
+        });
+      });
+      App.$all('[data-drop-teacher]', root).forEach(function (targetEl) {
+        targetEl.addEventListener('click', function () {
+          if (!selected) { App.toast('اختر حصة من اليمين أولاً، أو اسحبها وأفلتها هنا.', 'warn'); return; }
+          move(selected, targetEl.dataset.dropTeacher);
+        });
+        targetEl.addEventListener('dragover', function (e) {
+          e.preventDefault();
+          if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+          targetEl.classList.add('drag-over');
+        });
+        targetEl.addEventListener('dragleave', function () {
+          targetEl.classList.remove('drag-over');
+        });
+        targetEl.addEventListener('drop', function (e) {
+          e.preventDefault();
+          targetEl.classList.remove('drag-over');
+          var chip = selected;
+          if (!chip && e.dataTransfer) {
+            try { chip = JSON.parse(e.dataTransfer.getData('text/plain')); } catch (err) { chip = null; }
+          }
+          if (!chip) { App.toast('اسحب حصة من اليمين وأفلتها على المعلم المؤهل.', 'warn'); return; }
+          move(chip, targetEl.dataset.dropTeacher);
+        });
+      });
+    }
+    var t0 = App.teacherById(teacherId);
+    App.modal({
+      title: '🧩 فتح توزيع حصص الشاغر — ' + (t0 ? t0.name : ''),
+      bodyHTML: bodyHTML(), wide: true,
+      actions: [{ label: 'إغلاق', kind: 'primary', value: 'close' }],
+      onOpen: function (root) { rootRef = root; wire(); }
+    });
+  }
 
   function editFormalLessons(teacherId) {
     var t = App.teacherById(teacherId); if (!t) return;
@@ -1922,7 +2065,8 @@
         var l = loads[t.id] || { base: 0, vacancy: 0, formal: 0, total: 0, maxLoad: null };
         var over = l.maxLoad != null && l.total > l.maxLoad;
         return '<tr' + (over ? ' class="exceptional"' : '') + '><td class="start">' + esc(t.name) + '</td>' +
-          '<td>' + l.base + '</td><td>' + l.vacancy + '</td><td>' + l.formal + '</td>' +
+          '<td>' + Math.max(0, l.base - (l.redistributedIn || 0)) + '</td><td>' +
+          (l.vacancy + (l.redistributedIn || 0)) + '</td><td>' + l.formal + '</td>' +
           '<td><b>' + l.total + '</b></td><td>' + (l.maxLoad == null ? '—' : l.maxLoad) + '</td>' +
           '<td>' + (over ? '⚠️ فوق الحد' : 'ضمن الحد') + '</td></tr>';
       }).join('') + '</tbody></table></div>';
@@ -2077,8 +2221,9 @@
     $('#genQuality').innerHTML = qualityHTML();
     var pm = App.planMatrix(s);
     var badGrades = pm.validation.rows.filter(function (r) { return !r.ok; });
+    var allLoads = App.teacherLoads(s);
     var overloaded = s.teachers.filter(function (t) {
-      var l = App.teacherLoads(s)[t.id];
+      var l = allLoads[t.id];
       return l && l.maxLoad != null && l.total > l.maxLoad;
     });
     var checks = [
@@ -2767,6 +2912,20 @@
   });
 
   /* ---------- المناوبات: فترات × أماكن ---------- */
+  var lastDutyCounts = {}, lastDutyLimits = {};
+  function populateDutyOptions(select) {
+    if (!select || select.dataset.populated) return;
+    var cur = select.value;
+    var teachers = App.sortTeachersForDisplay(S().teachers);
+    select.innerHTML = '<option value="">—</option>' + teachers.map(function (tc) {
+      var lim = lastDutyLimits[tc.id] || {};
+      return '<option value="' + esc(tc.id) + '">' +
+        esc(App.shortTeacherName(tc.name)) + (lim.exempt ? ' (مستثنى)' : '') +
+        ' [' + (lastDutyCounts[tc.id] || 0) + ']</option>';
+    }).join('');
+    select.value = cur;
+    select.dataset.populated = '1';
+  }
   function renderDuties() {
     var duties = App.dutiesOf(S());
     $('#dutiesIncludeSupport').checked = !!duties.includeSupport;
@@ -2783,14 +2942,19 @@
         });
       });
     });
+    // Lazy options: each duty select starts with only its current value;
+    // the full teacher list (375 selects x 28 options) is built once, on
+    // first focus of that select, not on every render.
+    lastDutyCounts = counts;
+    lastDutyLimits = duties.teacherLimits;
     function teacherOptions(cur) {
-      return '<option value="">—</option>' + teachers.map(function (tc) {
-        var lim = duties.teacherLimits[tc.id] || {};
-        return '<option value="' + esc(tc.id) + '"' +
-          (String(cur) === String(tc.id) ? ' selected' : '') + '>' +
-          esc(App.shortTeacherName(tc.name)) + (lim.exempt ? ' (مستثنى)' : '') +
-          ' [' + (counts[tc.id] || 0) + ']</option>';
-      }).join('');
+      var curTeacher = cur ? teachers.filter(function (tc) {
+        return String(tc.id) === String(cur);
+      })[0] : null;
+      return '<option value="">—</option>' + (curTeacher
+        ? '<option value="' + esc(curTeacher.id) + '" selected>' +
+          esc(App.shortTeacherName(curTeacher.name)) + ' [' + (counts[curTeacher.id] || 0) + ']</option>'
+        : '');
     }
     var rows = '';
     duties.periods.forEach(function (per) {
@@ -2850,6 +3014,9 @@
         }).join('، ') + '.</p>'
       : '<p class="muted">لا تعيينات مناوبات بعد.</p>';
   }
+  $('#dutiesTable').addEventListener('focusin', function (e) {
+    if (e.target.dataset && e.target.dataset.dutyAssign) populateDutyOptions(e.target);
+  });
   $('#dutiesTable').addEventListener('change', function (e) {
     var key = e.target.dataset.dutyAssign; if (!key) return;
     var parts = key.split(':');
@@ -2950,12 +3117,60 @@
   $('#dutiesPrintBtn').addEventListener('click', function () { App.printDuties(); });
 
 
-  /* ---------- render all ---------- */
+  /* ---------- selective rendering ----------
+     One edit used to run 20 renderers, rebuilding hidden tabs (the duties
+     grid alone is 375 selects) on every keystroke-commit. Now an edit
+     renders only what its label affects in the visible panel; hidden
+     panels are marked dirty and rendered once when opened. */
+  var SETTINGS_RENDERERS = [renderSettings, renderClasses, renderTeachers,
+    renderStaffing, renderFree, renderVacancy, renderGenerate, renderExport];
+  var VIEW_RENDERERS = [renderView, renderBackups, renderRedist, renderEdit];
+  function renderPanel(name) {
+    if (name === 'settings') SETTINGS_RENDERERS.forEach(function (fn) { fn(); });
+    else if (name === 'view') VIEW_RENDERERS.forEach(function (fn) { fn(); });
+    else if (name === 'duties') renderDuties();
+    else if (name === 'timing') renderTiming();
+    // reserve renders itself from its own script when its tab opens
+  }
+  var LABEL_RENDER = {
+    teachers: { settings: [renderTeachers, renderStaffing, renderVacancy, renderGenerate],
+      view: VIEW_RENDERERS, duties: [renderDuties] },
+    vacancy: { settings: [renderVacancy, renderStaffing, renderTeachers, renderGenerate],
+      view: VIEW_RENDERERS },
+    staffing: { settings: [renderStaffing, renderVacancy, renderGenerate] },
+    classes: { settings: [renderClasses, renderSettings, renderTeachers, renderStaffing, renderGenerate],
+      view: VIEW_RENDERERS, duties: [renderDuties] },
+    settings: { settings: SETTINGS_RENDERERS, view: VIEW_RENDERERS, duties: [renderDuties] },
+    free: { settings: [renderFree, renderGenerate], view: VIEW_RENDERERS },
+    formal: { settings: [renderTeachers, renderGenerate], view: VIEW_RENDERERS },
+    duties: { duties: [renderDuties] },
+    timing: { timing: [renderTiming], duties: [renderDuties] },
+    generate: { settings: [renderGenerate, renderTeachers], view: VIEW_RENDERERS },
+    'manual-edit': { settings: [renderGenerate, renderTeachers], view: VIEW_RENDERERS },
+    backup: { view: [renderBackups, renderView] },
+    'backup-restore': { settings: SETTINGS_RENDERERS, view: VIEW_RENDERERS, duties: [renderDuties], timing: [renderTiming] },
+    redistribute: { settings: [renderGenerate, renderTeachers], view: VIEW_RENDERERS },
+    absence: {}, cancellation: {}, events: {}
+  };
   function renderAll(state, label) {
-    if (['load-file', 'upload-json', 'dummy', 'replace'].indexOf(label) >= 0) { thirdDraft = null; activityDraft = null; }
-    renderSettings(); renderClasses(); renderTeachers(); renderStaffing(); renderFree();
-    renderVacancy(); renderGenerate(); renderView(); renderBackups(); renderRedist(); renderEdit(); renderExport();
-    renderTiming(); renderDuties();
+    if (['load-file', 'upload-json', 'dummy', 'replace', 'portal-import', 'external-draft', 'wizard-cancel']
+        .indexOf(label) >= 0) { thirdDraft = null; activityDraft = null; }
+    var plan = label ? LABEL_RENDER[label] : null;
+    if (!plan) {
+      // Full refresh: visible panel now, the rest when opened.
+      ['view', 'reserve', 'duties', 'timing', 'settings'].forEach(function (name) {
+        if (name === activeTab) renderPanel(name);
+        else dirtyPanels[name] = true;
+      });
+      return;
+    }
+    Object.keys(plan).forEach(function (panel) {
+      if (panel === activeTab) plan[panel].forEach(function (fn) { fn(); });
+      else dirtyPanels[panel] = true;
+    });
+    // The reserve tab depends on teachers/cells: mark it dirty on any
+    // state edit; its own script renders it when the tab is opened.
+    if (activeTab !== 'reserve') dirtyPanels.reserve = true;
   }
   App.onChange(renderAll);
   renderAll();
@@ -3884,8 +4099,15 @@
     }
   });
 
-  /* ---------- render all ---------- */
+  /* ---------- render all (only while the reserve tab is visible) ---------- */
+  var reserveDirty = true;
+  function reserveVisible() {
+    var panel = document.getElementById('panel-reserve');
+    return !!(panel && panel.classList.contains('active'));
+  }
   function renderAll() {
+    if (!reserveVisible()) { reserveDirty = true; return; }
+    reserveDirty = false;
     renderForms();
     if (proposals && proposalsKey !== ctx().date + '|' + ctx().weekId) proposals = null;
     renderProposals();
@@ -3896,6 +4118,11 @@
   }
   initDate();
   App.onChange(renderAll);
+  var mainTabsEl = document.getElementById('mainTabs');
+  if (mainTabsEl) mainTabsEl.addEventListener('click', function (e) {
+    var btn = e.target.closest ? e.target.closest('.tab-btn[data-tab]') : null;
+    if (btn && btn.dataset.tab === 'reserve' && reserveDirty) renderAll();
+  });
   renderAll();
 })();
 </script>
