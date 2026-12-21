@@ -177,15 +177,18 @@
     };
   }
   var TEACHER_TYPES = [
-    { value: 'subject', label: 'معلم مادة' },
+    { value: 'basic', label: 'معلم أساسي' },
+    { value: 'delegated', label: 'معلم منتدب' },
     { value: 'reserve', label: 'معلم احتياط' },
-    { value: 'support', label: 'دعم مدرسي' }
+    { value: 'special', label: 'معلم تربية خاصة' },
+    { value: 'resources', label: 'اختصاصي مصادر تعلم' },
+    { value: 'jiujitsu', label: 'مدرب جيوجتسو' }
   ];
   function teacherTypeOf(t) {
     var r = coreCall('teacherTypeOf', [t]);
     if (!r.missing && !r.error && r.value) return r.value;
     var raw = String((t && (t.teacherType || t.type)) || '');
-    return (raw === 'reserve' || raw === 'support') ? raw : 'subject';
+    return TEACHER_TYPES.some(function (x) { return x.value === raw; }) ? raw : 'basic';
   }
   function sortTeachersForDisplay(list) {
     var r = coreCall('sortTeachersForDisplay', [list]);
@@ -203,7 +206,7 @@
       classes: splitList(t.classes != null ? t.classes : (t.classCodes || [])).map(String),
       maxLoad: t.maxLoad != null && t.maxLoad !== '' ? num(t.maxLoad) : null,
       role: t.role || 'معلم',
-      vacancyEligible: t.vacancyEligible !== false,
+      vacancyEligible: t.vacancyEligible === true,
       oracle: t.oracle || t.oracleNo || '',
       phone: t.phone || t.contact || '',
       homeroom: t.homeroom || t.classTeacherOf || '',
@@ -218,7 +221,7 @@
     return {
       day: dayKey(f.day) == null ? 0 : dayKey(f.day), period: num(f.period, 1),
       classId: String(f.classId != null ? f.classId : (f.classCode || '')),
-      label: f.label || f.subject || 'حصة شكلية'
+      label: f.label || f.subject || 'حصة مجموعة'
     };
   }
   // Canonical cell: {day:0..4, period:1, classId:'51', teacherId, subject, formal?, vacancy?}
@@ -331,6 +334,18 @@
     });
     state.config.planByGrade = matrix;
     state.config.plan = clone(matrix[grades[0]]);
+    // Single source: a plan edit writes back into activity/third settings.
+    rows.forEach(function (row) {
+      var c = canonicalSubject(row.subject);
+      grades.forEach(function (g) {
+        var synced = coreCall('applyPlanCellEdit',
+          [state, c, g, null, num(row.counts ? row.counts[g] : row.count)]);
+        if (!synced.missing && !synced.error && synced.value) {
+          state.config.activitySubjects = synced.value.config.activitySubjects;
+          state.config.thirdLanguage = synced.value.config.thirdLanguage;
+        }
+      });
+    });
   }
   // Legacy flat view (subject list for vacancy/free-condition pickers):
   // count = highest per-grade count for the subject.
@@ -1071,9 +1086,9 @@
             t.vacancyEligible = old.vacancyEligible;
             if ((old.formalLessons || []).length) t.formalLessons = old.formalLessons;
           } else {
-            // Portal rows carry no eligibility flag; default to eligible,
-            // adjustable per teacher in the UI.
-            t.vacancyEligible = true;
+            // Portal rows carry no eligibility flag; default OFF until
+            // Mahmoud enables it per teacher in the UI.
+            t.vacancyEligible = false;
             if (!t.role) t.role = 'معلم';
           }
           return t;
@@ -1487,7 +1502,7 @@
       });
     } else { // teachers
       var loads = teacherLoads(s);
-      sortTeachersForDisplay(s.teachers).forEach(function (t) {
+      sortTeachersForDisplay(s.teachers.filter(function (t) { return !App.isGroupTeacher(t); })).forEach(function (t) {
         var map = printCellLookup(cells, function (c) { return String(c.teacherId) === String(t.id) && !c.formal; });
         var load = loads[t.id] || {};
         pages.push('<section class="page">' +
@@ -1501,6 +1516,44 @@
             kind === 'teachersDuties' ? teacherDuties(t.id) : null) + legendHTML() + '</section>');
       });
     }
+    function groupPages() {
+      var groups = [];
+      var r = coreCall('groupTeachersView', [s]);
+      if (!r.missing && !r.error && Array.isArray(r.value)) groups = r.value;
+      if (!groups.length) return [];
+      var maxP = Math.max.apply(null, periods);
+      var rowsHtml = groups.map(function (g) {
+        var bySlot = {};
+        g.lessons.forEach(function (l) {
+          var k = l.day + ':' + l.period;
+          (bySlot[k] = bySlot[k] || []).push(l);
+        });
+        var tds = '';
+        DAY_DEFS.forEach(function (d, di) {
+          for (var pp = 1; pp <= periods[di]; pp++) {
+            var ls = bySlot[di + ':' + pp] || [];
+            tds += '<td' + (pp === periods[di] ? ' class="day-end"' : '') + '>' +
+              (ls.length ? ls.map(function (l) {
+                return '<b>' + esc(l.classLabel) + '</b><span>' + esc(l.label) + '</span>';
+              }).join('') : '—') + '</td>';
+          }
+        });
+        return '<tr><th class="start">' + esc(shortTeacherName(g.name)) +
+          '<span class="meta">' + esc(g.typeLabel) + ' • معلم مجموعة</span></th>' + tds + '</tr>';
+      }).join('');
+      var head1 = '<tr><th class="start" rowspan="2">معلم المجموعة</th>' + DAY_DEFS.map(function (d, di) {
+        return '<th colspan="' + periods[di] + '" class="day-end">' + esc(d.name) + '</th>';
+      }).join('') + '</tr>';
+      var head2 = '<tr>' + DAY_DEFS.map(function (d, di) {
+        var o = ''; for (var pp = 1; pp <= periods[di]; pp++)
+          o += '<th' + (pp === periods[di] ? ' class="day-end"' : '') + '>' + pp + '</th>';
+        return o;
+      }).join('') + '</tr>';
+      return ['<section class="page">' +
+        head('جدول معلمي المجموعة الأسبوعي', 'حصص مجموعات يدوية مستقلة — خارج حصص الصفوف الـ36') +
+        '<table class="school"><thead>' + head1 + head2 + '</thead><tbody>' + rowsHtml +
+        '</tbody></table>' + legendHTML() + '</section>'];
+    }
     function legendHTML() {
       var freeItems = freeLegendItems();
       return '<div class="legend">' + [5, 6, 7, 8].map(function (g) {
@@ -1510,6 +1563,8 @@
         return '<span><i style="background:' + i.bg + ';border:2px solid ' + i.strong + '"></i>تفريغ: ' + esc(i.label) + '</span>';
       }).join('') : '') + '</div>';
     }
+    if (kind === 'group') pages = groupPages();
+    else if (kind !== 'classes') pages = pages.concat(groupPages());
     var pageSize = (kind === 'school' && size === 'A3') ? 'A3' : 'A4';
     return '<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8">' +
       '<title>طباعة الجدول — مدرسة الرازي</title><style>' +
@@ -1655,7 +1710,8 @@
     setTimeout(function () { window.print(); }, 80);
   }
   function openPrintDesigner() {
-    if (!normalizeCells(App.state.timetable && App.state.timetable.cells).length) {
+    if (!normalizeCells(App.state.timetable && App.state.timetable.cells).length &&
+        !App.groupTeachersView(App.state).length) {
       toast('لا جدول مولّد بعد؛ ولّد الجدول أولاً ثم اطبع.', 'warn'); return;
     }
     var body = '<div class="field"><label for="printActivationDate">تاريخ التفعيل</label>' +
@@ -1675,6 +1731,7 @@
         { label: 'جداول الصفوف (صفحة لكل شعبة)', value: 'classes:A4' },
         { label: 'جداول المعلمين (صفحة لكل معلم)', value: 'teachers:A4' },
         { label: 'جداول المعلمين مع المناوبات', value: 'teachersDuties:A4' },
+        { label: 'جدول معلمي المجموعة المستقل', value: 'group:A4' },
         { label: 'إلغاء', value: false }
       ]
     }).then(function (choice) {
@@ -1780,7 +1837,7 @@
       n++;
       return Object.assign({
         id: 'dummy-' + n, name: name + ' (وهمي)', dept: dept, subjects: subjects,
-        classes: classes, maxLoad: null, role: 'معلم', vacancyEligible: true, formalLessons: []
+        classes: classes, maxLoad: null, role: 'معلم', vacancyEligible: false, formalLessons: []
       }, extra || {});
     }
     s.teachers = [
@@ -1801,19 +1858,19 @@
       teacher('معلم الدراما أ', 'الدراما', ['الدراما'], classCodes.slice()),
       teacher('معلم التربية الخاصة أ', 'معلم التربية الخاصة', ['معلم التربية الخاصة'], [], {
         role: 'معلم التربية الخاصة',
-        formalLessons: [{ day: 1, period: 3, classId: '52', label: 'معلم التربية الخاصة (شكلية)' }]
+        formalLessons: [{ day: 1, period: 3, classId: '52', label: 'معلم التربية الخاصة (مجموعة)' }]
       }),
       teacher('معلم الاحتياط أ', 'احتياط', [], [], { role: 'معلم احتياط', maxLoad: 25 }),
       teacher('معلم المصادر أ', 'مصادر', [], [], {
         role: 'معلم مصادر',
         formalLessons: [
-          { day: 0, period: 2, classId: '51', label: 'دعم مصادر (شكلية)' },
-          { day: 2, period: 3, classId: '61', label: 'دعم مصادر (شكلية)' }
+          { day: 0, period: 2, classId: '51', label: 'دعم مصادر (مجموعة)' },
+          { day: 2, period: 3, classId: '61', label: 'دعم مصادر (مجموعة)' }
         ]
       }),
       teacher('مدرب الجيوجيتسو أ', 'رياضة', [], [], {
         role: 'مدرب الجيوجتسو', subjects: ['مدرب الجيوجتسو'],
-        formalLessons: [{ day: 3, period: 6, classId: '71', label: 'مدرب الجيوجتسو (شكلية)' }]
+        formalLessons: [{ day: 3, period: 6, classId: '71', label: 'مدرب الجيوجتسو (مجموعة)' }]
       })
     ];
     s.freeConditions = [{
@@ -1842,7 +1899,7 @@
     if (!r.missing && !r.error && Array.isArray(r.value)) return r.value;
     var periods = periodsArray(App.state), loads = teacherLoads(App.state);
     var cells = normalizeCells(App.state.timetable && App.state.timetable.cells);
-    return App.state.teachers.map(function (t) {
+    return App.state.teachers.filter(function (t) { return !App.isGroupTeacher(t); }).map(function (t) {
       var rowCells = [];
       DAY_DEFS.forEach(function (d, di) {
         for (var p = 1; p <= periods[di]; p++) {
@@ -1890,7 +1947,7 @@
         esc(shortTeacherName(r.name)) +
         '<span class="teacher-meta">' + esc(abbr || subjectAbbreviation(r.dept || '') || r.role || '') +
         (num(load.vacancy) ? ' • سد شاغر ' + num(load.vacancy) : '') +
-        (num(load.formal) ? ' • شكلية ' + num(load.formal) : '') +
+        (num(load.formal) ? ' • مجموعة ' + num(load.formal) : '') +
         (r.manual ? ' • مضاف يدوياً' : '') + '</span></th>';
       var tds = mergeFreeRuns(r.cells).map(function (run) {
         var c = r.cells[run.start];
@@ -1904,9 +1961,9 @@
           (c.formal ? ' formal' : '') + (c.vacancy ? ' vacancy' : '');
         var attrs = cellAttrsFn ? (cellAttrsFn(c, r) || '') : '';
         var title = esc((c.subject || '') + ' — شعبة ' + c.label + ' — ' + c.dayName + ' الحصة ' + c.period +
-          (c.vacancy ? ' (سد شاغر)' : '') + (c.formal ? ' (شكلية)' : ''));
+          (c.vacancy ? ' (سد شاغر)' : '') + (c.formal ? ' (مجموعة)' : ''));
         var extra = (c.vacancy ? '<span class="cell-tag">سد شاغر</span>' : '') +
-          (c.formal ? '<span class="cell-tag">شكلية</span>' : '') +
+          (c.formal ? '<span class="cell-tag">مجموعة</span>' : '') +
           (!c.formal && c.formalLabel ? '<span class="cell-tag">+ مجموعة ' + esc(c.formalLabel) + '</span>' : '');
         return '<td class="' + cls + '"' + (c.free ? freeCellStyle(c.free) : '') + (attrs ? ' ' + attrs : '') +
           ' title="' + title + (c.free ? ' — تفريغ: ' + esc(c.free.label) : '') + '">' +
@@ -2021,7 +2078,7 @@
     return '<td class="' + cls + '"' + (free ? freeCellStyle(free) : '') + attrs +
       ' title="' + esc(fullSubject + (cell.note ? ' — ' + cell.note : '') + (free ? ' — تفريغ: ' + free.label : '')) + '">' +
       '<span class="subject">' + esc(subjectAbbreviation(fullSubject)) + extra + '</span>' +
-      '<span class="who">' + esc(who) + (cell.formal ? ' • شكلية' : '') + '</span>' +
+      '<span class="who">' + esc(who) + (cell.formal ? ' • مجموعة' : '') + '</span>' +
       (free ? '<span class="cell-tag free-tag">' + esc(free.label) + '</span>' : '') + '</td>';
   }
 
@@ -2090,6 +2147,26 @@
   App.shortTeacherName = shortTeacherName; App.mergeFreeRuns = mergeFreeRuns;
   App.dutyPeriodTime = dutyPeriodTime; App.teacherDuties = teacherDuties;
   App.activitySubjects = activitySubjects; App.previewActivitySubjects = previewActivitySubjects;
+  App.syncPlanFromActivityThird = function (state) {
+    var r = coreCall('syncPlanFromActivityThird', [state]);
+    return (!r.missing && !r.error && r.value) ? r.value : state;
+  };
+  App.applyPlanCellEdit = function (state, subject, grade, classes, value) {
+    var r = coreCall('applyPlanCellEdit', [state, subject, grade, classes, value]);
+    return (!r.missing && !r.error && r.value) ? r.value : state;
+  };
+  App.officialPlanProblems = function (activity, third) {
+    var r = coreCall('officialPlanProblems', [activity, third]);
+    return (!r.missing && !r.error && Array.isArray(r.value)) ? r.value : [];
+  };
+  App.isGroupTeacher = function (t) {
+    var r = coreCall('isGroupTeacher', [t]);
+    return (!r.missing && !r.error) ? !!r.value : false;
+  };
+  App.groupTeachersView = function (state) {
+    var r = coreCall('groupTeachersView', [state || App.state]);
+    return (!r.missing && !r.error && Array.isArray(r.value)) ? r.value : [];
+  };
   App.planSectionGroups = planSectionGroups;
   App.gradeColor = gradeColor; App.gradeClass = gradeClass;
   App.freeCellsForTeacher = freeCellsForTeacher; App.freeInfoAt = freeInfoAt;

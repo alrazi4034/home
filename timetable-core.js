@@ -93,7 +93,7 @@
     defaultRanking: 'leastCovers',            // 'leastCovers' | 'leastTotal'
     // Optional activity subjects (مواد النشاط): school picks which are
     // taught and their total periods per section (default 2).
-    defaultActivitySubjects: { enabled: true, subjects: ['الفنون السمعية'], total: 2, periods: { 'الفنون السمعية': 2 }, sections: {} }
+    defaultActivitySubjects: { enabled: true, subjects: ['الفنون السمعية'], total: 2, periods: { 'الفنون السمعية': 2 }, sections: {}, sectionPeriods: {} }
   };
   /* ======================= end of CONFIG ======================= */
 
@@ -264,10 +264,14 @@
   var ACTIVITY_SUBJECTS = ['الفنون السمعية', 'الدراما', 'الفنون البصرية'];
   var SUPPORT_SUBJECTS = ['معلم التربية الخاصة', 'مصادر التعلم', 'مدرب الجيوجتسو'];
   var TEACHER_TYPES = [
-    { value: 'subject', label: 'معلم مادة' },
+    { value: 'basic', label: 'معلم أساسي' },
+    { value: 'delegated', label: 'معلم منتدب' },
     { value: 'reserve', label: 'معلم احتياط' },
-    { value: 'support', label: 'دعم مدرسي' }
+    { value: 'special', label: 'معلم تربية خاصة' },
+    { value: 'resources', label: 'اختصاصي مصادر تعلم' },
+    { value: 'jiujitsu', label: 'مدرب جيوجتسو' }
   ];
+  var GROUP_TEACHER_TYPES = ['special', 'resources', 'jiujitsu'];
   function subjectDisplayRank(subject) {
     var i = SUBJECT_DISPLAY_ORDER.indexOf(canonicalSubject(subject));
     return i < 0 ? SUBJECT_DISPLAY_ORDER.length : i;
@@ -292,22 +296,34 @@
   }
   function teacherTypeOf(teacher) {
     var raw = String((teacher && (teacher.teacherType || teacher.type)) || '').trim();
-    if (raw === 'reserve' || raw === 'معلم احتياط' || raw === 'احتياط') return 'reserve';
-    if (raw === 'support' || raw === 'دعم مدرسي' || raw === 'دعم') return 'support';
-    if (raw === 'subject' || raw === 'معلم مادة' || raw === 'مادة') return 'subject';
+    var aliases = {
+      basic: 'basic', subject: 'basic', 'معلم أساسي': 'basic', 'معلم مادة': 'basic', 'أساسي': 'basic', 'مادة': 'basic',
+      delegated: 'delegated', 'معلم منتدب': 'delegated', 'منتدب': 'delegated',
+      reserve: 'reserve', 'معلم احتياط': 'reserve', 'احتياط': 'reserve',
+      special: 'special', 'معلم تربية خاصة': 'special', 'تربية خاصة': 'special',
+      resources: 'resources', 'اختصاصي مصادر تعلم': 'resources', 'مصادر تعلم': 'resources',
+      jiujitsu: 'jiujitsu', 'مدرب جيوجتسو': 'jiujitsu', 'مدرب جيوجيتسو': 'jiujitsu', 'جيوجتسو': 'jiujitsu'
+    };
+    if (aliases[raw]) return aliases[raw];
     var role = String((teacher && teacher.role) || '');
     if (role.indexOf('احتياط') >= 0) return 'reserve';
+    if (role.indexOf('منتدب') >= 0) return 'delegated';
     var subs = canonicalSubjects(teacher && teacher.subjects);
     if (teacher && teacher.dept) subs.push(canonicalSubject(teacher.dept));
-    if (subs.some(function (x) { return SUPPORT_SUBJECTS.indexOf(x) >= 0; }) ||
-        /تربية خاصة|مصادر|جيوجتسو|جيوجيتسو/.test(role)) return 'support';
-    return 'subject';
+    // Legacy 'support' (and no explicit type) resolves from the subject.
+    if (subs.indexOf('معلم التربية الخاصة') >= 0 || /تربية خاصة/.test(role)) return 'special';
+    if (subs.indexOf('مصادر التعلم') >= 0 || /مصادر/.test(role)) return 'resources';
+    if (subs.indexOf('مدرب الجيوجتسو') >= 0 || /جيوجتسو|جيوجيتسو/.test(role)) return 'jiujitsu';
+    return 'basic';
+  }
+  function isGroupTeacher(teacher) {
+    return GROUP_TEACHER_TYPES.indexOf(teacherTypeOf(teacher)) >= 0;
   }
   function teacherTypeLabel(teacher) {
     var type = teacherTypeOf(teacher);
     for (var i = 0; i < TEACHER_TYPES.length; i++)
       if (TEACHER_TYPES[i].value === type) return TEACHER_TYPES[i].label;
-    return 'معلم مادة';
+    return 'معلم أساسي';
   }
   function teacherDisplayRank(teacher) {
     var subs = canonicalSubjects(teacher && teacher.subjects);
@@ -340,7 +356,7 @@
       role: input.role || 'معلم',
       teacherType: input.teacherType || input.type || '',
       manual: true,
-      vacancyEligible: input.vacancyEligible !== false,
+      vacancyEligible: input.vacancyEligible === true,
       formalLessons: []
     };
     teacher.teacherType = teacherTypeOf(teacher);
@@ -385,6 +401,7 @@
     });
     var sections = Array.isArray(t.sections)
       ? t.sections.map(String).filter(function (x, i, a) { return x && a.indexOf(x) === i; }) : null;
+    if (sections && !sections.length) sections = null; // empty = all chosen grades
     var sectionPeriods = {};
     if (t.sectionPeriods && typeof t.sectionPeriods === 'object')
       Object.keys(t.sectionPeriods).forEach(function (c) {
@@ -650,11 +667,29 @@
         var c = canonicalSubject(name);
         if (ACTIVITY_SUBJECTS.indexOf(c) < 0) return;
         var list = t.sections[name];
-        if (Array.isArray(list))
-          sections[c] = list.map(String).filter(function (x, i, a) { return x && a.indexOf(x) === i; });
+        if (Array.isArray(list)) {
+          var clean = list.map(String).filter(function (x, i, a) { return x && a.indexOf(x) === i; });
+          // An empty chosen list is the old desync bug (simple view said
+          // «كل المدرسة» while advanced held []): treat it as all school.
+          if (clean.length) sections[c] = clean;
+        }
       });
     }
-    return { enabled: enabled, subjects: subjects, total: total, periods: periods, sections: sections };
+    var sectionPeriods = {};
+    if (t && t.sectionPeriods && typeof t.sectionPeriods === 'object') {
+      Object.keys(t.sectionPeriods).forEach(function (name) {
+        var c = canonicalSubject(name);
+        if (ACTIVITY_SUBJECTS.indexOf(c) < 0 || !t.sectionPeriods[name] ||
+            typeof t.sectionPeriods[name] !== 'object') return;
+        sectionPeriods[c] = {};
+        Object.keys(t.sectionPeriods[name]).forEach(function (classId) {
+          sectionPeriods[c][String(classId)] =
+            Math.max(0, Math.floor(num(t.sectionPeriods[name][classId])));
+        });
+      });
+    }
+    return { enabled: enabled, subjects: subjects, total: total, periods: periods,
+      sections: sections, sectionPeriods: sectionPeriods };
   }
   function activitySubjectsOf(state) {
     return normalizeActivitySubjects(state && state.config ? state.config.activitySubjects : null, state);
@@ -734,6 +769,155 @@
     if (arr(next.timetable && next.timetable.cells).length)
       warnings.push('يوجد جدول مولّد حالياً؛ يُنصح بإعادة توليده بعد تطبيق مواد النشاط.');
     return { settings: act, distribution: dist, state: next, diff: diff, warnings: warnings };
+  }
+
+  /*
+   * Single source of truth between the weekly plan, activity subjects and
+   * the third language. syncPlanFromActivityThird(state) rewrites the
+   * activity/third rows of planByGrade from their settings (English absorbs
+   * the difference so each grade total is preserved); the reverse helpers
+   * below write a plan-cell edit back into the settings themselves, so
+   * editing from either side shows in the other.
+   */
+  function syncPlanFromActivityThird(state) {
+    var next = clone(state || {});
+    if (!next.config || typeof next.config !== 'object') next.config = {};
+    var act = activitySubjectsOf(next), third = thirdLanguageOf(next);
+    var matrix = planByGradeOf(next);
+    var classes = arr(next.classes).map(String);
+    Object.keys(matrix).forEach(function (g) {
+      var row = matrix[g];
+      var oldManaged = ACTIVITY_SUBJECTS.reduce(function (a, x) { return a + num(row[x]); }, 0);
+      var seenLang = {};
+      CONFIG.thirdLanguages.concat(['اللغة الثالثة', third.language]).forEach(function (name) {
+        if (seenLang[name]) return; seenLang[name] = 1;
+        oldManaged += num(row[name]);
+      });
+      var newManaged = 0;
+      ACTIVITY_SUBJECTS.forEach(function (x) {
+        var chosen = act.sections[x];
+        var inGrade = act.enabled && act.subjects.indexOf(x) >= 0 &&
+          (!Array.isArray(chosen) || !classes.length ||
+            chosen.some(function (c) { return gradeOfClass(c) === Number(g); }));
+        var perSection = act.sectionPeriods && act.sectionPeriods[x] ? act.sectionPeriods[x] : {};
+        var gradeClasses = classes.filter(function (c) { return gradeOfClass(c) === Number(g); });
+        var vals = gradeClasses.filter(function (c) {
+          return !Array.isArray(chosen) || chosen.indexOf(c) >= 0;
+        }).map(function (c) {
+          return perSection[c] != null ? perSection[c] : Math.max(0, Math.floor(num(act.periods[x])));
+        });
+        row[x] = inGrade ? (vals.length ? Math.max.apply(null, vals) : Math.max(0, Math.floor(num(act.periods[x])))) : 0;
+        newManaged += row[x];
+      });
+      CONFIG.thirdLanguages.concat(['اللغة الثالثة']).forEach(function (name) { row[name] = 0; });
+      var gradeClasses2 = classes.filter(function (c) { return gradeOfClass(c) === Number(g); });
+      var langVal = 0;
+      if (third.enabled) {
+        langVal = gradeClasses2.length
+          ? Math.max.apply(null, gradeClasses2.map(function (c) { return thirdPeriodsForClass(third, c); }).concat([0]))
+          : (third.grades.indexOf(Number(g)) >= 0 ? Math.max(0, Math.floor(num(third.periods[g], 2))) : 0);
+      }
+      row[third.language] = langVal;
+      newManaged += langVal;
+      row['اللغة الانجليزية'] = Math.max(0, num(row['اللغة الانجليزية']) + oldManaged - newManaged);
+      matrix[g] = row;
+    });
+    next.config.activitySubjects = act;
+    next.config.thirdLanguage = third;
+    next.config.planByGrade = matrix;
+    var firstGrade = Object.keys(matrix).sort()[0];
+    if (firstGrade) next.config.plan = clone(matrix[firstGrade]);
+    return next;
+  }
+  // Write one plan-matrix cell edit back into activity/third settings.
+  // classes: sections the edited column represents (advanced detail), or
+  // null for a whole-grade edit. Returns a new state (input untouched).
+  function applyPlanCellEdit(state, subject, grade, classes, value) {
+    var next = clone(state || {});
+    if (!next.config || typeof next.config !== 'object') next.config = {};
+    var third = thirdLanguageOf(next);
+    var subj = resolveSubject(subject, third);
+    value = Math.max(0, Math.floor(num(value)));
+    var matrix = planByGradeOf(next);
+    if (grade != null && matrix[grade]) matrix[grade][subj] = value;
+    next.config.planByGrade = matrix;
+    if (ACTIVITY_SUBJECTS.indexOf(subj) >= 0) {
+      var act = activitySubjectsOf(next);
+      act.enabled = true;
+      if (act.subjects.indexOf(subj) < 0 && value > 0) act.subjects.push(subj);
+      if (Array.isArray(classes) && classes.length) {
+        if (!Array.isArray(act.sections[subj]))
+          act.sections[subj] = arr(next.classes).map(String);
+        if (!act.sectionPeriods[subj]) act.sectionPeriods[subj] = {};
+        classes.forEach(function (c) {
+          c = String(c);
+          if (value > 0 && act.sections[subj].indexOf(c) < 0) act.sections[subj].push(c);
+          if (value === 0) act.sections[subj] = act.sections[subj].filter(function (x) { return x !== c; });
+          act.sectionPeriods[subj][c] = value;
+        });
+        if (!act.sections[subj].length) delete act.sections[subj];
+      } else {
+        act.periods[subj] = value;
+        var gradeVals = Object.keys(matrix).map(function (g) { return num(matrix[g][subj]); });
+        var differs = gradeVals.some(function (v) { return v !== value; });
+        if (differs && arr(next.classes).length) {
+          // Grades disagree: represent it as chosen sections with a
+          // per-section count taken from each grade row.
+          act.sections[subj] = arr(next.classes).map(String).filter(function (c) {
+            return num((matrix[gradeOfClass(c)] || {})[subj]) > 0;
+          });
+          act.sectionPeriods[subj] = {};
+          arr(next.classes).map(String).forEach(function (c) {
+            act.sectionPeriods[subj][c] = num((matrix[gradeOfClass(c)] || {})[subj]);
+          });
+          if (!act.sections[subj].length) delete act.sections[subj];
+        } else if (act.sectionPeriods[subj]) delete act.sectionPeriods[subj];
+      }
+      act.total = act.subjects.reduce(function (a, x) { return a + Math.max(0, Math.floor(num(act.periods[x]))); }, 0);
+      next.config.activitySubjects = act;
+    } else if (isThirdLanguageSubject(subj, third)) {
+      var t = thirdLanguageOf(next);
+      t.language = subj === 'اللغة الثالثة' ? t.language : subj;
+      if (Array.isArray(classes) && classes.length) {
+        t.enabled = true;
+        if (!Array.isArray(t.sections)) t.sections = arr(next.classes).map(String);
+        classes.forEach(function (c) {
+          c = String(c);
+          if (value > 0 && t.sections.indexOf(c) < 0) t.sections.push(c);
+          if (value === 0) t.sections = t.sections.filter(function (x) { return x !== c; });
+          t.sectionPeriods[c] = value;
+        });
+        if (!t.sections.length) t.sections = null;
+      } else if (grade != null) {
+        t.periods[grade] = value;
+        if (value > 0) {
+          t.enabled = true;
+          if (t.grades.indexOf(Number(grade)) < 0) t.grades.push(Number(grade));
+          t.grades.sort(function (a, b) { return a - b; });
+        }
+      }
+      next.config.thirdLanguage = t;
+    }
+    return next;
+  }
+  // Official-plan validation shared by UI + tests: warn only when a subject
+  // is genuinely enabled with no section chosen. A subject set for the
+  // whole school (no chosen-sections list, or the old empty list) is fine.
+  function officialPlanProblems(activity, third) {
+    var problems = [];
+    var act = normalizeActivitySubjects(activity, null);
+    if (act.enabled) act.subjects.forEach(function (x) {
+      var raw = activity && activity.sections ? activity.sections[x] : null;
+      if (Array.isArray(raw) && !raw.length && activity.sectionsMode === 'chosen')
+        problems.push('اختر شعباً لمادة «' + x + '» أو اجعلها لكل المدرسة.');
+    });
+    var t = third ? normalizeThirdLanguage(third) : null;
+    if (t && t.enabled && third.sectionsMode === 'chosen' &&
+        Array.isArray(third.sections) && !third.sections.length)
+      problems.push('اختر شعبة واحدة على الأقل للغة الثالثة أو اجعلها لكل المراحل المختارة.');
+    if (t && t.enabled && !Array.isArray(t.sections) && !t.grades.length)
+      problems.push('اختر صفاً واحداً على الأقل تُدرَّس فيه اللغة الثالثة.');
+    return problems;
   }
   // Subjects shown in the plan matrix: only the chosen third language,
   // and any subject whose cells are all zero is hidden (re-addable).
@@ -1121,7 +1305,7 @@
     var eligible = teachersOf(state).filter(function (t) {
       var type = teacherTypeOf(t);
       if (type === 'reserve' && !duties.includeReserve) return false;
-      if (type === 'support' && !duties.includeSupport) return false;
+      if (GROUP_TEACHER_TYPES.indexOf(type) >= 0 && !duties.includeSupport) return false;
       return teacherDutyLimit(duties, t.id) > 0;
     });
     var unfilled = 0;
@@ -1203,7 +1387,17 @@
     if (!Array.isArray(s.timetableBackups)) s.timetableBackups = [];
     s.timing = normalizeTiming(s.timing);
     s.duties = normalizeDuties(s.duties);
+    // «مؤهل لسد الشاغر» used to default ON for everyone; Mahmoud wants it
+    // OFF unless he enables it. Old all-on data cannot be told apart from
+    // explicit choices, so migrate once to OFF and flag it.
+    var vacancyMigrated = !!(s.config && s.config.vacancyEligibleV2);
+    if (!vacancyMigrated) {
+      arr(s.teachers).forEach(function (t) { t.vacancyEligible = false; });
+      s.config.vacancyEligibleV2 = true;
+    }
     arr(s.teachers).forEach(function (t) {
+      t.teacherType = teacherTypeOf(t);
+      if (t.vacancyEligible == null) t.vacancyEligible = false;
       var originals = arr(t.subjectsOriginal).length ? arr(t.subjectsOriginal) : arr(t.subjects);
       if (originals.length) t.subjectsOriginal = originals.slice();
       t.subjects = canonicalSubjects(t.subjects).map(function (x) { return resolveSubject(x, third); }).filter(function (x, i, a) { return a.indexOf(x) === i; });
@@ -1340,9 +1534,17 @@
     var act = activitySubjectsOf(state);
     ACTIVITY_SUBJECTS.forEach(function (x) {
       var chosen = act.sections[x];
-      if (Array.isArray(chosen) && chosen.indexOf(String(classId)) < 0 && num(plan[x]) > 0) {
-        plan['اللغة الانجليزية'] = num(plan['اللغة الانجليزية']) + num(plan[x]);
-        plan[x] = 0;
+      var perSection = act.sectionPeriods && act.sectionPeriods[x] ? act.sectionPeriods[x] : {};
+      var excluded = Array.isArray(chosen) && chosen.indexOf(String(classId)) < 0;
+      var desired = (!act.enabled || act.subjects.indexOf(x) < 0 || excluded) ? 0
+        : (perSection[String(classId)] != null ? perSection[String(classId)]
+          : Math.max(0, Math.floor(num(act.periods[x]))));
+      // Only overlay when the subject is managed by activity settings or
+      // an exception exists; a plain grade-plan value stays authoritative
+      // for subjects not chosen as activity subjects.
+      if ((excluded || perSection[String(classId)] != null) && desired !== num(plan[x])) {
+        plan['اللغة الانجليزية'] = Math.max(0, num(plan['اللغة الانجليزية']) + num(plan[x]) - desired);
+        plan[x] = desired;
       }
     });
     // Per-section plan details (advanced «تفاصيل الشعب»): absolute counts
@@ -1484,7 +1686,9 @@
       Object.keys(plan).forEach(function (subject) {
         var count = Math.max(0, Math.floor(num(plan[subject])));
         if (!count) return;
+        if (SUPPORT_SUBJECTS.indexOf(subject) >= 0) return; // group lessons: manual only, outside the 36
         var matching = teachers.filter(function (t) {
+          if (isGroupTeacher(t)) return false;
           return arr(t.subjects).some(function (x) {
             return resolveSubject(x, thirdLanguageOf(state)) === subject;
           }) &&
@@ -1641,6 +1845,7 @@
     var classSet = {}; arr(state && state.classes).forEach(function (c) { classSet[String(c)] = 1; });
     var byTeacherSlot = {}, byClassSlot = {}, loadCount = {};
     arr(cells).forEach(function (c, i) {
+      if (c.formal) return; // group lessons are manual: no conflict checks at all
       var teacher = teacherById(state, c.teacherId);
       if (!teacher) conflicts.push({ type: 'unknown-teacher', index: i, cell: c, message: 'معلم غير معروف: ' + c.teacherId });
       if (Object.keys(classSet).length && !classSet[String(c.classId)])
@@ -2611,10 +2816,18 @@
       else reason = 'أقل احتياطًا هذا الأسبوع: ' + covers + ' حصة احتياط معتمدة';
       if (atMax) reason += '؛ بلغ الحد الأقصى للنصاب (' + load.max + ') — حالة استثنائية';
       var tType = teacherTypeOf(t);
-      if (tType === 'reserve') reason += '؛ معلم احتياط — يظهر أخيراً ولا يُرشَّح إلا بعد معلمي المواد';
+      var groupTeacher = GROUP_TEACHER_TYPES.indexOf(tType) >= 0;
+      var groupLesson = groupTeacher && arr(t.formalLessons).some(function (f) {
+        return f.day === ctx.day && f.period === ctx.period;
+      });
+      if (tType === 'reserve') reason += '؛ معلم احتياط — يظهر بعد معلمي المواد';
+      if (groupTeacher) reason += '؛ معلم مجموعة — آخر المقترحين' +
+        (groupLesson ? ' وتنبيه: لديه حصة مجموعة في هذا التوقيت' : '');
       candidates.push({
         teacherId: t.id, name: t.name, reason: reason,
         teacherType: tType, isReserveTeacher: tType === 'reserve',
+        isGroupTeacher: groupTeacher, hasGroupLesson: groupLesson,
+        groupWarning: groupLesson ? 'لديه حصة مجموعة في هذا التوقيت' : '',
         exceptional: atMax, coversThisWeek: covers, totalLoad: totalLoad,
         baseLoad: load.base, vacancyLoad: load.vacancy, maxLoad: load.max,
         cancelledPriority: cancelledPriority,
@@ -2631,6 +2844,7 @@
     pool.sort(function (a, b) {
       // Reserve teachers always come last in the dropdown / nomination,
       // after every eligible subject/support teacher.
+      if (!!a.isGroupTeacher !== !!b.isGroupTeacher) return a.isGroupTeacher ? 1 : -1;
       if (!!a.isReserveTeacher !== !!b.isReserveTeacher) return a.isReserveTeacher ? 1 : -1;
       if (a.cancelledPriority !== b.cancelledPriority) return a.cancelledPriority ? -1 : 1;
       if (a.exceptional !== b.exceptional) return a.exceptional ? 1 : -1;
@@ -2721,7 +2935,7 @@
         classId: need.classId, subject: need.subject, absentIds: need.absentIds,
         events: workingEvents, cancellations: ctx.cancellations || absence.cancellations
       });
-      var proposed = sequenced.length ? sequenced[0] : null;
+      var proposed = sequenced.filter(function (x) { return !x.isGroupTeacher; })[0] || null;
       if (proposed && !substitutes.some(function (x) { return String(x.teacherId) === String(proposed.teacherId); }))
         substitutes = [proposed].concat(substitutes);
       if (proposed) {
@@ -3488,7 +3702,7 @@
     var slotList = slots(state);
     var loads = teacherLoads(state);
     var real = cellsOf(state), formal = formalCells(state);
-    return sortTeachersForDisplay(teachersOf(state)).map(function (t) {
+    return sortTeachersForDisplay(teachersOf(state).filter(function (t) { return !isGroupTeacher(t); })).map(function (t) {
       var cells = slotList.map(function (slot) {
         var cell = real.filter(function (c) {
           return c.day === slot.day && c.period === slot.period &&
@@ -3523,6 +3737,23 @@
     });
   }
 
+  // Independent manual timetable for group teachers (معلم مجموعة):
+  // their lessons are added by hand, sit outside the 36, and never
+  // conflict with class lessons or with each other.
+  function groupTeachersView(state) {
+    return sortTeachersForDisplay(teachersOf(state).filter(isGroupTeacher)).map(function (t) {
+      return {
+        teacherId: t.id, name: t.name, teacherType: teacherTypeOf(t),
+        typeLabel: teacherTypeLabel(t),
+        subjects: canonicalSubjects(t.subjects),
+        lessons: arr(t.formalLessons).map(function (f) {
+          return { day: f.day, dayName: CONFIG.DAYS[f.day] || '', period: f.period,
+            classId: f.classId, classLabel: classLabel(f.classId),
+            label: f.label || teacherTypeLabel(t) };
+        }).sort(function (a, b) { return a.day - b.day || a.period - b.period; })
+      };
+    });
+  }
 
   /*
    * staffingNeeds(state, targetLoad?) -> school teacher needs per subject.
@@ -3570,7 +3801,7 @@
       var periodsByGrade = {}, demand = 0, relevantClasses = 0;
       grades.forEach(function (g) { periodsByGrade[g] = Math.max(0, num(matrix[g][subject])); });
       classPlans.forEach(function (cp) {
-        var per = Math.max(0, num(cp[subject]));
+        var per = SUPPORT_SUBJECTS.indexOf(subject) >= 0 ? 0 : Math.max(0, num(cp[subject]));
         demand += per;
         if (per > 0) relevantClasses++;
       });
@@ -3970,7 +4201,7 @@
         dept: canonicalSubject(row['القسم'] != null ? row['القسم'] : row.dept != null ? row.dept : (subjects[0] || '')),
         subjects: subjects, subjectsOriginal: subjectsOriginal, classes: teacherClasses.slice(),
         maxLoad: row.maxLoad != null ? num(row.maxLoad) : null,
-        role: row.role || '', vacancyEligible: !!row.vacancyEligible, formalLessons: []
+        role: row.role || '', vacancyEligible: row.vacancyEligible === true, formalLessons: []
       };
       teacherClasses.forEach(addClass);
       CONFIG.DAYS.forEach(function (dayName, day) {
@@ -4065,11 +4296,17 @@
     sortSubjectsForDisplay: sortSubjectsForDisplay,
     visibleSubjectsForDisplay: visibleSubjectsForDisplay,
     teacherTypeOf: teacherTypeOf,
+    isGroupTeacher: isGroupTeacher,
+    GROUP_TEACHER_TYPES: GROUP_TEACHER_TYPES,
+    syncPlanFromActivityThird: syncPlanFromActivityThird,
+    applyPlanCellEdit: applyPlanCellEdit,
+    officialPlanProblems: officialPlanProblems,
     teacherTypeLabel: teacherTypeLabel,
     sortTeachersForDisplay: sortTeachersForDisplay,
     addManualTeacher: addManualTeacher,
     migrateStateSubjects: migrateStateSubjects,
     teacherRowsView: teacherRowsView,
+    groupTeachersView: groupTeachersView,
     staffingNeeds: staffingNeeds,
     staffingSheet: staffingSheet,
     planSheet: planSheet,
