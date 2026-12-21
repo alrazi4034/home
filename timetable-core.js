@@ -3303,6 +3303,18 @@
         proposed[edit.cellIndex].day = edit.toDay;
         proposed[edit.cellIndex].period = edit.toPeriod;
         if (edit.toClassId) proposed[edit.cellIndex].classId = String(edit.toClassId);
+        if (edit.toTeacherId) {
+          if (!teacherById(state, edit.toTeacherId))
+            errors.push('معلم غير معروف: ' + edit.toTeacherId);
+          else proposed[edit.cellIndex].teacherId = edit.toTeacherId;
+        }
+      }
+    } else if (edit.type === 'swapTeachers') {
+      if (badIndex(edit.aIndex) || badIndex(edit.bIndex)) errors.push('حصة غير موجودة');
+      else {
+        var ta = proposed[edit.aIndex].teacherId;
+        proposed[edit.aIndex].teacherId = proposed[edit.bIndex].teacherId;
+        proposed[edit.bIndex].teacherId = ta;
       }
     } else if (edit.type === 'swap') {
       if (badIndex(edit.aIndex) || badIndex(edit.bIndex)) errors.push('حصة غير موجودة');

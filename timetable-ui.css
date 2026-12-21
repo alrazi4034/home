@@ -532,14 +532,46 @@ table.staffing-table td.staffing-rec{font-size:.86rem;line-height:1.5}
   font-size:.85em;line-height:1;cursor:pointer;border-radius:999px}
 .return-chip-icon:hover{background:rgba(217,119,6,.18)}
 .edit-grid td.edit-slot{min-width:6.2rem;vertical-align:top}
-/* Step 10 whole-school grid: one row per section, day x period columns. */
+/* Step 10 whole-school grid: one row per section, day x period columns.
+   36 period columns must never be squeezed into the panel width by the
+   general #panel-settings fixed-layout rule: that broke subject and
+   teacher names letter by letter vertically. The grid sizes to its
+   content and scrolls horizontally; text stays horizontal, one line. */
 .edit-full-wrap{overflow:auto;max-height:75vh}
-.edit-grid-full td.edit-slot{min-width:4.6rem;padding:.15rem}
+#panel-settings table.edit-grid-full{table-layout:auto;width:max-content;min-width:100%}
+.edit-grid-full th,.edit-grid-full td{overflow-wrap:normal;word-break:normal;
+  writing-mode:horizontal-tb}
+.edit-grid-full td.edit-slot{min-width:5.4rem;width:5.4rem;padding:.15rem}
+.edit-grid-full .sticky-col{position:sticky;right:0;z-index:3;background:#fff;
+  min-width:5rem;white-space:nowrap;box-shadow:-2px 0 0 var(--line)}
+.edit-grid-full thead .sticky-col{z-index:5;background:var(--teal)}
 .edit-grid-full .edit-lesson{padding:.12rem .25rem;margin:.08rem 0}
-.edit-grid-full .edit-lesson .subject{font-size:.75rem}
-.edit-grid-full .edit-lesson .who{font-size:.68rem}
+.edit-grid-full .edit-lesson .subject{font-size:.75rem;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis}
+.edit-grid-full .edit-lesson .who{font-size:.68rem;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis}
 #editGrid:fullscreen{background:#fff;padding:.6rem;overflow:auto}
 #editGrid:fullscreen .edit-full-wrap{max-height:none}
+/* Step 10 = teacher-rows view: teacher column a little narrower, then
+   a very small load column, section-only cells horizontal one line. */
+table.edit-teacher-rows{width:100%;table-layout:fixed;font-size:.78rem}
+table.edit-teacher-rows .edit-teacher-col{width:118px;min-width:118px;max-width:118px;
+  position:sticky;right:0;z-index:3;background:#fff;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis;box-shadow:-2px 0 0 var(--line)}
+table.edit-teacher-rows thead .edit-teacher-col{z-index:5;background:var(--teal)}
+table.edit-teacher-rows .edit-load-col{width:34px;min-width:34px;max-width:34px;
+  position:sticky;right:118px;z-index:3;background:#fff;text-align:center;
+  padding:.15em .05em;box-shadow:-2px 0 0 var(--line)}
+table.edit-teacher-rows thead .edit-load-col{z-index:5;background:var(--teal)}
+table.edit-teacher-rows td.teacher-cell{min-width:0;height:34px;padding:.15em .05em;
+  overflow:hidden;overflow-wrap:normal;word-break:normal;writing-mode:horizontal-tb;
+  white-space:nowrap;text-align:center}
+table.edit-teacher-rows .section-label{white-space:nowrap;font-weight:800}
+.edit-section{cursor:grab;border-radius:6px;padding:.05em .1em}
+.edit-section:active{cursor:grabbing}
+.edit-section:hover{outline:2px solid var(--teal);outline-offset:-2px}
+#editGrid:fullscreen table.edit-teacher-rows{font-size:.82rem}
+#editGrid:fullscreen table.edit-teacher-rows td.teacher-cell{height:40px}
 .edit-grid td.edit-slot.drag-over{outline:2px dashed var(--teal);outline-offset:-2px;background:var(--teal-soft)}
 .edit-grid td.edit-conflict-slot{background:#fee2e2!important}
 .edit-lesson{border:1.5px solid var(--teal);background:var(--teal-soft);color:var(--teal-dark);

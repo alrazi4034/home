@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>إدارة الجدول المدرسي — مدرسة الرازي</title>
-<link rel="stylesheet" href="./timetable-ui.css?v=20261222l">
+<link rel="stylesheet" href="./timetable-ui.css?v=20261222m">
 </head>
 <body>
 <header class="app-header" id="appHeader"></header>
@@ -602,10 +602,10 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="./datalink.js?v=20261222l"></script>
-<script src="./timetable-core.js?v=20261222l"></script>
-<script src="./timetable-app.js?v=20261222l"></script>
-<script src="./qrcode-lib.js?v=20261222l"></script>
+<script src="./datalink.js?v=20261222m"></script>
+<script src="./timetable-core.js?v=20261222m"></script>
+<script src="./timetable-app.js?v=20261222m"></script>
+<script src="./qrcode-lib.js?v=20261222m"></script>
 <script>
 (function () {
   'use strict';
@@ -2794,53 +2794,99 @@
     renderEdit();
   }
   function renderEdit() {
-    // Whole school at once (Mahmoud): one row per section, columns are
-    // day x period across the week, so he edits seeing the entire school.
+    // Exactly the current teacher-rows view (Mahmoud's screenshot):
+    // one row per teacher, teacher column then a very small load
+    // column, Mon-Fri day groups with periods 1-8 (Fri 1-4), the cell
+    // is the section only (5/1) in its pale grade colour or — for
+    // empty, merged free cells as «انتداب». Drag & drop and direct
+    // edit stay: drag a section cell to another slot/teacher, click
+    // it for the preview edit modal.
     var s = S();
     if (!$('#editGrid')) return;
     renderEditConflicts();
     var periods = App.periodsArray(s);
     var stateCells = s.timetable.cells || [];
-    var classes = s.classes.slice().sort(function (a, b) {
-      return String(a).localeCompare(String(b), undefined, { numeric: true });
-    });
-    if (!classes.length) {
-      $('#editGrid').innerHTML = '<div class="empty">لا شعب بعد. أدخل الشعب وولّد الجدول أولاً.</div>';
+    var rows = App.teacherRowsData();
+    if (!rows.length) {
+      $('#editGrid').innerHTML = '<div class="empty">لا معلمون بعد. أدخل المعلمين وولّد الجدول أولاً.</div>';
     } else {
-      var head1 = '<tr><th class="start sticky-col" rowspan="2">الشعبة</th>' +
+      var head1 = '<tr><th class="start sticky-col edit-teacher-col" rowspan="2">المعلم</th>' +
+        '<th class="sticky-col edit-load-col" rowspan="2">النصاب</th>' +
         App.days().map(function (d) {
           return '<th class="day-group day-end" colspan="' + (periods[d.index] || 0) + '">' +
             esc(d.name) + '</th>';
         }).join('') + '</tr>';
       var head2 = '<tr>' + App.days().map(function (d) {
         return Array.from({ length: periods[d.index] || 0 }, function (_, i) {
-          return '<th>' + (i + 1) + '</th>';
+          return '<th class="period-head">' + (i + 1) + '</th>';
         }).join('');
       }).join('') + '</tr>';
-      var body = classes.map(function (cid) {
-        return '<tr><th class="start sticky-col">شعبة ' + esc(App.classLabel(cid)) + '</th>' +
-          App.days().map(function (d) {
-            return Array.from({ length: periods[d.index] || 0 }, function (_, i) {
-              var per = i + 1, here = [];
-              stateCells.forEach(function (c, idx) {
-                if (String(c.classId) === String(cid) && Number(c.day) === d.index &&
-                    Number(c.period) === per && !c.formal) here.push({ c: c, idx: idx });
-              });
-              var inner = here.length ? here.map(function (x) {
-                return '<div class="edit-lesson" draggable="true" data-drag-cell="' + x.idx +
-                  '" data-edit-cell="' + x.idx + '" title="اسحب للنقل أو المبادلة، أو انقر للتعديل بمعاينة">' +
-                  '<span class="subject">' + esc(App.subjectAbbreviation(x.c.subject)) + '</span>' +
-                  '<span class="who">' + esc(App.shortTeacherName(App.teacherName(x.c.teacherId))) +
-                  '</span></div>';
-              }).join('') : '<span class="muted">فارغة</span>';
-              return '<td class="cell edit-slot' + (here.length > 1 ? ' edit-conflict-slot' : '') +
-                '" data-drop-slot="' + d.index + ':' + per + ':' + esc(cid) + '">' + inner + '</td>';
-            }).join('');
-          }).join('') + '</tr>';
+      var prevGroup = null;
+      var body = rows.map(function (r) {
+        var group = App.subjectAbbreviation(r.dept || (r.subjects || [])[0] || '');
+        var groupStart = group !== prevGroup; prevGroup = group;
+        var load = r.load || {};
+        var abbr = (r.subjectAbbreviations && r.subjectAbbreviations.length)
+          ? r.subjectAbbreviations.join('، ')
+          : App.subjectAbbreviations(r.subjects || []).join('، ');
+        var header = '<th class="start sticky-col edit-teacher-col" title="' +
+          esc(r.name + ' — ' + (r.subject || r.dept || r.role || '')) + '">' +
+          esc(App.shortTeacherName(r.name)) +
+          '<span class="teacher-meta">' +
+          esc(abbr || App.subjectAbbreviation(r.dept || '') || r.role || '') +
+          ((App.num(load.vacancy) + App.num(load.redistributedIn))
+            ? ' • سد شاغر ' + (App.num(load.vacancy) + App.num(load.redistributedIn)) : '') +
+          '</span></th>' +
+          '<td class="sticky-col edit-load-col"><b>' + App.num(load.total) + '</b></td>';
+        var tds = App.mergeFreeRuns(r.cells).map(function (run) {
+          var c = r.cells[run.start];
+          var last = r.cells[run.start + run.span - 1];
+          var dayEnd = last.period === periods[last.day] ? ' day-end' : '';
+          var dropAttrs = ' data-drop-slot="' + c.day + ':' + c.period + ':' +
+            esc(r.teacherId) + '"';
+          if (run.free) return '<td class="cell teacher-cell free-cell edit-slot' + dayEnd +
+            '" colspan="' + run.span + '"' + App.freeCellStyle(run.free) + dropAttrs +
+            ' title="تفريغ: ' + esc(run.free.label) + '">' +
+            '<span class="free-label">' + esc(run.free.label) + '</span></td>';
+          if (c.empty) return '<td class="cell empty-cell teacher-cell edit-slot' + dayEnd +
+            '"' + dropAttrs + (c.free ? App.freeCellStyle(c.free) : '') + '>—</td>';
+          var idx = -1, dup = 0;
+          stateCells.forEach(function (x, i) {
+            if (String(x.teacherId) === String(r.teacherId) &&
+                Number(x.day) === c.day && Number(x.period) === c.period &&
+                String(x.classId) === String(c.classId) && !x.formal) {
+              if (idx < 0) idx = i; dup++;
+            }
+          });
+          var cls = 'cell teacher-cell edit-slot' +
+            (c.free ? ' free-cell' : ' ' + App.gradeClass(c.classId)) + dayEnd +
+            (c.formal ? ' formal' : '') + (c.vacancy ? ' vacancy' : '') +
+            (dup > 1 ? ' edit-conflict-slot' : '');
+          var title = esc((c.subject || '') + ' — شعبة ' + c.label + ' — ' +
+            App.teacherName(r.teacherId) + ' — ' + c.dayName + ' الحصة ' + c.period +
+            (c.vacancy ? ' (سد شاغر)' : '') +
+            (dup > 1 ? ' — تعارض: ' + dup + ' حصص في التوقيت نفسه' : '') +
+            '؛ اسحب للنقل أو المبادلة، أو انقر للتعديل بمعاينة');
+          var inner = idx >= 0 && !c.formal
+            ? '<div class="edit-section" draggable="true" data-drag-cell="' + idx +
+              '" data-edit-cell="' + idx + '">' +
+              '<span class="section-label">' + esc(c.label) + '</span>' +
+              (dup > 1 ? '<span class="cell-tag">×' + dup + '</span>' : '') + '</div>'
+            : '<span class="section-label">' + esc(c.label) + '</span>';
+          return '<td class="' + cls + '"' +
+            (c.free ? App.freeCellStyle(c.free) : '') + dropAttrs +
+            ' title="' + title + '">' + inner +
+            (c.vacancy ? '<span class="cell-tag">سد شاغر</span>' : '') +
+            (c.free ? '<span class="cell-tag free-tag">' + esc(c.free.short) + '</span>' : '') +
+            '</td>';
+        }).join('');
+        return '<tr' + (groupStart ? ' class="subject-group-start"' : '') + '>' +
+          header + tds + '</tr>';
       }).join('');
       $('#editGrid').innerHTML = '<div class="table-wrap edit-full-wrap">' +
-        '<table class="tt-grid edit-grid edit-grid-full"><thead>' + head1 + head2 +
-        '</thead><tbody>' + body + '</tbody></table></div>';
+        '<table class="tt-grid teacher-rows edit-grid edit-teacher-rows"><thead>' +
+        head1 + head2 + '</thead><tbody>' + body + '</tbody></table></div>' +
+        App.freeLegendHTML();
     }
     var tbox = $('#editTeachers');
     if (tbox) {
@@ -2893,31 +2939,60 @@
         slot.classList.remove('drag-over');
         var data = payload(e); if (!data) return;
         var parts = slot.dataset.dropSlot.split(':');
-        var day = Number(parts[0]), per = Number(parts[1]), cid = parts[2];
+        var day = Number(parts[0]), per = Number(parts[1]);
+        var targetTeacherId = parts.slice(2).join(':');
         var cells = S().timetable.cells || [];
         var occupant = -1;
         cells.forEach(function (c, idx) {
-          if (occupant < 0 && String(c.classId) === String(cid) &&
-              Number(c.day) === day && Number(c.period) === per && !c.formal) occupant = idx;
+          if (occupant < 0 && String(c.teacherId) === String(targetTeacherId) &&
+              Number(c.day) === day && Number(c.period) === per && !c.formal)
+            occupant = idx;
         });
         if (data.kind === 'teacher') {
           if (occupant >= 0) {
             applyDirectEdit({ type: 'changeTeacher', cellIndex: occupant, teacherId: data.teacherId },
               'غُيّر معلم الحصة إلى ' + App.teacherName(data.teacherId) + '.');
           } else {
-            applyDirectEdit({ type: 'addLesson', classId: cid, day: day, period: per,
-              teacherId: data.teacherId },
-              'أُضيفت حصة ' + App.teacherName(data.teacherId) + ' إلى الجدول.');
+            var classes = S().classes.slice().sort();
+            if (!classes.length) { App.toast('لا شعب لإضافة حصة لها.', 'warn'); return; }
+            var rootRef2 = null;
+            App.modal({
+              title: 'إضافة حصة ' + App.teacherName(data.teacherId),
+              bodyHTML: '<div class="field"><label>الشعبة — ' + esc(App.dayName(day)) +
+                ' الحصة ' + per + '</label><select id="editAddClass">' +
+                classes.map(function (cid) {
+                  return '<option value="' + esc(cid) + '">' +
+                    esc(App.classLabel(cid)) + '</option>';
+                }).join('') + '</select></div>',
+              actions: [
+                { label: 'إضافة الحصة', kind: 'primary', value: true },
+                { label: 'إلغاء', value: false }
+              ],
+              onOpen: function (root) { rootRef2 = root; }
+            }).then(function (ok) {
+              if (!ok || !rootRef2) return;
+              applyDirectEdit({ type: 'addLesson',
+                classId: rootRef2.querySelector('#editAddClass').value,
+                day: day, period: per, teacherId: data.teacherId },
+                'أُضيفت حصة ' + App.teacherName(data.teacherId) + ' إلى الجدول.');
+            });
           }
         } else if (data.kind === 'cell') {
-          if (occupant >= 0 && occupant !== data.index) {
-            applyDirectEdit({ type: 'swap', aIndex: data.index, bIndex: occupant },
-              'بُودلت الحصتان.');
-          } else if (occupant !== data.index) {
-            applyDirectEdit({ type: 'move', cellIndex: data.index, toDay: day, toPeriod: per,
-              toClassId: cid },
-              'نُقلت الحصة إلى شعبة ' + App.classLabel(cid) + ' ' + App.dayName(day) +
-              ' الحصة ' + per + '.');
+          var dragged = cells[data.index];
+          if (!dragged || occupant === data.index) return;
+          if (occupant >= 0) {
+            if (String(dragged.teacherId) === String(targetTeacherId)) {
+              applyDirectEdit({ type: 'swap', aIndex: data.index, bIndex: occupant },
+                'بُودل توقيتا الحصتين.');
+            } else {
+              applyDirectEdit({ type: 'swapTeachers', aIndex: data.index, bIndex: occupant },
+                'بُودل معلما الحصتين.');
+            }
+          } else {
+            applyDirectEdit({ type: 'move', cellIndex: data.index, toDay: day,
+              toPeriod: per, toTeacherId: targetTeacherId },
+              'نُقلت الحصة إلى ' + App.teacherName(targetTeacherId) + ' — ' +
+              App.dayName(day) + ' الحصة ' + per + '.');
           }
         }
       });
