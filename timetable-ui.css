@@ -442,6 +442,7 @@ table.teacher-table input.max-over{background:var(--ok-bg);color:var(--ok);borde
 .sections-grade-wrap{margin-top:.45rem;overflow-x:hidden}
 table.sections-grade-table th{width:130px;background:var(--teal-soft);color:var(--teal-dark);white-space:nowrap}
 table.sections-grade-table td .checks{gap:.45rem 1rem}
+table.sections-grade-table td .checks label{white-space:nowrap}
 table.sections-grade-table .num-input{width:56px}
 .plan-mixed-cell{border:1.5px dashed var(--warn);background:var(--warn-bg);color:#92400e;
   border-radius:8px;padding:.32em .6em;font-weight:800;cursor:pointer;white-space:nowrap}
@@ -516,7 +517,7 @@ table.teacher-table td.load-cell.load-over{color:var(--err)}
 .lesson-chip.vacancy-cover{background:#fef3c7;border-color:#d97706;color:#92400e}
 .drop-target .target-chips{display:flex;flex-wrap:wrap;gap:.35rem;margin-top:.45rem}
 .drop-target .target-chips .lesson-chip{font-size:.82rem;padding:.22em .7em}
-.target-cover-count{color:#92400e;font-weight:800;font-size:.82rem}
+.target-cover-count{color:#92400e;font-weight:800;font-size:.82rem;white-space:nowrap}
 table.staffing-table td.staffing-rec{font-size:.86rem;line-height:1.5}
 .plan-vacancy-cell{background:#fef3c7!important;color:#92400e;font-weight:800}
 .vacancy-plan-note{border:1.5px solid #d97706;background:#fffbeb;color:#92400e;

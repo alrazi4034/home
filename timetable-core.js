@@ -1814,6 +1814,12 @@
           : count });
     });
     state.redistributedLessons = records;
+    // «إعادة توزيع بدون سد شواغر» deliberately cancelled every cover
+    // move while the old generated cells (cross-subject lessons at the
+    // taker) still await regeneration: they are stale evidence and
+    // must not resurrect the cancelled records. Explicit new moves
+    // still record themselves; generation clears the flag.
+    if (state.vacancyCoverResetPending) return state;
     // Reconstruct moves the pins prove but no record carries.
     var clean = clone(state); clean.redistributedLessons = [];
     function recordedNet(fromId, toId, classId, subject, toSubject) {
@@ -2951,6 +2957,59 @@
     state.planDistributionPending = cellsOf(state).length > 0;
     return p;
   }
+  /*
+   * planDistributionWithoutVacancyCover(state) -> proposal, no mutation.
+   * «إعادة توزيع بدون سد شواغر»: the clean distribution as if no cover
+   * lesson had ever been moved — demand from the official plan (no
+   * vacancy overlay), whole sections to their subject's teachers.
+   * cancelledVacancyLessons counts the cover lessons applying it
+   * would return to their original teachers.
+   */
+  function planDistributionWithoutVacancyCover(state) {
+    var healed = migrateRedistributedLessons(clone(state || {}));
+    var cancelled = netRedistributedMoves(healed).reduce(function (x, m) {
+      return x + m.count;
+    }, 0);
+    var clean = clone(healed);
+    clean.redistributedLessons = [];
+    clean.lessonAssignments = {};
+    clean.planDistributionPinKeys = [];
+    if (clean.vacancy) {
+      clean.vacancy.allocations = {};
+      delete clean.vacancy.reducedPlan;
+    }
+    var p = planDistribution(clean);
+    p.cancelledVacancyLessons = cancelled;
+    return p;
+  }
+  /*
+   * applyRedistributionWithoutVacancyCover(state, proposal)
+   * Cancels every سد شاغر move at once: records and their pins are
+   * wiped, legacy vacancy allocations/reduced plan cleared, so plan
+   * cells return to the official original and its notices disappear;
+   * then sections are redistributed clean per the weekly plan.
+   * vacancyCoverResetPending stops the stale generated cells from
+   * resurrecting the cancelled moves on load until regeneration.
+   */
+  function applyRedistributionWithoutVacancyCover(state, proposal) {
+    migrateRedistributedLessons(state);
+    var cancelled = netRedistributedMoves(state).reduce(function (x, m) {
+      return x + m.count;
+    }, 0);
+    var p = (proposal && arr(proposal.assignments).length)
+      ? proposal : planDistributionWithoutVacancyCover(state);
+    state.redistributedLessons = [];
+    state.lessonAssignments = {};
+    state.planDistributionPinKeys = [];
+    if (state.vacancy) {
+      state.vacancy.allocations = {};
+      delete state.vacancy.reducedPlan;
+    }
+    state.vacancyCoverResetPending = cellsOf(state).length > 0;
+    applyPlanDistribution(state, p);
+    return { proposal: p, cancelledVacancyLessons: cancelled,
+      overMax: p.overMax, unassigned: p.unassigned };
+  }
 
 
   /*
@@ -3043,7 +3102,10 @@
     arr(state && state.redistributedLessons).forEach(function (r) {
       if (r) r.cellMovedCount = Math.max(0, Math.floor(num(r.count)));
     });
-    if (state) state.planDistributionPending = false;
+    if (state) {
+      state.planDistributionPending = false;
+      state.vacancyCoverResetPending = false;
+    }
     return state;
   }
 
@@ -5806,6 +5868,8 @@
     vacancySummary: vacancySummary,
     planDistribution: planDistribution,
     applyPlanDistribution: applyPlanDistribution,
+    planDistributionWithoutVacancyCover: planDistributionWithoutVacancyCover,
+    applyRedistributionWithoutVacancyCover: applyRedistributionWithoutVacancyCover,
     remapTeacherIds: remapTeacherIds,
     migrateRedistributedLessons: migrateRedistributedLessons,
     syncRedistributedCellMoved: syncRedistributedCellMoved,

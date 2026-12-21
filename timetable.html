@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>إدارة الجدول المدرسي — مدرسة الرازي</title>
-<link rel="stylesheet" href="./timetable-ui.css?v=20261222k">
+<link rel="stylesheet" href="./timetable-ui.css?v=20261222l">
 </head>
 <body>
 <header class="app-header" id="appHeader"></header>
@@ -418,7 +418,7 @@
       <p class="muted">«أعلى نصاب» يبدأ بقيمة الإعدادات العامة ويمكن رفعه أو خفضه لمعلم بعينه، ويظهر بالأخضر عند تجاوز الافتراضي.
       «مؤهل لسد الشاغر» غير مفعّلة افتراضياً وفعّلها لمن تحتاجه فقط. معلم المجموعة (التربية الخاصة ومصادر التعلم ومدرب الجيوجتسو)
       حصصه يدوية بجدول مستقل خارج الـ36 وتُدار من زر 👥 في الإجراءات.</p>
-      <div class="btn-row no-print"><button type="button" class="btn primary" id="planDistributeBtn" title="توزيع الشعب على معلمي كل مادة وفق خطة المواد الأسبوعية">📐 التوزيع وفق خطة المواد الأسبوعية</button><span class="spacer"></span><span class="muted" id="teacherCount"></span></div>
+      <div class="btn-row no-print"><button type="button" class="btn primary" id="planDistributeBtn" title="توزيع الشعب على معلمي كل مادة وفق خطة المواد الأسبوعية">📐 التوزيع وفق خطة المواد الأسبوعية</button><button type="button" class="btn danger" id="cleanRedistributeBtn" title="إلغاء كل نقل سد شاغر وإعادة توزيع الشعب وفق خطة المواد الأسبوعية نظيفاً">🧹 إعادة توزيع بدون سد شواغر</button><span class="spacer"></span><span class="muted" id="teacherCount"></span></div>
       <datalist id="subjectList"></datalist>
       <p class="muted">المعلم المضاف يدوياً يُميَّز بشارة «مضاف يدوياً»، ويُحفظ في <code>timetable.json</code>،
       ويشارك في التوليد وسد الشاغر والاحتياط كغيره، ولا يُحذف عند إعادة الاستيراد من البوابة.
@@ -602,10 +602,10 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="./datalink.js?v=20261222k"></script>
-<script src="./timetable-core.js?v=20261222k"></script>
-<script src="./timetable-app.js?v=20261222k"></script>
-<script src="./qrcode-lib.js?v=20261222k"></script>
+<script src="./datalink.js?v=20261222l"></script>
+<script src="./timetable-core.js?v=20261222l"></script>
+<script src="./timetable-app.js?v=20261222l"></script>
+<script src="./qrcode-lib.js?v=20261222l"></script>
 <script>
 (function () {
   'use strict';
@@ -720,7 +720,8 @@
         'config.planByGrade', 'config.planBySection'],
     4: ['config.plan', 'config.planByGrade', 'config.planBySection'],
     5: ['teachers', 'lessonAssignments', 'redistributedLessons',
-        'vacancy', 'planDistributionPinKeys', 'planDistributionPending'],
+        'vacancy', 'planDistributionPinKeys', 'planDistributionPending',
+        'vacancyCoverResetPending'],
     6: ['freeConditions'],
     7: ['config.targetLoad'],
     9: ['timetable'],
@@ -942,7 +943,7 @@
                 esc(c) + '" value="' + per + '" title="حصص اللغة الثالثة أسبوعياً لشعبة ' +
                 esc(App.classLabel(c)) + '"> حصة' +
                 (vacancyDelta(c, d.language)
-                  ? ' <small class="target-cover-count">(صارت ' + (per + vacancyDelta(c, d.language)) + ' بسد الشواغر)</small>' : '') : '') + '</label>';
+                  ? ' <small class="target-cover-count">(' + per + ' صارت ' + (per + vacancyDelta(c, d.language)) + ' بسد الشواغر)</small>' : '') : '') + '</label>';
           })
         : '');
     $('#thirdVacancyNote').innerHTML = vacancyNotesHTML(function (n) {
@@ -1055,7 +1056,7 @@
                   esc(subj) + '" data-class="' + esc(c) + '" value="' + per +
                   '" title="حصص ' + esc(subj) + ' أسبوعياً لشعبة ' + esc(App.classLabel(c)) + '"> حصة' +
                   (vacancyDelta(c, subj)
-                    ? ' <small class="target-cover-count">(صارت ' + (per + vacancyDelta(c, subj)) + ' بسد الشواغر)</small>' : '') : '') +
+                    ? ' <small class="target-cover-count">(' + per + ' صارت ' + (per + vacancyDelta(c, subj)) + ' بسد الشواغر)</small>' : '') : '') +
                 '</label>';
             })
           : '') +
@@ -1696,6 +1697,66 @@
         unassignedNote, 'توزيع').then(function (ok) { if (ok) apply(); });
     } else apply();
   });
+  /* «إعادة توزيع بدون سد شواغر»: cancel every cover move at once —
+     lessons return to their original teachers, plan cells to the
+     official original, notices gone — then redistribute sections
+     clean per the weekly plan. Confirmed first; over-max teachers
+     are named one per line for approval, decline changes nothing. */
+  $('#cleanRedistributeBtn').addEventListener('click', function () {
+    var r = App.coreCall('planDistributionWithoutVacancyCover', [S()]);
+    var p = (!r.missing && !r.error && r.value) ? r.value : null;
+    if (!p || !p.assignments.length) {
+      App.toast('لا توزيع ممكن: تحقق من الشعب والمعلمين وخطة المواد الأسبوعية.', 'warn');
+      return;
+    }
+    var apply = function () {
+      App.update(function (s) {
+        App.coreCall('applyRedistributionWithoutVacancyCover', [s, p]);
+      }, 'settings');
+      wizardDirty[5] = true; renderWizardHeads();
+      App.toast('🧹 أُلغي كل نقل سد شاغر (' + (p.cancelledVacancyLessons || 0) +
+        ' حصة عادت لمعلميها الأساسيين) وأُعيد توزيع الشعب وفق خطة المواد ' +
+        'الأسبوعية نظيفاً بلا أي سد شاغر' +
+        (p.overMax.length
+          ? '، وأُعطي من تعدّوا النصاب فوق نصابهم بموافقتك'
+          : '') +
+        '. أعد توليد الجدول ليظهر التوزيع، واحفظ الخطوة 5 بزر «حفظ».');
+    };
+    var unassignedNote = p.unassigned.length
+      ? '<div class="alert warn">مواد في الخطة بلا معلم، لم تُوزَّع: ' +
+        p.unassigned.map(function (u) {
+          return esc(u.subject) + ' ' + esc(App.classLabel(u.classId)) + ' (' + u.count + ')';
+        }).join('، ') + '.</div>'
+      : '';
+    App.confirm('🧹 إعادة توزيع بدون سد شواغر',
+      '<div class="alert warn">سيُلغى كل نقل سد شاغر قائم' +
+      (p.cancelledVacancyLessons
+        ? ' (' + p.cancelledVacancyLessons + ' حصة)'
+        : '') +
+      ' وتعود الحصص إلى معلميها الأساسيين وخلايا خطة المواد إلى أصلها ' +
+      'الرسمي وتختفي تنبيهات سد الشواغر، ثم تُعاد إعادة توزيع الشعب وفق ' +
+      'خطة المواد الأسبوعية نظيفاً بلا أي سد شاغر. هل تتابع؟</div>' +
+      unassignedNote,
+      'نعم، ألغِ سد الشواغر وأعد التوزيع').then(function (ok) {
+        if (!ok) {
+          App.toast('لم يتغير شيء، وبقي سد الشواغر كما هو.');
+          return;
+        }
+        if (!p.overMax.length) { apply(); return; }
+        App.confirm('⚠️ تعدّي النصاب',
+          '<div class="alert err">' +
+          p.overMax.map(function (o) {
+            return '<b>' + esc(o.name) + '</b> (' + o.total + ' من ' + o.max + ')';
+          }).join('<br>') +
+          '<br>تعدّوا النصاب بعد إعادة التوزيع بدون سد شواغر، هل توافق؟ ' +
+          'إن وافقت أُعطوا فوق النصاب، وإن لم توافق لم يتغير شيء ' +
+          'ولم يُلغَ أي سد شاغر.</div>',
+          'أوافق، أعطهم فوق النصاب').then(function (ok2) {
+            if (ok2) apply();
+            else App.toast('لم يُطبَّق شيء، وبقي سد الشواغر كما هو.');
+          });
+      });
+  });
   $('#addTeacherBtn').addEventListener('click', function () {
     var classes = S().classes.slice();
     var body = '<div class="form-grid">' +
@@ -1912,7 +1973,7 @@
         }]);
         result = (!r.missing && !r.error && r.value) ? r.value
           : { ok: false, errors: ['تعذّر النقل؛ وحدة الجدول الأساسية غير محمّلة.'] };
-      }, 'teachers');
+      }, 'settings');
       if (result && result.ok) {
         selected = null;
         wizardDirty[5] = true; renderWizardHeads();
@@ -1942,7 +2003,7 @@
             }]);
             result = (!r.missing && !r.error && r.value) ? r.value
               : { ok: false, errors: ['تعذّرت الإعادة؛ وحدة الجدول الأساسية غير محمّلة.'] };
-          }, 'teachers');
+          }, 'settings');
           if (result && result.ok) {
             selected = null;
             wizardDirty[5] = true; renderWizardHeads();
@@ -1965,7 +2026,7 @@
             var r = App.coreCall('returnAllRedistributedLessons', [st, btn.dataset.returnAll]);
             result = (!r.missing && !r.error && r.value) ? r.value
               : { ok: false, returned: 0, errors: ['تعذّرت الإعادة؛ وحدة الجدول الأساسية غير محمّلة.'] };
-          }, 'teachers');
+          }, 'settings');
           if (result && result.returned) {
             selected = null;
             wizardDirty[5] = true; renderWizardHeads();
