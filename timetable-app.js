@@ -1168,12 +1168,18 @@
         (App.portal.teacherRows || []).forEach(function (row) {
           rawByName[String(row['اسم المعلم'] || '').trim()] = row;
         });
+        // Portal ids come from Excel row order, so re-import can renumber
+        // a teacher (or replace a manually added one matched by name).
+        // Every record keyed by the old id must follow him, or his
+        // سد الشاغر lessons lose their mark and look officially his.
+        var idMap = {};
         s.teachers = teachers.map(function (t) {
           var raw = rawByName[t.name] || {};
           if (!t.oracle) t.oracle = raw['رقم الاوراكل'] != null ? String(raw['رقم الاوراكل']) : '';
           if (!t.phone) t.phone = raw['رقم التواصل'] != null ? String(raw['رقم التواصل']) : '';
           if (!t.homeroom) t.homeroom = raw['رائد الصف'] != null ? String(raw['رائد الصف']) : '';
           var old = prev[t.id] || prev[t.name];
+          if (old && String(old.id) !== String(t.id)) idMap[String(old.id)] = t.id;
           if (old) { // keep local-only settings for the same teacher
             t.role = old.role || t.role;
             t.teacherType = old.teacherType || t.teacherType;
@@ -1198,6 +1204,8 @@
             s.teachers.push(oldT); importedIds[oldT.id] = 1; importedIds[oldT.name] = 1;
           }
         });
+        if (Object.keys(idMap).length)
+          coreCall('remapTeacherIds', [s, idMap]);
       }
       // Adopt portal timetable cells only when we have none yet.
       var incomingCells = parsed.timetable && parsed.timetable.cells;
@@ -2206,6 +2214,10 @@
       App.meta.draftSavedAt = d.savedAt;
       App.meta.draftBaseSavedAt = d.savedAt;
       App.meta.fileMeta = d.fileMeta; App.meta.fileName = d.fileName;
+      // Without this, coreCall serves teacherLoads/chips from the pure
+      // cache of the pre-import state: a vacancy move made in another
+      // tab stays invisible here (no 🧩, stale load) though data has it.
+      bumpStateVersion();
       App.emit('external-draft');
       toast('حُدّثت المسودة من تبويب آخر، فاعتمدت أحدث نسخة هنا حتى لا يضيع أي عمل.', 'warn');
     });

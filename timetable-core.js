@@ -2472,6 +2472,14 @@
     dist[from.id] -= 1;
     if (dist[from.id] < 0) dist[from.id] = 0; // explicit zero: never refill
     state.lessonAssignments = lessonAssignmentsOf(state);
+    // This pin is now a vacancy-cover pin, not a plan-distribution pin:
+    // a later plan distribution must preserve it, never rewrite it.
+    if (Array.isArray(state.planDistributionPinKeys)) {
+      var vacKeys = [lessonAssignmentKey(classId, subject),
+        lessonAssignmentKey(classId, toSubject)];
+      state.planDistributionPinKeys = state.planDistributionPinKeys
+        .filter(function (k) { return vacKeys.indexOf(k) < 0; });
+    }
     if (toSubject === subject) {
       dist[to.id] = (dist[to.id] || 0) + 1;
       state.lessonAssignments[lessonAssignmentKey(classId, subject)] = dist;
@@ -2559,6 +2567,222 @@
     return { ok: errors.length === 0, returned: returned,
       total: chips.length, errors: errors,
       needsRegeneration: needsRegeneration };
+  }
+
+
+  /*
+   * planDistribution(state) -> proposal, no mutation.
+   * «التوزيع وفق خطة المواد الأسبوعية»: every section's lessons of a
+   * subject go whole to one teacher of that subject (never split a
+   * section between two teachers), balancing the running load across
+   * the subject's teachers. No max-load cap is applied while assigning,
+   * so a teacher who would exceed his max is reported in overMax and
+   * the caller asks Mahmoud first: approve -> he is given above his
+   * max; decline -> nothing is applied. Group teachers are excluded
+   * (manual lessons outside the 36). Subjects with demand but no
+   * teacher are reported in unassigned, never invented.
+   */
+  function planDistribution(state) {
+    var classes = arr(state && state.classes).map(String).slice().sort();
+    var third = thirdLanguageOf(state);
+    var teachers = teachersOf(state).filter(function (t) { return !isGroupTeacher(t); });
+    var bySubject = {};
+    teachers.forEach(function (t) {
+      arr(t.subjects).forEach(function (x) {
+        var s = resolveSubject(x, third);
+        if (!bySubject[s]) bySubject[s] = [];
+        if (bySubject[s].indexOf(t) < 0) bySubject[s].push(t);
+      });
+    });
+    var demand = {}; // subject -> [{classId,count}]
+    classes.forEach(function (classId) {
+      var plan = planForClass(state, classId);
+      Object.keys(plan).forEach(function (subject) {
+        var count = Math.max(0, Math.floor(num(plan[subject])));
+        if (!count || SUPPORT_SUBJECTS.indexOf(subject) >= 0) return;
+        if (!demand[subject]) demand[subject] = [];
+        demand[subject].push({ classId: classId, count: count });
+      });
+    });
+    var load = {}, sectionsOf = {}, assignments = [], unassigned = [];
+    teachers.forEach(function (t) { load[t.id] = 0; sectionsOf[t.id] = []; });
+    // Most constrained subjects first (fewest teachers, then most demand)
+    // so multi-subject teachers' loads balance sensibly.
+    Object.keys(demand).sort(function (a, b) {
+      var ta = (bySubject[a] || []).length, tb = (bySubject[b] || []).length;
+      var da = demand[a].reduce(function (x, e) { return x + e.count; }, 0);
+      var db = demand[b].reduce(function (x, e) { return x + e.count; }, 0);
+      return (ta - tb) || (db - da) || String(a).localeCompare(String(b));
+    }).forEach(function (subject) {
+      var pool = bySubject[subject] || [];
+      demand[subject].forEach(function (e) {
+        if (!pool.length) {
+          unassigned.push({ classId: e.classId, subject: subject, count: e.count });
+          return;
+        }
+        var best = null;
+        pool.forEach(function (t) {
+          if (!best || load[t.id] < load[best.id] ||
+              (load[t.id] === load[best.id] &&
+                (sectionsOf[t.id].length < sectionsOf[best.id].length ||
+                 (sectionsOf[t.id].length === sectionsOf[best.id].length &&
+                  String(t.id) < String(best.id))))) best = t;
+        });
+        load[best.id] += e.count;
+        if (sectionsOf[best.id].indexOf(e.classId) < 0) sectionsOf[best.id].push(e.classId);
+        assignments.push({ classId: e.classId, subject: subject,
+          teacherId: best.id, count: e.count });
+      });
+    });
+    var overMax = teachers.filter(function (t) {
+      return load[t.id] > effectiveMax(state, t);
+    }).map(function (t) {
+      return { teacherId: t.id, name: t.name, total: load[t.id],
+        max: effectiveMax(state, t) };
+    }).sort(function (a, b) { return (b.total - b.max) - (a.total - a.max); });
+    var classesByTeacher = {};
+    Object.keys(sectionsOf).forEach(function (tid) {
+      if (sectionsOf[tid].length) classesByTeacher[tid] = sectionsOf[tid].slice().sort();
+    });
+    return { assignments: assignments, classesByTeacher: classesByTeacher,
+      loads: load, overMax: overMax, unassigned: unassigned };
+  }
+  /*
+   * applyPlanDistribution(state, proposal) -> proposal applied.
+   * Sets each distributed teacher's sections and pins every distributed
+   * class+subject whole to its teacher (explicit zeros for the subject's
+   * other teachers, so a teacher given no section of a subject is never
+   * refilled by the empty-classes wildcard). Existing pins of combos the
+   * distribution does not touch — and every redistributedLessons record
+   * (سد الشاغر) — are preserved exactly.
+   */
+  function applyPlanDistribution(state, proposal) {
+    var p = proposal || planDistribution(state);
+    var third = thirdLanguageOf(state);
+    var distributedSubjects = {};
+    p.assignments.forEach(function (a) { distributedSubjects[a.subject] = 1; });
+    teachersOf(state).forEach(function (t) {
+      if (isGroupTeacher(t)) return;
+      var mine = arr(t.subjects).some(function (x) {
+        return distributedSubjects[resolveSubject(x, third)];
+      });
+      if (mine && p.classesByTeacher[t.id]) t.classes = p.classesByTeacher[t.id].slice();
+    });
+    state.lessonAssignments = lessonAssignmentsOf(state);
+    // Pins this distribution itself created may be rewritten by pressing
+    // the button again; any other pin (a vacancy-cover move) is preserved.
+    var ownPins = {};
+    arr(state.planDistributionPinKeys).forEach(function (k) { ownPins[k] = 1; });
+    p.assignments.forEach(function (a) {
+      var key = lessonAssignmentKey(a.classId, a.subject);
+      if (state.lessonAssignments[key] && !ownPins[key]) return; // vacancy pin
+      ownPins[key] = 1;
+      var dist = {};
+      teachersOf(state).forEach(function (t) {
+        if (isGroupTeacher(t)) return;
+        if (arr(t.subjects).some(function (x) {
+          return resolveSubject(x, third) === a.subject;
+        })) dist[t.id] = 0;
+      });
+      dist[a.teacherId] = a.count;
+      state.lessonAssignments[key] = dist;
+    });
+    state.planDistributionPinKeys = Object.keys(ownPins).sort();
+    return p;
+  }
+
+
+  /*
+   * remapTeacherIds(state, idMap) — portal re-import regenerates teacher
+   * ids from Excel row order ('t'+(idx+1)), and a manually added teacher
+   * matched by name is replaced by the portal row. Without remapping,
+   * every record keyed by the old id (سد الشاغر moves, pinned
+   * distributions, cells, duties...) points at a stranger or nobody:
+   * the taker's cover lessons lose their 🧩 mark and look officially
+   * his, while the plan overlay (id-free) keeps them in the plan.
+   * idMap: {oldId: newId}. Mutates and returns state.
+   */
+  function remapTeacherIds(state, idMap) {
+    if (!state || !idMap || !Object.keys(idMap).length) return state;
+    function mapId(id) {
+      return id != null && idMap[String(id)] != null ? idMap[String(id)] : id;
+    }
+    function remapKeys(obj) {
+      if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return obj;
+      var out = {};
+      Object.keys(obj).forEach(function (k) {
+        var nk = String(mapId(k));
+        out[nk] = (out[nk] != null && typeof out[nk] === 'number' &&
+          typeof obj[k] === 'number') ? out[nk] + obj[k] : obj[k];
+      });
+      return out;
+    }
+    arr(state.redistributedLessons).forEach(function (r) {
+      if (!r) return;
+      r.fromTeacherId = mapId(r.fromTeacherId);
+      r.toTeacherId = mapId(r.toTeacherId);
+    });
+    var pins = lessonAssignmentsOf(state);
+    Object.keys(pins).forEach(function (k) { pins[k] = remapKeys(pins[k]); });
+    state.lessonAssignments = pins;
+    if (state.timetable) arr(state.timetable.cells).forEach(function (c) {
+      if (c) c.teacherId = mapId(c.teacherId);
+    });
+    arr(state.timetableBackups).forEach(function (b) {
+      arr(b && b.timetable && b.timetable.cells).forEach(function (c) {
+        if (c) c.teacherId = mapId(c.teacherId);
+      });
+      arr(b && b.cells).forEach(function (c) {
+        if (c) c.teacherId = mapId(c.teacherId);
+      });
+    });
+    if (state.vacancy) state.vacancy.allocations =
+      remapKeys(state.vacancy.allocations || {});
+    state.loadAdjustments = remapKeys(state.loadAdjustments || {});
+    arr(state.freeConditions).forEach(function (c) {
+      if (c && c.scope === 'teacher')
+        c.targets = arr(c.targets).map(mapId);
+    });
+    if (state.duties && typeof state.duties === 'object') {
+      var asg = state.duties.assignments || {};
+      Object.keys(asg).forEach(function (per) {
+        Object.keys(asg[per] || {}).forEach(function (place) {
+          Object.keys(asg[per][place] || {}).forEach(function (day) {
+            asg[per][place][day] = arr(asg[per][place][day]).map(mapId);
+          });
+        });
+      });
+      state.duties.teacherLimits = remapKeys(state.duties.teacherLimits || {});
+    }
+    var abs = state.absence || {};
+    arr(abs.records).forEach(function (r) {
+      if (r) r.teacherId = mapId(r.teacherId);
+    });
+    arr(abs.events).forEach(function (ev) {
+      if (!ev) return;
+      ev.absentTeacherId = mapId(ev.absentTeacherId);
+      ev.coverTeacherId = mapId(ev.coverTeacherId);
+      if (ev.swapWith) ev.swapWith.teacherId = mapId(ev.swapWith.teacherId);
+      arr(ev.chain).forEach(function (step) {
+        if (!step) return;
+        step.fromTeacherId = mapId(step.fromTeacherId);
+        step.toTeacherId = mapId(step.toTeacherId);
+        step.teacherId = mapId(step.teacherId);
+      });
+    });
+    return state;
+  }
+  /*
+   * After (re)generation or backup restore the generated cells already
+   * reflect every vacancy move, so cellMovedCount must equal count;
+   * otherwise teacherLoads adds the «unreflected» lessons a second time
+   * on top of the cells and the taker's load inflates.
+   */
+  function syncRedistributedCellMoved(state) {
+    arr(state && state.redistributedLessons).forEach(function (r) {
+      if (r) r.cellMovedCount = Math.max(0, Math.floor(num(r.count)));
+    });
+    return state;
   }
 
   /*
@@ -2693,7 +2917,13 @@
     if (!edit || !edit.type) errors.push('نوع تعديل غير معروف');
     else if (edit.type === 'move') {
       if (badIndex(edit.cellIndex)) errors.push('حصة غير موجودة');
-      else { proposed[edit.cellIndex].day = edit.toDay; proposed[edit.cellIndex].period = edit.toPeriod; }
+      else {
+        proposed[edit.cellIndex].day = edit.toDay;
+        proposed[edit.cellIndex].period = edit.toPeriod;
+        // Whole-school edit grid: dropping on another section's empty
+        // slot moves the lesson to that section too.
+        if (edit.toClassId) proposed[edit.cellIndex].classId = String(edit.toClassId);
+      }
     } else if (edit.type === 'swap') {
       if (badIndex(edit.aIndex) || badIndex(edit.bIndex)) errors.push('حصة غير موجودة');
       else {
@@ -2745,7 +2975,11 @@
     if (!edit || !edit.type) errors.push('نوع تعديل غير معروف');
     else if (edit.type === 'move') {
       if (badIndex(edit.cellIndex)) errors.push('حصة غير موجودة');
-      else { proposed[edit.cellIndex].day = edit.toDay; proposed[edit.cellIndex].period = edit.toPeriod; }
+      else {
+        proposed[edit.cellIndex].day = edit.toDay;
+        proposed[edit.cellIndex].period = edit.toPeriod;
+        if (edit.toClassId) proposed[edit.cellIndex].classId = String(edit.toClassId);
+      }
     } else if (edit.type === 'swap') {
       if (badIndex(edit.aIndex) || badIndex(edit.bIndex)) errors.push('حصة غير موجودة');
       else {
@@ -5244,6 +5478,10 @@
     vacancyPlanNotes: vacancyPlanNotes,
     redistributedChipsForTeacher: redistributedChipsForTeacher,
     vacancySummary: vacancySummary,
+    planDistribution: planDistribution,
+    applyPlanDistribution: applyPlanDistribution,
+    remapTeacherIds: remapTeacherIds,
+    syncRedistributedCellMoved: syncRedistributedCellMoved,
     effectiveMax: effectiveMax,
     isFreeBlocked: isFreeBlocked,
     FREE_REASONS: FREE_REASONS, freeReasonInfo: freeReasonInfo,
