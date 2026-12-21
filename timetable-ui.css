@@ -494,3 +494,7 @@ table.teacher-table td.load-cell.load-over{color:var(--err)}
 .free-day-menu-head{display:flex;gap:.4rem;align-items:center;flex-wrap:wrap;
   border-bottom:1px solid var(--line);padding-bottom:.45rem;margin-bottom:.3rem}
 .free-day-menu-head b{flex:1}
+/* حصص اليوم المختار تظهر تحت صف الأيام، لا قائمة عائمة */
+.free-day-panel{flex:1 1 100%;border:1px solid var(--line);border-radius:12px;
+  background:#fbfcfd;padding:.7rem}
+.free-period-chips{display:flex;flex-wrap:wrap;gap:.45rem}
