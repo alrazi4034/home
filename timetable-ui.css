@@ -377,3 +377,6 @@ table.visual-cover td.visual-cell{min-width:0;overflow-wrap:break-word}
 .info-btn:hover{background:var(--teal);color:#fff}
 .info-hidden{display:none!important}
 @media print{.info-btn{display:none!important}}
+/* Must-read alerts stay visible in red, never behind info icons */
+.alert.err{background:#fee2e2;color:#991b1b;border:2px solid #dc2626;font-weight:700}
+tr.needs-decision td{background:#fee2e2;color:#991b1b;font-weight:700}
