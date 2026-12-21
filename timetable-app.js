@@ -323,6 +323,15 @@
   }
   function writePlanMatrix(state, rows, grades) {
     grades = grades && grades.length ? grades : gradesPresent(state);
+    // Previous matrix, to sync back only the cells actually edited.
+    // Re-syncing every cell would rewrite activity/third settings from
+    // the grade rows and silently erase per-section exceptions when an
+    // unrelated subject (e.g. maths) was edited.
+    var prevMatrix = {};
+    grades.forEach(function (g) {
+      prevMatrix[g] = (state.config && state.config.planByGrade &&
+        state.config.planByGrade[g]) || {};
+    });
     var matrix = {};
     grades.forEach(function (g) {
       matrix[g] = {};
@@ -334,12 +343,16 @@
     });
     state.config.planByGrade = matrix;
     state.config.plan = clone(matrix[grades[0]]);
-    // Single source: a plan edit writes back into activity/third settings.
+    // Single source: a plan edit writes back into activity/third settings,
+    // but only for the subject/grade cell that actually changed.
     rows.forEach(function (row) {
       var c = canonicalSubject(row.subject);
       grades.forEach(function (g) {
+        var cellValue = num(row.counts ? row.counts[g] : row.count);
+        if (prevMatrix[g] && prevMatrix[g][c] != null &&
+            num(prevMatrix[g][c]) === cellValue) return;
         var synced = coreCall('applyPlanCellEdit',
-          [state, c, g, null, num(row.counts ? row.counts[g] : row.count)]);
+          [state, c, g, null, cellValue]);
         if (!synced.missing && !synced.error && synced.value) {
           state.config.activitySubjects = synced.value.config.activitySubjects;
           state.config.thirdLanguage = synced.value.config.thirdLanguage;

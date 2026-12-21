@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>إدارة الجدول المدرسي — مدرسة الرازي</title>
-<link rel="stylesheet" href="./timetable-ui.css?v=20261221e">
+<link rel="stylesheet" href="./timetable-ui.css?v=20261221f">
 </head>
 <body>
 <header class="app-header" id="appHeader"></header>
@@ -659,10 +659,10 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="./datalink.js?v=20261221e"></script>
-<script src="./timetable-core.js?v=20261221e"></script>
-<script src="./timetable-app.js?v=20261221e"></script>
-<script src="./qrcode-lib.js?v=20261221e"></script>
+<script src="./datalink.js?v=20261221f"></script>
+<script src="./timetable-core.js?v=20261221f"></script>
+<script src="./timetable-app.js?v=20261221f"></script>
+<script src="./qrcode-lib.js?v=20261221f"></script>
 <script>
 (function () {
   'use strict';
@@ -1132,7 +1132,13 @@
       }).join('') + '<td></td></tr>' +
       '</tbody></table></div>';
     var bad = pm.validation.rows.filter(function (r) { return !r.ok; });
-    $('#planWarning').innerHTML = bad.length
+    var badSections = (pm.validation.sections || []).filter(function (r) { return !r.ok; });
+    $('#planWarning').innerHTML = (badSections.length
+      ? '<div class="alert err">⚠️ مجموع خطة شعبة أو أكثر لا يساوي حصص الأسبوع (' +
+        slotsTotal + '): ' + badSections.map(function (r) {
+          return esc(App.classLabel(r.classId)) + ' = ' + r.total;
+        }).join('، ') + '؛ صحّح المجموع قبل التوليد.</div>' : '') +
+      (bad.length
       ? bad.map(function (r) {
           var fix = App.planFixSuggestion(s, r.grade);
           return '<div class="alert err">⚠️ مجموع خطة الصف ' + r.grade + ' هو ' + r.total +
@@ -1143,7 +1149,8 @@
               ' <button type="button" class="btn small" data-plan-fix="' + r.grade + '">تطبيق الإصلاح</button>' : '') +
             '</div>';
         }).join('')
-      : '<div class="alert ok">✅ مجموع خطة كل صف يساوي حصص الأسبوع (' + slotsTotal + ').</div>';
+      : (badSections.length ? ''
+        : '<div class="alert ok">✅ مجموع خطة كل صف وشعبة يساوي حصص الأسبوع (' + slotsTotal + ').</div>'));
     renderPlanSectionsDetail(s, pm);
   }
   function renderPlanSectionsDetail(s, pm) {
