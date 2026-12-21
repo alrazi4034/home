@@ -1750,8 +1750,12 @@
     return { originalTeacherId: holder, originalSubject: held, chain: chain };
   }
   function redistributedChipsForTeacher(state, teacherId) {
+    // Net held chips only: a lesson this teacher took and then passed
+    // onward (A -> B -> C) is no longer held by the intermediary B, so
+    // his «أخذ N سد شاغر» count and «إعادة الكل» never touch it.
     var chips = [];
-    netRedistributedMoves(state).forEach(function (m) {
+    var moves = netRedistributedMoves(state);
+    moves.forEach(function (m) {
       if (String(m.toTeacherId) !== String(teacherId)) return;
       var origin = redistributedOrigin(state, teacherId, m.classId, m.toSubject);
       for (var i = 0; i < m.count; i++)
@@ -1760,6 +1764,15 @@
           originalTeacherId: origin ? origin.originalTeacherId : m.fromTeacherId,
           originalSubject: origin ? origin.originalSubject : m.subject,
           vacancyCover: true });
+    });
+    moves.forEach(function (m) {
+      if (String(m.fromTeacherId) !== String(teacherId)) return;
+      var remove = m.count;
+      for (var i = chips.length - 1; i >= 0 && remove > 0; i--) {
+        if (chips[i].classId === m.classId && chips[i].subject === m.subject) {
+          chips.splice(i, 1); remove--;
+        }
+      }
     });
     return chips;
   }
@@ -2215,8 +2228,10 @@
     });
     var netMoves = netRedistributedMoves(state);
     netMoves.forEach(function (r) {
-      if (out[r.toTeacherId]) out[r.toTeacherId].redistributedIn += r.count;
       if (out[r.fromTeacherId]) out[r.fromTeacherId].redistributedOut += r.count;
+    });
+    Object.keys(out).forEach(function (id) {
+      out[id].redistributedIn = redistributedChipsForTeacher(state, id).length;
     });
     if (cells.length) {
       // A generated timetable exists: loads come from its cells in one
@@ -2381,6 +2396,18 @@
     if (!from) return fail('المعلم المصدر غير معروف.');
     if (!to) return fail('المعلم الهدف غير معروف.');
     if (String(from.id) === String(to.id)) return fail('لا يمكن نقل الحصة إلى المعلم نفسه.');
+    // Dragging a cover lesson straight back to its original owner
+    // through an intermediary (A -> B -> C, drag C -> A) is an undo:
+    // unwind the chain hop by hop instead of recording a 3-cycle.
+    var originBack = redistributedOrigin(state, from.id, classId, subject);
+    if (originBack && originBack.chain.length > 1 &&
+        String(originBack.originalTeacherId) === String(to.id) &&
+        typeof returnRedistributedLesson === 'function') {
+      var back = returnRedistributedLesson(state, {
+        fromTeacherId: from.id, classId: classId, subject: subject });
+      if (back.ok) back.isReturn = true;
+      return back;
+    }
     // The lesson becomes the taker's subject (اجتماعيات taken by a دراما
     // teacher is a دراما lesson for that section), unless he teaches the
     // lesson's own subject, in which case it stays that subject.
@@ -4668,6 +4695,13 @@
       }, 0) + arr(state && state.timetable && state.timetable.cells).filter(function (c) {
         return canonicalSubject(c.subject) === subject;
       }).length;
+      // A generated cell moved by vacancy cover changed subject; count
+      // it back under its original subject so cover never leaks here.
+      netRedistributedMoves(state).forEach(function (m) {
+        if (m.subject === subject) scheduledLessons += m.cellMovedCount;
+        if (m.toSubject === subject) scheduledLessons -= m.cellMovedCount;
+      });
+      scheduledLessons = Math.max(0, scheduledLessons);
       var capacity = matched.reduce(function (a, t) { return a + Math.max(0, effectiveMax(state, t)); }, 0);
       var requiredAtTarget = demand > 0 ? Math.ceil(demand / target) : 0;
       var requiredAtMax = demand > 0 ? Math.ceil(demand / maxLoad) : 0;
@@ -4768,6 +4802,7 @@
     });
     var sheetState = clone(state || {});
     if (sheetState.vacancy) sheetState.vacancy = Object.assign({}, sheetState.vacancy, { reducedPlan: null });
+    sheetState.redistributedLessons = [];
     var sheetClassPlans = arr(state && state.classes).map(function (c) { return planForClass(sheetState, String(c)); });
     order.forEach(function (subject) {
       var demand = sheetClassPlans.length
