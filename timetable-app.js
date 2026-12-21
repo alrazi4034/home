@@ -127,12 +127,36 @@
      Adapters below tolerate reasonable shape variants so the UI
      keeps working if the core returns e.g. a map instead of a list. */
   function core() { return (typeof window !== 'undefined' && window.TT) || null; }
+  // Pure state computations are cached per state version: one edit bumps
+  // the version once, and the many renderers that ask for loads / required
+  // lessons / quality / staffing within that render share one computation
+  // instead of recomputing it dozens of times.
+  var stateVersion = 0;
+  var pureCache = {};
+  var PURE_STATE_CALLS = {
+    teacherLoads: 1, requiredLessons: 1, timetableQuality: 1,
+    staffingNeeds: 1, teacherRowsView: 1, planMatrix: 1,
+    overloadedTeacherLessons: 1, vacancyRedistributionTargets: 1
+  };
   function coreCall(name, args) {
     var TT = core();
     if (!TT || typeof TT[name] !== 'function') return { missing: true, value: null };
-    try { return { missing: false, value: TT[name].apply(TT, args || []) }; }
-    catch (e) { return { missing: false, error: e, value: null }; }
+    args = args || [];
+    var cacheKey = null;
+    if (PURE_STATE_CALLS[name] && typeof App !== 'undefined' && App && args[0] === App.state) {
+      cacheKey = name + '|' + stateVersion + '|' +
+        JSON.stringify(args.slice(1).map(function (a) {
+          return (a && typeof a === 'object') ? '[obj]' : a;
+        }));
+      if (pureCache[cacheKey]) return pureCache[cacheKey];
+    }
+    try {
+      var out = { missing: false, value: TT[name].apply(TT, args) };
+      if (cacheKey) pureCache[cacheKey] = out;
+      return out;
+    } catch (e) { return { missing: false, error: e, value: null }; }
   }
+  function bumpStateVersion() { stateVersion++; pureCache = {}; }
   function days() {
     var TT = core();
     var names = (TT && (TT.DAYS || (TT.CONFIG && TT.CONFIG.DAYS))) || null;
@@ -531,6 +555,8 @@
         base: base, vacancy: vacancy, formal: formal,
         adjustment: num(v.adjustment != null ? v.adjustment : v.adjust),
         total: v.total != null ? num(v.total) : base + vacancy,
+        deficit: num(v.deficit), redistributedIn: num(v.redistributedIn),
+        redistributedOut: num(v.redistributedOut),
         maxLoad: v.maxLoad != null ? num(v.maxLoad) : (v.max != null ? num(v.max) : null)
       };
     }
@@ -616,6 +642,8 @@
       out.vacancy.allocations = alloc;
     }
     out.loadAdjustments = isObj(s.loadAdjustments) ? s.loadAdjustments : {};
+    out.lessonAssignments = isObj(s.lessonAssignments) ? s.lessonAssignments : {};
+    out.redistributedLessons = asArray(s.redistributedLessons);
     out.timetable = Object.assign(base.timetable, isObj(s.timetable) ? s.timetable : {});
     out.timetableBackups = asArray(s.timetableBackups);
     out.absence = Object.assign(base.absence, isObj(s.absence) ? s.absence : {});
@@ -641,20 +669,50 @@
     portal: { workbook: null, teacherRows: null, headers: null, fileName: null },
     onChange: function (fn) { App.listeners.push(fn); },
     emit: function (label) {
+      // Preserve focus across re-renders: rendering replaces the focused
+      // field, which used to drop Tab navigation back to the page body.
+      var active = document.activeElement, focusKey = null, selStart = null, selEnd = null;
+      if (active && active !== document.body && /INPUT|SELECT|TEXTAREA/.test(active.tagName)) {
+        var row = active.closest ? active.closest('[data-teacher-row]') : null;
+        focusKey = {
+          id: active.id || '',
+          tf: active.dataset ? (active.dataset.tf || '') : '',
+          row: row ? row.dataset.teacherRow : '',
+          duty: active.dataset ? (active.dataset.dutyAssign || '') : '',
+          name: active.getAttribute && active.getAttribute('name') || ''
+        };
+        try { selStart = active.selectionStart; selEnd = active.selectionEnd; } catch (e) { /* number inputs */ }
+      }
       App.listeners.forEach(function (fn) { try { fn(App.state, label); } catch (e) { console.error(e); } });
       renderStatus();
+      if (focusKey && (focusKey.id || focusKey.tf || focusKey.duty)) {
+        var el = null;
+        if (focusKey.id) el = document.getElementById(focusKey.id);
+        if (!el && focusKey.tf && focusKey.row)
+          el = document.querySelector('[data-teacher-row="' + focusKey.row + '"] [data-tf="' + focusKey.tf + '"]');
+        if (!el && focusKey.duty)
+          el = document.querySelector('[data-duty-assign="' + focusKey.duty + '"]');
+        if (el && document.activeElement !== el) {
+          el.focus();
+          if (selStart != null && el.setSelectionRange) {
+            try { el.setSelectionRange(selStart, selEnd); } catch (e) { /* ignore */ }
+          }
+        }
+      }
     },
     // Mutate state, autosave draft (localStorage), notify pages.
     update: function (mutator, label) {
       if (typeof mutator === 'function') mutator(App.state);
       App.state.updatedAt = new Date().toISOString();
-      saveDraft();
+      bumpStateVersion();
+      scheduleSaveDraft();
       App.emit(label || 'update');
     },
     replaceState: function (s, label) {
       App.state = ensureShape(s);
       App.state.updatedAt = new Date().toISOString();
-      saveDraft();
+      bumpStateVersion();
+      scheduleSaveDraft();
       App.emit(label || 'replace');
     },
     teacherById: function (id) {
@@ -693,27 +751,51 @@
           return false;
         }
       }
-      var payload = null;
+      var payload = null, savedAt = null;
       var r = coreCall('makeDraft', [App.state]);
       if (!r.missing && !r.error && isObj(r.value) && isObj(r.value.state)) {
         var draftObj = r.value;
         draftObj.fileMeta = App.meta.fileMeta;
         draftObj.fileName = App.meta.fileName;
+        savedAt = draftObj.savedAt || null;
         payload = JSON.stringify(draftObj);
       }
-      if (!payload) payload = JSON.stringify({
-        kind: 'razi-timetable-draft', savedAt: new Date().toISOString(),
-        fileMeta: App.meta.fileMeta, fileName: App.meta.fileName, state: App.state
-      });
+      if (!payload) {
+        savedAt = new Date().toISOString();
+        payload = JSON.stringify({
+          kind: 'razi-timetable-draft', savedAt: savedAt,
+          fileMeta: App.meta.fileMeta, fileName: App.meta.fileName, state: App.state
+        });
+      }
       localStorage.setItem(DRAFT_KEY, payload);
-      App.meta.draftSavedAt = new Date().toISOString();
-      try { App.meta.draftBaseSavedAt = JSON.parse(payload).savedAt || App.meta.draftSavedAt; }
-      catch (e) { App.meta.draftBaseSavedAt = App.meta.draftSavedAt; }
+      App.meta.draftSavedAt = savedAt || new Date().toISOString();
+      App.meta.draftBaseSavedAt = App.meta.draftSavedAt;
       App.meta.draftConflict = false;
       return true;
     } catch (e) {
       toast('تعذّر حفظ المسودة محلياً: ' + e.message, 'err');
     }
+  }
+  // Draft writes are debounced: a burst of edits writes localStorage once,
+  // and the pending write is flushed before the page goes away.
+  var draftTimer = null, draftPending = false;
+  function scheduleSaveDraft() {
+    draftPending = true;
+    if (draftTimer) clearTimeout(draftTimer);
+    draftTimer = setTimeout(function () {
+      draftTimer = null;
+      if (draftPending) { draftPending = false; saveDraft(); renderStatus(); }
+    }, 400);
+  }
+  function flushDraft() {
+    if (draftTimer) { clearTimeout(draftTimer); draftTimer = null; }
+    if (draftPending) { draftPending = false; saveDraft(); }
+  }
+  if (typeof window !== 'undefined' && window.addEventListener) {
+    window.addEventListener('beforeunload', flushDraft);
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'hidden') flushDraft();
+    });
   }
   function loadDraft() {
     var raw = null;
@@ -1521,7 +1603,7 @@
         pages.push('<section class="page">' +
           head('جدول المعلم: ' + shortTeacherName(t.name),
             subjectAbbreviations(t.subjects || []).join('، ') + ' • النصاب ' + num(load.total) +
-            (num(load.vacancy) ? ' (منه سد شاغر ' + num(load.vacancy) + ')' : '')) +
+            ((num(load.vacancy) + num(load.redistributedIn)) ? ' (منه سد شاغر ' + (num(load.vacancy) + num(load.redistributedIn)) + ')' : '')) +
           weekTable(map, function (cell) {
             return '<b>' + esc(classLabel(cell.classId)) + '</b><span>' +
               esc(subjectAbbreviation(cell.subject)) + '</span>';
@@ -1959,7 +2041,7 @@
         '<th class="start sticky-col teacher-head" title="' + esc(r.name + ' — ' + (r.subject || r.dept || r.role || '')) + '">' +
         esc(shortTeacherName(r.name)) +
         '<span class="teacher-meta">' + esc(abbr || subjectAbbreviation(r.dept || '') || r.role || '') +
-        (num(load.vacancy) ? ' • سد شاغر ' + num(load.vacancy) : '') +
+        ((num(load.vacancy) + num(load.redistributedIn)) ? ' • سد شاغر ' + (num(load.vacancy) + num(load.redistributedIn)) : '') +
         (num(load.formal) ? ' • مجموعة ' + num(load.formal) : '') +
         (r.manual ? ' • مضاف يدوياً' : '') + '</span></th>';
       var tds = mergeFreeRuns(r.cells).map(function (run) {
@@ -2145,6 +2227,7 @@
   App.periodsArray = periodsArray; App.writePeriods = writePeriods;
   App.rankingMode = rankingMode; App.writeRanking = writeRanking;
   App.teacherLoads = teacherLoads; App.errorList = errorList; App.resultOk = resultOk;
+  App.flushDraft = flushDraft; App.stateVersion = function () { return stateVersion; };
   App.core = core; App.coreCall = coreCall;
   App.toast = toast; App.modal = modal; App.confirm = confirmDialog;
   App.init = init; App.renderStatus = renderStatus; App.mountHeader = mountHeader;
