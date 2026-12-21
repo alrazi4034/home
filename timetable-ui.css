@@ -498,3 +498,10 @@ table.teacher-table td.load-cell.load-over{color:var(--err)}
 .free-day-panel{flex:1 1 100%;border:1px solid var(--line);border-radius:12px;
   background:#fbfcfd;padding:.7rem}
 .free-period-chips{display:flex;flex-wrap:wrap;gap:.45rem}
+
+/* --- 2026-12-22: إجراءات المعلمين رموز فقط في سطر واحد،
+   وإدخال الشاغر الحقيقي أسفل جدول المعلمين --- */
+.teacher-actions{white-space:nowrap;text-align:center}
+.teacher-actions .icon-btn{display:inline-flex;align-items:center;justify-content:center;
+  width:2rem;height:2rem;padding:0;margin:.1rem .12rem;font-size:1rem;line-height:1}
+.vacancy-entry{margin-top:1.1rem;border-top:1px solid var(--line);padding-top:.4rem}

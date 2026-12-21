@@ -2133,19 +2133,27 @@
     var third = thirdLanguageOf(state);
     var wanted = subject ? resolveSubject(subject, third) : null;
     var loads = teacherLoads(state);
+    // سد الشاغر is a temporary cover: the taker need not teach the lesson's
+    // subject (اجتماعيات -> دراما is accepted). Same-subject teachers are
+    // merely listed first. Guards stay: eligible only, never a group
+    // teacher, never above his max load.
     return teachersOf(state).filter(function (t) {
       return String(t.id) !== String(fromTeacherId) && t.vacancyEligible === true;
     }).map(function (t) {
       var load = loads[t.id] || { total: 0, max: effectiveMax(state, t) };
       var reason = '';
       if (isGroupTeacher(t)) reason = 'معلم مجموعة: حصصه يدوية مستقلة';
-      else if (wanted && !arr(t.subjects).some(function (x) {
-        return resolveSubject(x, third) === wanted;
-      })) reason = 'لا يدرّس هذه المادة';
       else if (load.total + 1 > load.max)
         reason = 'سيتجاوز أعلى نصابه (' + load.total + '/' + load.max + ')';
       return { teacherId: t.id, name: t.name, subjects: arr(t.subjects).slice(),
+        sameSubject: !wanted || arr(t.subjects).some(function (x) {
+          return resolveSubject(x, third) === wanted;
+        }),
         total: load.total, max: load.max, ok: !reason, reason: reason };
+    }).sort(function (a, b) {
+      return (a.ok === b.ok ? 0 : a.ok ? -1 : 1) ||
+        (a.sameSubject === b.sameSubject ? 0 : a.sameSubject ? -1 : 1) ||
+        a.total - b.total || String(a.name).localeCompare(String(b.name));
     });
   }
   function redistributeLesson(state, move) {
@@ -2162,9 +2170,8 @@
       return fail(to.name + ' غير مؤهل لسد الشاغر؛ فعّل «مؤهل لسد الشاغر» له أولاً.');
     if (isGroupTeacher(to))
       return fail(to.name + ' معلم مجموعة وحصصه يدوية مستقلة، لا تُسند إليه حصص صف.');
-    if (!arr(to.subjects).some(function (x) {
-      return resolveSubject(x, thirdLanguageOf(state)) === subject;
-    })) return fail(to.name + ' لا يدرّس مادة ' + subject + '.');
+    // No subject-match check: vacancy cover is temporary and may cross
+    // subjects (e.g. a اجتماعيات lesson taken by a دراما teacher).
     var loads = teacherLoads(state);
     var toLoad = loads[to.id] || { total: 0, max: effectiveMax(state, to) };
     if (toLoad.total + 1 > toLoad.max)
@@ -2220,6 +2227,83 @@
       toTeacherId: to.id, classId: classId, subject: subject, count: 1 });
     return { ok: true, errors: [], classId: classId, subject: subject,
       fromTeacherId: from.id, toTeacherId: to.id, movedCell: !!cellToMove };
+  }
+
+  /*
+   * vacancySummary(state) — the view-and-approve summary for step 8.
+   * moves: what was redistributed from teacher to teacher as vacancy
+   * cover, NET of opposite moves (drag a lesson over and back = zero,
+   * not two movements), plus the legacy ownerless-vacancy allocations
+   * entered earlier (state.vacancy) so nothing entered disappears.
+   * uncoveredTeachers: each teacher's remaining uncovered deficit.
+   * vacancy: the ownerless vacancy entry itself (subject/total/
+   * allocated/uncovered/reducedPlan), now edited below the teachers
+   * table and only displayed here.
+   */
+  function vacancySummary(state) {
+    var loads = teacherLoads(state);
+    var third = thirdLanguageOf(state);
+    var net = {}, order = [];
+    arr(state && state.redistributedLessons).forEach(function (r) {
+      var n = Math.max(0, Math.floor(num(r && r.count)));
+      if (!n || !r.fromTeacherId || !r.toTeacherId) return;
+      if (String(r.fromTeacherId) === String(r.toTeacherId)) return;
+      var a = String(r.fromTeacherId), b = String(r.toTeacherId);
+      var lo = a < b ? a : b, hi = a < b ? b : a;
+      var subject = resolveSubject(r.subject || '', third);
+      var k = [lo, hi, String(r.classId || ''), subject].join('|');
+      if (!net[k]) {
+        net[k] = { lo: lo, hi: hi, classId: String(r.classId || ''),
+          subject: subject, signed: 0 };
+        order.push(k);
+      }
+      net[k].signed += (a === lo ? n : -n);
+    });
+    var moves = [];
+    order.forEach(function (k) {
+      var m = net[k];
+      if (!m.signed) return; // opposite moves cancel out completely
+      var fromId = m.signed > 0 ? m.lo : m.hi;
+      var toId = m.signed > 0 ? m.hi : m.lo;
+      moves.push({ fromTeacherId: fromId,
+        fromName: teacherName(state, fromId),
+        toTeacherId: toId, toName: teacherName(state, toId),
+        classId: m.classId, subject: m.subject,
+        count: Math.abs(m.signed), legacy: false });
+    });
+    var v = (state && state.vacancy) || {};
+    var vSubject = v.subject ? resolveSubject(v.subject, third) : '';
+    var allocations = v.allocations || {};
+    var allocated = 0;
+    Object.keys(allocations).sort().forEach(function (tid) {
+      var n = Math.max(0, Math.floor(num(allocations[tid])));
+      if (!n) return;
+      allocated += n;
+      moves.push({ fromTeacherId: null, fromName: 'شاغر بلا صاحب',
+        toTeacherId: tid, toName: teacherName(state, tid),
+        classId: '', subject: vSubject, count: n, legacy: true });
+    });
+    var vTotal = Math.max(0, Math.floor(num(v.total)));
+    var uncoveredTeachers = teachersOf(state).filter(function (t) {
+      return loads[t.id] && loads[t.id].deficit > 0;
+    }).map(function (t) {
+      var l = loads[t.id];
+      return { teacherId: t.id, name: t.name, deficit: l.deficit,
+        total: l.total, max: l.max };
+    }).sort(function (a, b) {
+      return b.deficit - a.deficit || String(a.name).localeCompare(String(b.name));
+    });
+    return {
+      moves: moves,
+      movedTotal: moves.reduce(function (a, m) { return a + m.count; }, 0),
+      uncoveredTeachers: uncoveredTeachers,
+      uncoveredTotal: uncoveredTeachers.reduce(function (a, t) { return a + t.deficit; }, 0),
+      vacancy: { subject: vSubject, total: vTotal, allocated: allocated,
+        uncovered: Math.max(0, vTotal - allocated),
+        overAllocated: Math.max(0, allocated - vTotal),
+        reducedPlan: (v.reducedPlan && Object.keys(v.reducedPlan).length)
+          ? clone(v.reducedPlan) : null }
+    };
   }
 
   // ---------- validation & manual edits ----------
@@ -4751,6 +4835,7 @@
     overloadedTeacherLessons: overloadedTeacherLessons,
     vacancyRedistributionTargets: vacancyRedistributionTargets,
     redistributeLesson: redistributeLesson,
+    vacancySummary: vacancySummary,
     effectiveMax: effectiveMax,
     isFreeBlocked: isFreeBlocked,
     FREE_REASONS: FREE_REASONS, freeReasonInfo: freeReasonInfo,
