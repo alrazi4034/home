@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>إدارة الجدول المدرسي — مدرسة الرازي</title>
-<link rel="stylesheet" href="./timetable-ui.css?v=20261222m">
+<link rel="stylesheet" href="./timetable-ui.css?v=20261222n">
 </head>
 <body>
 <header class="app-header" id="appHeader"></header>
@@ -602,10 +602,10 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="./datalink.js?v=20261222m"></script>
-<script src="./timetable-core.js?v=20261222m"></script>
-<script src="./timetable-app.js?v=20261222m"></script>
-<script src="./qrcode-lib.js?v=20261222m"></script>
+<script src="./datalink.js?v=20261222n"></script>
+<script src="./timetable-core.js?v=20261222n"></script>
+<script src="./timetable-app.js?v=20261222n"></script>
+<script src="./qrcode-lib.js?v=20261222n"></script>
 <script>
 (function () {
   'use strict';
@@ -1909,7 +1909,7 @@
               (chip.fromSubject && chip.fromSubject !== chip.subject
                 ? ' (كانت ' + chip.fromSubject + ')' : '') +
               '؛ اسحبها عودةً إلى معلمها أو إلى مؤهل آخر، أو اضغط ↩️ داخلها لإعادتها لمعلمها الأساسي') + '">' +
-            esc(App.classLabel(chip.classId)) + ' • ' + esc(App.subjectAbbreviation(chip.subject)) +
+            esc(App.classLabel(chip.classId)) + ' • صارت ' + esc(chip.subject) +
             ' 🧩<button type="button" class="return-chip-icon" data-return-chip="' +
             esc(tg.teacherId) + '|' + esc(chip.classId) + '|' + esc(chip.subject) +
             '" title="إعادة لمعلمها الأساسي' +
