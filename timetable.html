@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>إدارة الجدول المدرسي — مدرسة الرازي</title>
-<link rel="stylesheet" href="./timetable-ui.css?v=20261221d">
+<link rel="stylesheet" href="./timetable-ui.css?v=20261221e">
 </head>
 <body>
 <header class="app-header" id="appHeader"></header>
@@ -42,7 +42,7 @@
       <div id="viewStatus"></div>
       <div id="viewQuality"></div>
       <div class="legend">
-        <span><span class="sw" style="background:#f5f3ff"></span>حصة شكلية (مجموعة/دعم)</span>
+        <span><span class="sw" style="background:#f5f3ff"></span>حصة مجموعة يدوية</span>
         <span><span class="sw" style="background:#fef3c7"></span>حصة سد شاغر</span>
         <span>عرض «صف لكل معلم»: صف لكل معلم وعمود لكل حصة في الأيام الخمسة، والخلية هي الشعبة.</span>
         <span>انقر أي حصة لتعديلها يدوياً (نقل/مبادلة/تغيير معلم) مع معاينة قبل الاعتماد.</span>
@@ -210,7 +210,7 @@
         <span><span class="sw" style="background:#fef3c7"></span>احتياط</span>
         <span><span class="sw" style="background:#e0e7ff"></span>تبديل</span>
         <span><span class="sw" style="background:#fee2e2"></span>ملغاة</span>
-        <span><span class="sw" style="background:#f5f3ff"></span>شكلية (مجموعة/دعم)</span>
+        <span><span class="sw" style="background:#f5f3ff"></span>مجموعة يدوية</span>
       </div>
       <div id="dayViewGrid"></div>
     </div>
@@ -251,7 +251,7 @@
         <div class="field"><label for="dutiesMax">الحد الأقصى العام للمناوبات لكل معلم أسبوعياً</label>
           <input type="number" id="dutiesMax" min="0" max="25" style="width:90px"></div>
         <div class="field"><label>إدراج في المناوبات</label>
-          <label class="checks"><input type="checkbox" id="dutiesIncludeSupport"> معلمو الدعم المدرسي</label>
+          <label class="checks"><input type="checkbox" id="dutiesIncludeSupport"> معلمو المجموعة</label>
           <label class="checks"><input type="checkbox" id="dutiesIncludeReserve"> معلمو الاحتياط</label></div>
         <div class="field"><label for="newPlaceName">مكان مناوبة جديد</label>
           <input type="text" id="newPlaceName" placeholder="مثال: البوابة الرئيسية">
@@ -343,13 +343,15 @@
       يمكنك تعديل أي خلية يدوياً في جدول الخطة بعد التطبيق، ويُحافظ على مجموع 36 بضبط الإنجليزية.</p>
       <label class="master-toggle"><input type="checkbox" id="activityEnabled"> تفعيل مواد النشاط في هذه المدرسة</label>
       <div id="activityOptions">
+      <div class="advanced-row advanced-top"><a href="#" class="advanced-link" data-advanced="activityAdvanced" data-simple="activitySimple">إعدادات متقدمة</a>
+        <span class="muted" id="activityAdvancedNote"></span></div>
+      <div id="activitySimple">
       <h3>المواد المتاحة وحصص كل مادة أسبوعياً لكل شعبة</h3>
       <div id="activitySubjects"></div>
       <div id="activityWarn"></div>
-      <div class="advanced-row"><a href="#" class="advanced-link" data-advanced="activityAdvanced">إعدادات متقدمة</a>
-        <span class="muted" id="activityAdvancedNote"></span></div>
+      </div>
       <div id="activityAdvanced" hidden>
-        <p class="muted">استثناءات: شعب مختارة لكل مادة بدل كل المدرسة بالتساوي.</p>
+        <p class="muted">إعدادات متقدمة تحل محل البسيطة: شعب مختارة لكل مادة بدل كل المدرسة بالتساوي، وعدد حصص كل شعبة بجانبها.</p>
         <div id="activitySections"></div>
       </div>
       </div>
@@ -365,6 +367,9 @@
       <div id="thirdSuggestion"></div>
       <label class="master-toggle"><input type="checkbox" id="thirdEnabled"> تفعيل اللغة الثالثة في هذه المدرسة</label>
       <div id="thirdOptions">
+      <div class="advanced-row advanced-top"><a href="#" class="advanced-link" data-advanced="thirdAdvanced" data-simple="thirdSimple">إعدادات متقدمة</a>
+        <span class="muted" id="thirdAdvancedNote"></span></div>
+      <div id="thirdSimple">
       <div class="form-grid">
         <div class="field"><label for="thirdLanguageSelect">اللغة</label>
           <select id="thirdLanguageSelect"></select></div>
@@ -373,10 +378,9 @@
       </div>
       <h3>الصفوف التي تُدرَّس فيها وحصصها الأسبوعية</h3>
       <div id="thirdGrades" class="checks"></div>
-      <div class="advanced-row"><a href="#" class="advanced-link" data-advanced="thirdAdvanced">إعدادات متقدمة</a>
-        <span class="muted" id="thirdAdvancedNote"></span></div>
+      </div>
       <div id="thirdAdvanced" hidden>
-        <p class="muted">استثناءات: شعب مختارة بدل كل صفوف المراحل المختارة، وعدد حصص خاص لشعبة بعينها.</p>
+        <p class="muted">إعدادات متقدمة تحل محل البسيطة: شعب مختارة بدل كل صفوف المراحل المختارة، وعدد حصص كل شعبة بجانبها.</p>
         <div id="thirdSections"></div>
       </div>
       </div>
@@ -403,6 +407,9 @@
       <h2>📚 خطة المواد الأسبوعية حسب الصف</h2>
       <p class="muted">كل عمود هو خطة صف كامل لكل شعبة فيه. المجموع أسفل كل عمود يجب أن يساوي حصص الأسبوع
       (36 افتراضياً): أخضر يعني سليماً، وأحمر يعني يحتاج تصحيحاً قبل التوليد. يمكنك تعديل أي رقم يدوياً بعد تطبيق الخطة الرسمية. تظهر فقط اللغة الثالثة المختارة، وتُخفى المادة التي كل خلاياها أصفار، ويمكن إظهارها مجدداً من «إضافة مادة» بكتابة اسمها.</p>
+      <div class="advanced-row advanced-top"><a href="#" class="advanced-link" data-advanced="planAdvanced" data-simple="planSimple">إعدادات متقدمة — تفاصيل الشعب</a>
+        <span class="muted" id="planAdvancedNote"></span></div>
+      <div id="planSimple">
       <div id="planTable"></div>
       <div class="btn-row">
         <input type="text" id="newSubjectName" placeholder="اسم مادة جديدة" aria-label="اسم مادة جديدة">
@@ -412,8 +419,7 @@
         <button type="button" class="btn" id="resetPlanBtn" title="استعادة التوزيع الوزاري الافتراضي">↩️ استعادة الافتراضي الوزاري</button>
       </div>
       <div id="planWarning"></div>
-      <div class="advanced-row"><a href="#" class="advanced-link" data-advanced="planAdvanced">إعدادات متقدمة — تفاصيل الشعب</a>
-        <span class="muted" id="planAdvancedNote"></span></div>
+      </div>
       <div id="planAdvanced" hidden>
         <p class="muted">تفصيل الخطة بالشعب: الشعب المتطابقة في عمود واحد، وتنقسم المرحلة لأعمدة
         عند اختلاف شعبها (نشاط أو لغة ثالثة لشعب مختارة، أو تعديل خاص هنا). تعديل أي خلية يجعلها
@@ -426,15 +432,15 @@
     </div>
     <div class="wizard-step" data-step="5">
       <button type="button" class="wizard-head" data-wizard-head="5" aria-expanded="false">
-        <span>الخطوة 5: المعلمون وأنواعهم وسدّ الشاغر</span><span class="wizard-state" data-wizard-state="5"></span>
+        <span>الخطوة 5: المعلمون</span><span class="wizard-state" data-wizard-state="5"></span>
         <span class="wizard-edit">تعديل</span>
       </button>
       <div class="wizard-body" data-wizard-body="5" hidden>
 <div class="card">
       <h2>👥 المعلمون</h2>
-      <p class="muted">المواد والشعب مفصولة بفواصل. «نصاب خاص (استثناء)» فارغ يعني الحد الأعلى الافتراضي من الإعدادات العامة، ويمكن أن يتجاوزه ببعض الحصص عند الحاجة.
-      «تعديل النصاب» (+/-) يرفع أو يخفض الحد الفعّال للمعلم. الحصص الشكلية (مجموعات/دعم) تُدار من زر 📌
-      ولا تُحتسب ضمن حصص الشعبة الـ36 ولا تولّد احتياطاً.</p>
+      <p class="muted">«أعلى نصاب» يبدأ بقيمة الإعدادات العامة ويمكن رفعه أو خفضه لمعلم بعينه، ويظهر بالأخضر عند تجاوز الافتراضي.
+      «مؤهل لسد الشاغر» غير مفعّلة افتراضياً وفعّلها لمن تحتاجه فقط. معلم المجموعة (التربية الخاصة ومصادر التعلم ومدرب الجيوجتسو)
+      حصصه يدوية بجدول مستقل خارج الـ36 وتُدار من زر 📌.</p>
       <div class="btn-row no-print">
         <span class="muted">إضافة معلم غير موجود في البوابة:</span>
         <span class="spacer"></span>
@@ -448,13 +454,16 @@
           <input type="text" id="manualSubject" list="subjectList" placeholder="مثال: الرياضيات"></div>
         <div class="field"><label for="manualClasses">الصفوف/الشعب (مثال 51-52)</label>
           <input type="text" id="manualClasses" placeholder="51-52"></div>
-        <div class="field"><label for="manualMaxLoad">نصاب خاص (استثناء) — فارغ يعني الافتراضي العام</label>
+        <div class="field"><label for="manualMaxLoad">أعلى نصاب — فارغ يعني الافتراضي العام</label>
           <input type="number" id="manualMaxLoad" min="0" max="40" placeholder="الافتراضي العام"></div>
         <div class="field"><label for="manualType">نوع المعلم</label>
           <select id="manualType">
-            <option value="subject">معلم مادة</option>
+            <option value="basic">معلم أساسي</option>
+            <option value="delegated">معلم منتدب</option>
             <option value="reserve">معلم احتياط</option>
-            <option value="support">دعم مدرسي</option>
+            <option value="special">معلم تربية خاصة</option>
+            <option value="resources">اختصاصي مصادر تعلم</option>
+            <option value="jiujitsu">مدرب جيوجتسو</option>
           </select></div>
         <div class="field"><label>&nbsp;</label>
           <button type="button" class="btn primary" id="addTeacherBtn" title="إضافة معلم غير موجود في البوابة">➕ إضافة معلم يدوياً</button></div>
@@ -462,8 +471,8 @@
       <datalist id="subjectList"></datalist>
       <p class="muted">المعلم المضاف يدوياً يُميَّز بشارة «مضاف يدوياً»، ويُحفظ في <code>timetable.json</code>،
       ويشارك في التوليد وسد الشاغر والاحتياط كغيره، ولا يُحذف عند إعادة الاستيراد من البوابة.
-      نوع كل معلم: معلم مادة، أو معلم احتياط (يظهر أخيراً دائماً في قائمة بدلاء الاحتياط اليومي)،
-      أو دعم مدرسي (التربية الخاصة ومصادر التعلم ومدرب الجيوجتسو). بجانب كل معلم زر «سدّ شاغر».</p>
+      الأنواع: معلم أساسي، معلم منتدب، معلم احتياط، ومعلم مجموعة (التربية الخاصة ومصادر التعلم ومدرب الجيوجتسو).
+      عدّل الشعب من القلم في آخر الجدول.</p>
       <div id="teacherTable"></div>
     </div>
         <div class="btn-row no-print" data-wizard-actions="5"></div>
@@ -573,16 +582,16 @@
     </div>
     <div class="wizard-step" data-step="9">
       <button type="button" class="wizard-head" data-wizard-head="9" aria-expanded="false">
-        <span>الخطوة 9: أنصبة المعلمين والحصص الرسمية</span><span class="wizard-state" data-wizard-state="9"></span>
+        <span>الخطوة 9: أنصبة المعلمين وحصص معلمي المجموعة</span><span class="wizard-state" data-wizard-state="9"></span>
         <span class="wizard-edit">تعديل</span>
       </button>
       <div class="wizard-body" data-wizard-body="9" hidden>
 <div class="card">
       <h2>📊 أنصبة المعلمين</h2>
-      <p class="muted">الأساسي + سد الشاغر = المجموع الفعلي. الحصص الشكلية في خانة منفصلة للعبء المخطط ولا تدخل في المجموع.</p>
+      <p class="muted">الأساسي + سد الشاغر = المجموع الفعلي. حصص معلمي المجموعة اليدوية في خانة منفصلة ولا تدخل في المجموع.</p>
       <div id="loadsTable"></div>
     </div>
-<div class="card"><h2>📌 الحصص الرسمية</h2><p class="muted">الحصص الرسمية/الشكلية (مجموعات ودعم مصادر التعلم والتربية الخاصة) تُدار من زر 📌 بجانب كل معلم في خطوة المعلمين، وتظهر في الجدول منفصلة ولا تُحتسب ضمن حصص الشعبة الـ36 ولا تولّد احتياطاً.</p></div>
+<div class="card"><h2>📌 جدول معلمي المجموعة المستقل</h2><p class="muted">حصص معلم المجموعة تُضاف يدوياً من زر 📌 بجانب كل معلم مجموعة في خطوة المعلمين، بجدول مستقل خارج حصص الصفوف الـ36، دون حساب أي تعارض مع المعلمين الأساسيين أو فيما بينهم، وتظهر في الطباعة منفصلة عن جدول الصفوف.</p><div id="groupTeachersTable"></div></div>
         <div class="btn-row no-print" data-wizard-actions="9"></div>
       </div>
     </div>
@@ -650,10 +659,10 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="./datalink.js?v=20261221d"></script>
-<script src="./timetable-core.js?v=20261221d"></script>
-<script src="./timetable-app.js?v=20261221d"></script>
-<script src="./qrcode-lib.js?v=20261221d"></script>
+<script src="./datalink.js?v=20261221e"></script>
+<script src="./timetable-core.js?v=20261221e"></script>
+<script src="./timetable-app.js?v=20261221e"></script>
+<script src="./qrcode-lib.js?v=20261221e"></script>
 <script>
 (function () {
   'use strict';
@@ -792,7 +801,13 @@
     if (!link) return;
     e.preventDefault();
     var box = document.getElementById(link.dataset.advanced);
-    if (box) box.hidden = !box.hidden;
+    if (!box) return;
+    box.hidden = !box.hidden;
+    var simple = link.dataset.simple ? document.getElementById(link.dataset.simple) : null;
+    if (simple) simple.hidden = !box.hidden; // advanced replaces simple, never below it
+    link.textContent = box.hidden
+      ? (link.dataset.advanced === 'planAdvanced' ? 'إعدادات متقدمة — تفاصيل الشعب' : 'إعدادات متقدمة')
+      : 'إعدادات بسيطة';
   });
   function subjects() {
     var list = App.planEntries(S()).map(function (e) { return e.subject; });
@@ -957,8 +972,16 @@
           (mode === 'chosen' ? ' checked' : '') + '> شعب مختارة</label>' +
         (mode === 'chosen'
           ? '<div class="checks">' + (classes.length ? classes.map(function (c) {
+              var on = chosen.indexOf(c) >= 0;
+              var per = act.sectionPeriods && act.sectionPeriods[subj] &&
+                act.sectionPeriods[subj][c] != null
+                ? act.sectionPeriods[subj][c] : App.num(act.periods[subj]);
               return '<label><input type="checkbox" data-activity-section="' + esc(subj) + '" value="' + esc(c) + '"' +
-                (chosen.indexOf(c) >= 0 ? ' checked' : '') + '> ' + esc(App.classLabel(c)) + '</label>';
+                (on ? ' checked' : '') + '> ' + esc(App.classLabel(c)) +
+                (on ? ' <input type="number" min="0" max="10" class="num-input" data-activity-section-periods="' +
+                  esc(subj) + '" data-class="' + esc(c) + '" value="' + per +
+                  '" title="حصص ' + esc(subj) + ' أسبوعياً لشعبة ' + esc(App.classLabel(c)) + '"> حصة' : '') +
+                '</label>';
             }).join('') : '<span class="muted">لا شعب مُدخلة بعد.</span>') + '</div>'
           : '') +
         '</div>';
@@ -981,13 +1004,23 @@
       act.periods[inp.dataset.activityPeriods] = Math.max(0, App.num(inp.value));
     });
     act.total = act.subjects.reduce(function (a, x) { return a + App.num(act.periods[x]); }, 0);
+    if (!act.sectionPeriods) act.sectionPeriods = {};
     ACTIVITY_CHOICES.forEach(function (c) {
       var modeEl = document.querySelector('[data-activity-mode="' + c.subject + '"]:checked');
       if (modeEl && modeEl.value === 'chosen') {
         act.sections[c.subject] = App.$all('[data-activity-section="' + c.subject + '"]:checked')
           .map(function (x) { return x.value; });
-      } else if (modeEl) delete act.sections[c.subject];
+        act.sectionPeriods[c.subject] = {};
+        App.$all('[data-activity-section-periods="' + c.subject + '"]').forEach(function (inp) {
+          act.sectionPeriods[c.subject][inp.dataset.class] = Math.max(0, App.num(inp.value));
+        });
+        // Simple view mirrors the advanced values (single source).
+        var vals = Object.keys(act.sectionPeriods[c.subject])
+          .map(function (k) { return act.sectionPeriods[c.subject][k]; });
+        if (vals.length) act.periods[c.subject] = Math.max.apply(null, vals);
+      } else if (modeEl) { delete act.sections[c.subject]; delete act.sectionPeriods[c.subject]; }
     });
+    act.total = act.subjects.reduce(function (a, x) { return a + App.num(act.periods[x]); }, 0);
     return act;
   }
   $('#activityCard').addEventListener('change', function () {
@@ -998,20 +1031,18 @@
   $('#applyOfficialPlanBtn').addEventListener('click', function () {
     var third = App.clone(readThirdDraftFromUI());
     var act = App.clone(readActivityDraftFromUI());
-    if (third.enabled && Array.isArray(third.sections) && !third.sections.length) {
-      App.toast('اختر شعبة واحدة على الأقل للغة الثالثة أو اجعلها لكل المراحل المختارة.', 'warn'); return;
-    }
-    if (third.enabled && !Array.isArray(third.sections) && !third.grades.length) {
-      App.toast('اختر صفاً واحداً على الأقل تُدرَّس فيه اللغة الثالثة.', 'warn'); return;
-    }
-    if (act.enabled) {
-      var emptyChosen = act.subjects.filter(function (x) {
-        return Array.isArray(act.sections[x]) && !act.sections[x].length;
-      });
-      if (emptyChosen.length) {
-        App.toast('اختر شعباً لمادة «' + emptyChosen[0] + '» أو اجعلها لكل المدرسة.', 'warn'); return;
-      }
-    }
+    // Warn only for a genuinely chosen-but-empty selection; a subject set
+    // for the whole school in the simple view must never be re-asked.
+    var thirdModeEl = document.querySelector('[data-third-mode]:checked');
+    if (thirdModeEl && thirdModeEl.value === 'chosen') third.sectionsMode = 'chosen';
+    var actEmptyChosen = act.subjects.some(function (x) {
+      var m = document.querySelector('[data-activity-mode="' + x + '"]:checked');
+      return m && m.value === 'chosen' && Array.isArray(act.sections[x]) && !act.sections[x].length;
+    });
+    if (actEmptyChosen) act.sectionsMode = 'chosen';
+    var problems = App.officialPlanProblems(act, third);
+    if (problems.length) { App.toast(problems[0], 'warn'); return; }
+    delete third.sectionsMode; delete act.sectionsMode;
     var pThird = App.previewThirdLanguage(S(), third);
     if (!pThird) { App.toast('تعذّرت المعاينة؛ وحدة الجدول الأساسية غير محمّلة.', 'err'); return; }
     var pAct = App.previewActivitySubjects(pThird.state, act);
@@ -1053,6 +1084,9 @@
         st.config.planByGrade = b.state.config.planByGrade;
         st.config.plan = b.state.config.plan;
         delete st.config.planBySection;
+        var synced = App.syncPlanFromActivityThird(st);
+        st.config.planByGrade = synced.config.planByGrade;
+        st.config.plan = synced.config.plan;
       }, 'settings');
       thirdDraft = App.clone(App.thirdLanguage(S()));
       activityDraft = App.clone(App.activitySubjects(S()));
@@ -1159,7 +1193,11 @@
         if (!s.config.planBySection[c]) s.config.planBySection[c] = {};
         s.config.planBySection[c][subject] = value;
       });
+      var synced = App.applyPlanCellEdit(s, subject, null, classes, value);
+      s.config.activitySubjects = synced.config.activitySubjects;
+      s.config.thirdLanguage = synced.config.thirdLanguage;
     }, 'settings');
+    thirdDraft = null; activityDraft = null;
   });
   $('#planWarning').addEventListener('click', function (e) {
     var btn = e.target.closest('[data-plan-fix]'); if (!btn) return;
@@ -1196,6 +1234,7 @@
       row.counts[e.target.dataset.planGrade] = Math.max(0, App.num(e.target.value));
     } else return;
     App.update(function (s) { App.writePlanMatrix(s, pm.rows, pm.grades); }, 'settings');
+    thirdDraft = null; activityDraft = null;
   });
   $('#planTable').addEventListener('click', function (e) {
     var btn = e.target.closest('[data-plan-del]'); if (!btn) return;
@@ -1313,12 +1352,11 @@
       });
   });
 
-  function roleOptions(current) {
-    var roles = App.ROLES.slice();
-    if (current && roles.indexOf(current) < 0) roles.push(current);
-    return roles.map(function (r) {
-      return '<option value="' + esc(r) + '"' + (r === current ? ' selected' : '') + '>' + esc(r) + '</option>';
-    }).join('') + '<option value="__custom">دور مخصص…</option>';
+  function classesSummary(t) {
+    var cls = (t.classes || []).map(function (c) { return App.classLabel(c); });
+    if (!cls.length) return '—';
+    if (cls.length <= 4) return cls.join('، ');
+    return cls.slice(0, 3).join('، ') + ' +' + (cls.length - 3);
   }
   function renderTeachers() {
     var s = S(), loads = App.teacherLoads(s);
@@ -1329,38 +1367,92 @@
       $('#teacherTable').innerHTML = '<div class="empty">لا معلمون بعد. أضفهم يدوياً أو استوردهم من البوابة أو عبّئ البيانات الوهمية للتجربة.</div>';
       return;
     }
-    $('#teacherTable').innerHTML = '<div class="table-wrap"><table><thead><tr>' +
-      '<th class="start">الاسم</th><th class="start">القسم</th><th class="start">المواد</th><th class="start">الشعب</th>' +
-      '<th title="فارغ يعني الحد الأعلى الافتراضي من الإعدادات العامة (' + s.config.maxLoad + ')، ويمكن تجاوزه ببعض الحصص كاستثناء">نصاب خاص (استثناء)</th><th class="start">نوع المعلم</th><th class="start">الدور</th><th>مؤهل لسد شاغر</th><th>تعديل نصاب +/-</th><th>النصاب الحالي</th><th>إجراءات</th>' +
-      '</tr></thead><tbody>' +
+    var generalMax = App.num(s.config.maxLoad, 25);
+    $('#teacherTable').innerHTML = '<div class="table-wrap teacher-table-wrap"><table class="teacher-table">' +
+      '<colgroup><col style="width:23%"><col style="width:17%"><col style="width:16%">' +
+      '<col style="width:14%"><col style="width:10%"><col style="width:9%"><col style="width:11%"></colgroup>' +
+      '<thead><tr><th class="start">الاسم</th><th class="start">المادة</th><th class="start">النوع</th>' +
+      '<th class="start">الشعب</th><th title="يبدأ بقيمة الإعدادات العامة (' + generalMax + ') ويمكن رفعه أو خفضه">أعلى نصاب</th>' +
+      '<th>مؤهل لسد الشاغر</th><th>إجراءات</th></tr></thead><tbody>' +
       App.sortTeachersForDisplay(s.teachers).map(function (t) {
-        var load = loads[t.id] || { total: 0, formal: 0, maxLoad: null };
-        var adj = App.num((s.loadAdjustments || {})[t.id]);
+        var load = loads[t.id] || { total: 0, formal: 0 };
+        var maxVal = t.maxLoad == null ? generalMax : App.num(t.maxLoad);
+        var over = maxVal > generalMax;
+        var group = App.isGroupTeacher(t);
         return '<tr data-teacher-row="' + esc(t.id) + '">' +
           '<td class="start"><input type="text" data-tf="name" value="' + esc(t.name) + '">' +
             (t.manual ? '<br><span class="badge manual-badge">مضاف يدوياً</span>' : '') +
-            (t.oracle ? '<br><small>أوراكل: ' + esc(t.oracle) + (t.homeroom ? ' • رائد ' + esc(App.classLabel(t.homeroom)) : '') + '</small>' : '') + '</td>' +
-          '<td class="start"><input type="text" data-tf="dept" value="' + esc(t.dept) + '" list="deptList"></td>' +
-          '<td class="start"><input type="text" data-tf="subjects" value="' + esc((t.subjects || []).join('، ')) + '" title="مواد مفصولة بفواصل"></td>' +
-          '<td class="start"><input type="text" data-tf="classes" value="' + esc((t.classes || []).join('-')) + '" title="رموز شعب مفصولة بشرطة أو فواصل، مثال 51-52"></td>' +
-          '<td><input type="number" data-tf="maxLoad" min="0" max="40" placeholder="الافتراضي ' + s.config.maxLoad + '" value="' + (t.maxLoad == null ? '' : t.maxLoad) + '"></td>' +
-          '<td class="start"><select data-tf="teacherType" title="معلم مادة / معلم احتياط (أخيراً في بدلاء الاحتياط) / دعم مدرسي">' +
+            '<br><small>النصاب الحالي: ' + load.total + (group && load.formal ? ' • مجموعة يدوية: ' + load.formal : '') + '</small></td>' +
+          '<td class="start"><input type="text" data-tf="subjects" value="' + esc((t.subjects || []).join('، ')) + '" list="subjectList" title="المادة"></td>' +
+          '<td class="start"><select data-tf="teacherType" title="نوع المعلم">' +
             App.TEACHER_TYPES.map(function (tt) {
               return '<option value="' + tt.value + '"' + (App.teacherTypeOf(t) === tt.value ? ' selected' : '') + '>' + tt.label + '</option>';
-            }).join('') + '</select></td>' +
-          '<td class="start"><select data-tf="role">' + roleOptions(t.role) + '</select></td>' +
-          '<td><input type="checkbox" data-tf="vacancyEligible"' + (t.vacancyEligible ? ' checked' : '') + ' title="يجوز إسناد حصص سد شاغر لهذا المعلم"></td>' +
-          '<td><input type="number" data-tf="adjustment" min="-20" max="20" value="' + adj + '" title="يُضاف إلى الحد الأقصى الفعّال"></td>' +
-          '<td>' + load.total + (load.maxLoad != null ? ' / ' + load.maxLoad : '') +
-            (load.maxLoad != null && load.total > load.maxLoad
-              ? '<br><span class="badge err">⚠️ تجاوز النصاب</span>' : '') +
-            (load.formal ? '<br><small>شكلية: ' + load.formal + '</small>' : '') + '</td>' +
-          '<td style="white-space:nowrap">' +
-            '<button type="button" class="btn small" data-vacancy-for="' + esc(t.id) + '" title="فتح توزيع حصص الشاغر على هذا المعلم">🧩 سدّ شاغر</button> ' +
-            '<button type="button" class="btn small" data-formal="' + esc(t.id) + '" title="الحصص الشكلية (مجموعات/دعم) لهذا المعلم">📌 شكلية (' + (t.formalLessons || []).length + ')</button> ' +
+            }).join('') + '</select>' +
+            (group ? '<br><span class="badge">معلم مجموعة</span>' : '') + '</td>' +
+          '<td class="start" title="' + esc((t.classes || []).map(function (c) { return App.classLabel(c); }).join('، ')) + '">' +
+            esc(classesSummary(t)) + '</td>' +
+          '<td><input type="number" data-tf="maxLoad" min="1" max="40" value="' + maxVal + '"' +
+            (over ? ' class="max-over" title="أعلى من الافتراضي العام (' + generalMax + ')"' : '') + '></td>' +
+          '<td><input type="checkbox" data-tf="vacancyEligible"' + (t.vacancyEligible ? ' checked' : '') +
+            ' title="يجوز إسناد حصص سد شاغر لهذا المعلم"></td>' +
+          '<td class="teacher-actions">' +
+            '<button type="button" class="btn small" data-teacher-edit="' + esc(t.id) + '" title="تعديل الشعب وبيانات المعلم">✏️</button> ' +
+            (group
+              ? '<button type="button" class="btn small" data-formal="' + esc(t.id) + '" title="حصص معلم المجموعة اليدوية بجدوله المستقل">📌 مجموعة (' + (t.formalLessons || []).length + ')</button> '
+              : '<button type="button" class="btn small" data-vacancy-for="' + esc(t.id) + '" title="فتح توزيع حصص الشاغر على هذا المعلم">🧩</button> ') +
             '<button type="button" class="btn small danger" data-teacher-del="' + esc(t.id) + '" title="حذف المعلم">🗑️</button></td></tr>';
-      }).join('') + '</tbody></table></div>' +
-      '<datalist id="deptList">' + depts().map(function (d) { return '<option value="' + esc(d) + '">'; }).join('') + '</datalist>';
+      }).join('') + '</tbody></table></div>';
+  }
+  function editTeacher(teacherId) {
+    var t = App.teacherById(teacherId); if (!t) return;
+    var classes = S().classes.slice();
+    var body = '<div class="form-grid">' +
+      '<div class="field"><label>الاسم</label><input type="text" id="editTeacherName" value="' + esc(t.name) + '"></div>' +
+      '<div class="field"><label>المادة</label><input type="text" id="editTeacherSubject" list="subjectList" value="' + esc((t.subjects || []).join('، ')) + '"></div>' +
+      '<div class="field"><label>النوع</label><select id="editTeacherType">' +
+        App.TEACHER_TYPES.map(function (tt) {
+          return '<option value="' + tt.value + '"' + (App.teacherTypeOf(t) === tt.value ? ' selected' : '') + '>' + tt.label + '</option>';
+        }).join('') + '</select></div>' +
+      '<div class="field"><label>أعلى نصاب</label><input type="number" id="editTeacherMax" min="1" max="40" value="' +
+        (t.maxLoad == null ? App.num(S().config.maxLoad, 25) : t.maxLoad) + '"></div>' +
+      '<div class="field"><label><input type="checkbox" id="editTeacherVacancy"' +
+        (t.vacancyEligible ? ' checked' : '') + '> مؤهل لسد الشاغر</label></div></div>' +
+      '<h3>الشعب التي يدرّسها</h3><div class="checks">' +
+      (classes.length ? classes.map(function (c) {
+        return '<label><input type="checkbox" data-edit-class value="' + esc(c) + '"' +
+          ((t.classes || []).map(String).indexOf(String(c)) >= 0 ? ' checked' : '') + '> ' +
+          esc(App.classLabel(c)) + '</label>';
+      }).join('') : '<span class="muted">لا شعب مُدخلة بعد.</span>') + '</div>';
+    var editRoot = null;
+    App.modal({
+      title: '✏️ تعديل المعلم — ' + t.name, bodyHTML: body, wide: true,
+      actions: [
+        { label: 'حفظ التعديل', kind: 'primary', value: true },
+        { label: 'إلغاء دون تغيير', value: false }
+      ],
+      onOpen: function (root) { editRoot = root; }
+    }).then(function (ok) {
+      if (!ok) return;
+      var root = editRoot;
+      if (!root) return;
+      var name = root.querySelector('#editTeacherName').value.trim();
+      var subject = root.querySelector('#editTeacherSubject').value;
+      var type = root.querySelector('#editTeacherType').value;
+      var maxLoad = Math.max(1, App.num(root.querySelector('#editTeacherMax').value, App.num(S().config.maxLoad, 25)));
+      var vacancy = root.querySelector('#editTeacherVacancy').checked;
+      var chosen = App.$all('[data-edit-class]:checked', root).map(function (x) { return x.value; });
+      App.update(function (s) {
+        var tt = s.teachers.filter(function (x) { return String(x.id) === String(teacherId); })[0];
+        if (!tt) return;
+        if (name) tt.name = name;
+        tt.subjects = App.splitList(subject);
+        tt.dept = tt.subjects[0] || tt.dept;
+        tt.teacherType = type;
+        tt.maxLoad = maxLoad === App.num(s.config.maxLoad, 25) ? null : maxLoad;
+        tt.vacancyEligible = vacancy;
+        tt.classes = chosen;
+      }, 'teachers');
+    });
   }
   $('#addTeacherBtn').addEventListener('click', function () {
     var name = $('#manualName').value.trim();
@@ -1379,7 +1471,7 @@
           id: App.uid('manual'), name: input.name, dept: subject,
           subjects: subject ? [subject] : [], classes: input.classes,
           maxLoad: input.maxLoad, role: 'معلم', teacherType: input.teacherType,
-          manual: true, vacancyEligible: true, formalLessons: []
+          manual: true, vacancyEligible: false, formalLessons: []
         });
       }
     }, 'teachers');
@@ -1390,31 +1482,21 @@
     var row = e.target.closest('[data-teacher-row]'); if (!row) return;
     var id = row.dataset.teacherRow, field = e.target.dataset.tf;
     if (!field) return;
-    if (field === 'role' && e.target.value === '__custom') {
-      var custom = window.prompt('اسم الدور المخصص (مثال: منسق نشاط):', '');
-      if (custom && custom.trim()) {
-        App.update(function (s) {
-          var t = s.teachers.filter(function (x) { return String(x.id) === id; })[0];
-          if (t) t.role = custom.trim();
-        }, 'teachers');
-      } else renderTeachers();
-      return;
-    }
     App.update(function (s) {
       var t = s.teachers.filter(function (x) { return String(x.id) === id; })[0];
       if (!t) return;
-      if (field === 'subjects') t.subjects = App.splitList(e.target.value);
-      else if (field === 'classes') t.classes = App.splitList(String(e.target.value).replace(/-/g, ','));
-      else if (field === 'maxLoad') t.maxLoad = e.target.value === '' ? null : Math.max(0, App.num(e.target.value));
+      if (field === 'subjects') { t.subjects = App.splitList(e.target.value); t.dept = t.subjects[0] || t.dept; }
+      else if (field === 'maxLoad') {
+        var v = Math.max(1, App.num(e.target.value, App.num(s.config.maxLoad, 25)));
+        t.maxLoad = v === App.num(s.config.maxLoad, 25) ? null : v;
+      }
       else if (field === 'vacancyEligible') t.vacancyEligible = e.target.checked;
-      else if (field === 'adjustment') {
-        s.loadAdjustments = s.loadAdjustments || {};
-        var v = App.num(e.target.value);
-        if (v) s.loadAdjustments[id] = v; else delete s.loadAdjustments[id];
-      } else t[field] = e.target.value;
+      else t[field] = e.target.value;
     }, 'teachers');
   });
   $('#teacherTable').addEventListener('click', function (e) {
+    var edit = e.target.closest('[data-teacher-edit]');
+    if (edit) { editTeacher(edit.dataset.teacherEdit); return; }
     var del = e.target.closest('[data-teacher-del]');
     var formal = e.target.closest('[data-formal]');
     if (del) {
@@ -1441,10 +1523,11 @@
       setTimeout(function () {
         var input = document.querySelector('[data-vac-alloc="' + vacFor.dataset.vacancyFor + '"]');
         if (input) { input.focus(); input.select(); }
-        else App.toast('افتح خطوة احتياج المعلمين والشواغر ووزّع حصص الشاغر؛ تأكد أن المعلم مؤهل لسد شاغر ومادته هي مادة الشاغر.', 'warn');
+        else App.toast('افتح خطوة احتياج المعلمين والشواغر وفعّل «مؤهل لسد الشاغر» لهذا المعلم ثم وزّع حصص الشاغر.', 'warn');
       }, 80);
     }
   });
+
 
   function editFormalLessons(teacherId) {
     var t = App.teacherById(teacherId); if (!t) return;
@@ -1452,23 +1535,23 @@
       var rows = (t.formalLessons || []).map(function (f, i) {
         return '<tr><td>' + esc(App.dayName(f.day)) + '</td><td>' + f.period + '</td><td>' +
           esc(App.classLabel(f.classId)) + '</td><td class="start">' + esc(f.label) + '</td>' +
-          '<td><button type="button" class="btn small danger" data-formal-del="' + i + '" title="حذف الحصة الشكلية">🗑️</button></td></tr>';
+          '<td><button type="button" class="btn small danger" data-formal-del="' + i + '" title="حذف حصة المجموعة">🗑️</button></td></tr>';
       }).join('');
-      return '<p class="muted">حصص المجموعات/الدعم الشكلية لـ<b>' + esc(t.name) + '</b>: تظهر في الجدول كإشارة فقط، ' +
-        'لا تُحتسب ضمن حصص الشعبة ولا نصاب التدريس، ولا تولّد احتياطاً عند الغياب، ولا تمنع المعلم من احتياط واحد في التوقيت نفسه.</p>' +
+      return '<p class="muted">حصص المجموعة اليدوية لـ<b>' + esc(t.name) + '</b>: بجدول مستقل خارج حصص الصفوف الـ36، ' +
+        'لا تُحتسب ضمن حصص الشعبة ولا نصاب التدريس، ولا حساب لأي تعارض مع المعلمين الأساسيين أو فيما بينهم لأن الإضافة يدوية.</p>' +
         (rows ? '<div class="table-wrap"><table><thead><tr><th>اليوم</th><th>الحصة</th><th>الشعبة</th><th class="start">الوصف</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>'
-              : '<div class="empty">لا حصص شكلية لهذا المعلم.</div>') +
-        '<h3>إضافة حصة شكلية</h3><div class="form-grid">' +
+              : '<div class="empty">لا حصص مجموعة لهذا المعلم بعد.</div>') +
+        '<h3>إضافة حصة مجموعة يدوية</h3><div class="form-grid">' +
         '<div class="field"><label>اليوم</label><select id="formalDay">' +
           App.days().map(function (d) { return '<option value="' + d.index + '">' + esc(d.name) + '</option>'; }).join('') + '</select></div>' +
         '<div class="field"><label>الحصة</label><input type="number" id="formalPeriod" min="1" max="12" value="1"></div>' +
         '<div class="field"><label>الشعبة</label><select id="formalClass">' +
           S().classes.map(function (c) { return '<option value="' + esc(c) + '">' + esc(App.classLabel(c)) + '</option>'; }).join('') + '</select></div>' +
         '<div class="field"><label>الوصف</label><input type="text" id="formalLabel" placeholder="مثال: دعم مصادر"></div>' +
-        '</div><div class="btn-row"><button type="button" class="btn primary" id="formalAdd" title="إضافة الحصة الشكلية">➕ إضافة</button></div>';
+        '</div><div class="btn-row"><button type="button" class="btn primary" id="formalAdd" title="إضافة حصة المجموعة">➕ إضافة</button></div>';
     }
     App.modal({
-      title: '📌 الحصص الشكلية — ' + t.name, bodyHTML: bodyHTML(), wide: true,
+      title: '📌 جدول معلم المجموعة المستقل — ' + t.name, bodyHTML: bodyHTML(), wide: true,
       actions: [{ label: 'إغلاق', kind: 'primary', value: 'close' }],
       onOpen: function (root) {
         function refresh() { t = App.teacherById(teacherId); root.querySelector('.modal-body').innerHTML = bodyHTML(); wire(); }
@@ -1479,7 +1562,7 @@
               day: Number(root.querySelector('#formalDay').value),
               period: Math.max(1, App.num(root.querySelector('#formalPeriod').value, 1)),
               classId: root.querySelector('#formalClass').value,
-              label: root.querySelector('#formalLabel').value.trim() || (t.role || 'حصة شكلية')
+              label: root.querySelector('#formalLabel').value.trim() || (t.role || 'حصة مجموعة')
             };
             App.update(function (s) {
               var tt = s.teachers.filter(function (x) { return String(x.id) === String(teacherId); })[0];
@@ -1723,7 +1806,7 @@
     var s = S(), loads = App.teacherLoads(s);
     if (!s.teachers.length) { $('#loadsTable').innerHTML = '<div class="empty">لا معلمون بعد.</div>'; return; }
     $('#loadsTable').innerHTML = '<div class="table-wrap"><table><thead><tr>' +
-      '<th class="start">المعلم</th><th>أساسي</th><th>سد شاغر</th><th>شكلية (منفصلة)</th><th>المجموع الفعلي</th><th>الحد الأقصى الفعّال</th><th>الحالة</th>' +
+      '<th class="start">المعلم</th><th>أساسي</th><th>سد شاغر</th><th>مجموعة يدوية (منفصلة)</th><th>المجموع الفعلي</th><th>الحد الأقصى الفعّال</th><th>الحالة</th>' +
       '</tr></thead><tbody>' +
       s.teachers.map(function (t) {
         var l = loads[t.id] || { base: 0, vacancy: 0, formal: 0, total: 0, maxLoad: null };
@@ -1732,6 +1815,26 @@
           '<td>' + l.base + '</td><td>' + l.vacancy + '</td><td>' + l.formal + '</td>' +
           '<td><b>' + l.total + '</b></td><td>' + (l.maxLoad == null ? '—' : l.maxLoad) + '</td>' +
           '<td>' + (over ? '⚠️ فوق الحد' : 'ضمن الحد') + '</td></tr>';
+      }).join('') + '</tbody></table></div>';
+    renderGroupTeachers();
+  }
+  function renderGroupTeachers() {
+    var box = $('#groupTeachersTable'); if (!box) return;
+    var groups = App.groupTeachersView(S());
+    if (!groups.length) {
+      box.innerHTML = '<div class="empty">لا معلمو مجموعة بعد (التربية الخاصة ومصادر التعلم ومدرب الجيوجتسو).</div>';
+      return;
+    }
+    box.innerHTML = '<div class="table-wrap"><table><thead><tr><th class="start">معلم المجموعة</th>' +
+      '<th class="start">النوع</th><th class="start">حصصه اليدوية</th></tr></thead><tbody>' +
+      groups.map(function (g) {
+        return '<tr><td class="start"><b>' + esc(g.name) + '</b></td><td class="start">' + esc(g.typeLabel) + '</td>' +
+          '<td class="start">' + (g.lessons.length
+            ? g.lessons.map(function (l) {
+                return esc(l.dayName) + ' حصة ' + l.period + ' — شعبة ' + esc(l.classLabel) +
+                  ' (' + esc(l.label) + ')';
+              }).join('؛ ')
+            : 'لا حصص يدوية بعد — أضفها من زر 📌 في خطوة المعلمين.') + '</td></tr>';
       }).join('') + '</tbody></table></div>';
   }
   $('#vacSubject').addEventListener('change', function () {
@@ -1977,7 +2080,7 @@
       bodyHTML: errors.length
         ? '<div class="alert err">وُجدت ' + errors.length + ' مشكلة:</div><ul>' +
           errors.map(function (e) { return '<li>' + esc(e) + '</li>'; }).join('') + '</ul>'
-        : '<div class="alert ok">لا تعارضات: لا معلم أو شعبة في مكانين، والنصاب وشروط التفريغ محترمة، والحصص الشكلية متوازية كما هو مقصود.</div>',
+        : '<div class="alert ok">لا تعارضات: لا معلم أو شعبة في مكانين، والنصاب وشروط التفريغ محترمة، وحصص المجموعة اليدوية خارج التعارض كما هو مقصود.</div>',
       actions: [{ label: 'إغلاق', kind: 'primary', value: true }]
     });
   });
@@ -3035,7 +3138,9 @@
             ' title="' + esc((x.loadLabel ? x.loadLabel + ' — ' : '') + (x.reason || '')) + '">' + (xi + 1) + '. ' +
             esc(x.name || App.teacherName(x.teacherId)) +
             (x.loadLabel ? ' — ' + esc(x.loadLabel) : '') +
-            (x.isReserveTeacher ? ' (معلم احتياط — أخيراً)' : '') +
+            (x.isReserveTeacher ? ' (معلم احتياط)' : '') +
+            (x.isGroupTeacher ? ' (معلم مجموعة — آخر المقترحين' +
+              (x.groupWarning ? ' ⚠️ ' + x.groupWarning : '') + ')' : '') +
             (x.exceptional ? ' ⚠️ بلغ الحد الأقصى' : '') + '</option>';
           }).join('');
         var rowCls = p.needsDecision || !subs.length ? 'needs-decision'
@@ -3046,7 +3151,8 @@
           '<td class="start">' + esc(App.teacherName(p.absentTeacherId)) + '</td>' +
           '<td class="start">' + (subs.length || (p.substitutes || []).length
             ? '<select data-proposal-select="' + i + '" aria-label="اختيار البديل">' + options + '</select>' +
-              (chosenSub && chosenSub.exceptional ? ' <span class="badge warn">⚠️ حالة استثنائية: بلغ الحد الأقصى للنصاب</span>' : '')
+              (chosenSub && chosenSub.exceptional ? ' <span class="badge warn">⚠️ حالة استثنائية: بلغ الحد الأقصى للنصاب</span>' : '') +
+              (chosenSub && chosenSub.groupWarning ? ' <span class="badge err">⚠️ معلم مجموعة: ' + esc(chosenSub.groupWarning) + '</span>' : '')
             : '<span class="badge err">تحتاج قراراً — لا بديل صالح</span>') + '</td>' +
           '<td class="start"><small>' +
             (chosenSub && chosenSub.loadLabel ? '<b>' + esc(chosenSub.loadLabel) + '</b><br>' : '') +
@@ -3376,7 +3482,7 @@
         return '<td class="' + cls + '" title="' + esc(main.note || '') + '">' +
           '<span class="subject" title="' + esc(main.subject || 'حصة') + '">' + esc(App.subjectAbbreviation(main.subject || 'حصة')) + tag + '</span>' +
           '<span class="who">' + esc(App.teacherName(main.teacherId)) + '</span>' +
-          (formal ? '<span class="who" title="' + esc(formal.subject) + '">📌 ' + esc(App.subjectAbbreviation(formal.subject)) + ' — ' + esc(App.teacherName(formal.teacherId)) + ' (شكلية)</span>' : '') +
+          (formal ? '<span class="who" title="' + esc(formal.subject) + '">📌 ' + esc(App.subjectAbbreviation(formal.subject)) + ' — ' + esc(App.teacherName(formal.teacherId)) + ' (مجموعة)</span>' : '') +
           '</td>';
       }).join('');
       return '<tr><td class="day-head">شعبة ' + esc(App.classLabel(cid)) + '</td>' + tds + '</tr>';
@@ -3391,7 +3497,7 @@
     var c = ctx();
     var day = Number($('#viewDaySelect').value || 0);
     var rows = dayViewRows(day);
-    var statusNames = { normal: 'عادية', cover: 'احتياط', swap: 'تبديل', cancel: 'ملغاة', formal: 'شكلية' };
+    var statusNames = { normal: 'عادية', cover: 'احتياط', swap: 'تبديل', cancel: 'ملغاة', formal: 'مجموعة' };
     var aoa = [['اليوم', App.dayName(day), 'التاريخ', c.date, 'الأسبوع', c.weekId],
       ['الحصة', 'الشعبة', 'المادة', 'المعلم الفعلي', 'المعلم الأصلي', 'الحالة', 'ملاحظة']];
     rows.forEach(function (r) {
@@ -3562,7 +3668,7 @@
             attrs = ' style="background:' + free.bg + ';border-top:3px solid ' + free.strong + ';color:' + free.ink + '"';
           } else inner = '<span class="who">—</span>';
         }
-        if (formal) inner += '<span class="who">📌 ' + esc(App.subjectAbbreviation(formal.subject)) + ' (شكلية)</span>';
+        if (formal) inner += '<span class="who">📌 ' + esc(App.subjectAbbreviation(formal.subject)) + ' (مجموعة)</span>';
         if (approvedCover[k] && !cell)
           inner = '<span class="subject">احتياط ' + esc(App.classLabel(approvedCover[k].classId)) + '</span>' +
             '<span class="who">' + esc(App.subjectAbbreviation(approvedCover[k].subject || '')) + '</span>';

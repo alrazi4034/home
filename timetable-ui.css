@@ -426,3 +426,14 @@ tr.needs-decision td{background:#fee2e2;color:#991b1b;font-weight:700}
 .advanced-link:hover{color:var(--teal-dark)}
 .grade-row{background:#fff;border:1px solid var(--line)}
 .section-chip{font-size:.92rem;color:#334155}
+
+/* --- 2026-12-21 round 3: advanced replaces simple, teachers table fit --- */
+.advanced-top{margin:.2rem 0 .6rem;text-align:end}
+.teacher-table-wrap{overflow-x:hidden}
+table.teacher-table{table-layout:fixed;width:100%}
+table.teacher-table th,table.teacher-table td{overflow-wrap:break-word;padding:.35em .4em}
+table.teacher-table td input,table.teacher-table td select{min-width:0;width:100%}
+table.teacher-table td input[type=checkbox]{width:auto}
+table.teacher-table input.max-over{background:var(--ok-bg);color:var(--ok);border-color:#86efac;font-weight:800}
+.teacher-actions{white-space:normal}
+.teacher-actions .btn{margin:.1rem 0}
