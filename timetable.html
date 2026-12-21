@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>إدارة الجدول المدرسي — مدرسة الرازي</title>
-<link rel="stylesheet" href="./timetable-ui.css?v=20261222c">
+<link rel="stylesheet" href="./timetable-ui.css?v=20261222d">
 </head>
 <body>
 <header class="app-header" id="appHeader"></header>
@@ -442,7 +442,7 @@
       <h2>👥 المعلمون</h2>
       <p class="muted">«أعلى نصاب» يبدأ بقيمة الإعدادات العامة ويمكن رفعه أو خفضه لمعلم بعينه، ويظهر بالأخضر عند تجاوز الافتراضي.
       «مؤهل لسد الشاغر» غير مفعّلة افتراضياً وفعّلها لمن تحتاجه فقط. معلم المجموعة (التربية الخاصة ومصادر التعلم ومدرب الجيوجتسو)
-      حصصه يدوية بجدول مستقل خارج الـ36 وتُدار من زر 📌.</p>
+      حصصه يدوية بجدول مستقل خارج الـ36 وتُدار من زر 👥 في الإجراءات.</p>
       <div class="btn-row no-print"><span class="spacer"></span><span class="muted" id="teacherCount"></span></div>
       <datalist id="subjectList"></datalist>
       <p class="muted">المعلم المضاف يدوياً يُميَّز بشارة «مضاف يدوياً»، ويُحفظ في <code>timetable.json</code>،
@@ -452,6 +452,26 @@
       <div id="teacherTable"></div>
       <div class="btn-row no-print" style="margin-top:.7rem">
         <button type="button" class="btn primary" id="addTeacherBtn" title="إضافة معلم غير موجود في البوابة">➕ إضافة معلم</button>
+      </div>
+      <div class="vacancy-entry">
+      <h3>🧩 شاغر حقيقي بلا صاحب والخطة المخفّضة</h3>
+      <p class="muted">عند وجود شاغر في مادة بلا معلم أصلاً، أدخل مادته وإجمالي حصصه هنا ووزّعها على معلمين مؤهلين
+      (مثال: شاغر 10 حصص يوزَّع 4+4+2). إن لم تكفِ التوزيعات، يقترح النظام خطة مخفّضة لبعض الشعب تُعرض
+      للمعاينة ولا تُعتمد إلا بموافقتك، دون تغيير الخطة الافتراضية نفسها. اللغة الثالثة المفعّلة تظهر هنا
+      كمادة عادية يمكن سد شاغرها. ملخص ما وُزّع كله للعرض والموافقة في الخطوة 8.</p>
+      <div class="form-grid">
+        <div class="field"><label for="vacSubject">مادة الشاغر</label><select id="vacSubject"></select></div>
+        <div class="field"><label for="vacTotal">إجمالي حصص الشاغر</label>
+          <input type="number" id="vacTotal" min="0" max="200"></div>
+      </div>
+      <div id="vacAlloc"></div>
+      <div id="vacSummary"></div>
+      <div class="btn-row no-print">
+        <button type="button" class="btn" id="vacReducedBtn" title="اقتراح خطة مخفّضة عند عدم كفاية التوزيع">📉 اقتراح خطة مخفّضة (معاينة)</button>
+        <button type="button" class="btn danger" id="vacClearReducedBtn" title="إلغاء الخطة المخفّضة المعتمدة">إلغاء الخطة المخفّضة</button>
+        <button type="button" class="btn danger" id="vacClearBtn" title="مسح الشاغر وتوزيعاته">مسح الشاغر</button>
+      </div>
+      <div id="vacReducedInfo"></div>
       </div>
     </div>
         <div class="btn-row no-print" data-wizard-actions="5"></div>
@@ -527,30 +547,18 @@
     </div>
     <div class="wizard-step" data-step="8">
       <button type="button" class="wizard-head" data-wizard-head="8" aria-expanded="false">
-        <span>الخطوة 8: الشواغر (سد الشاغر)</span><span class="wizard-state" data-wizard-state="8"></span>
+        <span>الخطوة 8: الشواغر (سد الشاغر) — ملخص وموافقة</span><span class="wizard-state" data-wizard-state="8"></span>
         <span class="wizard-edit">تعديل</span>
       </button>
       <div class="wizard-body" data-wizard-body="8" hidden>
 <div class="card">
-      <h2>🧩 الشواغر (سد الشاغر)</h2>
-      <p class="muted">عند وجود شاغر في مادة، وزّع حصصه على معلمين مؤهلين (مثال: شاغر 10 حصص يوزَّع 4+4+2).
-      إن لم تكفِ التوزيعات، يقترح النظام خطة مخفّضة لبعض الشعب تُعرض للمعاينة ولا تُعتمد إلا بموافقتك،
-      دون تغيير الخطة الافتراضية نفسها. اللغة الثالثة المفعّلة تظهر هنا كمادة عادية يمكن سد شاغرها.</p>
-      <div class="form-grid">
-        <div class="field"><label for="vacSubject">مادة الشاغر</label><select id="vacSubject"></select></div>
-        <div class="field"><label for="vacTotal">إجمالي حصص الشاغر</label>
-          <input type="number" id="vacTotal" min="0" max="200"></div>
-      </div>
-      <div id="vacAlloc"></div>
-      <div id="vacSummary"></div>
-      <div class="btn-row no-print">
-        <button type="button" class="btn" id="vacReducedBtn" title="اقتراح خطة مخفّضة عند عدم كفاية التوزيع">📉 اقتراح خطة مخفّضة (معاينة)</button>
-        <button type="button" class="btn danger" id="vacClearReducedBtn" title="إلغاء الخطة المخفّضة المعتمدة">إلغاء الخطة المخفّضة</button>
-        <button type="button" class="btn danger" id="vacClearBtn" title="مسح الشاغر وتوزيعاته">مسح الشاغر</button>
-      </div>
-      <div id="vacReducedInfo"></div>
+      <h2>🧩 الشواغر (سد الشاغر) — ملخص وموافقة</h2>
+      <p class="muted">هذه الخطوة للعرض والموافقة فقط، دون أي تعديل منها: ملخص صافي لما وُزّع من معلم إلى
+      معلم آخر كسد شواغر (الحركات المتعاكسة تُلغي بعضها)، مع توزيعات الشاغر الحقيقي بلا صاحب، وما بقي
+      غير مغطى من عجز كل معلم. التعديل كله في خطوة المعلمين: التوزيع بالسحب والإفلات من زر 🔀 بجانب
+      المعلم الزائد عن نصابه، وإدخال الشاغر الحقيقي والخطة المخفّضة أسفل جدول المعلمين.</p>
+      <div id="vacancySummaryView"></div>
     </div>
-        <div class="btn-row no-print" data-wizard-actions="8"></div>
       </div>
     </div>
     <div class="wizard-step" data-step="9">
@@ -564,7 +572,7 @@
       <p class="muted">الأساسي + سد الشاغر = المجموع الفعلي. حصص معلمي المجموعة اليدوية في خانة منفصلة ولا تدخل في المجموع.</p>
       <div id="loadsTable"></div>
     </div>
-<div class="card"><h2>📌 جدول معلمي المجموعة المستقل</h2><p class="muted">حصص معلم المجموعة تُضاف يدوياً من زر 📌 بجانب كل معلم مجموعة في خطوة المعلمين، بجدول مستقل خارج حصص الصفوف الـ36، دون حساب أي تعارض مع المعلمين الأساسيين أو فيما بينهم، وتظهر في الطباعة منفصلة عن جدول الصفوف.</p><div id="groupTeachersTable"></div></div>
+<div class="card"><h2>👥 جدول معلمي المجموعة المستقل</h2><p class="muted">حصص معلم المجموعة تُضاف يدوياً من زر 👥 بجانب كل معلم مجموعة في خطوة المعلمين، بجدول مستقل خارج حصص الصفوف الـ36، دون حساب أي تعارض مع المعلمين الأساسيين أو فيما بينهم، وتظهر في الطباعة منفصلة عن جدول الصفوف.</p><div id="groupTeachersTable"></div></div>
         <div class="btn-row no-print" data-wizard-actions="9"></div>
       </div>
     </div>
@@ -632,10 +640,10 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="./datalink.js?v=20261222c"></script>
-<script src="./timetable-core.js?v=20261222c"></script>
-<script src="./timetable-app.js?v=20261222c"></script>
-<script src="./qrcode-lib.js?v=20261222c"></script>
+<script src="./datalink.js?v=20261222d"></script>
+<script src="./timetable-core.js?v=20261222d"></script>
+<script src="./timetable-app.js?v=20261222d"></script>
+<script src="./qrcode-lib.js?v=20261222d"></script>
 <script>
 (function () {
   'use strict';
@@ -1478,7 +1486,7 @@
             App.TEACHER_TYPES.map(function (tt) {
               return '<option value="' + tt.value + '"' + (App.teacherTypeOf(t) === tt.value ? ' selected' : '') + '>' + tt.label + '</option>';
             }).join('') + '</select>' +
-            (group ? '<br><span class="badge">معلم مجموعة</span>' : '') + '</td>' +
+            '</td>' +
           '<td class="start" title="' + esc((t.classes || []).map(function (c) { return App.classLabel(c); }).join('، ')) + '">' +
             esc(classesSummary(t)) + '</td>' +
           '<td class="load-cell' + (load.total > maxVal ? ' load-over' : '') + '" title="النصاب الفعلي من أعلى نصاب (' +
@@ -1492,14 +1500,14 @@
           '<td><input type="checkbox" data-tf="vacancyEligible"' + (t.vacancyEligible ? ' checked' : '') +
             ' title="يجوز إسناد حصص سد شاغر لهذا المعلم"></td>' +
           '<td class="teacher-actions">' +
-            '<button type="button" class="btn small" data-teacher-edit="' + esc(t.id) + '" title="تعديل الشعب وبيانات المعلم">✏️</button> ' +
+            '<button type="button" class="btn small icon-btn" data-teacher-edit="' + esc(t.id) + '" title="تعديل الشعب وبيانات المعلم" aria-label="تعديل الشعب وبيانات المعلم">✏️</button>' +
             (group
-              ? '<button type="button" class="btn small" data-formal="' + esc(t.id) + '" title="حصص معلم المجموعة اليدوية بجدوله المستقل">📌 مجموعة (' + (t.formalLessons || []).length + ')</button> '
+              ? '<button type="button" class="btn small icon-btn" data-formal="' + esc(t.id) + '" title="حصص معلم المجموعة اليدوية بجدوله المستقل (' + (t.formalLessons || []).length + ' حصة)" aria-label="حصص معلم المجموعة اليدوية بجدوله المستقل">👥</button>'
               : (load.total > maxVal
-                  ? '<button type="button" class="btn small primary" data-redistribute="' + esc(t.id) +
-                    '" title="نصابه أعلى من المسموح: فتح توزيع حصص الشاغر بالسحب والإفلات على المؤهلين">🧩 فتح توزيع حصص الشاغر</button> '
+                  ? '<button type="button" class="btn small primary icon-btn" data-redistribute="' + esc(t.id) +
+                    '" title="توزيع حصص الشاغر: نصابه أعلى من المسموح، اسحب حصصه وأفلتها على المؤهلين" aria-label="توزيع حصص الشاغر بالسحب والإفلات على المؤهلين">🔀</button>'
                   : '')) +
-            '<button type="button" class="btn small danger" data-teacher-del="' + esc(t.id) + '" title="حذف المعلم">🗑️</button></td></tr>';
+            '<button type="button" class="btn small danger icon-btn" data-teacher-del="' + esc(t.id) + '" title="حذف المعلم" aria-label="حذف المعلم">🗑️</button></td></tr>';
       }).join('') + '</tbody></table></div>';
   }
   function editTeacher(teacherId) {
@@ -1769,7 +1777,7 @@
     }
     var t0 = App.teacherById(teacherId);
     App.modal({
-      title: '🧩 فتح توزيع حصص الشاغر — ' + (t0 ? t0.name : ''),
+      title: '🔀 توزيع حصص الشاغر — ' + (t0 ? t0.name : ''),
       bodyHTML: bodyHTML(), wide: true,
       actions: [{ label: 'إغلاق', kind: 'primary', value: 'close' }],
       onOpen: function (root) { rootRef = root; wire(); }
@@ -1798,7 +1806,7 @@
         '</div><div class="btn-row"><button type="button" class="btn primary" id="formalAdd" title="إضافة حصة المجموعة">➕ إضافة</button></div>';
     }
     App.modal({
-      title: '📌 جدول معلم المجموعة المستقل — ' + t.name, bodyHTML: bodyHTML(), wide: true,
+      title: '👥 جدول معلم المجموعة المستقل — ' + t.name, bodyHTML: bodyHTML(), wide: true,
       actions: [{ label: 'إغلاق', kind: 'primary', value: 'close' }],
       onOpen: function (root) {
         function refresh() { t = App.teacherById(teacherId); root.querySelector('.modal-body').innerHTML = bodyHTML(); wire(); }
@@ -2117,12 +2125,12 @@
     var sum = Object.keys(alloc).reduce(function (a, k) { return a + App.num(alloc[k]); }, 0);
     $('#vacAlloc').innerHTML = eligible.length
       ? '<h3>توزيع حصص سد الشاغر على المعلمين المؤهلين</h3><div class="table-wrap"><table><thead><tr>' +
-        '<th class="start">المعلم</th><th class="start">القسم/الدور</th><th>حصص سد الشاغر</th></tr></thead><tbody>' +
+        '<th class="start">المعلم</th><th class="start">المادة</th><th>حصص سد الشاغر</th></tr></thead><tbody>' +
         eligible.map(function (t) {
-          return '<tr><td class="start">' + esc(t.name) + '</td><td class="start">' + esc(t.dept || t.role || '') + '</td>' +
+          return '<tr><td class="start">' + esc(t.name) + '</td><td class="start">' + esc((t.subjects || []).join('، ') || t.dept || '') + '</td>' +
             '<td><input type="number" min="0" max="40" data-vac-alloc="' + esc(t.id) + '" value="' + App.num(alloc[t.id]) + '"></td></tr>';
         }).join('') + '</tbody></table></div>'
-      : '<div class="empty">لا معلمون مؤهلون لسد الشاغر. فعّل «مؤهل لسد شاغر» في تبويب الشعب والمعلمين.</div>';
+      : '<div class="empty">لا معلمون مؤهلون لسد الشاغر. فعّل «مؤهل لسد الشاغر» في جدول المعلمين أعلاه.</div>';
     var total = App.num(v.total);
     $('#vacSummary').innerHTML = !v.subject && !total
       ? '<div class="alert info">لا شاغر مُدخل حالياً.</div>'
@@ -2137,7 +2145,57 @@
           return 'شعبة ' + esc(App.classLabel(c)) + ' ← ' + esc(typeof rp[c] === 'object' ? JSON.stringify(rp[c]) : rp[c]) + ' حصص';
         }).join('؛ ') + '. الخطة الافتراضية نفسها لم تتغيّر.</div>'
       : '';
+    renderVacancySummaryView();
     renderLoads();
+  }
+  /* Step 8 is view-and-approve only: net summary of vacancy cover moved
+     from teacher to teacher, legacy ownerless allocations included, and
+     what remains uncovered. No inputs or edit buttons here. */
+  function renderVacancySummaryView() {
+    var box = $('#vacancySummaryView'); if (!box) return;
+    var r = App.coreCall('vacancySummary', [S()]);
+    var sum = (!r.missing && !r.error && r.value) ? r.value
+      : { moves: [], movedTotal: 0, uncoveredTeachers: [], uncoveredTotal: 0,
+          vacancy: { subject: '', total: 0, allocated: 0, uncovered: 0, reducedPlan: null } };
+    var html = '';
+    if (!sum.moves.length && !sum.uncoveredTeachers.length && !sum.vacancy.uncovered) {
+      html += '<div class="alert ok">✅ لا سد شواغر موزَّعاً ولا عجز غير مغطى حالياً.</div>';
+    }
+    if (sum.moves.length) {
+      html += '<h3>ما وُزّع كسد شواغر (صافياً) — المجموع ' + sum.movedTotal + ' حصة</h3>' +
+        '<div class="table-wrap"><table><thead><tr><th class="start">من</th><th class="start">إلى</th>' +
+        '<th>الشعبة</th><th class="start">المادة</th><th>الحصص</th></tr></thead><tbody>' +
+        sum.moves.map(function (m) {
+          return '<tr><td class="start">' + esc(m.fromName) + '</td><td class="start">' + esc(m.toName) + '</td>' +
+            '<td>' + (m.classId ? esc(App.classLabel(m.classId)) : '—') + '</td>' +
+            '<td class="start">' + esc(m.subject || '—') + '</td><td><b>' + m.count + '</b></td></tr>';
+        }).join('') + '</tbody></table></div>';
+    }
+    if (sum.vacancy.subject || sum.vacancy.total) {
+      html += sum.vacancy.uncovered
+        ? '<div class="alert warn">⚠️ شاغر ' + esc(sum.vacancy.subject || '—') + ' بلا صاحب: إجماليه ' +
+          sum.vacancy.total + ' حصة، وُزّع منها ' + sum.vacancy.allocated + '، وبقي ' +
+          sum.vacancy.uncovered + ' حصة غير مغطاة. الإدخال والتوزيع أسفل جدول المعلمين في الخطوة 5.</div>'
+        : '<div class="alert ok">✅ شاغر ' + esc(sum.vacancy.subject) + ' بلا صاحب مغطى كاملاً: ' +
+          sum.vacancy.allocated + ' من ' + sum.vacancy.total + ' حصة.</div>';
+    }
+    if (sum.uncoveredTeachers.length) {
+      html += '<h3>ما بقي غير مغطى من عجز كل معلم — المجموع ' + sum.uncoveredTotal + ' حصة</h3>' +
+        '<div class="table-wrap"><table><thead><tr><th class="start">المعلم</th><th>النصاب</th>' +
+        '<th>عجز غير مغطى</th></tr></thead><tbody>' +
+        sum.uncoveredTeachers.map(function (t) {
+          return '<tr><td class="start">' + esc(t.name) + '</td><td>' + t.total + ' من ' + t.max + '</td>' +
+            '<td><b>' + t.deficit + '</b></td></tr>';
+        }).join('') + '</tbody></table></div>';
+    }
+    var rp = sum.vacancy.reducedPlan;
+    if (rp && Object.keys(rp).length) {
+      html += '<div class="alert warn">خطة مخفّضة معتمدة لمادة ' + esc(sum.vacancy.subject) + ': ' +
+        Object.keys(rp).map(function (c) {
+          return 'شعبة ' + esc(App.classLabel(c)) + ' ← ' + esc(rp[c]) + ' حصص';
+        }).join('؛ ') + '. اعتمادها أو إلغاؤها أسفل جدول المعلمين في الخطوة 5، والخطة الافتراضية نفسها لم تتغيّر.</div>';
+    }
+    box.innerHTML = html;
   }
   function renderLoads() {
     var s = S(), loads = App.teacherLoads(s);
@@ -2172,7 +2230,7 @@
                 return esc(l.dayName) + ' حصة ' + l.period + ' — شعبة ' + esc(l.classLabel) +
                   ' (' + esc(l.label) + ')';
               }).join('؛ ')
-            : 'لا حصص يدوية بعد — أضفها من زر 📌 في خطوة المعلمين.') + '</td></tr>';
+            : 'لا حصص يدوية بعد — أضفها من زر 👥 في خطوة المعلمين.') + '</td></tr>';
       }).join('') + '</tbody></table></div>';
   }
   $('#vacSubject').addEventListener('change', function () {
