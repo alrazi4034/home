@@ -2095,7 +2095,7 @@
     var kpis = '<div class="kpi-row">' +
       '<div class="kpi"><span class="num">' + t.demand + '</span><span class="lbl">حصة طلب أسبوعي</span></div>' +
       '<div class="kpi"><span class="num">' + t.currentTeachers + '</span><span class="lbl">معلم حالي</span></div>' +
-      '<div class="kpi"><span class="num">' + t.requiredAtTarget + '</span><span class="lbl">مطلوب بالنصاب المستهدف (' + need.targetLoad + ')</span></div>' +
+      '<div class="kpi"><span class="num">' + t.requiredTeachers + '</span><span class="lbl">مطلوب بالحد الأقصى (' + need.maxLoad + ')</span></div>' +
       '<div class="kpi"><span class="num">' + t.deficitTeachers + '</span><span class="lbl">عجز في مواد محددة</span></div>' +
       '<div class="kpi"><span class="num">' + t.surplusTeachers + '</span><span class="lbl">فائض في مواد محددة</span></div>' +
       '<div class="kpi"><span class="num">' + t.uncoveredPeriods + '</span><span class="lbl">حصة بلا تغطية</span></div>' +
@@ -2116,22 +2116,22 @@
       '<th>الحالة</th><th class="start">التوصية</th></tr>';
     var body = rows.map(function (r) {
       var cls = r.uncoveredPeriods > 0 ? 'needs-decision' : r.deficit > 0 ? 'exceptional' : r.demand === 0 ? 'staffing-zero' : '';
-      var gap = r.demand === 0 ? '—' : r.gapAtTarget > 0 ? 'ينقص ' + r.gapAtTarget
-        : r.gapAtTarget < 0 ? 'فائض ' + (-r.gapAtTarget) : 'كافٍ';
+      var gap = r.demand === 0 ? '—' : r.gap > 0 ? 'ينقص ' + r.gap
+        : r.gap < 0 ? 'فائض ' + (-r.gap) : 'كافٍ';
       var badge = r.uncoveredPeriods > 0 ? 'err' : r.deficit > 0 ? 'warn' : r.demand === 0 ? 'info' : 'ok';
       return '<tr' + (cls ? ' class="' + cls + '"' : '') + '>' +
         '<td class="start" title="' + esc(r.subject) + '"><b>' + esc(r.abbreviation) + '</b></td>' +
         '<td><b>' + r.demand + '</b></td><td>' + r.currentTeachers + '</td>' +
-        '<td><b>' + r.requiredAtTarget + '</b></td>' +
+        '<td><b>' + r.requiredTeachers + '</b></td>' +
         '<td>' + esc(gap) + '</td>' +
         '<td><span class="badge ' + badge + '">' + esc(r.status) + '</span></td>' +
         '<td class="start staffing-rec">' + esc(r.recommendation) + '</td></tr>';
     }).join('');
     if (!rows.length)
-      body = '<tr><td colspan="7">✅ لا نواقص: كل المواد كافية عند النصاب المستهدف.</td></tr>';
+      body = '<tr><td colspan="7">✅ لا نواقص: كل المواد كافية عند الحد الأقصى للنصاب.</td></tr>';
     var total = '<tr class="total-row"><td class="start">الإجمالي</td>' +
       '<td>' + t.demand + '</td><td>' + t.currentTeachers + '</td>' +
-      '<td>' + t.requiredAtTarget + '</td>' +
+      '<td>' + t.requiredTeachers + '</td>' +
       '<td>عجز ' + t.deficitTeachers + ' / فائض ' + t.surplusTeachers + '</td><td></td>' +
       '<td class="start staffing-rec">العجز والفائض في مواد مختلفة.</td></tr>';
     return thirdNote + kpis +
