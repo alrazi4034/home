@@ -524,7 +524,21 @@ table.staffing-table td.staffing-rec{font-size:.86rem;line-height:1.5}
 
 /* --- 2026-12-22 round 3: return-to-owner, العرض والتعديل drag grid --- */
 .return-chip{font-size:.75rem;padding:.12em .55em;margin:.15rem .1rem;vertical-align:middle}
+/* ↩️ small, inside the vacancy-cover chip itself: one press returns the
+   lesson to its original teacher; no big button beside every chip. */
+.lesson-chip{display:inline-flex;align-items:center;gap:.3em}
+.return-chip-icon{border:0;background:transparent;padding:0 .1em;margin:0;
+  font-size:.85em;line-height:1;cursor:pointer;border-radius:999px}
+.return-chip-icon:hover{background:rgba(217,119,6,.18)}
 .edit-grid td.edit-slot{min-width:6.2rem;vertical-align:top}
+/* Step 10 whole-school grid: one row per section, day x period columns. */
+.edit-full-wrap{overflow:auto;max-height:75vh}
+.edit-grid-full td.edit-slot{min-width:4.6rem;padding:.15rem}
+.edit-grid-full .edit-lesson{padding:.12rem .25rem;margin:.08rem 0}
+.edit-grid-full .edit-lesson .subject{font-size:.75rem}
+.edit-grid-full .edit-lesson .who{font-size:.68rem}
+#editGrid:fullscreen{background:#fff;padding:.6rem;overflow:auto}
+#editGrid:fullscreen .edit-full-wrap{max-height:none}
 .edit-grid td.edit-slot.drag-over{outline:2px dashed var(--teal);outline-offset:-2px;background:var(--teal-soft)}
 .edit-grid td.edit-conflict-slot{background:#fee2e2!important}
 .edit-lesson{border:1.5px solid var(--teal);background:var(--teal-soft);color:var(--teal-dark);

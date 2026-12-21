@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>إدارة الجدول المدرسي — مدرسة الرازي</title>
-<link rel="stylesheet" href="./timetable-ui.css?v=20261222g">
+<link rel="stylesheet" href="./timetable-ui.css?v=20261222h">
 </head>
 <body>
 <header class="app-header" id="appHeader"></header>
@@ -418,7 +418,7 @@
       <p class="muted">«أعلى نصاب» يبدأ بقيمة الإعدادات العامة ويمكن رفعه أو خفضه لمعلم بعينه، ويظهر بالأخضر عند تجاوز الافتراضي.
       «مؤهل لسد الشاغر» غير مفعّلة افتراضياً وفعّلها لمن تحتاجه فقط. معلم المجموعة (التربية الخاصة ومصادر التعلم ومدرب الجيوجتسو)
       حصصه يدوية بجدول مستقل خارج الـ36 وتُدار من زر 👥 في الإجراءات.</p>
-      <div class="btn-row no-print"><span class="spacer"></span><span class="muted" id="teacherCount"></span></div>
+      <div class="btn-row no-print"><button type="button" class="btn primary" id="planDistributeBtn" title="توزيع الشعب على معلمي كل مادة وفق خطة المواد الأسبوعية">📐 التوزيع وفق خطة المواد الأسبوعية</button><span class="spacer"></span><span class="muted" id="teacherCount"></span></div>
       <datalist id="subjectList"></datalist>
       <p class="muted">المعلم المضاف يدوياً يُميَّز بشارة «مضاف يدوياً»، ويُحفظ في <code>timetable.json</code>،
       ويشارك في التوليد وسد الشاغر والاحتياط كغيره، ولا يُحذف عند إعادة الاستيراد من البوابة.
@@ -548,14 +548,14 @@
       <div class="wizard-body" data-wizard-body="10" hidden>
     <div class="card">
       <h2>✏️ العرض والتعديل — تعديل مباشر على الجدول نفسه</h2>
-      <div class="note">آخر فرصة للتعديل قبل العرض النهائي: اسحب أي حصة وأفلتها على توقيت فارغ لنقلها،
-      أو على حصة أخرى لمبادلتهما، واسحب أي معلم من القائمة أسفل الجدول وأفلته على حصة لتغيير معلمها
-      أو على توقيت فارغ لإضافة حصته هناك. أو انقر الحصة لتعديلها بمعاينة. التعارضات الخاطئة تظهر في
-      الأعلى فوراً، والحفظ هنا يحفظ في عرض الجدول، مع تنبيه قبل الحفظ إن بقيت تعارضات قائمة.</div>
+      <div class="note">آخر فرصة للتعديل قبل العرض النهائي، والجدول كامل لكل المدرسة لا شعبة بشعبة:
+      اسحب أي حصة وأفلتها على توقيت فارغ لنقلها، أو على حصة أخرى لمبادلتهما، واسحب أي معلم من
+      القائمة أسفل الجدول وأفلته على حصة لتغيير معلمها أو على توقيت فارغ لإضافة حصته هناك.
+      أو انقر الحصة لتعديلها بمعاينة. التعارضات الخاطئة تظهر في الأعلى فوراً، والحفظ هنا يحفظ
+      في عرض الجدول، مع تنبيه قبل الحفظ إن بقيت تعارضات قائمة.</div>
       <div id="editConflicts"></div>
       <div class="btn-row no-print">
-        <label for="editClass">الشعبة</label>
-        <select id="editClass"></select>
+        <button type="button" class="btn" id="editFullscreen" title="ملء الشاشة: تعديل وأنت ترى المدرسة كلها">⛶ ملء الشاشة</button>
       </div>
       <div id="editGrid"></div>
       <h3>المعلمون — اسحب معلماً وأفلته على الجدول</h3>
@@ -602,10 +602,10 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="./datalink.js?v=20261222g"></script>
-<script src="./timetable-core.js?v=20261222g"></script>
-<script src="./timetable-app.js?v=20261222g"></script>
-<script src="./qrcode-lib.js?v=20261222g"></script>
+<script src="./datalink.js?v=20261222h"></script>
+<script src="./timetable-core.js?v=20261222h"></script>
+<script src="./timetable-app.js?v=20261222h"></script>
+<script src="./qrcode-lib.js?v=20261222h"></script>
 <script>
 (function () {
   'use strict';
@@ -709,6 +709,37 @@
   });
   wizardSnapshot(1);
   renderWizardHeads();
+  /* «إلغاء الحفظ» restores only the fields that belong to its own step.
+     Restoring the whole snapshot wiped work saved later in another step
+     (e.g. vacancy moves saved in step 5 vanished when cancelling step 7
+     whose snapshot predated them). */
+  var WIZARD_STEP_FIELDS = {
+    1: ['classes'],
+    2: ['config.maxLoad', 'config.periodsPerDay', 'config.ranking'],
+    3: ['config.activitySubjects', 'config.thirdLanguage', 'config.plan',
+        'config.planByGrade', 'config.planBySection'],
+    4: ['config.plan', 'config.planByGrade', 'config.planBySection'],
+    5: ['teachers', 'lessonAssignments', 'redistributedLessons',
+        'vacancy', 'planDistributionPinKeys'],
+    6: ['freeConditions'],
+    7: ['config.targetLoad'],
+    9: ['timetable'],
+    10: ['timetable']
+  };
+  function wizardFieldGet(obj, path) {
+    return path.split('.').reduce(function (o, k) {
+      return o == null ? undefined : o[k];
+    }, obj);
+  }
+  function wizardFieldSet(obj, path, value) {
+    var parts = path.split('.'), last = parts.pop();
+    var target = parts.reduce(function (o, k) {
+      if (o[k] == null || typeof o[k] !== 'object') o[k] = {};
+      return o[k];
+    }, obj);
+    if (value === undefined) delete target[last];
+    else target[last] = value;
+  }
   function markWizardDirty(e) {
     var body = e.target.closest ? e.target.closest('[data-wizard-body]') : null;
     if (!body) return;
@@ -725,6 +756,11 @@
       var sn = Number(saveBtn.dataset.wizardSave);
       var doSave = function () {
         wizardDone[sn] = true; wizardDirty[sn] = false; wizardSnapshot(sn);
+        // Saved work is the new baseline for every step that has no
+        // unsaved edits of its own.
+        Object.keys(wizardSnap).forEach(function (n) {
+          if (!wizardDirty[n]) wizardSnapshot(Number(n));
+        });
         wizardOpen[sn] = false; // حفظ يطوي الخطوة المفتوحة تلقائياً
         renderWizardHeads();
         App.toast('✅ حُفظت تعديلات الخطوة ' + sn + '.' +
@@ -748,7 +784,17 @@
       App.confirm('إلغاء الحفظ', '<p>الرجوع بالخطوة ' + cn + ' إلى آخر نسخة محفوظة وإلغاء تعديلاتها غير المحفوظة؟</p>', 'إلغاء الحفظ')
         .then(function (ok) {
           if (!ok) return;
-          App.replaceState(App.clone(wizardSnap[cn]), 'wizard-cancel');
+          var snap = App.clone(wizardSnap[cn]);
+          var fields = WIZARD_STEP_FIELDS[cn];
+          if (fields) {
+            App.update(function (s) {
+              fields.forEach(function (path) {
+                wizardFieldSet(s, path, App.clone(wizardFieldGet(snap, path)));
+              });
+            }, 'wizard-cancel');
+          } else {
+            App.replaceState(snap, 'wizard-cancel');
+          }
           thirdDraft = null; activityDraft = null;
           wizardDirty[cn] = false;
           renderWizardHeads();
@@ -1471,7 +1517,7 @@
       });
   });
 
-  var GRADE_PLURAL = { 5: 'خوامس', 6: 'سوادس', 7: 'سوابع', 8: 'ثوامن' };
+  var GRADE_PLURAL = { 5: 'الخامس', 6: 'السادس', 7: 'السابع', 8: 'الثامن' };
   function classesSummaryHTML(t) {
     var mine = (t.classes || []).map(String);
     if (!mine.length) return '—';
@@ -1602,6 +1648,54 @@
       }, 'teachers');
     });
   }
+  /* «التوزيع وفق خطة المواد الأسبوعية»: sections of each subject are
+     distributed whole among its teachers per the weekly plan. If the
+     distribution puts anyone over his max load, Mahmoud is asked first
+     («فلان وفلان تعدّوا النصاب، هل توافق؟»): approve -> they are given
+     above their max; decline -> nothing is given/applied. */
+  $('#planDistributeBtn').addEventListener('click', function () {
+    var r = App.coreCall('planDistribution', [S()]);
+    var p = (!r.missing && !r.error && r.value) ? r.value : null;
+    if (!p || !p.assignments.length) {
+      App.toast('لا توزيع ممكن: تحقق من الشعب والمعلمين وخطة المواد الأسبوعية.', 'warn');
+      return;
+    }
+    var apply = function () {
+      App.update(function (s) {
+        App.coreCall('applyPlanDistribution', [s, p]);
+      }, 'teachers');
+      wizardDirty[5] = true; renderWizardHeads();
+      App.toast('📐 وُزّعت الشعب على معلمي كل مادة وفق خطة المواد الأسبوعية' +
+        (p.overMax.length
+          ? '، وأُعطي ' + p.overMax.map(function (o) { return o.name; }).join(' و') +
+            ' فوق النصاب بموافقتك'
+          : '') +
+        '. أعد توليد الجدول ليظهر التوزيع، واحفظ الخطوة 5 بزر «حفظ».');
+    };
+    var unassignedNote = p.unassigned.length
+      ? '<div class="alert warn">مواد في الخطة بلا معلم، لم تُوزَّع: ' +
+        p.unassigned.map(function (u) {
+          return esc(u.subject) + ' ' + esc(App.classLabel(u.classId)) + ' (' + u.count + ')';
+        }).join('، ') + '.</div>'
+      : '';
+    if (p.overMax.length) {
+      App.confirm('⚠️ تعدّي النصاب',
+        '<div class="alert err">' +
+        p.overMax.map(function (o) {
+          return '<b>' + esc(o.name) + '</b> (' + o.total + ' من ' + o.max + ')';
+        }).join(' و') +
+        ' تعدّوا النصاب بهذا التوزيع، هل توافق؟ إن وافقت أُعطوا فوق النصاب، ' +
+        'وإن لم توافق لم يُعطوا ولم يتغير شيء.</div>' + unassignedNote,
+        'أوافق، أعطهم فوق النصاب').then(function (ok) {
+          if (ok) apply();
+          else App.toast('لم يُطبَّق التوزيع، ولم يُعطَ أحد فوق نصابه.');
+        });
+    } else if (unassignedNote) {
+      App.confirm('📐 التوزيع وفق خطة المواد الأسبوعية',
+        '<p>سيُوزَّع كل قسم كاملاً على معلم من معلمي مادته وفق الخطة، دون أن يتعدى أحد نصابه.</p>' +
+        unassignedNote, 'توزيع').then(function (ok) { if (ok) apply(); });
+    } else apply();
+  });
   $('#addTeacherBtn').addEventListener('click', function () {
     var classes = S().classes.slice();
     var body = '<div class="form-grid">' +
@@ -1719,7 +1813,7 @@
         var isSel = selected && selected.fromTeacherId === teacherId &&
           selected.classId === chip.classId &&
           selected.subject === chip.subject && selected.index === i;
-        return '<button type="button" draggable="true" class="lesson-chip' +
+        return '<span draggable="true" class="lesson-chip' +
           (chip.vacancyCover ? ' vacancy-cover' : '') +
           (isSel ? ' selected' : '') + '" data-chip="' + i +
           '" data-chip-from="' + esc(teacherId) +
@@ -1728,16 +1822,15 @@
             ? 'حصة سد شاغر أخذها هذا المعلم' +
               (chip.fromSubject && chip.fromSubject !== chip.subject
                 ? ' (كانت ' + chip.fromSubject + ')' : '') +
-              '؛ اسحبها عودةً أو إلى مؤهل آخر'
+              '؛ اسحبها عودةً أو إلى مؤهل آخر، أو اضغط ↩️ داخلها لإعادتها لمعلمها الأساسي'
             : 'اسحب هذه الحصة إلى معلم مؤهل، أو اضغطها ثم اضغط المعلم') + '">' +
           esc(App.classLabel(chip.classId)) + ' • ' + esc(App.subjectAbbreviation(chip.subject)) +
-          (chip.vacancyCover ? ' 🧩' : '') + '</button>' +
           (chip.vacancyCover
-            ? '<button type="button" class="btn small return-chip" data-return-chip="' +
+            ? ' 🧩<button type="button" class="return-chip-icon" data-return-chip="' +
               esc(teacherId) + '|' + esc(chip.classId) + '|' + esc(chip.subject) +
               '" title="إعادة لمعلمها الأساسي' +
               (chip.originalTeacherId ? ': ' + esc(App.teacherName(chip.originalTeacherId)) : '') +
-              '">↩️ إعادة لمعلمها الأساسي</button>' : '');
+              '" aria-label="إعادة لمعلمها الأساسي">↩️</button>' : '') + '</span>';
       }).join('');
       var targetRows = targets.length ? targets.map(function (tg) {
         var coverR = App.coreCall('redistributedChipsForTeacher', [S(), tg.teacherId]);
@@ -1747,21 +1840,20 @@
           var isSel = selected && selected.fromTeacherId === tg.teacherId &&
             selected.classId === chip.classId && selected.subject === chip.subject &&
             selected.index === i;
-          return '<button type="button" draggable="true" class="lesson-chip vacancy-cover' +
+          return '<span draggable="true" class="lesson-chip vacancy-cover' +
             (isSel ? ' selected' : '') + '" data-chip="' + i +
             '" data-chip-from="' + esc(tg.teacherId) +
             '" data-chip-class="' + esc(chip.classId) + '" data-chip-subject="' + esc(chip.subject) +
             '" title="' + esc('حصة سد شاغر عند ' + tg.name +
               (chip.fromSubject && chip.fromSubject !== chip.subject
                 ? ' (كانت ' + chip.fromSubject + ')' : '') +
-              '؛ اسحبها عودةً إلى معلمها أو إلى مؤهل آخر، أو اضغطها ثم اضغط المعلم') + '">' +
+              '؛ اسحبها عودةً إلى معلمها أو إلى مؤهل آخر، أو اضغط ↩️ داخلها لإعادتها لمعلمها الأساسي') + '">' +
             esc(App.classLabel(chip.classId)) + ' • ' + esc(App.subjectAbbreviation(chip.subject)) +
-            ' 🧩</button>' +
-            '<button type="button" class="btn small return-chip" data-return-chip="' +
+            ' 🧩<button type="button" class="return-chip-icon" data-return-chip="' +
             esc(tg.teacherId) + '|' + esc(chip.classId) + '|' + esc(chip.subject) +
             '" title="إعادة لمعلمها الأساسي' +
             (chip.originalTeacherId ? ': ' + esc(App.teacherName(chip.originalTeacherId)) : '') +
-            '">↩️ إعادة لمعلمها الأساسي</button>';
+            '" aria-label="إعادة لمعلمها الأساسي">↩️</button></span>';
         }).join('');
         return '<div class="drop-target' + (tg.ok ? '' : ' blocked') +
           '" data-drop-teacher="' + esc(tg.teacherId) + '" role="button" tabindex="0" title="' +
@@ -1788,9 +1880,9 @@
         (function () {
           var mine = App.coreCall('redistributedChipsForTeacher', [S(), teacherId]);
           var n = (!mine.missing && !mine.error && Array.isArray(mine.value)) ? mine.value.length : 0;
-          return n ? '<div class="btn-row no-print"><button type="button" class="btn" ' +
+          return n ? '<div class="btn-row no-print"><button type="button" class="btn small" ' +
             'data-return-all="' + esc(teacherId) + '" title="إعادة كل حصص سد الشاغر التي أخذها ' +
-            esc(t ? t.name : '') + ' إلى معلميها الأساسيين دفعة واحدة">↩️ إعادة الكل لمعلميهم الأساسيين (' +
+            esc(t ? t.name : '') + ' إلى معلميها الأساسيين دفعة واحدة">↩️ إعادة الكل (' +
             n + ')</button></div>' : '';
         })() +
         '<div class="redistribute-grid">' +
@@ -2143,6 +2235,12 @@
   }
   $('#cancelFreeEditBtn').addEventListener('click', function () { resetFreeForm(); renderFree(); });
   $('#freeDays').addEventListener('click', function (e) {
+    // renderFreeDays() replaces the pressed button, detaching e.target
+    // from the document; without stopPropagation the document-level
+    // outside-click handler below then sees a target outside #freeDays
+    // and closes the panel in the same click — the day buttons looked
+    // dead. Keep every inside click from reaching that handler.
+    e.stopPropagation();
     var allBtn = e.target.closest('[data-free-day-all]');
     if (allBtn) {
       var dayAll = Number(allBtn.dataset.freeDayAll);
@@ -2182,7 +2280,13 @@
     renderFreeDays();
   });
   document.addEventListener('click', function (e) {
-    if (freeOpenDay != null && !e.target.closest('#freeDays')) {
+    if (freeOpenDay == null) return;
+    // composedPath() still names #freeDays even when a re-render during
+    // this same click detached the original target.
+    var path = e.composedPath ? e.composedPath() : [];
+    var inside = path.some(function (n) { return n && n.id === 'freeDays'; }) ||
+      (e.target.closest && e.target.closest('#freeDays'));
+    if (!inside) {
       freeOpenDay = null;
       renderFreeDays();
     }
@@ -2480,6 +2584,9 @@
       s.timetable.generatedAt = new Date().toISOString();
       s.timetable.seed = seed;
       s.timetable.manuallyEdited = false;
+      // Fresh cells already reflect every vacancy move; without this the
+      // taker's load counts the «unreflected» lessons a second time.
+      App.coreCall('syncRedistributedCellMoved', [s]);
       var qRes = App.coreCall('timetableQuality', [s]);
       s.timetable.quality = (!qRes.missing && !qRes.error && qRes.value)
         ? { overall: qRes.value.overall, criteria: qRes.value.criteria } : null;
@@ -2626,30 +2733,34 @@
     renderEdit();
   }
   function renderEdit() {
-    var s = S(), sel = $('#editClass'); if (!sel) return;
-    var prev = sel.value;
-    sel.innerHTML = s.classes.map(function (c) {
-      return '<option value="' + esc(c) + '">شعبة ' + esc(App.classLabel(c)) + '</option>';
-    }).join('');
-    if (s.classes.indexOf(prev) >= 0) sel.value = prev;
+    // Whole school at once (Mahmoud): one row per section, columns are
+    // day x period across the week, so he edits seeing the entire school.
+    var s = S();
+    if (!$('#editGrid')) return;
     renderEditConflicts();
-    var cid = sel.value;
     var periods = App.periodsArray(s);
-    var maxP = Math.max.apply(null, periods.concat([0]));
     var stateCells = s.timetable.cells || [];
-    if (!cid) {
+    var classes = s.classes.slice().sort(function (a, b) {
+      return String(a).localeCompare(String(b), undefined, { numeric: true });
+    });
+    if (!classes.length) {
       $('#editGrid').innerHTML = '<div class="empty">لا شعب بعد. أدخل الشعب وولّد الجدول أولاً.</div>';
     } else {
-      $('#editGrid').innerHTML = '<div class="table-wrap"><table class="tt-grid edit-grid"><thead><tr>' +
-        '<th class="start sticky-col">اليوم / الشعبة ' + esc(App.classLabel(cid)) + '</th>' +
-        Array.from({ length: maxP }, function (_, i) { return '<th>الحصة ' + (i + 1) + '</th>'; }).join('') +
-        '</tr></thead><tbody>' +
+      var head1 = '<tr><th class="start sticky-col" rowspan="2">الشعبة</th>' +
         App.days().map(function (d) {
-          return '<tr><th class="start sticky-col">' + esc(d.name) + '</th>' +
-            Array.from({ length: maxP }, function (_, i) {
-              var per = i + 1;
-              if (per > (periods[d.index] || 0)) return '<td class="cell empty-cell">—</td>';
-              var here = [];
+          return '<th class="day-group day-end" colspan="' + (periods[d.index] || 0) + '">' +
+            esc(d.name) + '</th>';
+        }).join('') + '</tr>';
+      var head2 = '<tr>' + App.days().map(function (d) {
+        return Array.from({ length: periods[d.index] || 0 }, function (_, i) {
+          return '<th>' + (i + 1) + '</th>';
+        }).join('');
+      }).join('') + '</tr>';
+      var body = classes.map(function (cid) {
+        return '<tr><th class="start sticky-col">شعبة ' + esc(App.classLabel(cid)) + '</th>' +
+          App.days().map(function (d) {
+            return Array.from({ length: periods[d.index] || 0 }, function (_, i) {
+              var per = i + 1, here = [];
               stateCells.forEach(function (c, idx) {
                 if (String(c.classId) === String(cid) && Number(c.day) === d.index &&
                     Number(c.period) === per && !c.formal) here.push({ c: c, idx: idx });
@@ -2662,9 +2773,13 @@
                   '</span></div>';
               }).join('') : '<span class="muted">فارغة</span>';
               return '<td class="cell edit-slot' + (here.length > 1 ? ' edit-conflict-slot' : '') +
-                '" data-drop-slot="' + d.index + ':' + per + '">' + inner + '</td>';
-            }).join('') + '</tr>';
-        }).join('') + '</tbody></table></div>';
+                '" data-drop-slot="' + d.index + ':' + per + ':' + esc(cid) + '">' + inner + '</td>';
+            }).join('');
+          }).join('') + '</tr>';
+      }).join('');
+      $('#editGrid').innerHTML = '<div class="table-wrap edit-full-wrap">' +
+        '<table class="tt-grid edit-grid edit-grid-full"><thead>' + head1 + head2 +
+        '</thead><tbody>' + body + '</tbody></table></div>';
     }
     var tbox = $('#editTeachers');
     if (tbox) {
@@ -2679,9 +2794,9 @@
           }).join('')
         : '<span class="muted">لا معلمون بعد.</span>';
     }
-    wireEditDrag(cid);
+    wireEditDrag();
   }
-  function wireEditDrag(cid) {
+  function wireEditDrag() {
     var grid = $('#editGrid'); if (!grid) return;
     function payload(e) {
       try { return JSON.parse(e.dataTransfer.getData('text/plain')); } catch (err) { return null; }
@@ -2717,7 +2832,7 @@
         slot.classList.remove('drag-over');
         var data = payload(e); if (!data) return;
         var parts = slot.dataset.dropSlot.split(':');
-        var day = Number(parts[0]), per = Number(parts[1]);
+        var day = Number(parts[0]), per = Number(parts[1]), cid = parts[2];
         var cells = S().timetable.cells || [];
         var occupant = -1;
         cells.forEach(function (c, idx) {
@@ -2738,8 +2853,10 @@
             applyDirectEdit({ type: 'swap', aIndex: data.index, bIndex: occupant },
               'بُودلت الحصتان.');
           } else if (occupant !== data.index) {
-            applyDirectEdit({ type: 'move', cellIndex: data.index, toDay: day, toPeriod: per },
-              'نُقلت الحصة إلى ' + App.dayName(day) + ' الحصة ' + per + '.');
+            applyDirectEdit({ type: 'move', cellIndex: data.index, toDay: day, toPeriod: per,
+              toClassId: cid },
+              'نُقلت الحصة إلى شعبة ' + App.classLabel(cid) + ' ' + App.dayName(day) +
+              ' الحصة ' + per + '.');
           }
         }
       });
@@ -2747,7 +2864,7 @@
   }
   $('#viewMode').addEventListener('change', renderView);
   $('#viewEntity').addEventListener('change', renderView);
-  $('#editClass').addEventListener('change', renderEdit);
+  $('#editFullscreen').addEventListener('click', function () { App.toggleFullscreen($('#editGrid')); });
   $('#viewFullscreen').addEventListener('click', function () { App.toggleFullscreen($('#viewGrid')); });
   $('#viewExcel').addEventListener('click', function () { App.exportTimetableExcel(); });
   $('#viewPrintBtn').addEventListener('click', function () { App.openPrintDesigner(); });
@@ -2992,7 +3109,10 @@
             App.toast((r.value && r.value.error) || 'تعذّرت الاستعادة.', 'err'); return;
           }
           var restored = r.value.timetable;
-          App.update(function (st) { st.timetable = restored; }, 'backup-restore');
+          App.update(function (st) {
+            st.timetable = restored;
+            App.coreCall('syncRedistributedCellMoved', [st]);
+          }, 'backup-restore');
           App.toast('↩️ استُعيدت النسخة الاحتياطية ' + ref + '. احفظ في الملف عند الجاهزية.');
         });
     }
