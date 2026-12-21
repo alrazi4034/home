@@ -95,7 +95,7 @@
     if (!iso) return '';
     try {
       var d = new Date(iso);
-      return d.toLocaleDateString('ar-EG') + ' ' + d.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
+      return d.toLocaleDateString('ar-EG-u-nu-latn') + ' ' + d.toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' });
     } catch (e) { return String(iso); }
   }
   function todayISO() {
@@ -1360,7 +1360,11 @@
     style.textContent = '@page{size:' + (size === 'A3' ? 'A3' : 'A4') + ' landscape;margin:10mm}';
     $all('.tab-panel').forEach(function (p) { p.classList.remove('print-active'); });
     var target = panelEl || $('.tab-panel.active');
-    if (target) target.classList.add('print-active');
+    if (target) {
+      target.classList.add('print-active');
+      var host = target.closest ? target.closest('.tab-panel') : null;
+      if (host && host !== target) host.classList.add('print-active');
+    }
     setTimeout(function () { window.print(); }, 60);
   }
   function toggleFullscreen(el) {
@@ -1684,7 +1688,7 @@
     box.innerHTML =
       '<span class="badge admin" title="هذه الصفحة مخصصة لإدارة المدرسة فقط">🔒 للإدارة فقط</span>' +
       (dummy ? '<span class="badge dummy">بيانات وهمية للتجربة فقط — ليست بيانات حقيقية</span>' : '') +
-      '<span class="badge on-dark ok" title="تُحفظ المسودة تلقائياً في هذا المتصفح وتشترك فيها الصفحتان">💾 مسودة محفوظة محلياً' +
+      '<span class="badge on-dark ok" title="تُحفظ المسودة تلقائياً في هذا المتصفح">💾 مسودة محفوظة محلياً' +
         (App.meta.draftSavedAt ? ' — ' + esc(fmtTime(App.meta.draftSavedAt)) : '') + '</span>' +
       '<span class="badge on-dark ' + (App.meta.fileWrittenAt ? 'ok' : 'warn') + '" title="لا يُكتب ملف timetable.json إلا عند الضغط على زر الحفظ">' +
         (App.meta.fileWrittenAt
@@ -1696,9 +1700,6 @@
 
   function mountHeader(el, opts) {
     opts = opts || {};
-    var other = opts.page === 'reserve'
-      ? { href: 'timetable.html', label: '🗓️ صفحة الجدول الأساسي' }
-      : { href: 'reserve.html', label: '🧑‍🏫 صفحة الاحتياط والتقارير' };
     el.innerHTML =
       '<div class="header-row">' +
         '<a class="logo-wrap" href="./index.html" title="العودة إلى بوابة الرازي"><img src="./school_logo.png" alt="شعار مدرسة الرازي — العودة إلى البوابة" ' +
@@ -1720,9 +1721,6 @@
             '</div>' +
           '</div>' +
           '<button type="button" class="btn small primary" id="hdrSaveJson" title="الكتابة إلى timetable.json — يحدث فقط عند الضغط على هذا الزر">💾 حفظ في الملف</button>' +
-          (opts.page === 'reserve' ? '' :
-            '<button type="button" class="btn small danger-outline" id="hdrExportPortal" title="زر خاص مستقل: التصدير للبوابة يحدث فقط هنا وبعد تأكيد ومعاينة">📤 تصدير للبوابة</button>') +
-          '<a class="btn small" href="' + other.href + '" title="الانتقال إلى الصفحة الأخرى (نفس البيانات والمسودة)">' + other.label + '</a>' +
           '<button type="button" class="icon-btn" id="hdrFullscreen" title="عرض بملء الشاشة" aria-label="ملء الشاشة">⛶</button>' +
         '</div>' +
       '</div>' +
@@ -1765,7 +1763,7 @@
       'تعبئة البيانات الوهمية').then(function (ok) {
       if (!ok) return false;
       App.replaceState(dummyState(), 'dummy');
-      toast('تمت تعبئة البيانات الوهمية. جرّب «توليد الجدول» ثم صفحة الاحتياط.', 'warn');
+      toast('تمت تعبئة البيانات الوهمية. جرّب «توليد الجدول» ثم تاب الاحتياط.', 'warn');
       return true;
     });
   }

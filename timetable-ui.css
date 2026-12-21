@@ -337,3 +337,35 @@ table.visual-cover td.ineligible{opacity:.45}
 @media(max-width:1100px){.redist-compare.side-by-side{grid-template-columns:1fr}}
 .tt-grid td.cell.redist-changed{background:#fde68a!important;outline:3px solid #d97706;outline-offset:-3px;font-weight:800}
 .redist-legend-changed{display:inline-block;width:14px;height:14px;background:#fde68a;border:2px solid #d97706;border-radius:3px;vertical-align:-2px}
+
+/* ---------- 2026-12-21: unified program, settings centred, tables fit width ---------- */
+body{font-size:14.5px}
+h2{font-size:1.15rem}
+.wizard-head{font-size:.98rem;padding:.7rem .9rem}
+#panel-settings{width:80%;margin:0 auto} /* 10% margin each side */
+@media(max-width:900px){#panel-settings{width:100%}}
+.reserve-subtabs{margin-bottom:.8rem}
+.reserve-subpanel[hidden]{display:none}
+/* Wide tables fit the page: compact fixed columns, no horizontal slider */
+#panel-settings .table-wrap,#panel-reserve .table-wrap,#panel-duties .table-wrap{overflow-x:hidden}
+#panel-settings table,#panel-duties table.duties-grid,table.staffing-table{table-layout:fixed;width:100%}
+#panel-settings th,#panel-settings td{padding:.3em .35em;overflow-wrap:break-word}
+#panel-settings thead th{white-space:normal}
+#panel-settings td input,#panel-settings td select{min-width:0;width:100%;padding:.22em .3em}
+#panel-settings td input[type=number]{min-width:0}
+table.staffing-table{min-width:0;font-size:.8rem}
+table.staffing-table th{white-space:normal;padding:.3em .25em}
+table.staffing-table td{padding:.3em .25em;overflow-wrap:break-word}
+table.staffing-table td.staffing-rec{min-width:0;font-size:.78rem}
+.staffing-wrap{overflow-x:hidden}
+#panel-duties table.duties-grid{font-size:.82rem}
+#panel-duties .duties-grid select{max-width:100%;width:100%;min-width:0}
+#panel-duties .duties-grid th,#panel-duties .duties-grid td{padding:.3em .3em;overflow-wrap:break-word}
+table.visual-cover{table-layout:fixed;width:100%}
+table.visual-cover td.visual-cell{min-width:0;overflow-wrap:break-word}
+@media print{#panel-settings{width:100%}}
+@media print{
+  .reserve-subpanel{display:none!important}
+  .reserve-subpanel.print-active{display:block!important}
+  .reserve-subtabs{display:none!important}
+}
