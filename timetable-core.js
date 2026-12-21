@@ -56,7 +56,7 @@
       'التربية الاسلامية', 'اللغة العربية', 'اللغة الانجليزية', 'اللغة الفرنسية',
       'اللغة الصينية', 'اللغة الاسبانية', 'اللغة اليابانية',
       'الرياضيات', 'العلوم', 'الدراسات الاجتماعية', 'الذكاء الاصطناعي والتكنولوجيا',
-      'التربية الرياضية', 'مدرب الجيوجتسو', 'الفنون السمعية', 'الدراما', 'التربية الفنية', 'مصادر التعلم', 'معلم التربية الخاصة'
+      'التربية الرياضية', 'مدرب الجيوجتسو', 'الفنون السمعية', 'الدراما', 'الفنون البصرية', 'مصادر التعلم', 'معلم التربية الخاصة'
     ],
     // Optional third language (اللغة الثالثة): ministry plan 2026/2027 for
     // schools teaching one. Custom names are allowed in settings too.
@@ -80,7 +80,7 @@
       'التربية الرياضية': 2,
       'الفنون السمعية': 2,
       'الدراما': 0,
-      'التربية الفنية': 0,
+      'الفنون البصرية': 0,
       'مصادر التعلم': 0,
       'معلم التربية الخاصة': 0,
       'مدرب الجيوجتسو': 0
@@ -90,7 +90,7 @@
     defaultRanking: 'leastCovers',            // 'leastCovers' | 'leastTotal'
     // Optional activity subjects (مواد النشاط): school picks which are
     // taught and their total periods per section (default 2).
-    defaultActivitySubjects: { subjects: ['الفنون السمعية'], total: 2 }
+    defaultActivitySubjects: { enabled: true, subjects: ['الفنون السمعية'], total: 2, sections: {} }
   };
   /* ======================= end of CONFIG ======================= */
 
@@ -133,7 +133,7 @@
     'الفنون السمعية': ['فنون','الفنون','فنون سمعية','موسيقى','الموسيقى','art','arts','music'],
     'الدراما': ['دراما','مسرح','المسرح','drama','theatre','theater'],
     'معلم التربية الخاصة': ['تربية خاصة','التربية الخاصة','معلم تربية خاصة','احتياجات خاصة','special education','special needs','sen'],
-    'التربية الفنية': ['فنية','تربية فنية','رسم','الفنون البصرية','فنون بصرية','art education','visual arts'],
+    'الفنون البصرية': ['فنية','تربية فنية','التربية الفنية','رسم','فنون بصرية','art education','visual arts'],
     'مصادر التعلم': ['مصادر','اختصاصي مصادر التعلم','اختصاصي مصادر','معلم مصادر','مركز مصادر التعلم','learning resources'],
     'مدرب الجيوجتسو': ['جيوجتسو','جيوجيتسو','الجيوجتسو','الجيوجيتسو','مدرب جيوجيتسو','جوجيتسو','jiujitsu','jiu-jitsu','jujitsu']
   };
@@ -225,7 +225,7 @@
     'التربية الرياضية': 'رياضية',
     'الفنون السمعية': 'فنون',
     'الدراما': 'دراما',
-    'التربية الفنية': 'فنية',
+    'الفنون البصرية': 'بصرية',
     'مصادر التعلم': 'مصادر',
     'معلم التربية الخاصة': 'تربية خاصة',
     'مدرب الجيوجتسو': 'جيوجتسو'
@@ -255,10 +255,10 @@
     'الدراسات الاجتماعية', 'الرياضيات', 'العلوم',
     'اللغة الفرنسية', 'اللغة الصينية', 'اللغة الاسبانية', 'اللغة اليابانية', 'اللغة الثالثة',
     'الذكاء الاصطناعي والتكنولوجيا', 'التربية الرياضية', 'مدرب الجيوجتسو',
-    'الفنون السمعية', 'الدراما', 'التربية الفنية',
+    'الفنون السمعية', 'الدراما', 'الفنون البصرية',
     'مصادر التعلم', 'معلم التربية الخاصة'
   ];
-  var ACTIVITY_SUBJECTS = ['الفنون السمعية', 'الدراما', 'التربية الفنية'];
+  var ACTIVITY_SUBJECTS = ['الفنون السمعية', 'الدراما', 'الفنون البصرية'];
   var SUPPORT_SUBJECTS = ['معلم التربية الخاصة', 'مصادر التعلم', 'مدرب الجيوجتسو'];
   var TEACHER_TYPES = [
     { value: 'subject', label: 'معلم مادة' },
@@ -568,7 +568,7 @@
   /* ---------- activity subjects (مواد النشاط) ---------- */
   var ACTIVITY_LABELS = {
     'الفنون السمعية': 'الفنون السمعية',
-    'التربية الفنية': 'الفنون البصرية (التربية الفنية)',
+    'الفنون البصرية': 'الفنون البصرية',
     'الدراما': 'الدراما'
   };
   function activityLabel(subject) {
@@ -592,7 +592,19 @@
       if (!subjects.length) subjects = d.subjects.slice();
     } else subjects = d.subjects.slice();
     var total = t && t.total != null ? Math.max(0, Math.floor(num(t.total, d.total))) : d.total;
-    return { subjects: subjects, total: total };
+    var enabled = t && t.enabled != null ? !!t.enabled : subjects.length > 0;
+    // sections: {subject: [classId,...]} chosen sections; missing/null = all school.
+    var sections = {};
+    if (t && t.sections && typeof t.sections === 'object') {
+      Object.keys(t.sections).forEach(function (name) {
+        var c = canonicalSubject(name);
+        if (ACTIVITY_SUBJECTS.indexOf(c) < 0) return;
+        var list = t.sections[name];
+        if (Array.isArray(list))
+          sections[c] = list.map(String).filter(function (x, i, a) { return x && a.indexOf(x) === i; });
+      });
+    }
+    return { enabled: enabled, subjects: subjects, total: total, sections: sections };
   }
   function activitySubjectsOf(state) {
     return normalizeActivitySubjects(state && state.config ? state.config.activitySubjects : null, state);
@@ -621,15 +633,27 @@
     var next = clone(state || {});
     if (!next.config || typeof next.config !== 'object') next.config = {};
     var act = normalizeActivitySubjects(settings, null);
-    var dist = distributeActivityPeriods(act.total, act.subjects);
+    var dist = act.enabled ? distributeActivityPeriods(act.total, act.subjects)
+      : distributeActivityPeriods(0, []);
     var matrix = planByGradeOf(next);
     var grades = Object.keys(matrix).map(Number).sort(function (a, b) { return a - b; });
+    var classes = arr(next.classes).map(String);
     var diff = [];
     grades.forEach(function (g) {
       var row = clone(matrix[g]), before = clone(row);
       var oldAct = ACTIVITY_SUBJECTS.reduce(function (a, x) { return a + num(row[x]); }, 0);
-      ACTIVITY_SUBJECTS.forEach(function (x) { row[x] = dist[x]; });
-      var englishNew = num(row['اللغة الانجليزية']) + oldAct - act.total;
+      var newAct = 0;
+      ACTIVITY_SUBJECTS.forEach(function (x) {
+        // Grade row carries the distribution when the subject is taught to
+        // all sections or to at least one section of this grade; excluded
+        // sections are zeroed per-class in planForClass (English absorbs).
+        var chosen = act.sections[x];
+        var inGrade = !Array.isArray(chosen) || !classes.length ||
+          chosen.some(function (c) { return gradeOfClass(c) === g; });
+        row[x] = inGrade ? dist[x] : 0;
+        newAct += row[x];
+      });
+      var englishNew = num(row['اللغة الانجليزية']) + oldAct - newAct;
       if (englishNew < 0) englishNew = 0;
       row['اللغة الانجليزية'] = englishNew;
       matrix[g] = row;
@@ -646,7 +670,7 @@
     next.config.planByGrade = matrix;
     next.config.plan = clone(matrix[grades[0]] || CONFIG.defaultPlan);
     var warnings = [];
-    if (!act.subjects.length && act.total > 0)
+    if (act.enabled && !act.subjects.length && act.total > 0)
       warnings.push('لم تُختر أي مادة نشاط؛ ستُصفَّر حصص الأنشطة وتُضاف إلى الإنجليزية للحفاظ على المجموع.');
     if (arr(next.timetable && next.timetable.cells).length)
       warnings.push('يوجد جدول مولّد حالياً؛ يُنصح بإعادة توليده بعد تطبيق مواد النشاط.');
@@ -1199,6 +1223,19 @@
       duties: defaultDuties()
     };
   }
+  // Next section code for a grade: one past the highest existing section,
+  // never reusing a deleted middle number (codes stay stable).
+  function nextSectionCode(classes, grade) {
+    var max = 0;
+    arr(classes).forEach(function (c) {
+      if (gradeOfClass(c) !== Number(grade)) return;
+      var m = String(c).match(/(\d+)$/);
+      if (m) max = Math.max(max, Number(m[1]) % 10 || Number(m[1]));
+      var label = String(c).match(/^\d+\s*\/\s*(\d+)$/);
+      if (label) max = Math.max(max, Number(label[1]));
+    });
+    return String(Number(grade) * 10 + max + 1);
+  }
   function classLabel(code) {
     var s = String(code == null ? '' : code).trim();
     if (/^\d+\/\d+$/.test(s)) return s;
@@ -1214,6 +1251,16 @@
   function planForClass(state, classId) {
     var grade = gradeOfClass(classId);
     var plan = grade != null ? planForGrade(state, grade) : clone(configOf(state).plan);
+    // Activity subjects taught only to chosen sections: excluded sections
+    // get 0 for that subject and English absorbs the periods (total stays).
+    var act = activitySubjectsOf(state);
+    ACTIVITY_SUBJECTS.forEach(function (x) {
+      var chosen = act.sections[x];
+      if (Array.isArray(chosen) && chosen.indexOf(String(classId)) < 0 && num(plan[x]) > 0) {
+        plan['اللغة الانجليزية'] = num(plan['اللغة الانجليزية']) + num(plan[x]);
+        plan[x] = 0;
+      }
+    });
     var v = (state && state.vacancy) || {};
     var rp = v.reducedPlan;
     if (rp && rp[classId] != null) {
@@ -3389,15 +3436,18 @@
     });
     order = visibleSubjectsForDisplay(state, order);
     function round1(x) { return Math.round(x * 10) / 10; }
+    var demandState = clone(state || {});
+    if (demandState.vacancy) demandState.vacancy = Object.assign({}, demandState.vacancy, { reducedPlan: null });
+    var classPlans = classes.map(function (c) { return planForClass(demandState, c); });
     var rows = order.map(function (subject) {
-      // Demand from the per-grade matrix x sections in each grade.
+      // Demand per actual section (activity subjects may cover chosen
+      // sections only); periodsByGrade keeps the grade-plan label.
       var periodsByGrade = {}, demand = 0, relevantClasses = 0;
-      grades.forEach(function (g) {
-        var per = Math.max(0, num(matrix[g][subject]));
-        periodsByGrade[g] = per;
-        var secs = sections[g] || 0;
-        demand += per * secs;
-        if (per > 0) relevantClasses += secs;
+      grades.forEach(function (g) { periodsByGrade[g] = Math.max(0, num(matrix[g][subject])); });
+      classPlans.forEach(function (cp) {
+        var per = Math.max(0, num(cp[subject]));
+        demand += per;
+        if (per > 0) relevantClasses++;
       });
       var distinct = [];
       grades.forEach(function (g) {
@@ -3526,8 +3576,13 @@
     grades.forEach(function (g) {
       Object.keys(matrix[g]).forEach(function (name) { if (order.indexOf(name) < 0) order.push(name); });
     });
+    var sheetState = clone(state || {});
+    if (sheetState.vacancy) sheetState.vacancy = Object.assign({}, sheetState.vacancy, { reducedPlan: null });
+    var sheetClassPlans = arr(state && state.classes).map(function (c) { return planForClass(sheetState, String(c)); });
     order.forEach(function (subject) {
-      var demand = grades.reduce(function (a, g) { return a + num(matrix[g][subject]) * (sections[g] || 0); }, 0);
+      var demand = sheetClassPlans.length
+        ? sheetClassPlans.reduce(function (a, cp) { return a + Math.max(0, num(cp[subject])); }, 0)
+        : grades.reduce(function (a, g) { return a + num(matrix[g][subject]) * (sections[g] || 0); }, 0);
       sheet.push([subject, subjectAbbreviation(subject)]
         .concat(grades.map(function (g) { return num(matrix[g][subject]); }))
         .concat([demand]));
@@ -3934,7 +3989,7 @@
     dayLoadTargets: dayLoadTargets,
     thirdLanguageSuggestion: thirdLanguageSuggestion,
     defaultState: defaultState,
-    classLabel: classLabel,
+    classLabel: classLabel, nextSectionCode: nextSectionCode,
     slots: slots,
     planForClass: planForClass,
     requiredLessons: requiredLessons,

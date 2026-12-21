@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>إدارة الجدول المدرسي — مدرسة الرازي</title>
-<link rel="stylesheet" href="./timetable-ui.css">
+<link rel="stylesheet" href="./timetable-ui.css?v=20261221c">
 </head>
 <body>
 <header class="app-header" id="appHeader"></header>
@@ -298,12 +298,13 @@
 <div class="card">
       <h2>🏫 الشعب</h2>
       <p class="muted">رمز الشعبة مثل <code>51</code> يعني الصف الخامس شعبة 1 (5/1). لا تُفترض أعداد الشعب؛ أدخلها أو استوردها من البوابة.</p>
-      <div class="btn-row">
-        <input type="text" id="newClassCode" placeholder="رمز شعبة، مثال: 51" aria-label="رمز شعبة">
-        <button type="button" class="btn" id="addClassBtn" title="إضافة شعبة">➕ إضافة شعبة</button>
-        <span class="muted">أو عدة رموز مفصولة بفواصل: 51,52,61</span>
-      </div>
       <div id="classList"></div>
+      <div class="btn-row">
+        <button type="button" class="btn" id="addGradeBtn" title="إضافة مرحلة جديدة بسطر مستقل">➕ إضافة مرحلة</button>
+        <span class="spacer"></span>
+        <input type="text" id="newClassCode" placeholder="رمز شعبة يدوي، مثال: 51" aria-label="رمز شعبة" style="width:170px">
+        <button type="button" class="btn small" id="addClassBtn" title="إضافة شعبة برمز يدوي">إضافة بالرمز</button>
+      </div>
     </div>
         <div class="btn-row no-print"><button type="button" class="btn primary" data-wizard-approve="1">✅ اعتماد ومتابعة</button></div>
       </div>
@@ -332,10 +333,28 @@
     </div>
     <div class="wizard-step" data-step="3">
       <button type="button" class="wizard-head" data-wizard-head="3" aria-expanded="false">
-        <span>الخطوة 3: اللغة الثالثة</span><span class="wizard-state" data-wizard-state="3"></span>
+        <span>الخطوة 3: مواد النشاط واللغة الثالثة</span><span class="wizard-state" data-wizard-state="3"></span>
         <span class="wizard-edit">تعديل</span>
       </button>
       <div class="wizard-body" data-wizard-body="3" hidden>
+<div class="card" id="activityCard">
+      <h2>🎨 مواد النشاط (اختيارية)</h2>
+      <p class="muted">مواد النشاط ثلاث فقط: الفنون البصرية والفنون السمعية والدراما، بحسب معلمي الأنشطة المتوفرين: اختر المواد المقررة
+      ومجموع حصصها لكل شعبة (الافتراضي حصتان). إن اخترت مادتين أخذت كل مادة حصة واحدة لكل شعبة،
+      وإن اخترت مادة واحدة أخذت المجموع كله، وإن اخترت ثلاثاً وُزّع المجموع بأقرب تساوٍ.
+      يمكنك تعديل أي خلية يدوياً في جدول الخطة بعد التطبيق، ويُحافظ على مجموع 36 بضبط الإنجليزية.</p>
+      <label class="master-toggle"><input type="checkbox" id="activityEnabled"> تفعيل مواد النشاط في هذه المدرسة</label>
+      <div id="activityOptions">
+      <h3>المواد المتاحة (معلمو النشاط المتوفرون)</h3>
+      <div class="checks" id="activitySubjects"></div>
+      <div id="activitySections"></div>
+      <div class="form-grid">
+        <div class="field"><label for="activityTotal">مجموع حصص النشاط لكل شعبة</label>
+          <input type="number" id="activityTotal" min="0" max="10" value="2" style="width:110px"></div>
+      </div>
+      </div>
+      <span class="muted" id="activityStatus"></span>
+    </div>
 <div class="card" id="thirdLanguageCard">
       <h2>🌐 اللغة الثالثة (اختياري)</h2>
       <p class="muted">للمدارس التي تدرّس لغة ثالثة (فرنسية أو صينية أو إسبانية أو يابانية) بحسب الخطة الرسمية:
@@ -344,9 +363,9 @@
       عند التطبيق تدخل اللغة الثالثة تلقائياً في جدول احتياج المعلمين وفي سد الشواغر والاحتياط كمادة عادية.
       لن يتغيّر شيء قبل أن ترى المعاينة وتؤكدها، ولن تُحذف بيانات المعلمين أو الجدول الحالي.</p>
       <div id="thirdSuggestion"></div>
+      <label class="master-toggle"><input type="checkbox" id="thirdEnabled"> تفعيل اللغة الثالثة في هذه المدرسة</label>
+      <div id="thirdOptions">
       <div class="form-grid">
-        <div class="field"><label for="thirdEnabled">تفعيل اللغة الثالثة</label>
-          <label class="checks"><input type="checkbox" id="thirdEnabled"> مفعّلة في هذه المدرسة</label></div>
         <div class="field"><label for="thirdLanguageSelect">اللغة</label>
           <select id="thirdLanguageSelect"></select></div>
         <div class="field" id="thirdCustomWrap" hidden><label for="thirdCustomName">اسم لغة أخرى</label>
@@ -354,9 +373,15 @@
       </div>
       <h3>الصفوف التي تُدرَّس فيها وحصصها الأسبوعية</h3>
       <div id="thirdGrades" class="checks"></div>
+      </div>
+      <span class="muted" id="thirdStatus"></span>
+    </div>
+    <div class="card">
+      <h2>✅ تطبيق الخطة الرسمية</h2>
+      <p class="muted">بعد إتمام إعدادات مواد النشاط واللغة الثالثة معاً، اضغط التطبيق لمعاينة أثرهما
+      على خطة كل صف قبل الاعتماد. لن يتغيّر شيء قبل تأكيد المعاينة.</p>
       <div class="btn-row">
-        <button type="button" class="btn primary" id="applyThirdBtn" title="معاينة أثر الخطة الرسمية قبل تطبيقها">✅ تطبيق الخطة الرسمية (معاينة أولاً)</button>
-        <span class="muted" id="thirdStatus"></span>
+        <button type="button" class="btn primary" id="applyOfficialPlanBtn" title="معاينة أثر مواد النشاط واللغة الثالثة معاً قبل التطبيق">✅ تطبيق الخطة الرسمية (معاينة أولاً)</button>
       </div>
     </div>
         <div class="btn-row no-print"><button type="button" class="btn primary" data-wizard-approve="3">✅ اعتماد ومتابعة</button></div>
@@ -364,34 +389,10 @@
     </div>
     <div class="wizard-step" data-step="4">
       <button type="button" class="wizard-head" data-wizard-head="4" aria-expanded="false">
-        <span>الخطوة 4: مواد النشاط</span><span class="wizard-state" data-wizard-state="4"></span>
+        <span>الخطوة 4: خطة المواد الأسبوعية حسب الصف</span><span class="wizard-state" data-wizard-state="4"></span>
         <span class="wizard-edit">تعديل</span>
       </button>
       <div class="wizard-body" data-wizard-body="4" hidden>
-<div class="card" id="activityCard">
-      <h2>🎨 مواد النشاط (اختيارية)</h2>
-      <p class="muted">مواد النشاط اختيارية بحسب معلمي الأنشطة المتوفرين في المدرسة: اختر المواد المقررة
-      ومجموع حصصها لكل شعبة (الافتراضي حصتان). إن اخترت مادتين أخذت كل مادة حصة واحدة لكل شعبة،
-      وإن اخترت مادة واحدة أخذت المجموع كله، وإن اخترت ثلاثاً وُزّع المجموع بأقرب تساوٍ.
-      يمكنك تعديل أي خلية يدوياً في جدول الخطة بعد التطبيق، ويُحافظ على مجموع 36 بضبط الإنجليزية.</p>
-      <div class="checks" id="activitySubjects"></div>
-      <div class="form-grid">
-        <div class="field"><label for="activityTotal">مجموع حصص النشاط لكل شعبة</label>
-          <input type="number" id="activityTotal" min="0" max="10" value="2" style="width:110px"></div>
-        <div class="field"><label>&nbsp;</label>
-          <button type="button" class="btn primary" id="applyActivityBtn" title="معاينة توزيع حصص النشاط قبل تطبيقه">✅ تطبيق مواد النشاط (معاينة أولاً)</button></div>
-      </div>
-      <span class="muted" id="activityStatus"></span>
-    </div>
-        <div class="btn-row no-print"><button type="button" class="btn primary" data-wizard-approve="4">✅ اعتماد ومتابعة</button></div>
-      </div>
-    </div>
-    <div class="wizard-step" data-step="5">
-      <button type="button" class="wizard-head" data-wizard-head="5" aria-expanded="false">
-        <span>الخطوة 5: خطة المواد حسب الصف</span><span class="wizard-state" data-wizard-state="5"></span>
-        <span class="wizard-edit">تعديل</span>
-      </button>
-      <div class="wizard-body" data-wizard-body="5" hidden>
 <div class="card">
       <h2>📚 خطة المواد الأسبوعية حسب الصف</h2>
       <p class="muted">كل عمود هو خطة صف كامل لكل شعبة فيه. المجموع أسفل كل عمود يجب أن يساوي حصص الأسبوع
@@ -406,18 +407,18 @@
       </div>
       <div id="planWarning"></div>
     </div>
-        <div class="btn-row no-print"><button type="button" class="btn primary" data-wizard-approve="5">✅ اعتماد ومتابعة</button></div>
+        <div class="btn-row no-print"><button type="button" class="btn primary" data-wizard-approve="4">✅ اعتماد ومتابعة</button></div>
       </div>
     </div>
-    <div class="wizard-step" data-step="6">
-      <button type="button" class="wizard-head" data-wizard-head="6" aria-expanded="false">
-        <span>الخطوة 6: المعلمون وأنواعهم وسدّ الشاغر</span><span class="wizard-state" data-wizard-state="6"></span>
+    <div class="wizard-step" data-step="5">
+      <button type="button" class="wizard-head" data-wizard-head="5" aria-expanded="false">
+        <span>الخطوة 5: المعلمون وأنواعهم وسدّ الشاغر</span><span class="wizard-state" data-wizard-state="5"></span>
         <span class="wizard-edit">تعديل</span>
       </button>
-      <div class="wizard-body" data-wizard-body="6" hidden>
+      <div class="wizard-body" data-wizard-body="5" hidden>
 <div class="card">
       <h2>👥 المعلمون</h2>
-      <p class="muted">المواد والشعب مفصولة بفواصل. «الحد الفردي» فارغ يعني الافتراضي العام.
+      <p class="muted">المواد والشعب مفصولة بفواصل. «نصاب خاص (استثناء)» فارغ يعني الحد الأعلى الافتراضي من الإعدادات العامة، ويمكن أن يتجاوزه ببعض الحصص عند الحاجة.
       «تعديل النصاب» (+/-) يرفع أو يخفض الحد الفعّال للمعلم. الحصص الشكلية (مجموعات/دعم) تُدار من زر 📌
       ولا تُحتسب ضمن حصص الشعبة الـ36 ولا تولّد احتياطاً.</p>
       <div class="btn-row no-print">
@@ -433,8 +434,8 @@
           <input type="text" id="manualSubject" list="subjectList" placeholder="مثال: الرياضيات"></div>
         <div class="field"><label for="manualClasses">الصفوف/الشعب (مثال 51-52)</label>
           <input type="text" id="manualClasses" placeholder="51-52"></div>
-        <div class="field"><label for="manualMaxLoad">النصاب (الافتراضي 25)</label>
-          <input type="number" id="manualMaxLoad" min="0" max="40" value="25"></div>
+        <div class="field"><label for="manualMaxLoad">نصاب خاص (استثناء) — فارغ يعني الافتراضي العام</label>
+          <input type="number" id="manualMaxLoad" min="0" max="40" placeholder="الافتراضي العام"></div>
         <div class="field"><label for="manualType">نوع المعلم</label>
           <select id="manualType">
             <option value="subject">معلم مادة</option>
@@ -451,15 +452,15 @@
       أو دعم مدرسي (التربية الخاصة ومصادر التعلم ومدرب الجيوجتسو). بجانب كل معلم زر «سدّ شاغر».</p>
       <div id="teacherTable"></div>
     </div>
-        <div class="btn-row no-print"><button type="button" class="btn primary" data-wizard-approve="6">✅ اعتماد ومتابعة</button></div>
+        <div class="btn-row no-print"><button type="button" class="btn primary" data-wizard-approve="5">✅ اعتماد ومتابعة</button></div>
       </div>
     </div>
-    <div class="wizard-step" data-step="7">
-      <button type="button" class="wizard-head" data-wizard-head="7" aria-expanded="false">
-        <span>الخطوة 7: شروط التفريغ</span><span class="wizard-state" data-wizard-state="7"></span>
+    <div class="wizard-step" data-step="6">
+      <button type="button" class="wizard-head" data-wizard-head="6" aria-expanded="false">
+        <span>الخطوة 6: شروط التفريغ</span><span class="wizard-state" data-wizard-state="6"></span>
         <span class="wizard-edit">تعديل</span>
       </button>
-      <div class="wizard-body" data-wizard-body="7" hidden>
+      <div class="wizard-body" data-wizard-body="6" hidden>
 <div class="card">
       <h2>🕐 شروط التفريغ</h2>
       <p class="muted">شرط يمنع إسناد حصص فعلية في الأوقات المحددة: لقسم كامل، أو أقسام مجتمعة
@@ -499,15 +500,15 @@
       <div class="btn-row"><button type="button" class="btn primary" id="addFreeBtn" title="إضافة شرط التفريغ">➕ إضافة الشرط</button><button type="button" class="btn" id="cancelFreeEditBtn" hidden>إلغاء التعديل</button></div>
       <div id="freeList"></div>
     </div>
-        <div class="btn-row no-print"><button type="button" class="btn primary" data-wizard-approve="7">✅ اعتماد ومتابعة</button></div>
+        <div class="btn-row no-print"><button type="button" class="btn primary" data-wizard-approve="6">✅ اعتماد ومتابعة</button></div>
       </div>
     </div>
-    <div class="wizard-step" data-step="8">
-      <button type="button" class="wizard-head" data-wizard-head="8" aria-expanded="false">
-        <span>الخطوة 8: احتياج المدرسة من المعلمين</span><span class="wizard-state" data-wizard-state="8"></span>
+    <div class="wizard-step" data-step="7">
+      <button type="button" class="wizard-head" data-wizard-head="7" aria-expanded="false">
+        <span>الخطوة 7: احتياج المدرسة من المعلمين</span><span class="wizard-state" data-wizard-state="7"></span>
         <span class="wizard-edit">تعديل</span>
       </button>
-      <div class="wizard-body" data-wizard-body="8" hidden>
+      <div class="wizard-body" data-wizard-body="7" hidden>
 <div class="card">
       <h2>🧑‍🏫 احتياج المدرسة من المعلمين</h2>
       <p class="muted">يُحسب الاحتياج لكل مادة من خطة كل صف × شعب ذلك الصف (فاللغة الثالثة مثلاً تُحسب فقط لشعب الصفوف المختارة)، ويقارَن بالمعلمين الحاليين
@@ -525,15 +526,15 @@
       </div>
       <div id="staffingTable"></div>
     </div>
-        <div class="btn-row no-print"><button type="button" class="btn primary" data-wizard-approve="8">✅ اعتماد ومتابعة</button></div>
+        <div class="btn-row no-print"><button type="button" class="btn primary" data-wizard-approve="7">✅ اعتماد ومتابعة</button></div>
       </div>
     </div>
-    <div class="wizard-step" data-step="9">
-      <button type="button" class="wizard-head" data-wizard-head="9" aria-expanded="false">
-        <span>الخطوة 9: الشواغر (سد الشاغر)</span><span class="wizard-state" data-wizard-state="9"></span>
+    <div class="wizard-step" data-step="8">
+      <button type="button" class="wizard-head" data-wizard-head="8" aria-expanded="false">
+        <span>الخطوة 8: الشواغر (سد الشاغر)</span><span class="wizard-state" data-wizard-state="8"></span>
         <span class="wizard-edit">تعديل</span>
       </button>
-      <div class="wizard-body" data-wizard-body="9" hidden>
+      <div class="wizard-body" data-wizard-body="8" hidden>
 <div class="card">
       <h2>🧩 الشواغر (سد الشاغر)</h2>
       <p class="muted">عند وجود شاغر في مادة، وزّع حصصه على معلمين مؤهلين (مثال: شاغر 10 حصص يوزَّع 4+4+2).
@@ -553,30 +554,30 @@
       </div>
       <div id="vacReducedInfo"></div>
     </div>
-        <div class="btn-row no-print"><button type="button" class="btn primary" data-wizard-approve="9">✅ اعتماد ومتابعة</button></div>
+        <div class="btn-row no-print"><button type="button" class="btn primary" data-wizard-approve="8">✅ اعتماد ومتابعة</button></div>
       </div>
     </div>
-    <div class="wizard-step" data-step="10">
-      <button type="button" class="wizard-head" data-wizard-head="10" aria-expanded="false">
-        <span>الخطوة 10: أنصبة المعلمين والحصص الرسمية</span><span class="wizard-state" data-wizard-state="10"></span>
+    <div class="wizard-step" data-step="9">
+      <button type="button" class="wizard-head" data-wizard-head="9" aria-expanded="false">
+        <span>الخطوة 9: أنصبة المعلمين والحصص الرسمية</span><span class="wizard-state" data-wizard-state="9"></span>
         <span class="wizard-edit">تعديل</span>
       </button>
-      <div class="wizard-body" data-wizard-body="10" hidden>
+      <div class="wizard-body" data-wizard-body="9" hidden>
 <div class="card">
       <h2>📊 أنصبة المعلمين</h2>
       <p class="muted">الأساسي + سد الشاغر = المجموع الفعلي. الحصص الشكلية في خانة منفصلة للعبء المخطط ولا تدخل في المجموع.</p>
       <div id="loadsTable"></div>
     </div>
 <div class="card"><h2>📌 الحصص الرسمية</h2><p class="muted">الحصص الرسمية/الشكلية (مجموعات ودعم مصادر التعلم والتربية الخاصة) تُدار من زر 📌 بجانب كل معلم في خطوة المعلمين، وتظهر في الجدول منفصلة ولا تُحتسب ضمن حصص الشعبة الـ36 ولا تولّد احتياطاً.</p></div>
-        <div class="btn-row no-print"><button type="button" class="btn primary" data-wizard-approve="10">✅ اعتماد ومتابعة</button></div>
+        <div class="btn-row no-print"><button type="button" class="btn primary" data-wizard-approve="9">✅ اعتماد ومتابعة</button></div>
       </div>
     </div>
-    <div class="wizard-step" data-step="11">
-      <button type="button" class="wizard-head" data-wizard-head="11" aria-expanded="false">
-        <span>الخطوة 11: المراجعة والتوليد</span><span class="wizard-state" data-wizard-state="11"></span>
+    <div class="wizard-step" data-step="10">
+      <button type="button" class="wizard-head" data-wizard-head="10" aria-expanded="false">
+        <span>الخطوة 10: المراجعة والتوليد</span><span class="wizard-state" data-wizard-state="10"></span>
         <span class="wizard-edit">تعديل</span>
       </button>
-      <div class="wizard-body" data-wizard-body="11" hidden>
+      <div class="wizard-body" data-wizard-body="10" hidden>
 <div class="card"><h2>✅ قائمة التحقق قبل التوليد</h2><div id="wizardChecklist"></div></div>
 <div class="card">
       <h2>🗓️ توليد الجدول الأساسي</h2>
@@ -595,15 +596,15 @@
       <div id="genQuality"></div>
       <div id="unplacedPanel"></div>
     </div>
-        <div class="btn-row no-print"><button type="button" class="btn primary" data-wizard-approve="11">✅ اعتماد ومتابعة</button></div>
+        <div class="btn-row no-print"><button type="button" class="btn primary" data-wizard-approve="10">✅ اعتماد ومتابعة</button></div>
       </div>
     </div>
-    <div class="wizard-step" data-step="12">
-      <button type="button" class="wizard-head" data-wizard-head="12" aria-expanded="false">
-        <span>الخطوة 12: تصدير الجدول للبوابة</span><span class="wizard-state" data-wizard-state="12"></span>
+    <div class="wizard-step" data-step="11">
+      <button type="button" class="wizard-head" data-wizard-head="11" aria-expanded="false">
+        <span>الخطوة 11: تصدير الجدول للبوابة</span><span class="wizard-state" data-wizard-state="11"></span>
         <span class="wizard-edit">تعديل</span>
       </button>
-      <div class="wizard-body" data-wizard-body="12" hidden>
+      <div class="wizard-body" data-wizard-body="11" hidden>
 <div class="card">
       <h2>📤 تصدير الجدول المعتمد إلى البوابة</h2>
       <p class="muted">تُكتب أعمدة الأيام (الاثنين–الجمعة، رموز شعب مفصولة بشرطة و<code>0</code> للفارغ) وعمود «الصفوف»
@@ -634,10 +635,10 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="./datalink.js"></script>
-<script src="./timetable-core.js"></script>
-<script src="./timetable-app.js"></script>
-<script src="./qrcode-lib.js"></script>
+<script src="./datalink.js?v=20261221c"></script>
+<script src="./timetable-core.js?v=20261221c"></script>
+<script src="./timetable-app.js?v=20261221c"></script>
+<script src="./qrcode-lib.js?v=20261221c"></script>
 <script>
 (function () {
   'use strict';
@@ -663,35 +664,119 @@
     showTab(btn.dataset.tab);
   });
   window.RaziShowTab = showTab;
-  var startTab = (location.hash || '').replace('#', '');
+  var startTab = '';
+  try { startTab = new URLSearchParams(location.search).get('tab') || ''; } catch (e) { /* ignore */ }
+  if (!startTab) startTab = (location.hash || '').replace('#', '');
   if (['view', 'reserve', 'duties', 'timing', 'settings'].indexOf(startTab) >= 0) showTab(startTab);
-  /* ---------- wizard accordion ---------- */
+  // Keep the address bar clean: no #reserve / ?tab= shown to the user.
+  if (location.hash || location.search) {
+    try { history.replaceState(null, '', location.pathname); } catch (e) { /* ignore */ }
+  }
+  /* ---------- wizard accordion: طي/فتح حر، حفظ/إلغاء، علامة لم يُحفظ ---------- */
   var wizardDone = {};
-  function openWizardStep(n) {
+  var wizardOpen = { 1: true };
+  var wizardDirty = {};
+  var wizardSnap = {};
+  function wizardSnapshot(n) { wizardSnap[n] = App.clone(S()); }
+  function wizardDirtySteps() {
+    return Object.keys(wizardDirty).filter(function (n) { return wizardDirty[n]; })
+      .map(Number).sort(function (a, b) { return a - b; });
+  }
+  function renderWizardHeads() {
     App.$all('[data-wizard-body]').forEach(function (body) {
-      body.hidden = Number(body.dataset.wizardBody) !== n;
+      body.hidden = !wizardOpen[Number(body.dataset.wizardBody)];
     });
     App.$all('[data-wizard-head]').forEach(function (head) {
       var step = Number(head.dataset.wizardHead);
-      head.setAttribute('aria-expanded', step === n ? 'true' : 'false');
-      head.classList.toggle('open', step === n);
-      head.classList.toggle('done', !!wizardDone[step] && step !== n);
+      head.setAttribute('aria-expanded', wizardOpen[step] ? 'true' : 'false');
+      head.classList.toggle('open', !!wizardOpen[step]);
+      head.classList.toggle('done', !!wizardDone[step] && !wizardOpen[step] && !wizardDirty[step]);
+      head.classList.toggle('dirty', !!wizardDirty[step]);
       var state = head.querySelector('[data-wizard-state]');
-      if (state) state.textContent = step === n ? 'مفتوحة' : (wizardDone[step] ? '✅ معتمدة' : '');
+      if (state) {
+        state.textContent = wizardDirty[step] ? '⚠️ لم يُحفظ'
+          : wizardOpen[step] ? 'مفتوحة' : (wizardDone[step] ? '✅ معتمدة' : '');
+        state.classList.toggle('wizard-unsaved', !!wizardDirty[step]);
+      }
+      var edit = head.querySelector('.wizard-edit');
+      if (edit) edit.textContent = wizardOpen[step] ? 'طيّ ▲' : 'فتح ▼';
     });
-    var el = document.querySelector('[data-step="' + n + '"]');
-    if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
+  function openWizardStep(n, scroll) {
+    wizardOpen[n] = true;
+    if (!wizardSnap[n]) wizardSnapshot(n);
+    renderWizardHeads();
+    if (scroll !== false) {
+      var el = document.querySelector('[data-step="' + n + '"]');
+      if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }
+  function toggleWizardStep(n) {
+    if (wizardOpen[n]) { wizardOpen[n] = false; renderWizardHeads(); }
+    else openWizardStep(n, false);
+  }
+  // Inject «إلغاء الحفظ» beside every approve button.
+  App.$all('[data-wizard-approve]').forEach(function (btn) {
+    var cancel = document.createElement('button');
+    cancel.type = 'button'; cancel.className = 'btn danger';
+    cancel.dataset.wizardCancel = btn.dataset.wizardApprove;
+    cancel.textContent = '↩️ إلغاء الحفظ';
+    cancel.title = 'الرجوع بهذه الخطوة إلى آخر نسخة محفوظة';
+    btn.parentNode.appendChild(cancel);
+    var save = document.createElement('button');
+    save.type = 'button'; save.className = 'btn';
+    save.dataset.wizardSave = btn.dataset.wizardApprove;
+    save.textContent = '💾 حفظ';
+    save.title = 'حفظ تعديلات هذه الخطوة دون الانتقال';
+    btn.parentNode.insertBefore(save, cancel);
+  });
+  wizardSnapshot(1);
+  renderWizardHeads();
+  function markWizardDirty(e) {
+    var body = e.target.closest ? e.target.closest('[data-wizard-body]') : null;
+    if (!body) return;
+    if (e.target.closest('[data-wizard-approve],[data-wizard-cancel],[data-wizard-save],.info-btn')) return;
+    var n = Number(body.dataset.wizardBody);
+    if (!wizardSnap[n]) wizardSnapshot(n);
+    if (!wizardDirty[n]) { wizardDirty[n] = true; renderWizardHeads(); }
+  }
+  document.addEventListener('change', markWizardDirty);
+  document.addEventListener('input', markWizardDirty);
   document.addEventListener('click', function (e) {
     var approve = e.target.closest('[data-wizard-approve]');
     if (approve) {
       var n = Number(approve.dataset.wizardApprove);
-      wizardDone[n] = true;
-      openWizardStep(Math.min(12, n + 1));
+      wizardDone[n] = true; wizardDirty[n] = false; wizardSnapshot(n);
+      wizardOpen[n] = false;
+      openWizardStep(Math.min(11, n + 1));
+      return;
+    }
+    var saveBtn = e.target.closest('[data-wizard-save]');
+    if (saveBtn) {
+      var sn = Number(saveBtn.dataset.wizardSave);
+      wizardDone[sn] = true; wizardDirty[sn] = false; wizardSnapshot(sn);
+      renderWizardHeads();
+      App.toast('✅ حُفظت تعديلات الخطوة ' + sn + '.');
+      return;
+    }
+    var cancelBtn = e.target.closest('[data-wizard-cancel]');
+    if (cancelBtn) {
+      var cn = Number(cancelBtn.dataset.wizardCancel);
+      if (!wizardDirty[cn] || !wizardSnap[cn]) { App.toast('لا تعديلات غير محفوظة في هذه الخطوة.'); return; }
+      App.confirm('إلغاء الحفظ', '<p>الرجوع بالخطوة ' + cn + ' إلى آخر نسخة محفوظة وإلغاء تعديلاتها غير المحفوظة؟</p>', 'إلغاء الحفظ')
+        .then(function (ok) {
+          if (!ok) return;
+          App.replaceState(App.clone(wizardSnap[cn]), 'wizard-cancel');
+          thirdDraft = null; activityDraft = null;
+          wizardDirty[cn] = false;
+          renderWizardHeads();
+          App.toast('↩️ أُلغيت تعديلات الخطوة ' + cn + ' ورجعت لآخر نسخة محفوظة.');
+        });
       return;
     }
     var head = e.target.closest('[data-wizard-head]');
-    if (head) openWizardStep(Number(head.dataset.wizardHead));
+    if (head && !e.target.closest('.info-btn')) { toggleWizardStep(Number(head.dataset.wizardHead)); return; }
+    if (e.target.closest('button') && e.target.closest('[data-wizard-body]')) markWizardDirty(e);
   });
 
   function subjects() {
@@ -761,9 +846,7 @@
       : (d.enabled
           ? 'مطبّقة حالياً: ' + d.language + ' لصفوف ' + d.grades.join('، ') + '.'
           : 'غير مفعّلة حالياً. فعّلها واختر الصفوف ثم طبّق الخطة الرسمية.');
-    // Always available: re-applying restores the official distribution
-    // after manual matrix edits; the preview shows exactly what changes.
-    $('#applyThirdBtn').disabled = false;
+    $('#thirdOptions').hidden = !d.enabled;
   }
   function readThirdDraftFromUI() {
     var d = currentThirdDraft();
@@ -781,116 +864,132 @@
     $('#' + id).addEventListener('change', function () { readThirdDraftFromUI(); renderThirdCard(); });
   });
   $('#thirdGrades').addEventListener('change', function () { readThirdDraftFromUI(); renderThirdCard(); });
-  $('#applyThirdBtn').addEventListener('click', function () {
-    var settings = App.clone(readThirdDraftFromUI());
-    if (settings.enabled && !settings.grades.length) {
-      App.toast('اختر صفاً واحداً على الأقل تُدرَّس فيه اللغة الثالثة.', 'warn');
-      return;
+  /* ---------- مواد النشاط ---------- */
+  var ACTIVITY_CHOICES = [
+    { subject: 'الفنون البصرية', label: 'الفنون البصرية' },
+    { subject: 'الفنون السمعية', label: 'الفنون السمعية' },
+    { subject: 'الدراما', label: 'الدراما' }
+  ];
+  var activityDraft = null;
+  function currentActivityDraft() {
+    if (!activityDraft) activityDraft = App.clone(App.activitySubjects(S()));
+    if (!activityDraft.sections) activityDraft.sections = {};
+    return activityDraft;
+  }
+  function activityDraftDiffers() {
+    return JSON.stringify(App.activitySubjects(S())) !== JSON.stringify(currentActivityDraft());
+  }
+  function renderActivityCard() {
+    var act = currentActivityDraft();
+    $('#activityEnabled').checked = !!act.enabled;
+    $('#activityOptions').hidden = !act.enabled;
+    $('#activitySubjects').innerHTML = ACTIVITY_CHOICES.map(function (c) {
+      return '<label><input type="checkbox" data-activity-subject="' + esc(c.subject) + '"' +
+        (act.subjects.indexOf(c.subject) >= 0 ? ' checked' : '') + '> ' + esc(c.label) + '</label>';
+    }).join('');
+    $('#activityTotal').value = act.total;
+    var classes = S().classes.slice();
+    $('#activitySections').innerHTML = act.subjects.map(function (subj) {
+      var chosen = act.sections[subj];
+      var mode = Array.isArray(chosen) ? 'chosen' : 'all';
+      return '<div class="activity-sections" data-activity-sections="' + esc(subj) + '">' +
+        '<b>' + esc(subj) + '</b> — الشعب التي تُدرَّس فيها: ' +
+        '<label><input type="radio" name="actMode-' + esc(subj) + '" value="all" data-activity-mode="' + esc(subj) + '"' +
+          (mode === 'all' ? ' checked' : '') + '> كل المدرسة بالتساوي</label> ' +
+        '<label><input type="radio" name="actMode-' + esc(subj) + '" value="chosen" data-activity-mode="' + esc(subj) + '"' +
+          (mode === 'chosen' ? ' checked' : '') + '> شعب مختارة</label>' +
+        (mode === 'chosen'
+          ? '<div class="checks">' + (classes.length ? classes.map(function (c) {
+              return '<label><input type="checkbox" data-activity-section="' + esc(subj) + '" value="' + esc(c) + '"' +
+                (chosen.indexOf(c) >= 0 ? ' checked' : '') + '> ' + esc(App.classLabel(c)) + '</label>';
+            }).join('') : '<span class="muted">لا شعب مُدخلة بعد.</span>') + '</div>'
+          : '') +
+        '</div>';
+    }).join('');
+    $('#activityStatus').textContent = activityDraftDiffers()
+      ? 'توجد تغييرات لم تُطبق بعد — اضغط «تطبيق الخطة الرسمية» لمعاينتها.'
+      : (!act.enabled ? 'مواد النشاط غير مفعّلة حالياً.'
+        : act.subjects.length
+          ? 'المقرر حالياً: ' + act.subjects.join('، ') + ' — مجموع ' + act.total + ' حصة لكل شعبة معنية.'
+          : 'لا مواد نشاط مقررة حالياً.');
+  }
+  function readActivityDraftFromUI() {
+    var act = currentActivityDraft();
+    act.enabled = $('#activityEnabled').checked;
+    act.subjects = App.$all('[data-activity-subject]:checked').map(function (c) { return c.dataset.activitySubject; });
+    act.total = Math.max(0, App.num($('#activityTotal').value, 2));
+    ACTIVITY_CHOICES.forEach(function (c) {
+      var modeEl = document.querySelector('[data-activity-mode="' + c.subject + '"]:checked');
+      if (modeEl && modeEl.value === 'chosen') {
+        act.sections[c.subject] = App.$all('[data-activity-section="' + c.subject + '"]:checked')
+          .map(function (x) { return x.value; });
+      } else if (modeEl) delete act.sections[c.subject];
+    });
+    return act;
+  }
+  $('#activityCard').addEventListener('change', function () {
+    readActivityDraftFromUI(); renderActivityCard();
+  });
+
+  /* ---------- تطبيق الخطة الرسمية: النشاط + اللغة الثالثة معاً ---------- */
+  $('#applyOfficialPlanBtn').addEventListener('click', function () {
+    var third = App.clone(readThirdDraftFromUI());
+    var act = App.clone(readActivityDraftFromUI());
+    if (third.enabled && !third.grades.length) {
+      App.toast('اختر صفاً واحداً على الأقل تُدرَّس فيه اللغة الثالثة.', 'warn'); return;
     }
-    var preview = App.previewThirdLanguage(S(), settings);
-    if (!preview) { App.toast('تعذّرت معاينة الخطة؛ وحدة الجدول الأساسية غير محمّلة.', 'err'); return; }
-    var anyChange = preview.diff.some(function (r) { return r.changes.length; });
-    var body = '<p>' + (settings.enabled
-        ? 'ستُطبق الخطة الرسمية للغة الثالثة (<b>' + esc(settings.language) + '</b>) كما يلي. ' +
-          'الصفوف غير المختارة تبقى اجتماعية 3 وإنجليزية 6 دون لغة ثالثة.'
-        : 'سيُلغى تفعيل اللغة الثالثة وتعود كل الصفوف إلى اجتماعية 3 وإنجليزية 6 دون لغة ثالثة.') +
-      ' لن تُحذف بيانات المعلمين أو الشعب أو الجدول الحالي، ويمكنك تعديل الأرقام يدوياً بعدها.</p>' +
-      (anyChange
-        ? '<div class="table-wrap"><table><thead><tr><th>الصف</th><th class="start">التغييرات</th><th>المجموع</th></tr></thead><tbody>' +
-          preview.diff.map(function (r) {
-            return '<tr><td>الصف ' + r.grade + (r.applies ? ' 🌐' : '') + '</td><td class="start">' +
-              (r.changes.length
-                ? r.changes.map(function (c) {
-                    return '<span title="' + esc(c.subject) + '">' + esc(c.abbreviation) + '</span> ' + c.from + ' ← ' + c.to;
-                  }).join('، ')
-                : 'دون تغيير') +
-              '</td><td>' + r.totalBefore + ' ← <b>' + r.totalAfter + '</b></td></tr>';
-          }).join('') + '</tbody></table></div>'
-        : '<div class="alert info">الخطة الحالية مطابقة أصلاً لهذا التوزيع؛ لا تغييرات في الأرقام.</div>') +
-      preview.warnings.map(function (w) { return '<div class="alert warn">⚠️ ' + esc(w) + '</div>'; }).join('') +
-      '<p class="muted">بعد التطبيق: راجع تبويب «احتياج المعلمين» لترى أثرها، وأعد توليد الجدول. ' +
-      'الحفظ في <code>timetable.json</code> يبقى بزر «حفظ في الملف» كالمعتاد.</p>';
+    if (act.enabled) {
+      var emptyChosen = act.subjects.filter(function (x) {
+        return Array.isArray(act.sections[x]) && !act.sections[x].length;
+      });
+      if (emptyChosen.length) {
+        App.toast('اختر شعباً لمادة «' + emptyChosen[0] + '» أو اجعلها لكل المدرسة.', 'warn'); return;
+      }
+    }
+    var pThird = App.previewThirdLanguage(S(), third);
+    if (!pThird) { App.toast('تعذّرت المعاينة؛ وحدة الجدول الأساسية غير محمّلة.', 'err'); return; }
+    var pAct = App.previewActivitySubjects(pThird.state, act);
+    if (!pAct) { App.toast('تعذّرت معاينة مواد النشاط.', 'err'); return; }
+    var distText = ACTIVITY_CHOICES.map(function (c) {
+      return c.label + ': ' + (pAct.distribution[c.subject] || 0);
+    }).join('، ');
+    var body = '<p>مواد النشاط: <b>' + (act.enabled ? esc(distText) + ' (المجموع ' + act.total + ' لكل شعبة معنية)' : 'غير مفعّلة، ستُصفَّر حصصها') + '</b>. ' +
+      'اللغة الثالثة: <b>' + (third.enabled ? esc(third.language) + ' لصفوف ' + third.grades.join('، ') : 'غير مفعّلة') + '</b>. ' +
+      'حصص مادة النشاط تُحسب في خطة شعبها المختارة فقط، ومجموع كل شعبة يبقى 36 بضبط الإنجليزية. ' +
+      'لن تُحذف بيانات المعلمين أو الشعب أو الجدول الحالي.</p>' +
+      '<div class="table-wrap"><table><thead><tr><th>الصف</th><th class="start">التغييرات</th><th>المجموع</th></tr></thead><tbody>' +
+      pAct.diff.map(function (r) {
+        return '<tr><td>الصف ' + r.grade + '</td><td class="start">' +
+          (r.changes.length
+            ? r.changes.map(function (c) { return esc(c.abbreviation) + ' ' + c.from + ' ← ' + c.to; }).join('، ')
+            : 'دون تغيير') +
+          '</td><td>' + r.totalBefore + ' ← <b>' + r.totalAfter + '</b></td></tr>';
+      }).join('') + '</tbody></table></div>' +
+      pThird.warnings.concat(pAct.warnings).map(function (w) {
+        return '<div class="alert warn">⚠️ ' + esc(w) + '</div>';
+      }).join('') +
+      '<p class="muted">بعد التطبيق راجع احتياج المعلمين وأعد توليد الجدول. الحفظ في <code>timetable.json</code> يبقى بزر «حفظ في الملف».</p>';
     App.modal({
-      title: '🌐 معاينة الخطة الرسمية للغة الثالثة', bodyHTML: body, wide: true,
+      title: '✅ معاينة الخطة الرسمية (النشاط + اللغة الثالثة)', bodyHTML: body, wide: true,
       actions: [
         { label: 'تطبيق الخطة', kind: 'primary', value: true },
         { label: 'إلغاء دون تغيير', value: false }
       ]
     }).then(function (ok) {
       if (!ok) return;
-      App.update(function (s) {
-        var applied = App.previewThirdLanguage(s, settings);
-        if (applied) {
-          s.config.thirdLanguage = applied.state.config.thirdLanguage;
-          s.config.planByGrade = applied.state.config.planByGrade;
-          s.config.plan = applied.state.config.plan;
-        }
+      App.update(function (st) {
+        var a = App.previewThirdLanguage(st, third);
+        if (!a) return;
+        var b = App.previewActivitySubjects(a.state, act);
+        if (!b) return;
+        st.config.thirdLanguage = b.state.config.thirdLanguage;
+        st.config.activitySubjects = b.state.config.activitySubjects;
+        st.config.planByGrade = b.state.config.planByGrade;
+        st.config.plan = b.state.config.plan;
       }, 'settings');
       thirdDraft = App.clone(App.thirdLanguage(S()));
-      App.toast(settings.enabled
-        ? '✅ طُبقت خطة اللغة الثالثة (' + settings.language + ' لصفوف ' + settings.grades.join('، ') +
-          '). راجع احتياج المعلمين وأعد توليد الجدول.'
-        : 'أُلغي تفعيل اللغة الثالثة وعادت الخطة دونها. أعد توليد الجدول.');
-    });
-  });
-
-  /* ---------- مواد النشاط ---------- */
-  var ACTIVITY_CHOICES = [
-    { subject: 'الفنون السمعية', label: 'الفنون السمعية' },
-    { subject: 'التربية الفنية', label: 'الفنون البصرية (التربية الفنية)' },
-    { subject: 'الدراما', label: 'الدراما' }
-  ];
-  function renderActivityCard() {
-    var act = App.activitySubjects(S());
-    $('#activitySubjects').innerHTML = ACTIVITY_CHOICES.map(function (c) {
-      return '<label><input type="checkbox" data-activity-subject="' + esc(c.subject) + '"' +
-        (act.subjects.indexOf(c.subject) >= 0 ? ' checked' : '') + '> ' + esc(c.label) + '</label>';
-    }).join('');
-    $('#activityTotal').value = act.total;
-    var dist = act.subjects.length
-      ? 'المقرر حالياً: ' + act.subjects.map(function (x) {
-          var lbl = ACTIVITY_CHOICES.filter(function (c) { return c.subject === x; })[0];
-          return (lbl ? lbl.label : x);
-        }).join('، ') + ' — مجموع ' + act.total + ' حصة لكل شعبة.'
-      : 'لا مواد نشاط مقررة حالياً.';
-    $('#activityStatus').textContent = dist;
-  }
-  $('#applyActivityBtn').addEventListener('click', function () {
-    var settings = {
-      subjects: App.$all('[data-activity-subject]:checked').map(function (c) { return c.dataset.activitySubject; }),
-      total: Math.max(0, App.num($('#activityTotal').value, 2))
-    };
-    var preview = App.previewActivitySubjects(S(), settings);
-    if (!preview) { App.toast('تعذّرت معاينة مواد النشاط؛ وحدة الجدول الأساسية غير محمّلة.', 'err'); return; }
-    var distText = ACTIVITY_CHOICES.map(function (c) {
-      return c.label + ': ' + (preview.distribution[c.subject] || 0);
-    }).join('، ');
-    var body = '<p>توزيع حصص النشاط لكل شعبة سيصبح: <b>' + esc(distText) + '</b> ' +
-      '(المجموع ' + settings.total + '). يُضبط مجموع كل صف ليبقى 36 عبر حصص الإنجليزية، ' +
-      'ويمكنك تعديل أي خلية يدوياً بعدها.</p>' +
-      preview.diff.map(function (r) {
-        return '<p>الصف ' + r.grade + ': ' + (r.changes.length
-          ? r.changes.map(function (c) { return esc(c.abbreviation) + ' ' + c.from + ' ← ' + c.to; }).join('، ')
-          : 'دون تغيير') + ' — المجموع ' + r.totalBefore + ' ← <b>' + r.totalAfter + '</b></p>';
-      }).join('') +
-      preview.warnings.map(function (w) { return '<div class="alert warn">⚠️ ' + esc(w) + '</div>'; }).join('');
-    App.modal({
-      title: '🎨 معاينة مواد النشاط', bodyHTML: body, wide: true,
-      actions: [
-        { label: 'تطبيق مواد النشاط', kind: 'primary', value: true },
-        { label: 'إلغاء دون تغيير', value: false }
-      ]
-    }).then(function (ok) {
-      if (!ok) return;
-      App.update(function (st) {
-        var applied = App.previewActivitySubjects(st, settings);
-        if (applied) {
-          st.config.activitySubjects = applied.state.config.activitySubjects;
-          st.config.planByGrade = applied.state.config.planByGrade;
-          st.config.plan = applied.state.config.plan;
-        }
-      }, 'settings');
-      App.toast('✅ طُبقت مواد النشاط. راجع جدول الخطة واحتياج المعلمين وأعد توليد الجدول.');
+      activityDraft = App.clone(App.activitySubjects(S()));
+      App.toast('✅ طُبقت الخطة الرسمية. راجع جدول الخطة واحتياج المعلمين وأعد توليد الجدول.');
     });
   });
 
@@ -1011,21 +1110,62 @@
             return { subject: k, count: App.DEFAULT_PLAN[k] };
           }));
         }, 'settings');
-        thirdDraft = null;
+        thirdDraft = null; activityDraft = null;
       });
   });
 
   /* ---------- الشعب والمعلمون ---------- */
-  function renderClasses() {
-    var classes = S().classes;
-    $('#classList').innerHTML = classes.length
-      ? '<div class="checks">' + classes.map(function (c) {
-          return '<span class="badge info" style="font-size:.95rem">' + esc(App.classLabel(c)) +
-            ' <small>(' + esc(c) + ')</small>' +
-            ' <button type="button" class="btn small danger" data-class-del="' + esc(c) + '" title="حذف الشعبة ' + esc(App.classLabel(c)) + '">✕</button></span>';
-        }).join('') + '</div>'
-      : '<div class="empty">لا شعب بعد. أضف رموز الشعب أو استورد من البوابة أو جرّب البيانات الوهمية.</div>';
+  var GRADE_NAMES = { 5: 'الخامس', 6: 'السادس', 7: 'السابع', 8: 'الثامن' };
+  var GRADE_COLORS_UI = {
+    5: { bg: '#dcfce7', strong: '#16a34a' }, 6: { bg: '#dbeafe', strong: '#2563eb' },
+    7: { bg: '#fef9c3', strong: '#ca8a04' }, 8: { bg: '#fee2e2', strong: '#dc2626' }
+  };
+  var shownGrades = null; // grades with a row even before any section exists
+  function gradeOfCode(c) {
+    var r = App.coreCall('gradeOfClass', [c]);
+    if (!r.missing && !r.error && r.value != null) return r.value;
+    var m = String(c).match(/^(\d+)\s*\//); if (m) return Number(m[1]);
+    return /^\d{2,}$/.test(String(c)) ? Number(String(c).slice(0, -1)) : null;
   }
+  function renderClasses() {
+    var classes = S().classes.slice();
+    var grades = {};
+    classes.forEach(function (c) { var g = gradeOfCode(c); if (g != null) grades[g] = 1; });
+    if (!shownGrades) shownGrades = Object.keys(grades).map(Number);
+    shownGrades.forEach(function (g) { grades[g] = 1; });
+    var gradeList = Object.keys(grades).map(Number).sort(function (a, b) { return a - b; });
+    $('#classList').innerHTML = gradeList.length ? gradeList.map(function (g) {
+      var col = GRADE_COLORS_UI[g] || { bg: '#f1f5f9', strong: '#64748b' };
+      var secs = classes.filter(function (c) { return gradeOfCode(c) === g; })
+        .sort(function (a, b) { return String(a).localeCompare(String(b), undefined, { numeric: true }); });
+      return '<div class="grade-row" style="background:' + col.bg + ';border:2px solid ' + col.strong + '">' +
+        '<b class="grade-row-title" style="color:' + col.strong + '">الصف ' + (GRADE_NAMES[g] || g) + ' (' + g + ')</b>' +
+        '<span class="grade-sections">' +
+        (secs.length ? secs.map(function (c) {
+          return '<span class="badge" style="background:#fff;border:1.5px solid ' + col.strong + ';font-size:.95rem">شعبة ' +
+            esc(String(App.classLabel(c)).split('/')[1] || c) + ' <small>(' + esc(c) + ')</small>' +
+            ' <button type="button" class="btn small danger" data-class-del="' + esc(c) + '" title="حذف الشعبة ' + esc(App.classLabel(c)) + '">✕</button></span>';
+        }).join('') : '<span class="muted">لا شعب بعد في هذه المرحلة.</span>') +
+        '</span>' +
+        '<button type="button" class="btn small" data-add-section="' + g + '" title="إضافة شعبة جديدة للصف ' + (GRADE_NAMES[g] || g) + '">➕ إضافة شعبة</button>' +
+        '</div>';
+    }).join('')
+      : '<div class="empty">لا مراحل بعد. اضغط «إضافة مرحلة» ثم أضف شعبها، أو استورد من البوابة.</div>';
+    var missing = [5, 6, 7, 8].filter(function (g) { return gradeList.indexOf(g) < 0; });
+    $('#addGradeBtn').disabled = !missing.length;
+    $('#addGradeBtn').textContent = missing.length
+      ? '➕ إضافة مرحلة (الصف ' + (GRADE_NAMES[missing[0]] || missing[0]) + ')' : 'كل المراحل مضافة';
+  }
+  $('#addGradeBtn').addEventListener('click', function () {
+    var present = {};
+    S().classes.forEach(function (c) { present[gradeOfCode(c)] = 1; });
+    (shownGrades || []).forEach(function (g) { present[g] = 1; });
+    var next = [5, 6, 7, 8].filter(function (g) { return !present[g]; })[0];
+    if (next == null) return;
+    if (!shownGrades) shownGrades = [];
+    shownGrades.push(next);
+    renderClasses();
+  });
   $('#addClassBtn').addEventListener('click', function () {
     var codes = App.splitList($('#newClassCode').value);
     if (!codes.length) { App.toast('أدخل رمز شعبة مثل 51.', 'warn'); return; }
@@ -1036,12 +1176,20 @@
     }, 'classes');
   });
   $('#classList').addEventListener('click', function (e) {
+    var addSec = e.target.closest('[data-add-section]');
+    if (addSec) {
+      var g = Number(addSec.dataset.addSection);
+      var r = App.coreCall('nextSectionCode', [S().classes, g]);
+      var code = (!r.missing && !r.error && r.value) ? String(r.value) : String(g * 10 + 1);
+      App.update(function (s) { if (s.classes.indexOf(code) < 0) s.classes.push(code); s.classes.sort(); }, 'classes');
+      return;
+    }
     var btn = e.target.closest('[data-class-del]'); if (!btn) return;
-    var code = btn.dataset.classDel;
-    App.confirm('حذف شعبة', '<p>حذف الشعبة <b>' + esc(App.classLabel(code)) + '</b> من القائمة؟ حصصها في الجدول الحالي لن تُحذف تلقائياً؛ أعد التوليد بعد الحذف.</p>', 'حذف')
+    var code2 = btn.dataset.classDel;
+    App.confirm('حذف شعبة', '<p>حذف الشعبة <b>' + esc(App.classLabel(code2)) + '</b> من القائمة؟ أرقام بقية الشعب تبقى ثابتة كما هي. حصصها في الجدول الحالي لن تُحذف تلقائياً؛ أعد التوليد بعد الحذف.</p>', 'حذف')
       .then(function (ok) {
         if (!ok) return;
-        App.update(function (s) { s.classes = s.classes.filter(function (c) { return c !== code; }); }, 'classes');
+        App.update(function (s) { s.classes = s.classes.filter(function (c) { return c !== code2; }); }, 'classes');
       });
   });
 
@@ -1063,7 +1211,7 @@
     }
     $('#teacherTable').innerHTML = '<div class="table-wrap"><table><thead><tr>' +
       '<th class="start">الاسم</th><th class="start">القسم</th><th class="start">المواد</th><th class="start">الشعب</th>' +
-      '<th>النصاب (الافتراضي ' + s.config.maxLoad + ')</th><th class="start">نوع المعلم</th><th class="start">الدور</th><th>مؤهل لسد شاغر</th><th>تعديل نصاب +/-</th><th>النصاب الحالي</th><th>إجراءات</th>' +
+      '<th title="فارغ يعني الحد الأعلى الافتراضي من الإعدادات العامة (' + s.config.maxLoad + ')، ويمكن تجاوزه ببعض الحصص كاستثناء">نصاب خاص (استثناء)</th><th class="start">نوع المعلم</th><th class="start">الدور</th><th>مؤهل لسد شاغر</th><th>تعديل نصاب +/-</th><th>النصاب الحالي</th><th>إجراءات</th>' +
       '</tr></thead><tbody>' +
       App.sortTeachersForDisplay(s.teachers).map(function (t) {
         var load = loads[t.id] || { total: 0, formal: 0, maxLoad: null };
@@ -1075,7 +1223,7 @@
           '<td class="start"><input type="text" data-tf="dept" value="' + esc(t.dept) + '" list="deptList"></td>' +
           '<td class="start"><input type="text" data-tf="subjects" value="' + esc((t.subjects || []).join('، ')) + '" title="مواد مفصولة بفواصل"></td>' +
           '<td class="start"><input type="text" data-tf="classes" value="' + esc((t.classes || []).join('-')) + '" title="رموز شعب مفصولة بشرطة أو فواصل، مثال 51-52"></td>' +
-          '<td><input type="number" data-tf="maxLoad" min="0" max="40" placeholder="' + s.config.maxLoad + '" value="' + (t.maxLoad == null ? '' : t.maxLoad) + '"></td>' +
+          '<td><input type="number" data-tf="maxLoad" min="0" max="40" placeholder="الافتراضي ' + s.config.maxLoad + '" value="' + (t.maxLoad == null ? '' : t.maxLoad) + '"></td>' +
           '<td class="start"><select data-tf="teacherType" title="معلم مادة / معلم احتياط (أخيراً في بدلاء الاحتياط) / دعم مدرسي">' +
             App.TEACHER_TYPES.map(function (tt) {
               return '<option value="' + tt.value + '"' + (App.teacherTypeOf(t) === tt.value ? ' selected' : '') + '>' + tt.label + '</option>';
@@ -1101,7 +1249,7 @@
     var input = {
       name: name, subject: subject,
       classes: App.splitList($('#manualClasses').value.replace(/-/g, ',')),
-      maxLoad: $('#manualMaxLoad').value === '' ? 25 : App.num($('#manualMaxLoad').value, 25),
+      maxLoad: $('#manualMaxLoad').value === '' ? null : App.num($('#manualMaxLoad').value),
       teacherType: $('#manualType').value
     };
     App.update(function (s) {
@@ -1169,7 +1317,7 @@
           s.vacancy.subject = vt.subjects[0];
         }, 'vacancy');
       }
-      openWizardStep(9);
+      openWizardStep(8);
       setTimeout(function () {
         var input = document.querySelector('[data-vac-alloc="' + vacFor.dataset.vacancyFor + '"]');
         if (input) { input.focus(); input.select(); }
@@ -1250,8 +1398,8 @@
     App.toast('حُفظ النصاب المستهدف (' + v + ' حصة) وأُعيد حساب احتياج المعلمين.');
   });
   $('#staffingExcel').addEventListener('click', function () { App.exportTimetableExcel(); });
-  $('#staffingPrintA4').addEventListener('click', function () { App.printPage('A4', document.querySelector('[data-wizard-body="8"]')); });
-  $('#staffingPrintA3').addEventListener('click', function () { App.printPage('A3', document.querySelector('[data-wizard-body="8"]')); });
+  $('#staffingPrintA4').addEventListener('click', function () { App.printPage('A4', document.querySelector('[data-wizard-body="7"]')); });
+  $('#staffingPrintA3').addEventListener('click', function () { App.printPage('A3', document.querySelector('[data-wizard-body="7"]')); });
 
   /* ---------- شروط التفريغ ---------- */
   function renderFreeTargets() {
@@ -1613,6 +1761,9 @@
       { ok: !overloaded.length, label: overloaded.length
           ? 'معلمون تجاوزوا نصابهم: ' + overloaded.map(function (t) { return t.name; }).join('، ')
           : 'لا معلم تجاوز نصابه' },
+      { ok: !wizardDirtySteps().length, label: wizardDirtySteps().length
+          ? 'خطوات لم تُحفظ: ' + wizardDirtySteps().join('، ')
+          : 'كل خطوات الإعدادات محفوظة' },
       { ok: true, label: 'شروط التفريغ: ' + (s.freeConditions || []).length + ' شرط' },
       { ok: true, label: 'اللغة الثالثة: ' + (App.thirdLanguage(s).enabled
           ? App.thirdLanguage(s).language + ' لصفوف ' + App.thirdLanguage(s).grades.join('، ')
@@ -1633,6 +1784,23 @@
       : (App.cells().length ? '<div class="alert ok">لا حصص متبقية بلا توزيع.</div>' : '');
   }
   $('#generateBtn').addEventListener('click', function () {
+    var dirtySteps = wizardDirtySteps();
+    if (dirtySteps.length) {
+      App.modal({
+        title: '⚠️ خطوات لم تُحفظ بعد',
+        bodyHTML: '<div class="alert err">الخطوات التالية فيها تعديلات لم تُحفظ: <b>' +
+          dirtySteps.join('، ') + '</b>. التوليد الآن قد يبني الجدول على إعدادات لا تعكس تعديلاتك الأخيرة.</div>' +
+          '<p>الأفضل الرجوع وحفظها بزر «حفظ» أو «اعتماد ومتابعة» في كل خطوة، أو توليد رغم ذلك إن كنت متأكداً.</p>',
+        actions: [
+          { label: 'إلغاء والعودة للحفظ', kind: 'primary', value: false },
+          { label: 'توليد رغم ذلك', value: true }
+        ]
+      }).then(function (ok) { if (ok) proceedGenerate(); });
+      return;
+    }
+    proceedGenerate();
+  });
+  function proceedGenerate() {
     var pm = App.planMatrix(S());
     var bad = pm.validation.rows.filter(function (r) { return !r.ok; });
     if (bad.length) {
@@ -1654,7 +1822,7 @@
       return;
     }
     guardUnsavedBackup(function () { doGenerate(); });
-  });
+  }
   function doGenerate(seedOverride) {
     var seed = seedOverride != null ? seedOverride : App.num($('#genSeed').value, 42);
     var r = App.coreCall('generate', [S(), { seed: seed }]);
@@ -2451,7 +2619,7 @@
 
   /* ---------- render all ---------- */
   function renderAll(state, label) {
-    if (['load-file', 'upload-json', 'dummy', 'replace'].indexOf(label) >= 0) thirdDraft = null;
+    if (['load-file', 'upload-json', 'dummy', 'replace'].indexOf(label) >= 0) { thirdDraft = null; activityDraft = null; }
     renderSettings(); renderClasses(); renderTeachers(); renderStaffing(); renderFree();
     renderVacancy(); renderGenerate(); renderView(); renderBackups(); renderRedist(); renderEdit(); renderExport();
     renderTiming(); renderDuties();
@@ -3398,25 +3566,42 @@
 <script>
 (function () {
   'use strict';
-  /* Long explanations hidden behind info icons; tap to read in a modal.
-     Titles, buttons and error/warning alerts are never hidden. */
+  /* Explanations hidden behind a round info icon at the left of each
+     card/step heading row; tap to read in a modal. Necessary labels,
+     buttons and must-read red alerts are never hidden. */
   var App = window.RaziTTApp;
-  document.querySelectorAll('main p.muted, main .note').forEach(function (el) {
+  var groups = new Map();
+  document.querySelectorAll('main p.muted, main .note, main span.muted').forEach(function (el) {
     if (el.id) return;
+    if (el.closest('.alert, .legend, .wizard-head, .tabs')) return;
     var text = (el.textContent || '').trim();
-    if (text.length < 90) return;
-    var html = el.innerHTML;
-    var card = el.closest('.card');
-    var heading = card ? card.querySelector('h2,h3') : null;
-    var title = heading ? heading.textContent.trim() : 'شرح';
+    if (text.length < 45) return;
+    var host = el.closest('.card') || el.closest('.wizard-step') || el.parentNode;
+    if (!groups.has(host)) groups.set(host, []);
+    groups.get(host).push(el);
+  });
+  groups.forEach(function (els, host) {
+    var heading = host.querySelector ? host.querySelector('h2,h3') : null;
+    var stepHead = host.classList && host.classList.contains('wizard-step')
+      ? host.querySelector('.wizard-head span') : null;
+    var title = heading ? heading.textContent.trim()
+      : stepHead ? stepHead.textContent.trim() : 'شرح';
+    var html = els.map(function (el) { return '<p>' + el.innerHTML + '</p>'; }).join('');
+    els.forEach(function (el) { el.classList.add('info-hidden'); });
     var btn = document.createElement('button');
     btn.type = 'button'; btn.className = 'info-btn no-print'; btn.textContent = 'i';
     btn.title = 'إظهار الشرح'; btn.setAttribute('aria-label', 'إظهار شرح: ' + title);
-    btn.addEventListener('click', function () {
+    btn.addEventListener('click', function (ev) {
+      ev.stopPropagation();
       App.modal({ title: 'ℹ️ ' + title, bodyHTML: '<div class="note">' + html + '</div>' });
     });
-    el.parentNode.insertBefore(btn, el);
-    el.classList.add('info-hidden');
+    if (host.classList && (host.classList.contains('card') || host.classList.contains('wizard-step'))) {
+      host.classList.add('has-info');
+      btn.classList.add('info-btn-corner');
+      host.appendChild(btn);
+    } else {
+      els[0].parentNode.insertBefore(btn, els[0]);
+    }
   });
 })();
 </script>

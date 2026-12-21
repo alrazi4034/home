@@ -380,3 +380,38 @@ table.visual-cover td.visual-cell{min-width:0;overflow-wrap:break-word}
 /* Must-read alerts stay visible in red, never behind info icons */
 .alert.err{background:#fee2e2;color:#991b1b;border:2px solid #dc2626;font-weight:700}
 tr.needs-decision td{background:#fee2e2;color:#991b1b;font-weight:700}
+
+/* ---------- 2026-12-21 round 2: real tabs, info corner, grade rows ---------- */
+/* Tabs: connected strip, active tab merged with its panel */
+.tabs{display:flex;gap:0;flex-wrap:wrap;margin:0;padding:0 .4rem;border-bottom:3px solid var(--teal)}
+.tab-btn{padding:.55em 1.15em;border:1.5px solid var(--line);border-bottom:none;border-radius:12px 12px 0 0;
+  background:#e8eef2;font-weight:700;color:#64748b;margin-inline-end:.25rem;position:relative;top:3px}
+.tab-btn:hover{background:#dde8ec;color:var(--teal-dark)}
+.tab-btn.active{background:#fff;color:var(--teal-dark);border-color:var(--teal);
+  border-bottom:3px solid #fff;box-shadow:0 -3px 8px rgba(15,40,50,.08);z-index:2}
+.tab-panel.active{border:1.5px solid var(--line);border-top:none;border-radius:0 0 14px 14px;
+  background:#fbfcfd;padding:.9rem .9rem .2rem;margin-bottom:1rem}
+.reserve-subtabs{border-bottom:2.5px solid var(--teal-soft);margin-top:.2rem}
+.reserve-subtabs .tab-btn{font-size:.92rem;padding:.4em 1em;background:#eef3f6}
+.reserve-subtabs .tab-btn.active{background:#fff;border-color:var(--teal)}
+/* Round info icon pinned to the left of the card/step heading row */
+.card.has-info,.wizard-step.has-info{position:relative}
+.info-btn-corner{position:absolute;top:.65rem;left:.65rem;z-index:5;margin:0}
+.wizard-step.has-info>.info-btn-corner{top:.55rem;color:var(--teal-dark)}
+/* Master enable toggles (activity / third language) */
+.master-toggle{display:flex;align-items:center;gap:.55em;font-size:1.02rem;font-weight:800;
+  color:var(--teal-dark);background:var(--teal-soft);border:1.5px solid var(--teal);
+  border-radius:10px;padding:.55em .9em;margin:.5rem 0;cursor:pointer}
+.master-toggle input{width:20px;height:20px;accent-color:var(--teal)}
+.activity-sections{border:1px solid var(--line);border-radius:10px;padding:.55rem .8rem;margin:.45rem 0;background:#fbfcfd}
+.activity-sections .checks{margin-top:.4rem}
+/* Grade rows in step 1 */
+.grade-row{display:flex;align-items:center;gap:.8rem;flex-wrap:wrap;border-radius:12px;
+  padding:.6rem .9rem;margin:.5rem 0}
+.grade-row-title{font-size:1.02rem;min-width:110px}
+.grade-sections{display:flex;gap:.45rem;flex-wrap:wrap;flex:1}
+/* Unsaved step marker */
+.wizard-head.dirty{background:#fee2e2;color:#991b1b}
+.wizard-unsaved{color:#b91c1c;font-weight:900;background:#fff;border:1.5px solid #dc2626;
+  border-radius:999px;padding:.05em .7em}
+@media print{.tab-panel.active{border:none;padding:0}}
