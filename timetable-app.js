@@ -544,6 +544,18 @@
     var r = coreCall('dutiesOf', [state]);
     return (!r.missing && !r.error && isObj(r.value)) ? r.value : { periods: [], places: [], assignments: {}, maxPerTeacher: 3, teacherLimits: {}, includeSupport: true, includeReserve: false };
   }
+  function dutyPlacesForPeriod(duties, periodId) {
+    var r = coreCall('dutyPlacesForPeriod', [duties, periodId]);
+    return (!r.missing && !r.error && Array.isArray(r.value)) ? r.value : [];
+  }
+  function dutyPeople(state) {
+    var r = coreCall('dutyPeople', [state]);
+    return (!r.missing && !r.error && Array.isArray(r.value)) ? r.value : [];
+  }
+  function dutyPersonName(id) {
+    var r = coreCall('dutyPersonName', [App.state, id]);
+    return (!r.missing && !r.error && r.value) ? r.value : teacherName(id);
+  }
   function autoAssignDuties(state) {
     var r = coreCall('autoAssignDuties', [state]);
     return (!r.missing && !r.error && isObj(r.value)) ? r.value : null;
@@ -1638,10 +1650,15 @@
         (subtitle ? '<div class="p-sub">' + esc(subtitle) + '</div>' : '') + '</div>' +
         '<div class="p-date">تاريخ التفعيل: <b>' + esc(dateLabel) + '</b></div></div>';
     }
-    function weekTable(map, cellText, freeMap, dutyRows) {
+    function weekTable(map, cellText, freeMap, dutyRows, opts) {
+      opts = opts || {};
       var maxP = Math.max.apply(null, periods);
-      var h = '<table><thead><tr><th class="day">اليوم</th>' +
-        Array.from({ length: maxP }, function (_, i) { return '<th>' + (i + 1) + '</th>'; }).join('') +
+      var headStyle = opts.headColor ? ' style="background:' + opts.headColor.strong +
+        ';color:#fff"' : '';
+      var h = '<table><thead><tr><th class="day"' + headStyle + '>اليوم</th>' +
+        Array.from({ length: maxP }, function (_, i) {
+          return '<th' + headStyle + '>' + (i + 1) + '</th>';
+        }).join('') +
         '</tr></thead><tbody>';
       DAY_DEFS.forEach(function (d, di) {
         h += '<tr><th class="day">' + esc(d.name) + '</th>';
@@ -1661,9 +1678,10 @@
             return;
           }
           if (c.off) { h += '<td class="off' + de + '">—</td>'; return; }
-          var gc = c.cell && !c.free ? gradeColor(c.cell.classId) : null;
+          var gc = c.cell && !c.free && !opts.neutralCells ? gradeColor(c.cell.classId) : null;
           h += '<td class="' + de.trim() + '"' + (c.free ? freeCellStyle(c.free) :
-            (gc ? ' style="background:' + gc.bg + ';border-top:3px solid ' + gc.strong + '"' : '')) + '>' +
+            (opts.neutralCells ? ' style="background:#ffffff"' :
+              (gc ? ' style="background:' + gc.bg + ';border-top:3px solid ' + gc.strong + '"' : ''))) + '>' +
             (c.cell ? cellText(c.cell) + (c.free ? '<span class="free-tag">' + esc(c.free.label) + '</span>' : '') : '') + '</td>';
         });
         h += '</tr>';
@@ -1713,19 +1731,26 @@
           '</span></th><td class="load-col"><b>' + num(load.total) +
           '</b></td>' + tds + '</tr>';
       }).join('');
-      pages.push('<section class="page">' + head('الجدول المدرسي الأسبوعي', 'صف لكل معلم — الخلية هي الشعبة') +
-        '<table class="school"><colgroup><col class="p-teacher-col"><col class="p-load-col"></colgroup><thead>' + head1 + head2 + '</thead><tbody>' + body + '</tbody></table>' +
+      // Group teachers share the SAME page (Mahmoud 2026-12-22): their
+      // rows follow the basic teachers, compressed to fit one page.
+      var groupRows = groupTeacherRowsHTML();
+      var totalRows = rows.length + groupRows.count + (groupRows.count ? 1 : 0);
+      pages.push('<section class="page school-page">' + head('الجدول المدرسي الأسبوعي', 'صف لكل معلم — الخلية هي الشعبة') +
+        '<table class="school" style="font-size:' + printFitFontPx(totalRows + 2, size === 'A3' ? 'A3' : 'A4') + 'px">' +
+        '<colgroup><col class="p-teacher-col"><col class="p-load-col"></colgroup><thead>' + head1 + head2 + '</thead><tbody>' + body +
+        groupRows.html + '</tbody></table>' +
         legendHTML() + '</section>');
     } else if (kind === 'classes') {
       s.classes.forEach(function (cid) {
         var map = printCellLookup(cells, function (c) { return String(c.classId) === String(cid) && !c.formal; });
         var gc = gradeColor(cid);
         pages.push('<section class="page">' +
-          head('جدول شعبة ' + classLabel(cid), gc ? 'الصف ' + gc.grade + ' — لون الصف: ' + gc.name : '') +
+          head('جدول شعبة ' + classLabel(cid), gc ? 'الصف ' + gc.grade : '') +
           weekTable(map, function (cell) {
             return '<b>' + esc(subjectAbbreviation(cell.subject)) + '</b><span>' +
               esc(shortTeacherName(App.teacherName(cell.teacherId))) + '</span>';
-          }) + legendHTML() + '</section>');
+          }, null, null, { neutralCells: true, headColor: gc }) +
+          legendHTML(true) + '</section>');
       });
     } else { // teachers
       var loads = teacherLoads(s);
@@ -1743,13 +1768,14 @@
             kind === 'teachersDuties' ? teacherDuties(t.id) : null) + legendHTML() + '</section>');
       });
     }
-    function groupPages() {
+    function groupTeacherRowsHTML() {
       var groups = [];
       var r = coreCall('groupTeachersView', [s]);
       if (!r.missing && !r.error && Array.isArray(r.value)) groups = r.value;
-      if (!groups.length) return [];
-      var maxP = Math.max.apply(null, periods);
-      var rowsHtml = groups.map(function (g) {
+      if (!groups.length) return { html: '', count: 0 };
+      var html = '<tr class="group-sep"><th class="start" colspan="' +
+        (2 + periods.reduce(function (a, b) { return a + b; }, 0)) +
+        '">معلمو المجموعة</th></tr>' + groups.map(function (g) {
         var bySlot = {};
         g.lessons.forEach(function (l) {
           var k = l.day + ':' + l.period;
@@ -1759,18 +1785,29 @@
         DAY_DEFS.forEach(function (d, di) {
           for (var pp = 1; pp <= periods[di]; pp++) {
             var ls = bySlot[di + ':' + pp] || [];
-            tds += '<td' + (pp === periods[di] ? ' class="day-end"' : '') + '>' +
-              (ls.length ? ls.map(function (l) {
-                return '<b>' + esc(l.classLabel) + '</b><span>' + esc(l.label) + '</span>';
-              }).join('') : '—') + '</td>';
+            var gc = ls.length ? gradeColor(ls[0].classId) : null;
+            tds += '<td' + (pp === periods[di] ? ' class="day-end"' : '') +
+              (gc ? ' style="background:' + gc.bg + '"' : ' class="off' +
+                (pp === periods[di] ? ' day-end' : '') + '"') + '>' +
+              (ls.length ? ls.map(function (l) { return esc(l.classLabel); }).join('، ') : '—') + '</td>';
           }
         });
         return '<tr><th class="start">' + esc(shortTeacherName(g.name)) +
-          '<span class="meta">' + esc(g.typeLabel) + ' • معلم مجموعة</span></th>' + tds + '</tr>';
+          '<span class="meta">' + esc(g.typeLabel) + ' • معلم مجموعة</span></th>' +
+          '<td class="load-col"><b>' + g.lessons.length + '</b></td>' + tds + '</tr>';
       }).join('');
-      var head1 = '<tr><th class="start" rowspan="2">معلم المجموعة</th>' + DAY_DEFS.map(function (d, di) {
-        return '<th colspan="' + periods[di] + '" class="day-end">' + esc(d.name) + '</th>';
-      }).join('') + '</tr>';
+      return { html: html, count: groups.length };
+    }
+    function groupPages() {
+      var groups = [];
+      var r = coreCall('groupTeachersView', [s]);
+      if (!r.missing && !r.error && Array.isArray(r.value)) groups = r.value;
+      if (!groups.length) return [];
+      var rows = groupTeacherRowsHTML();
+      var head1 = '<tr><th class="start" rowspan="2">معلم المجموعة</th><th rowspan="2">الحصص</th>' +
+        DAY_DEFS.map(function (d, di) {
+          return '<th colspan="' + periods[di] + '" class="day-end">' + esc(d.name) + '</th>';
+        }).join('') + '</tr>';
       var head2 = '<tr>' + DAY_DEFS.map(function (d, di) {
         var o = ''; for (var pp = 1; pp <= periods[di]; pp++)
           o += '<th' + (pp === periods[di] ? ' class="day-end"' : '') + '>' + pp + '</th>';
@@ -1778,20 +1815,20 @@
       }).join('') + '</tr>';
       return ['<section class="page">' +
         head('جدول معلمي المجموعة الأسبوعي', 'حصص مجموعات يدوية مستقلة — خارج حصص الصفوف الـ36') +
-        '<table class="school"><thead>' + head1 + head2 + '</thead><tbody>' + rowsHtml +
+        '<table class="school"><thead>' + head1 + head2 + '</thead><tbody>' + rows.html +
         '</tbody></table>' + legendHTML() + '</section>'];
     }
-    function legendHTML() {
+    function legendHTML(freeOnly) {
       var freeItems = freeLegendItems();
-      return '<div class="legend">' + [5, 6, 7, 8].map(function (g) {
+      return '<div class="legend">' + (freeOnly ? '' : [5, 6, 7, 8].map(function (g) {
         var c = gradeColor(g);
         return '<span><i style="background:' + c.bg + ';border:2px solid ' + c.strong + '"></i>الصف ' + g + ' (' + c.name + ')</span>';
-      }).join('') + (freeItems.length ? '<b>مفتاح التفريغ:</b>' + freeItems.map(function (i) {
+      }).join('')) + (freeItems.length ? '<b>مفتاح التفريغ:</b>' + freeItems.map(function (i) {
         return '<span><i style="background:' + i.bg + ';border:2px solid ' + i.strong + '"></i>تفريغ: ' + esc(i.label) + '</span>';
       }).join('') : '') + '</div>';
     }
     if (kind === 'group') pages = groupPages();
-    else if (kind !== 'classes') pages = pages.concat(groupPages());
+    else if (kind !== 'classes' && kind !== 'school') pages = pages.concat(groupPages());
     var pageSize = (kind === 'school' && size === 'A3') ? 'A3' : 'A4';
     return '<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8">' +
       '<title>طباعة الجدول — مدرسة الرازي</title><style>' +
@@ -1806,7 +1843,9 @@
       '.p-title{font-size:22px;font-weight:800}.p-sub{color:#64748b;font-size:13px}' +
       '.p-date{font-size:14px;border:1.5px solid #0b5a54;border-radius:8px;padding:6px 12px}' +
       'table{border-collapse:collapse;width:100%;font-size:' + (kind === 'school' ? printFitFontPx(teacherRowsData().length + 2, pageSize) + 'px' : '13px') + '}' +
-      'th,td{border:1px solid #94a3b8;padding:' + (kind === 'school' ? '2.5px 1px' : '7px 4px') + ';text-align:center;vertical-align:middle}' +
+      'th,td{border:1px solid #94a3b8;padding:' + (kind === 'school' ? '1px 1px' : '7px 4px') + ';text-align:center;vertical-align:middle;line-height:1.08}' +
+      '.school-page .p-head{padding-bottom:4px;margin-bottom:5px}.school-page .p-head img{width:40px;height:40px}' +
+      '.school-page .p-title{font-size:18px}tr.group-sep th{background:#e6f4f1;color:#0b5a54;text-align:right}' +
       'thead th{background:#0f766e;color:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
       'th.start{text-align:right;white-space:nowrap}th.day{background:#e6f4f1;color:#0b5a54;white-space:nowrap}' +
       'td span{display:block;font-size:.82em;color:#475569}td.off{background:#f1f5f9;color:#94a3b8}' +
@@ -1875,49 +1914,75 @@
     var usable = size === 'A3' ? 980 : 600;
     return Math.max(4.5, Math.min(11, Math.floor((usable / Math.max(1, rows + 1)) * 0.52 * 10) / 10));
   }
-  function printDuties() {
+  // Duties print: one table per period (places rows x days columns),
+  // A4 PORTRAIT, blocks packed 2-3 per page and never split across
+  // pages (Mahmoud 2026-12-22; he also reported the button seemed dead,
+  // so this builds the print root directly and always calls print).
+  function dutiesPrintHTML() {
     var s = App.state, duties = dutiesOf(s);
-    var rows = '';
-    duties.periods.forEach(function (per) {
-      var t0 = dutyPeriodTime(per.id, 0);
-      var tf = dutyPeriodTime(per.id, 4);
-      duties.places.forEach(function (pl) {
-        rows += '<tr><th class="start">' + esc(per.name) + '<span class="meta">' +
-          esc(t0 ? t0.start + '–' + t0.end : '—') +
-          (tf && (!t0 || tf.start !== t0.start || tf.end !== t0.end)
-            ? ' • جمعة ' + esc(tf.start + '–' + tf.end)
-            : (!tf ? ' • لا فترة جمعة' : '')) + '</span></th><th class="start">' + esc(pl.name) +
+    var blocks = duties.periods.map(function (per) {
+      var places = dutyPlacesForPeriod(duties, per.id);
+      var rows = places.map(function (pl) {
+        return '<tr><th class="start">' + esc(pl.name) +
           (pl.safety ? '<span class="meta">ضباط سلامة</span>' : '') + '</th>' +
           DAY_DEFS.map(function (d, di) {
             if (pl.safety) return '<td class="safety">ضباط سلامة</td>';
             var ids = (((duties.assignments[per.id] || {})[pl.id] || {})[di]) || [];
             return '<td>' + esc(ids.map(function (id) {
-              return shortTeacherName(teacherName(id));
+              return shortTeacherName(dutyPersonName(id));
             }).join('، ') || '—') + '</td>';
           }).join('') + '</tr>';
-      });
+      }).join('');
+      if (!places.length) rows = '<tr><td colspan="6" class="empty">لا أماكن محددة لهذه الفترة بعد</td></tr>';
+      // Estimated block height in mm: title + header + rows.
+      var estMm = 14 + (Math.max(1, places.length) + 1) * 8.5;
+      return { estMm: estMm, html: '<div class="duty-block">' +
+        '<div class="duty-title">' + esc(per.name) + '</div>' +
+        '<table><thead><tr><th class="start">المكان</th>' +
+        DAY_DEFS.map(function (d) { return '<th>' + esc(d.name) + '</th>'; }).join('') +
+        '</tr></thead><tbody>' + rows + '</tbody></table></div>' };
     });
-    var html = '<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><style>' +
-      '@page{size:A4 landscape;margin:8mm}html,body{height:100%}body{font-family:"Segoe UI",Tahoma,Arial,sans-serif;margin:0}' +
-      '.page{height:190mm;display:flex;flex-direction:column;overflow:hidden;page-break-after:avoid}' +
-      '.p-head{display:flex;align-items:center;gap:14px;border-bottom:3px solid #0b5a54;padding-bottom:6px;margin-bottom:6px}' +
+    // Pack blocks into A4 portrait pages (usable ~252mm after header):
+    // a block that does not fit moves whole to the next page.
+    var pages = [], cur = [], curMm = 22; // page header allowance
+    blocks.forEach(function (b) {
+      if (cur.length && curMm + b.estMm > 252) { pages.push(cur); cur = []; curMm = 22; }
+      cur.push(b.html); curMm += b.estMm;
+    });
+    if (cur.length || !pages.length) pages.push(cur);
+    var body = pages.map(function (pg) {
+      return '<section class="page">' +
+        '<div class="p-head"><img src="./school_logo.png" alt="" onerror="this.style.display=\'none\'">' +
+        '<div><div style="color:#0b5a54;font-weight:700">مدرسة الرازي</div>' +
+        '<div class="p-title">جدول المناوبات الأسبوعي</div></div></div>' +
+        pg.join('') + '</section>';
+    }).join('');
+    return '<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><style>' +
+      '@page{size:A4 portrait;margin:8mm}' +
+      'body{font-family:"Segoe UI",Tahoma,Arial,sans-serif;margin:0;color:#1f2937}' +
+      '.page{page-break-after:always}.page:last-child{page-break-after:auto}' +
+      '.p-head{display:flex;align-items:center;gap:12px;border-bottom:3px solid #0b5a54;padding-bottom:6px;margin-bottom:10px}' +
       '.p-head img{width:44px;height:44px;object-fit:contain}.p-title{font-size:19px;font-weight:800}' +
-      'table{border-collapse:collapse;width:100%;flex:1;height:100%;table-layout:fixed;font-size:' + printFitFontPx(duties.periods.length * duties.places.length, 'A4') + 'px}' +
-      'th,td{border:1px solid #94a3b8;padding:1px;text-align:center;vertical-align:middle;line-height:1.15}' +
+      '.duty-block{page-break-inside:avoid;break-inside:avoid;margin-bottom:14px}' +
+      '.duty-title{font-size:15px;font-weight:800;color:#0b5a54;margin-bottom:4px}' +
+      'table{border-collapse:collapse;width:100%;table-layout:fixed;font-size:12px}' +
+      'th,td{border:1px solid #94a3b8;padding:4px 3px;text-align:center;vertical-align:middle;line-height:1.2}' +
       'thead th{background:#0f766e;color:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
-      'th.start{text-align:right}.meta{display:block;font-size:.8em;color:#64748b;font-weight:400}' +
-      'td.safety{background:#fef3c7;font-weight:700}</style></head><body><section class="page">' +
-      '<div class="p-head"><img src="./school_logo.png" alt="" onerror="this.style.display=\'none\'">' +
-      '<div><div style="color:#0b5a54;font-weight:700">مدرسة الرازي</div>' +
-      '<div class="p-title">جدول المناوبات الأسبوعي</div></div></div>' +
-      '<table><thead><tr><th class="start">الفترة</th><th class="start">المكان</th>' +
-      DAY_DEFS.map(function (d) { return '<th>' + esc(d.name) + '</th>'; }).join('') +
-      '</tr></thead><tbody>' + rows + '</tbody></table></section></body></html>';
+      'th.start{text-align:right;width:22%}.meta{display:block;font-size:.8em;color:#64748b;font-weight:400}' +
+      'td.safety{background:#fef3c7;font-weight:700}td.empty{color:#94a3b8}' +
+      '@media print{body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}' +
+      '</style></head><body>' + body + '</body></html>';
+  }
+  function printDuties() {
+    var html = dutiesPrintHTML();
     var root = document.getElementById('designedPrintRoot');
     if (!root) { root = document.createElement('div'); root.id = 'designedPrintRoot'; document.body.appendChild(root); }
     var bodyMatch = /<body>([\s\S]*)<\/body>/.exec(html);
     var styleMatch = /<style>([\s\S]*?)<\/style>/.exec(html);
-    var css = (styleMatch ? styleMatch[1] : '').replace(/body\{/g, '#designedPrintRoot{');
+    var css = (styleMatch ? styleMatch[1] : '')
+      .replace(/@page\{[^}]*\}/, '')
+      .replace(/body\{/g, '#designedPrintRoot{')
+      .replace(/@media print\{body\{/g, '@media print{#designedPrintRoot{');
     css = css.replace(/(^|\})([^{}@]+)\{/g, function (m, brace, sel) {
       if (/^\s*@/.test(sel)) return m;
       return brace + sel.split(',').map(function (x) {
@@ -1927,7 +1992,7 @@
     root.innerHTML = '<style>' + css + '</style>' + (bodyMatch ? bodyMatch[1] : '');
     var pageStyle = document.getElementById('printPageSize');
     if (!pageStyle) { pageStyle = document.createElement('style'); pageStyle.id = 'printPageSize'; document.head.appendChild(pageStyle); }
-    pageStyle.textContent = '@page{size:A4 landscape;margin:8mm}';
+    pageStyle.textContent = '@page{size:A4 portrait;margin:8mm}';
     document.body.classList.add('print-designed');
     var cleanup = function () {
       document.body.classList.remove('print-designed');
@@ -2380,8 +2445,11 @@
   App.printPage = printPage; App.toggleFullscreen = toggleFullscreen;
   App.openPrintDesigner = openPrintDesigner; App.designedPrintHTML = designedPrintHTML;
   App.printDesignedInPage = printDesignedInPage; App.printDuties = printDuties;
+  App.dutiesPrintHTML = dutiesPrintHTML;
   App.timingOf = timingOf; App.buildTiming = buildTiming; App.periodTimeLabel = periodTimeLabel;
   App.dutiesOf = dutiesOf; App.autoAssignDuties = autoAssignDuties;
+  App.dutyPlacesForPeriod = dutyPlacesForPeriod; App.dutyPeople = dutyPeople;
+  App.dutyPersonName = dutyPersonName;
   App.shortTeacherName = shortTeacherName; App.mergeFreeRuns = mergeFreeRuns;
   App.dutyPeriodTime = dutyPeriodTime; App.teacherDuties = teacherDuties;
   App.activitySubjects = activitySubjects; App.previewActivitySubjects = previewActivitySubjects;

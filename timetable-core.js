@@ -1082,11 +1082,13 @@
   }
 
   /* ---------- grade colours (ألوان الصفوف) ---------- */
+  /* Portal (index.html) GRADE_ACCENT/GRADE_ACCENT_SOFT shades, matched
+   * 2026-12-22 at Mahmoud's request: richer than the old bright tints. */
   var GRADE_COLORS = {
-    5: { grade: 5, name: 'أخضر', bg: '#dcfce7', strong: '#16a34a', ink: '#14532d' },
-    6: { grade: 6, name: 'أزرق', bg: '#dbeafe', strong: '#2563eb', ink: '#1e3a8a' },
-    7: { grade: 7, name: 'أصفر', bg: '#fef9c3', strong: '#ca8a04', ink: '#713f12' },
-    8: { grade: 8, name: 'أحمر', bg: '#fee2e2', strong: '#dc2626', ink: '#7f1d1d' }
+    5: { grade: 5, name: 'أخضر', bg: '#E4F0E9', strong: '#2F6B4F', ink: '#1E4A35' },
+    6: { grade: 6, name: 'أزرق', bg: '#E5EDF6', strong: '#3B6FA0', ink: '#24486B' },
+    7: { grade: 7, name: 'أصفر', bg: '#FBF3D9', strong: '#C9A227', ink: '#7A5E00' },
+    8: { grade: 8, name: 'أحمر', bg: '#F5E3E3', strong: '#A13A3A', ink: '#6E2424' }
   };
   function gradeColor(gradeOrClass) {
     var g = typeof gradeOrClass === 'number' ? gradeOrClass : gradeOfClass(gradeOrClass);
@@ -1533,37 +1535,55 @@
     return runs;
   }
 
-  /* ---------- المناوبات (duties): فترات × أماكن ---------- */
-  var DUTY_PERIODS = [
+  /* ---------- المناوبات (duties): فترات × أماكن ----------
+   * Rebuilt 2026-12-22 (Mahmoud): places are defined PER PERIOD (name +
+   * required count + fixed person or chosen later), periods can be added
+   * or deleted, and the roster is teachers plus extra people (safety
+   * officers / administrators) each with a limit and an exempt tick.
+   * Legacy data (global places, no periodPlaces) migrates by replicating
+   * its places into every period, preserving assignments exactly. */
+  var DUTY_PERIOD_DEFS = [
     { id: 'morning', name: 'الفترة الصباحية', kind: 'assembly', group: 'both' },
-    { id: 'break56', name: 'فسحة 5+6', kind: 'break', group: 'g56' },
-    { id: 'break78', name: 'فسحة 7+8', kind: 'break', group: 'g78' },
-    { id: 'prayer56', name: 'فسحة صلاة 5+6', kind: 'prayer', group: 'g56' },
-    { id: 'prayer78', name: 'فسحة صلاة 7+8', kind: 'prayer', group: 'g78' }
+    { id: 'break56', name: 'الفسحة الأولى خامس وسادس', kind: 'break', group: 'g56' },
+    { id: 'break78', name: 'الفسحة الأولى سابع وثامن', kind: 'break', group: 'g78' },
+    { id: 'prayer56', name: 'الفسحة الثانية خامس وسادس', kind: 'prayer', group: 'g56' },
+    { id: 'prayer78', name: 'الفسحة الثانية سابع وثامن', kind: 'prayer', group: 'g78' }
   ];
-  var DEFAULT_DUTY_PLACES = ['الحافلات', 'صف 6', 'صف 8', 'الملعب', 'المسرح',
+  var DUTY_PERIODS = DUTY_PERIOD_DEFS.slice(0, 3);
+  var DUTY_PLACE_CATALOG = ['الحافلات', 'صف 6', 'صف 8', 'الملعب', 'المسرح',
     'السيارات الخاصة', 'المدخل', 'كانتين 5+6', 'كانتين 7+8', '5/1', '6/4',
     '8/1', '7/4', 'مشرفون', 'بدلاء الاحتياط'];
+  var DEFAULT_DUTY_PLACES = DUTY_PLACE_CATALOG.slice();
   function defaultDuties() {
+    var periodPlaces = {};
+    DUTY_PERIODS.forEach(function (per) { periodPlaces[per.id] = []; });
     return {
       periods: clone(DUTY_PERIODS),
       places: DEFAULT_DUTY_PLACES.map(function (name, i) {
         return { id: 'place' + (i + 1), name: name, required: 1, safety: false };
       }),
-      assignments: {}, // {periodId:{placeId:{day:[teacherId,...]}}}
+      periodPlaces: periodPlaces, // {periodId:[{placeId,required,fixedTeacherId}]}
+      extraPeople: [], // [{id,name,role,autoEligible}]
+      assignments: {}, // {periodId:{placeId:{day:[personId,...]}}}
       maxPerTeacher: 3,
-      teacherLimits: {}, // {teacherId:{max:Number|null, exempt:bool}}
-      includeSupport: true, includeReserve: false
+      teacherLimits: {}, // {personId:{max:Number|null, exempt:bool}}
+      includeSupport: true, includeReserve: false, fairByLoad: true
     };
   }
   function normalizeDuties(raw) {
     var d = defaultDuties(), r = (raw && typeof raw === 'object') ? raw : {};
+    var legacyNames = { break56: 'فسحة 5+6', break78: 'فسحة 7+8',
+      prayer56: 'فسحة صلاة 5+6', prayer78: 'فسحة صلاة 7+8' };
     var periods = Array.isArray(r.periods) && r.periods.length ? r.periods.map(function (p, i) {
-      var base = DUTY_PERIODS.filter(function (x) { return x.id === (p && p.id); })[0] || {};
-      return { id: String((p && p.id) || base.id || ('period' + (i + 1))),
-        name: String((p && p.name) || base.name || ('فترة ' + (i + 1))),
+      var base = DUTY_PERIOD_DEFS.filter(function (x) { return x.id === (p && p.id); })[0] || {};
+      var name = String((p && p.name) || base.name || ('فترة ' + (i + 1)));
+      if (base.id && name === legacyNames[base.id]) name = base.name;
+      var out = { id: String((p && p.id) || base.id || ('period' + (i + 1))),
+        name: name,
         kind: String((p && p.kind) || base.kind || 'break'),
         group: ['g56', 'g78', 'both'].indexOf(p && p.group) >= 0 ? p.group : (base.group || 'both') };
+      if (p && p.start && p.end) { out.start = String(p.start); out.end = String(p.end); }
+      return out;
     }) : d.periods;
     var places = Array.isArray(r.places) && r.places.length ? r.places.map(function (p, i) {
       return { id: String((p && p.id) || ('place' + (i + 1))),
@@ -1571,6 +1591,43 @@
         required: Math.max(0, Math.floor(num(p && p.required, 1))),
         safety: !!(p && p.safety) };
     }) : d.places;
+    var placeIds = {};
+    places.forEach(function (pl) { placeIds[pl.id] = pl; });
+    var periodPlaces = {};
+    var hasPeriodPlaces = r.periodPlaces && typeof r.periodPlaces === 'object';
+    periods.forEach(function (per) {
+      var list = hasPeriodPlaces ? arr(r.periodPlaces[per.id]) : null;
+      if (!list) {
+        // Legacy global places: they applied to every period.
+        list = (Array.isArray(r.places) && r.places.length ? places : []).map(function (pl) {
+          return { placeId: pl.id, required: pl.required, fixedTeacherId: null };
+        });
+      }
+      var seen = {};
+      periodPlaces[per.id] = list.filter(function (e) {
+        return e && placeIds[String(e.placeId)] && !seen[String(e.placeId)] &&
+          (seen[String(e.placeId)] = 1);
+      }).map(function (e) {
+        return { placeId: String(e.placeId),
+          required: Math.max(0, Math.floor(num(e.required,
+            placeIds[String(e.placeId)].required))),
+          fixedTeacherId: e.fixedTeacherId ? String(e.fixedTeacherId) : null };
+      });
+    });
+    var extraPeople = arr(r.extraPeople).filter(function (x) {
+      return x && x.id && String(x.name || '').trim();
+    }).map(function (x) {
+      return { id: String(x.id), name: String(x.name).trim(),
+        role: String(x.role || 'أخرى'), autoEligible: !!x.autoEligible };
+    });
+    var limits = {};
+    if (r.teacherLimits && typeof r.teacherLimits === 'object') {
+      Object.keys(r.teacherLimits).forEach(function (id) {
+        var l = r.teacherLimits[id] || {};
+        limits[id] = { max: l.max == null || l.max === '' ? null : Math.max(0, Math.floor(num(l.max))),
+          exempt: !!l.exempt };
+      });
+    }
     var assignments = {};
     if (r.assignments && typeof r.assignments === 'object') {
       periods.forEach(function (per) {
@@ -1582,8 +1639,6 @@
           if (!byDay || typeof byDay !== 'object') return;
           assignments[per.id][pl.id] = {};
           Object.keys(byDay).forEach(function (day) {
-            // One teacher once per duty cell: a legacy duplicate in a
-            // required-2 cell must not count (or display) twice.
             var seenIds = {}, ids = arr(byDay[day]).filter(function (x) {
               if (x == null || x === '' || seenIds[String(x)]) return false;
               seenIds[String(x)] = 1; return true;
@@ -1593,27 +1648,67 @@
         });
       });
     }
-    var limits = {};
-    if (r.teacherLimits && typeof r.teacherLimits === 'object') {
-      Object.keys(r.teacherLimits).forEach(function (id) {
-        var l = r.teacherLimits[id] || {};
-        limits[id] = { max: l.max == null || l.max === '' ? null : Math.max(0, Math.floor(num(l.max))),
-          exempt: !!l.exempt };
+    // Fixed person (ثابت دائم): same person, same period, same place,
+    // every day of the week. Materialised here so every reader (grid,
+    // print, auto-fill, summary) sees them; exempt people get nothing.
+    periods.forEach(function (per) {
+      periodPlaces[per.id].forEach(function (e) {
+        var fid = e.fixedTeacherId;
+        if (!fid || (limits[fid] && limits[fid].exempt)) return;
+        assignments[per.id] = assignments[per.id] || {};
+        assignments[per.id][e.placeId] = assignments[per.id][e.placeId] || {};
+        for (var day = 0; day < CONFIG.DAYS.length; day++) {
+          var cur = arr(assignments[per.id][e.placeId][day]).slice();
+          if (cur.map(String).indexOf(fid) < 0) {
+            // Fixed person takes the first slot; required count still
+            // leaves room for auto/manual fillers beyond them.
+            cur.unshift(fid);
+            assignments[per.id][e.placeId][day] = cur;
+          }
+        }
       });
-    }
-    return { periods: periods, places: places, assignments: assignments,
+    });
+    return { periods: periods, places: places, periodPlaces: periodPlaces,
+      extraPeople: extraPeople, assignments: assignments,
       maxPerTeacher: r.maxPerTeacher == null || r.maxPerTeacher === '' ? d.maxPerTeacher : Math.max(0, Math.floor(num(r.maxPerTeacher, d.maxPerTeacher))),
       teacherLimits: limits,
       includeSupport: r.includeSupport !== false,
-      includeReserve: r.includeReserve === true };
+      includeReserve: r.includeReserve === true,
+      fairByLoad: r.fairByLoad !== false };
   }
   function dutiesOf(state) { return normalizeDuties(state && state.duties); }
-  // Clock interval of a duty period on a day, from the group timing
-  // (Friday uses the Friday schedule of that group).
+  // Places configured for one period, merged with their definitions.
+  function dutyPlacesForPeriod(duties, periodId) {
+    var byId = {};
+    duties.places.forEach(function (pl) { byId[pl.id] = pl; });
+    return arr(duties.periodPlaces && duties.periodPlaces[periodId])
+      .filter(function (e) { return byId[e.placeId]; })
+      .map(function (e) {
+        var pl = byId[e.placeId];
+        return { id: pl.id, name: pl.name, safety: !!pl.safety,
+          required: e.required, fixedTeacherId: e.fixedTeacherId || null };
+      });
+  }
+  function dutyPeople(state) {
+    var duties = dutiesOf(state);
+    return teachersOf(state).map(function (t) {
+      return { id: t.id, name: t.name, role: teacherTypeLabel(t), extra: false };
+    }).concat(duties.extraPeople.map(function (x) {
+      return { id: x.id, name: x.name, role: x.role, extra: true,
+        autoEligible: !!x.autoEligible };
+    }));
+  }
+  function dutyPersonName(state, id) {
+    var extra = dutiesOf(state).extraPeople.filter(function (x) {
+      return String(x.id) === String(id);
+    })[0];
+    return extra ? extra.name : teacherName(state, id);
+  }
   function dutyPeriodTime(state, periodId, day) {
     var duties = dutiesOf(state);
     var per = duties.periods.filter(function (p) { return p.id === periodId; })[0];
     if (!per) return null;
+    if (per.start && per.end) return { start: per.start, end: per.end };
     var groups = per.group === 'both' ? ['g56', 'g78'] : [per.group];
     var starts = [], ends = [];
     groups.forEach(function (g) {
@@ -1627,10 +1722,6 @@
   function intervalsOverlap(a, b) {
     return timeToMin(a.start) < timeToMin(b.end) && timeToMin(b.start) < timeToMin(a.end);
   }
-  /* A duty conflicts when any of the teacher's lessons that day, timed by
-   * that lesson's class group (5+6 vs 7+8, Friday separately), overlaps
-   * the duty interval. E.g. period 3 for 7+8 (9:00–9:45) overlaps the
-   * 5+6 break (9:00–9:20). */
   function dutyConflict(state, teacherId, day, periodId) {
     var slot = dutyPeriodTime(state, periodId, day);
     if (!slot) return false;
@@ -1660,10 +1751,10 @@
   }
   function dutySummary(state) {
     var duties = dutiesOf(state), byId = {};
-    teachersOf(state).forEach(function (t) {
+    dutyPeople(state).forEach(function (t) {
       var lim = duties.teacherLimits[t.id] || {};
-      byId[t.id] = { teacherId: t.id, name: t.name, morning: 0, breaks: 0,
-        prayer: 0, total: 0, exempt: !!lim.exempt,
+      byId[t.id] = { teacherId: t.id, name: t.name, role: t.role, extra: !!t.extra,
+        morning: 0, breaks: 0, prayer: 0, total: 0, exempt: !!lim.exempt,
         limit: teacherDutyLimit(duties, t.id) };
     });
     Object.keys(duties.assignments).forEach(function (perId) {
@@ -1680,7 +1771,7 @@
         });
       });
     });
-    return teachersOf(state).map(function (t) { return byId[t.id]; });
+    return dutyPeople(state).map(function (t) { return byId[t.id]; });
   }
   function dutyPlaceBand(place, period) {
     var name = String((place && place.name) || '');
@@ -1688,15 +1779,22 @@
     if (/7\s*\+\s*8|صف\s*7|صف\s*8|^[78]\s*\//.test(name)) return 'g78';
     return period && period.group !== 'both' ? period.group : null;
   }
+  // Automatic maximum (Mahmoud 2026-12-22): no general cap on the page;
+  // only an individual limit in the roster or exemption binds. The
+  // auto-fill itself spreads duties fairly, which is the automatic cap.
   function teacherDutyLimit(duties, teacherId) {
     var l = duties.teacherLimits[teacherId] || {};
     if (l.exempt) return 0;
-    return l.max != null ? l.max : duties.maxPerTeacher;
+    return l.max != null ? l.max : null;
+  }
+  function dutyLimitAllows(duties, teacherId, currentCount) {
+    var limit = teacherDutyLimit(duties, teacherId);
+    return limit == null || currentCount < limit;
   }
   function teacherDuties(state, teacherId) {
     var duties = dutiesOf(state), out = [];
     duties.periods.forEach(function (per) {
-      duties.places.forEach(function (pl) {
+      dutyPlacesForPeriod(duties, per.id).forEach(function (pl) {
         var byDay = ((duties.assignments[per.id] || {})[pl.id]) || {};
         Object.keys(byDay).forEach(function (day) {
           if (arr(byDay[day]).map(String).indexOf(String(teacherId)) >= 0) {
@@ -1712,11 +1810,11 @@
   }
   /*
    * autoAssignDuties(state) -> {assignments, counts, unfilled}
-   * «ملء بالمعلمين»: fills only vacant required slots, never touches
-   * manual assignments or safety-officer places. Hard rules: per-teacher
-   * max (general/individual), exempt teachers excluded, no time conflict
-   * with the teacher's lessons (by class-group timing), not twice in the
-   * same period/day. Among eligible, fewest duties first (fair).
+   * Fills only vacant required slots of places configured for each
+   * period; fixed people and manual assignments are never touched.
+   * Hard rules: per-person limit, exempt excluded, no lesson conflict
+   * by grade-band timing, not twice in the same period/day. Extra
+   * people join only when marked autoEligible.
    */
   function autoAssignDuties(state) {
     var duties = dutiesOf(state);
@@ -1731,17 +1829,20 @@
       var type = teacherTypeOf(t);
       if (type === 'reserve' && !duties.includeReserve) return false;
       if (GROUP_TEACHER_TYPES.indexOf(type) >= 0 && !duties.includeSupport) return false;
-      return teacherDutyLimit(duties, t.id) > 0;
-    });
+      return teacherDutyLimit(duties, t.id) !== 0;
+    }).concat(duties.extraPeople.filter(function (x) {
+      return x.autoEligible && teacherDutyLimit(duties, x.id) !== 0;
+    }).map(function (x) { return { id: x.id, name: x.name, classes: [] }; }));
     var unfilled = 0;
     for (var day = 0; day < CONFIG.DAYS.length; day++) {
       duties.periods.forEach(function (per) {
-        if (!dutyPeriodTime(state, per.id, day)) return; // e.g. no prayer break on Friday
+        if (!dutyPeriodTime(state, per.id, day)) return;
+        var periodPlaces = dutyPlacesForPeriod(duties, per.id);
         var inPeriod = {};
-        duties.places.forEach(function (pl) {
+        periodPlaces.forEach(function (pl) {
           arr(((assignments[per.id] || {})[pl.id] || {})[day]).forEach(function (id) { inPeriod[id] = 1; });
         });
-        duties.places.forEach(function (pl) {
+        periodPlaces.forEach(function (pl) {
           if (pl.safety || !pl.required) return;
           assignments[per.id] = assignments[per.id] || {};
           assignments[per.id][pl.id] = assignments[per.id][pl.id] || {};
@@ -1755,22 +1856,23 @@
               var teachesBand = !band || grades.some(function (g) {
                 return band === 'g56' ? (g === 5 || g === 6) : (g === 7 || g === 8);
               });
-              // Corridor/break priority: teachers of that stage first;
-              // a teacher of only the other stage is a last resort, not
-              // banned when nobody else can fill the slot.
               var bandPenalty = teachesBand ? 0 : (grades.length ? 1000 : 100);
-              // Morning is lighter than a break, prayer in between:
-              // balance weighted load and the morning/break mix itself.
               var weighted = kc.morning * 0.7 + kc.breaks + kc.prayer * 0.85;
               var mix = kind === 'morning' ? (kc.morning - kc.breaks) * 2
                 : kind === 'prayer' ? (kc.prayer - kc.morning)
                 : (kc.breaks - kc.morning) * 2;
-              return bandPenalty + (counts[t.id] || 0) * 20 + weighted * 5 + mix +
-                num((loads[t.id] || {}).total) * 0.05;
+              // Fair by teaching load (Mahmoud): a teacher pressed with
+              // lessons takes fewer duties; a light-load teacher covers
+              // the shortages first, always within limit/exempt/fixed.
+              var loadTerm = duties.fairByLoad
+                ? num((loads[t.id] || {}).total) * 1.5
+                : num((loads[t.id] || {}).total) * 0.05;
+              return bandPenalty + (counts[t.id] || 0) * 10 + weighted * 5 + mix +
+                loadTerm;
             }
             var pool = eligible.filter(function (t) {
               return !inPeriod[t.id] && cur.map(String).indexOf(String(t.id)) < 0 &&
-                (counts[t.id] || 0) < teacherDutyLimit(duties, t.id) &&
+                dutyLimitAllows(duties, t.id, counts[t.id] || 0) &&
                 !dutyConflict(state, t.id, day, per.id);
             }).sort(function (a, b) {
               return (dutyScore(a) - dutyScore(b)) ||
@@ -3501,6 +3603,11 @@
         });
       });
       state.duties.teacherLimits = remapKeys(state.duties.teacherLimits || {});
+      Object.keys(state.duties.periodPlaces || {}).forEach(function (per) {
+        arr(state.duties.periodPlaces[per]).forEach(function (e) {
+          if (e && e.fixedTeacherId) e.fixedTeacherId = mapId(e.fixedTeacherId);
+        });
+      });
     }
     var abs = state.absence || {};
     arr(abs.records).forEach(function (r) {
@@ -5703,21 +5810,21 @@
     if (teacherId == null || teacherId === '') return { ok: true, errors: [] };
     if (!dutyPeriodTime(state, periodId, Number(day)))
       errors.push('هذه الفترة غير موجودة في توقيت ' + CONFIG.DAYS[Number(day)] + ' (مثل استراحة الصلاة يوم الجمعة)');
-    duties.places.forEach(function (pl) {
+    dutyPlacesForPeriod(duties, periodId).forEach(function (pl) {
       var ids = (((duties.assignments[periodId] || {})[pl.id] || {})[day]) || [];
       if (ids.map(String).indexOf(String(teacherId)) < 0) return;
       // Same place too: picking the same teacher for the second slot of a
       // required-2 cell is one person, not two duties.
       errors.push(String(pl.id) === String(placeId)
-        ? teacherName(state, teacherId) + ' معيّن أصلاً في «' + pl.name + '» في الفترة نفسها، فلا يُختار مرتين في الخلية نفسها'
-        : teacherName(state, teacherId) + ' معيّن أصلاً في «' + pl.name + '» في الفترة نفسها');
+        ? dutyPersonName(state, teacherId) + ' معيّن أصلاً في «' + pl.name + '» في الفترة نفسها، فلا يُختار مرتين في الخلية نفسها'
+        : dutyPersonName(state, teacherId) + ' معيّن أصلاً في «' + pl.name + '» في الفترة نفسها');
     });
     if (dutyConflict(state, teacherId, Number(day), periodId))
-      errors.push(teacherName(state, teacherId) + ' لديه حصة تتعارض زمنياً مع هذه المناوبة');
+      errors.push(dutyPersonName(state, teacherId) + ' لديه حصة تتعارض زمنياً مع هذه المناوبة');
     var counts = dutyCounts(duties), limit = teacherDutyLimit(duties, teacherId);
     var already = (((duties.assignments[periodId] || {})[placeId] || {})[day] || []).map(String).indexOf(String(teacherId)) >= 0;
-    if (!already && (counts[teacherId] || 0) >= limit)
-      errors.push(teacherName(state, teacherId) + ' بلغ حد المناوبات (' + limit + ') أو مستثنى منها');
+    if (!already && limit != null && (counts[teacherId] || 0) >= limit)
+      errors.push(dutyPersonName(state, teacherId) + ' بلغ حد المناوبات (' + limit + ') أو معفي منها');
     return { ok: !errors.length, errors: errors };
   }
   // Draft write guard: refuse to overwrite a draft newer than the one this
@@ -6720,16 +6827,15 @@
     });
 
     var duties = dutiesOf(state);
-    var dutiesRows = [['الفترة', 'الوقت (اثنين–خميس)', 'المكان', 'العدد المطلوب'].concat(CONFIG.DAYS)];
+    var dutiesRows = [['الفترة', 'المكان', 'العدد المطلوب'].concat(CONFIG.DAYS)];
     duties.periods.forEach(function (per) {
-      var t0 = dutyPeriodTime(state, per.id, 0);
-      duties.places.forEach(function (pl) {
-        dutiesRows.push([per.name, t0 ? t0.start + '–' + t0.end : '',
+      dutyPlacesForPeriod(duties, per.id).forEach(function (pl) {
+        dutiesRows.push([per.name,
           pl.name + (pl.safety ? ' (ضباط سلامة)' : ''), pl.safety ? '—' : pl.required]
           .concat(CONFIG.DAYS.map(function (_, day) {
             if (pl.safety) return 'ضباط سلامة';
             return arr(((duties.assignments[per.id] || {})[pl.id] || {})[day])
-              .map(function (id) { return shortTeacherName(teacherName(state, id)); }).join('، ');
+              .map(function (id) { return shortTeacherName(dutyPersonName(state, id)); }).join('، ');
           })));
       });
     });
@@ -6753,8 +6859,8 @@
         colWidths: [8, 20, 12, 12].concat(periodHeaders.map(function () { return 13; })),
         fit: { orientation: 'landscape', paper: 'A4' } },
       'النصاب وسد الشاغر': loadsSheet,
-      'المناوبات': { rows: dutiesRows, freeze: { x: 4, y: 1 },
-        colWidths: [20, 16, 22, 12].concat(CONFIG.DAYS.map(function () { return 24; })),
+      'المناوبات': { rows: dutiesRows, freeze: { x: 3, y: 1 },
+        colWidths: [24, 22, 12].concat(CONFIG.DAYS.map(function () { return 24; })),
         fit: { orientation: 'landscape', paper: 'A4' } },
       'التوزيع الزمني': timingRows,
       'الاحتياط والتبديل': eventLogRows(state, {})
@@ -7012,9 +7118,13 @@
     periodTime: periodTime, periodTimeLabel: periodTimeLabel,
     timingGroupForClass: timingGroupForClass, scheduleFor: scheduleFor,
     shortTeacherName: shortTeacherName, mergeFreeRuns: mergeFreeRuns,
-    DUTY_PERIODS: DUTY_PERIODS, dutyPeriodTime: dutyPeriodTime,
+    DUTY_PERIODS: DUTY_PERIODS, DUTY_PERIOD_DEFS: DUTY_PERIOD_DEFS,
+    DUTY_PLACE_CATALOG: DUTY_PLACE_CATALOG, dutyPeriodTime: dutyPeriodTime,
+    dutyPlacesForPeriod: dutyPlacesForPeriod, dutyPeople: dutyPeople,
+    dutyPersonName: dutyPersonName,
     dutyConflict: dutyConflict, dutyCounts: dutyCounts,
-    teacherDutyLimit: teacherDutyLimit, teacherDuties: teacherDuties,
+    teacherDutyLimit: teacherDutyLimit, dutyLimitAllows: dutyLimitAllows,
+    teacherDuties: teacherDuties,
     defaultDuties: defaultDuties, normalizeDuties: normalizeDuties,
     dutiesOf: dutiesOf, autoAssignDuties: autoAssignDuties, dutySummary: dutySummary,
     generationMetrics: generationMetrics, timetableQuality: timetableQuality,
