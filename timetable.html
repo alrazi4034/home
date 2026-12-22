@@ -601,8 +601,8 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="./datalink.js?v=20261223a"></script>
-<script src="./timetable-core.js?v=20261223a"></script>
-<script src="./timetable-app.js?v=20261223a"></script>
+<script src="./timetable-core.js?v=20261223b"></script>
+<script src="./timetable-app.js?v=20261223b"></script>
 <script src="./qrcode-lib.js?v=20261223a"></script>
 <script>
 (function () {
@@ -975,14 +975,17 @@
       }).join('') + '</tbody></table></div>';
   }
   function statusBanner() {
-    var tt = S().timetable, cells = App.cells().length;
-    if (!cells) return '<div class="alert info">لا يوجد جدول مولّد بعد. أكمل الشعب والمعلمين ثم «توليد الجدول».</div>';
-    if (tt.complete && !(tt.unplaced || []).length)
-      return '<div class="alert ok">✅ جدول مكتمل: ' + cells + ' حصة موزعة دون حصص متبقية' +
+    var tt = S().timetable;
+    var check = App.coreCall('timetableReadiness', [S()]);
+    if (check.missing || check.error || !check.value)
+      return '<div class="alert err">تعذّر التحقق من جاهزية الجدول.</div>';
+    var ready = check.value;
+    if (!ready.cells) return '<div class="alert info">لا يوجد جدول مولّد بعد. أكمل الشعب والمعلمين ثم «توليد الجدول».</div>';
+    if (ready.complete)
+      return '<div class="alert ok">✅ جدول مكتمل: ' + ready.cells + ' حصة حسب الخطة الحالية والقيود الإلزامية' +
         (tt.generatedAt ? ' (وُلّد ' + esc(App.fmtTime(tt.generatedAt)) + ')' : '') + '.</div>';
-    return '<div class="alert warn">⚠️ جدول غير مكتمل: ' + cells + ' حصة موزعة و' +
-      (tt.unplaced || []).reduce(function (a, u) { return a + App.num(u.count, 1); }, 0) +
-      ' حصة بلا توزيع. لا يُصدَّر على أنه جدول مكتمل.</div>';
+    return '<div class="alert warn"><b>⚠️ الجدول غير جاهز للاعتماد: ' + ready.cells + ' حصة موزّعة.</b><ul>' +
+      ready.issues.map(function (issue) { return '<li>' + esc(issue) + '</li>'; }).join('') + '</ul></div>';
   }
 
   /* ---------- الإعدادات ---------- */
@@ -1231,86 +1234,42 @@
       return m && m.value === 'chosen' && Array.isArray(act.sections[x]) && !act.sections[x].length;
     });
     if (actEmptyChosen) act.sectionsMode = 'chosen';
-    var problems = App.officialPlanProblems(act, third);
-    if (problems.length) { App.toast(problems[0], 'warn'); return; }
-    delete third.sectionsMode; delete act.sectionsMode;
-    var pThird = App.previewThirdLanguage(S(), third);
-    if (!pThird) { App.toast('تعذّرت المعاينة؛ وحدة الجدول الأساسية غير محمّلة.', 'err'); return; }
-    var pAct = App.previewActivitySubjects(pThird.state, act);
-    if (!pAct) { App.toast('تعذّرت معاينة مواد النشاط.', 'err'); return; }
-    var distText = ACTIVITY_CHOICES.map(function (c) {
-      return c.label + ': ' + (pAct.distribution[c.subject] || 0);
-    }).join('، ');
-    // Proposed final state exactly as applying will produce it, so the
-    // preview can list detailed sections when sections differ.
-    var proposed = App.clone(pAct.state);
-    delete proposed.config.planBySection;
-    var proposedSynced = App.syncPlanFromActivityThird(proposed);
-    proposed.config.planByGrade = proposedSynced.config.planByGrade;
-    proposed.config.plan = proposedSynced.config.plan;
-    var sectionDiff = App.officialPlanSectionDiff(S(), proposed);
-    var diffTable;
-    if (sectionDiff.hasDifferences) {
-      diffTable = '<div class="alert err">⚠️ تنبيه تأكيد: توجد شعب مختلفة عن شعب في الخطة المقترحة (' +
-        sectionDiff.differingClasses.map(function (c) {
-          return esc(App.classLabel(c));
-        }).join('، ') +
-        ')؛ راجع الشعب التفصيلية أدناه ثم أكّد التطبيق أو ألغِ.</div>' +
-        '<div class="table-wrap"><table><thead><tr><th>الشعبة</th><th class="start">التغييرات</th><th>المجموع</th></tr></thead><tbody>' +
-        sectionDiff.rows.map(function (r) {
-          return '<tr><td>' + esc(App.classLabel(r.classId)) +
-            (r.differsFromSiblings ? ' ⚠' : '') + '</td><td class="start">' +
-            (r.changes.length
-              ? r.changes.map(function (c) {
-                  return esc(c.abbreviation) + ' ' + c.from + ' ← ' + c.to;
-                }).join('، ')
-              : 'دون تغيير') +
-            '</td><td>' + r.totalBefore + ' ← <b>' + r.totalAfter + '</b></td></tr>';
-        }).join('') + '</tbody></table></div>';
-    } else {
-      diffTable = '<div class="table-wrap"><table><thead><tr><th>الصف</th><th class="start">التغييرات</th><th>المجموع</th></tr></thead><tbody>' +
-        pAct.diff.map(function (r) {
-          return '<tr><td>الصف ' + r.grade + '</td><td class="start">' +
-            (r.changes.length
-              ? r.changes.map(function (c) { return esc(c.abbreviation) + ' ' + c.from + ' ← ' + c.to; }).join('، ')
-              : 'دون تغيير') +
-            '</td><td>' + r.totalBefore + ' ← <b>' + r.totalAfter + '</b></td></tr>';
-        }).join('') + '</tbody></table></div>';
+    var planRes = App.coreCall('previewOfficialPlan', [S(), act, third]);
+    if (planRes.missing || planRes.error || !planRes.value) {
+      App.toast('تعذّرت معاينة الخطة الرسمية.', 'err'); return;
     }
-    var body = '<p>مواد النشاط: <b>' + (act.enabled ? esc(distText) + ' لكل شعبة معنية' : 'غير مفعّلة، ستُصفَّر حصصها') + '</b>. ' +
-      'اللغة الثالثة: <b>' + (third.enabled ? esc(third.language) + ' لصفوف ' + third.grades.join('، ') : 'غير مفعّلة') + '</b>. ' +
-      'حصص مادة النشاط تُحسب في خطة شعبها المختارة فقط، ومجموع كل شعبة يبقى 36 بضبط الإنجليزية. ' +
-      'لن تُحذف بيانات المعلمين أو الشعب أو الجدول الحالي.</p>' +
-      diffTable +
-      App.dedupeWarnings(pThird.warnings.concat(pAct.warnings)).map(function (w) {
-        return '<div class="alert warn">⚠️ ' + esc(w) + '</div>';
-      }).join('') +
-      '<p class="muted">بعد التطبيق راجع احتياج المعلمين وأعد توليد الجدول. الحفظ في <code>timetable.json</code> يبقى بزر «حفظ في الملف».</p>';
+    var proposal = planRes.value;
+    // For a selection problem there is no proposal to display.
+    if (!proposal.state) { App.toast(proposal.problems.join('؛ '), 'warn'); return; }
+    var diffTable = '<div class="table-wrap"><table><thead><tr><th>' +
+      (proposal.bySection ? 'الشعبة' : 'الصف') + '</th><th class="start">التغييرات</th><th>المجموع</th></tr></thead><tbody>' +
+      proposal.rows.map(function (r) {
+        return '<tr><td>' + (r.classId ? esc(App.classLabel(r.classId)) : 'الصف ' + r.grade) +
+          '</td><td class="start">' + (r.changes.length ? r.changes.map(function (c) {
+            return esc(c.abbreviation) + ' ' + c.from + ' ← ' + c.to;
+          }).join('، ') : 'دون تغيير') + '</td><td>' + r.totalBefore + ' ← <b>' + r.totalAfter + '</b></td></tr>';
+      }).join('') + '</tbody></table></div>';
+    var actions = [{ label: 'إغلاق دون تغيير', value: false }];
+    if (proposal.ok) actions.unshift({ label: 'تطبيق الخطة', kind: 'primary', value: true });
     App.modal({
-      title: '✅ معاينة الخطة الرسمية (النشاط + اللغة الثالثة)', bodyHTML: body, wide: true,
-      actions: [
-        { label: 'تطبيق الخطة', kind: 'primary', value: true },
-        { label: 'إلغاء دون تغيير', value: false }
-      ]
+      title: '✅ معاينة الخطة الرسمية (النشاط + اللغة الثالثة)', wide: true, actions: actions,
+      bodyHTML: '<p>سعة الأسبوع الحالية لكل شعبة: <b>' + proposal.slots + ' حصة</b>. ' +
+        'لن تُحذف بيانات المعلمين أو الشعب أو الجدول الحالي.</p>' +
+        (!proposal.ok ? '<div class="alert err"><b>⛔ لا يمكن تطبيق الخطة: التوزيع يتجاوز سعة الأسبوع.</b><ul>' +
+          proposal.problems.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></div>' : '') +
+        (proposal.bySection ? '<p class="muted">تُعرض الشعب منفردة عند اختلاف خططها قبل التطبيق أو بعده.</p>' : '') +
+        diffTable + proposal.warnings.map(function (w) { return '<div class="alert warn">⚠️ ' + esc(w) + '</div>'; }).join('')
     }).then(function (ok) {
-      if (!ok) return;
-      App.update(function (st) {
-        var a = App.previewThirdLanguage(st, third);
-        if (!a) return;
-        var b = App.previewActivitySubjects(a.state, act);
-        if (!b) return;
-        st.config.thirdLanguage = b.state.config.thirdLanguage;
-        st.config.activitySubjects = b.state.config.activitySubjects;
-        st.config.planByGrade = b.state.config.planByGrade;
-        st.config.plan = b.state.config.plan;
-        delete st.config.planBySection;
-        var synced = App.syncPlanFromActivityThird(st);
-        st.config.planByGrade = synced.config.planByGrade;
-        st.config.plan = synced.config.plan;
-      }, 'settings');
+      if (!ok || !proposal.ok) return;
+      var current = App.coreCall('previewOfficialPlan', [S(), act, third]);
+      if (!current.value || !current.value.ok || JSON.stringify(current.value.rows) !== JSON.stringify(proposal.rows) ||
+          JSON.stringify(current.value.state.config) !== JSON.stringify(proposal.state.config)) {
+        App.toast('تغيّرت الإعدادات بعد فتح المعاينة؛ افتحها مجدداً قبل التطبيق.', 'warn'); return;
+      }
+      App.update(function (st) { st.config = current.value.state.config; }, 'settings');
       thirdDraft = App.clone(App.thirdLanguage(S()));
       activityDraft = App.clone(App.activitySubjects(S()));
-      App.toast('✅ طُبقت الخطة الرسمية. راجع جدول الخطة واحتياج المعلمين وأعد توليد الجدول.');
+      App.toast('✅ طُبقت الخطة الرسمية. راجع احتياج المعلمين وأعد توليد الجدول عند تغيّره.');
     });
   });
 
@@ -3000,6 +2959,7 @@
       s.timetable.cells = App.normalizeCells(res.cells || []);
       s.timetable.unplaced = res.unplaced || [];
       s.timetable.complete = !!res.complete && !(res.unplaced || []).length;
+      s.timetable.planKey = res.planKey || null;
       s.timetable.generatedAt = new Date().toISOString();
       s.timetable.seed = seed;
       s.timetable.manuallyEdited = false;
@@ -3686,6 +3646,7 @@
       return;
     }
     var options = r.value.options;
+    var originalCells = JSON.stringify(cells);
     var selected = 0;
     var body = '<p>الحصة الحالية: <b>' +
       describeCell(App.normalizeCell(cell)) + '</b></p>' +
@@ -3727,6 +3688,10 @@
       }
     }).then(function (choice) {
       if (choice !== 'approve') return;
+      var valid = App.coreCall('validateLessonMove', [S(), options[selected].cells]);
+      if (JSON.stringify(S().timetable.cells || []) !== originalCells || valid.value !== true) {
+        App.toast('تغيّر الجدول أو لم يعد الاقتراح يحترم القيود؛ أعد فتح الاقتراحات.', 'warn'); return;
+      }
       applyProposalCells(options[selected].cells,
         '✅ طُبّق اقتراح النقل ' + options[selected].rank +
         '. اضغط «حفظ» في هذه الخطوة، أو «تراجع» للرجوع عنه.');
@@ -4097,21 +4062,6 @@
         'فهمت').then(function () {});
       return;
     }
-    if (!App.cells().length) { App.toast('لا جدول مولّد لتصديره بعد.', 'warn'); return; }
-    var exportConflicts = (typeof editConflicts === 'function') ? editConflicts() : [];
-    if (exportConflicts.length) {
-      App.confirm('⚠️ تعارضات خاطئة في الجدول',
-        '<div class="alert err">في الجدول ' + exportConflicts.length +
-        ' تعارضات خاطئة. صحّحها من خطوة «العرض والتعديل» في إعدادات الجدول قبل التصدير، أو تابع إلى المعاينة رغمها.</div>',
-        'متابعة إلى المعاينة رغمها').then(function (ok) { if (ok) App.exportToPortal(); });
-      return;
-    }
-    if (!S().timetable.complete) {
-      App.confirm('جدول غير مكتمل',
-        '<div class="alert warn">الجدول الحالي غير مكتمل وفيه حصص بلا توزيع. التصدير سيكتب ما هو موزع فقط ولن يجعله مكتملاً. هل تتابع إلى المعاينة؟</div>',
-        'متابعة إلى المعاينة').then(function (ok) { if (ok) App.exportToPortal(); });
-      return;
-    }
     App.exportToPortal();
   });
 
@@ -4307,18 +4257,25 @@
           esc(App.shortTeacherName(curPerson.name)) + ' [' + (counts[curPerson.id] || 0) + ']</option>'
         : '');
     }
-    $('#dutiesTable').innerHTML = duties.periods.map(function (per) {
+    var fixedWarnings = duties.fixedIssues || [];
+    $('#dutiesTable').innerHTML = (fixedWarnings.length
+      ? '<div class="alert warn"><b>مناوبات ثابتة لم تُسند؛ راجع جدول الأماكن والفترات:</b><ul>' +
+        fixedWarnings.map(function (w) { return '<li>' + esc(w) + '</li>'; }).join('') + '</ul></div>' : '') +
+      duties.periods.map(function (per) {
+      var available = App.days().map(function (d) { return !!App.dutyPeriodTime(per.id, d.index); });
       var places = App.dutyPlacesForPeriod(duties, per.id);
       var rows = places.map(function (pl) {
         return '<tr><th class="start">' + esc(pl.name) +
           (pl.safety ? ' <span class="safety-badge">ضباط سلامة</span>' : '') +
           (pl.fixedTeacherId ? ' <span class="safety-badge">ثابت</span>' : '') + '</th>' +
           App.days().map(function (d) {
+            if (!available[d.index]) return '<td class="muted">لا توقيت</td>';
             if (pl.safety) return '<td><span class="safety-badge">ضباط سلامة</span></td>';
             var cur = ((duties.assignments[per.id] || {})[pl.id] || {})[d.index] || [];
             var selects = '';
             for (var k = 0; k < Math.max(1, pl.required); k++) {
-              selects += '<select data-duty-assign="' + esc(per.id) + ':' + esc(pl.id) + ':' +
+              var fixed = k === 0 && pl.fixedTeacherId && String(cur[k]) === String(pl.fixedTeacherId);
+              selects += '<select' + (fixed ? ' disabled' : '') + ' data-duty-assign="' + esc(per.id) + ':' + esc(pl.id) + ':' +
                 d.index + ':' + k + '" aria-label="' + esc(per.name + ' ' + pl.name + ' ' + d.name) + '">' +
                 teacherOptions(cur[k]) + '</select>';
             }
@@ -4379,8 +4336,8 @@
       if (e.target.value) {
         var vr = App.coreCall('validateDutyAssignment',
           [S(), e.target.value, Number(parts[2]), parts[0], parts[1]]);
-        if (!vr.missing && !vr.error && vr.value && vr.value.ok === false) {
-          App.toast('رُفض تعيين المناوبة: ' + (vr.value.errors || []).join('؛ '), 'err');
+        if (!vr.value || !vr.value.ok) {
+          App.toast('رُفض تعيين المناوبة: ' + ((vr.value && vr.value.errors || []).join('؛ ') || 'تعذّر التحقق'), 'err');
           renderDuties();
           return;
         }
@@ -4424,7 +4381,16 @@
       }, 'duties');
       return;
     }
-    if (ds.periodPlaceRequired || ds.periodPlaceFixed || ds.placeSafety) {
+    if (ds.periodPlaceFixed) {
+      var fixedKey = ds.periodPlaceFixed.split(':');
+      var res = App.coreCall('setFixedDuty', [S(), fixedKey[0], fixedKey[1], e.target.value]);
+      if (!res.value || !res.value.ok) {
+        App.toast('رُفض التعيين الثابت: ' + ((res.value && res.value.errors || []).join('؛ ') || 'تعذّر التحقق'), 'err');
+        renderDuties(); return;
+      }
+      App.update(function (s) { s.duties = res.value.duties; }, 'duties'); return;
+    }
+    if (ds.periodPlaceRequired || ds.placeSafety) {
       App.update(function (s) {
         s.duties = App.dutiesOf(s);
         if (ds.placeSafety) {
@@ -4433,25 +4399,12 @@
           });
           return;
         }
-        var key = (ds.periodPlaceRequired || ds.periodPlaceFixed).split(':');
+        var key = ds.periodPlaceRequired.split(':');
         var entry = (s.duties.periodPlaces[key[0]] || []).filter(function (x) {
           return String(x.placeId) === key[1];
         })[0];
         if (!entry) return;
         if (ds.periodPlaceRequired) entry.required = Math.max(0, App.num(e.target.value, 1));
-        if (ds.periodPlaceFixed) {
-          var oldFixed = entry.fixedTeacherId;
-          if (oldFixed && String(oldFixed) !== String(e.target.value || '')) {
-            var byDay = ((s.duties.assignments[key[0]] || {})[key[1]]) || {};
-            Object.keys(byDay).forEach(function (day) {
-              byDay[day] = byDay[day].filter(function (x) {
-                return String(x) !== String(oldFixed);
-              });
-              if (!byDay[day].length) delete byDay[day];
-            });
-          }
-          entry.fixedTeacherId = e.target.value || null;
-        }
       }, 'duties');
     }
   });
@@ -4615,11 +4568,11 @@
     formal: { settings: [renderTeachers, renderGenerate], view: VIEW_RENDERERS },
     duties: { duties: [renderDuties] },
     timing: { timing: [renderTiming], duties: [renderDuties] },
-    generate: { settings: [renderGenerate, renderTeachers, renderBackups], view: VIEW_RENDERERS },
-    'manual-edit': { settings: [renderGenerate, renderTeachers, renderEdit], view: VIEW_RENDERERS },
+    generate: { settings: [renderGenerate, renderTeachers, renderBackups], view: VIEW_RENDERERS, duties: [renderDuties] },
+    'manual-edit': { settings: [renderGenerate, renderTeachers, renderEdit], view: VIEW_RENDERERS, duties: [renderDuties] },
     backup: { settings: [renderBackups], view: [renderView] },
     'backup-restore': { settings: SETTINGS_RENDERERS, view: VIEW_RENDERERS, duties: [renderDuties], timing: [renderTiming] },
-    redistribute: { settings: [renderGenerate, renderTeachers, renderEdit, renderRedist], view: VIEW_RENDERERS },
+    redistribute: { settings: [renderGenerate, renderTeachers, renderEdit, renderRedist], view: VIEW_RENDERERS, duties: [renderDuties] },
     absence: {}, cancellation: {}, events: {}
   };
   function renderAll(state, label) {

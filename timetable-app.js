@@ -134,7 +134,7 @@
   var stateVersion = 0;
   var pureCache = {};
   var PURE_STATE_CALLS = {
-    teacherLoads: 1, requiredLessons: 1, timetableQuality: 1,
+    teacherLoads: 1, requiredLessons: 1, timetableQuality: 1, timetableReadiness: 1,
     staffingNeeds: 1, teacherRowsView: 1, planMatrix: 1,
     overloadedTeacherLessons: 1, vacancyRedistributionTargets: 1,
     vacancyPlanAdjustments: 1, vacancyPlanNotes: 1, redistributedChipsForTeacher: 1
@@ -1393,7 +1393,19 @@
     });
   }
 
+  function portalExportReady() {
+    if (App.state.meta && App.state.meta.dummy) {
+      toast('لا يُسمح بتصدير البيانات التجريبية إلى ملف البوابة.', 'err'); return false;
+    }
+    var r = coreCall('timetableReadiness', [App.state]);
+    if (r.missing || r.error || !r.value || !r.value.complete) {
+      toast('أُوقف التصدير إلى البوابة: ' + (r.value ? r.value.issues.join('؛ ') : 'تعذّر التحقق من الجدول.'), 'err');
+      return false;
+    }
+    return true;
+  }
   function exportToPortal() {
+    if (!portalExportReady()) return Promise.resolve(false);
     if (!xlsxReady()) return Promise.resolve(false);
     if (!App.portal.workbook) {
       return confirmDialog('تصدير إلى البوابة',
@@ -1449,6 +1461,7 @@
   }
 
   function writePortalWorkbook(forceDownload) {
+    if (!portalExportReady()) return Promise.resolve(false);
     try {
       var wb = App.portal.workbook;
       // Clone: ensureColumn splices headers; mutating App.portal.headers
