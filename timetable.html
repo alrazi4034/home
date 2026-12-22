@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>إدارة الجدول المدرسي — مدرسة الرازي</title>
-<link rel="stylesheet" href="./timetable-ui.css?v=20261222x">
+<link rel="stylesheet" href="./timetable-ui.css?v=20261222z">
 </head>
 <body>
 <header class="app-header" id="appHeader"></header>
@@ -409,7 +409,7 @@
       <p class="muted">«أعلى نصاب» يبدأ بقيمة الإعدادات العامة ويمكن رفعه أو خفضه لمعلم بعينه، ويظهر بالأخضر عند تجاوز الافتراضي.
       «مؤهل لسد الشاغر» غير مفعّلة افتراضياً وفعّلها لمن تحتاجه فقط. معلم المجموعة (التربية الخاصة ومصادر التعلم ومدرب الجيوجتسو)
       حصصه يدوية بجدول مستقل خارج الـ36 وتُدار من زر 👥 في الإجراءات.</p>
-      <div class="alert err" id="legacyDistributionWarning" hidden>⚠️ كان في نسخة سابقة زر يوزّع الشعب بالعدل بين معلمي المادة، وقد غيّر شعب بعض المعلمين عن بيانات البوابة. أُلغي ذلك التوزيع نهائياً: الشعب الآن يدوية ملزمة كما في البوابة أو كما عدّلتها من القلم، والبرنامج لا يغيّرها. <b>أعد الاستيراد من البوابة</b> لاسترجاع شعب كل معلم كما هي فيها، أو صحّحها يدوياً من ✏️، ثم أعد توليد الجدول.</div>
+      <div class="alert err" id="legacyDistributionWarning" hidden>⚠️ كان في نسخة سابقة زر يوزّع الشعب بالعدل بين معلمي المادة، وقد غيّر شعب بعض المعلمين عن بيانات البوابة. أُلغي ذلك التوزيع نهائياً: الشعب الآن يدوية ملزمة كما في البوابة أو كما عدّلتها من القلم، والبرنامج لا يغيّرها. <b>أعد الاستيراد من البوابة</b> لاسترجاع شعب كل معلم كما هي فيها، أو صحّحها يدوياً من ✏️، ثم أعد توليد الجدول، وعندها تختفي هذه الملاحظة نهائياً ولا تعود.</div>
       <p class="muted"><b>شعب كل معلم يدوية ملزمة</b> بالاتفاق مع الإدارة من بداية السنة، تؤخذ من البوابة كما هي ولا يوزّعها البرنامج بالعدل ولا يغيّرها؛ تعديلها من ✏️ فقط. الأنصبة والتوليد يلتزمان بها كما هي ولو اختلفت بين معلمي المادة الواحدة.</p>
       <div class="btn-row no-print"><button type="button" class="btn danger" id="cleanRedistributeBtn" title="إلغاء كل نقل سد شاغر وإعادة الحصص لمعلميها الأساسيين، دون المساس بشعب أي معلم">🧹 إلغاء كل سد الشواغر</button><span class="spacer"></span><span class="muted" id="teacherCount"></span></div>
       <datalist id="subjectList"></datalist>
@@ -471,17 +471,17 @@
           </select></div>
         <div class="field"><label for="freeReason">سبب التفريغ</label>
           <select id="freeReason">
-            <option value="">بدون سبب (لا يظهر على الجدول)</option>
             <option value="انتداب">انتداب</option>
             <option value="اجتماع قسم">اجتماع قسم</option>
-            <option value="أخرى">أخرى (لا يظهر على الجدول)</option>
+            <option value="أخرى">أخرى</option>
+            <option value="أخرى لا يظهر على الجدول" selected>أخرى لا يظهر على الجدول</option>
           </select></div>
         <div class="field" id="freeReasonOtherWrap" hidden><label for="freeReasonOther">السبب (أخرى)</label>
           <input type="text" id="freeReasonOther" placeholder="اكتب سبب التفريغ"></div>
       </div>
       <div class="field free-targets-field"><label id="freeTargetsLabel">الهدف</label><div id="freeTargets"></div></div>
-      <p class="muted">الانتداب واجتماع القسم يظهران مكتوبين وملوّنين على الجدول مع مفتاح ألوان أسفله.
-      التفريغ بلا سبب أو بسبب «أخرى» لا يظهر بلون أو مسمى على الجدول، لتفريغ معلم دون ذكر السبب؛
+      <p class="muted">«انتداب» و«اجتماع قسم» و«أخرى» تظهر مكتوبة وملوّنة على الجدول مع مفتاح ألوان أسفله.
+      و«أخرى لا يظهر على الجدول» تفرّغ المعلم دون لون أو مسمى؛
       وحصص المعلم خارج الخامس–الثامن تبقى تفريغاً كما هي.</p>
       <h3>الأيام</h3>
       <p class="muted">اضغط اليوم لفتح قائمة حصصه من الأولى إلى الثامنة واختر كل الحصص أو
@@ -598,10 +598,10 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="./datalink.js?v=20261222x"></script>
-<script src="./timetable-core.js?v=20261222x"></script>
-<script src="./timetable-app.js?v=20261222x"></script>
-<script src="./qrcode-lib.js?v=20261222x"></script>
+<script src="./datalink.js?v=20261222z"></script>
+<script src="./timetable-core.js?v=20261222z"></script>
+<script src="./timetable-app.js?v=20261222z"></script>
+<script src="./qrcode-lib.js?v=20261222z"></script>
 <script>
 (function () {
   'use strict';
@@ -1776,6 +1776,7 @@
         });
         s.planDistributionPinKeys = [];
         s.planDistributionPending = false;
+        App.coreCall('noteLegacySectionsCorrected', [s]);
         App.coreCall('setHomeroomTeacher', [s, teacherId, homeroom]);
       }, 'teachers');
     });
@@ -2452,7 +2453,7 @@
             return c.scope === 'teacher' ? App.teacherName(x) : x;
           }).join('، ');
           var ri = App.coreCall('freeReasonInfo', [c]).value ||
-            { label: '', displayLabel: c.reason || 'بدون سبب', visible: false,
+            { label: '', displayLabel: c.reason || 'أخرى لا يظهر على الجدول', visible: false,
               bg: 'transparent', strong: '#cbd5e1', ink: 'inherit' };
           return '<tr><td class="start">' + esc(scopeNames[c.scope] || c.scope) + '</td><td class="start">' + esc(targets) + '</td>' +
             '<td><span class="free-reason-chip" style="background:' + ri.bg + ';border-color:' +
@@ -2468,7 +2469,8 @@
   $('#freeScope').addEventListener('change', renderFreeTargets);
   var freeEditIdx = -1;
   function updateFreeReasonOther() {
-    $('#freeReasonOtherWrap').hidden = $('#freeReason').value !== 'أخرى';
+    $('#freeReasonOtherWrap').hidden = ['أخرى', 'أخرى لا يظهر على الجدول']
+      .indexOf($('#freeReason').value) < 0;
   }
   $('#freeReason').addEventListener('change', updateFreeReasonOther);
   function resetFreeForm() {
@@ -2577,7 +2579,8 @@
         scope: scope, targets: targets.slice(),
         days: groups[key].days, periods: groups[key].periods,
         reason: reason,
-        reasonOther: reason === 'أخرى' ? $('#freeReasonOther').value.trim() : ''
+        reasonOther: ['أخرى', 'أخرى لا يظهر على الجدول'].indexOf(reason) >= 0
+          ? $('#freeReasonOther').value.trim() : ''
       };
     });
     App.update(function (s) {
@@ -2617,7 +2620,8 @@
       var editDays = Object.keys(freeDayPeriods).map(Number);
       freeOpenDay = editDays.length ? Number(editDays[0]) : null;
       renderFreeDays();
-      $('#freeReason').value = ['انتداب', 'اجتماع قسم', 'أخرى'].indexOf(c.reason) >= 0 ? c.reason : '';
+      $('#freeReason').value = ['انتداب', 'اجتماع قسم', 'أخرى', 'أخرى لا يظهر على الجدول']
+        .indexOf(c.reason) >= 0 ? c.reason : 'أخرى لا يظهر على الجدول';
       $('#freeReasonOther').value = c.reasonOther || '';
       updateFreeReasonOther();
       $('#addFreeBtn').textContent = '💾 حفظ تعديل الشرط';
@@ -2965,6 +2969,7 @@
       s.timetable.generatedAt = new Date().toISOString();
       s.timetable.seed = seed;
       s.timetable.manuallyEdited = false;
+      App.coreCall('settleLegacyWarningAfterGeneration', [s]);
       // Fresh cells already reflect every vacancy move; without this the
       // taker's load counts the «unreflected» lessons a second time.
       App.coreCall('syncRedistributedCellMoved', [s]);

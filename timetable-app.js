@@ -1263,14 +1263,15 @@
         if (Object.keys(idMap).length)
           coreCall('remapTeacherIds', [s, idMap]);
         // Portal sections are authoritative again for everyone else:
-        // drop any pinned distribution snapshot and the legacy
-        // balanced-distribution warning. سد الشاغر pins stay.
+        // drop any pinned distribution snapshot. The red legacy
+        // warning stays until the timetable is regenerated, then
+        // disappears for good. سد الشاغر pins stay.
         asArray(s.planDistributionPinKeys).forEach(function (k) {
           if (s.lessonAssignments) delete s.lessonAssignments[k];
         });
         s.planDistributionPinKeys = [];
         s.planDistributionPending = false;
-        delete s.legacyPlanDistributionCleared;
+        coreCall('noteLegacySectionsCorrected', [s]);
       }
       // Adopt portal timetable cells only when we have none yet.
       var incomingCells = parsed.timetable && parsed.timetable.cells;
@@ -2287,44 +2288,50 @@
       ? '<div class="alert info">اللغة الثالثة: <b>' + esc(need.thirdLanguage.language) +
         '</b> لصفوف ' + esc(need.thirdLanguage.grades.join('، ')) + '.</div>'
       : '';
-    // Summarized decision table only: subject, weekly demand, current,
-    // required, deficit/surplus, status, recommendation. Calculation
-    // details (capacity at max, average load, required at both caps)
-    // were removed at Mahmoud's request; recommendation gets the width.
+    // Decision table (Mahmoud 2026-12-22): subject, weekly demand,
+    // current, average lessons per teacher, required, status only.
+    // Deficit/surplus and recommendation columns were removed as
+    // repeats of the status; status alone: كافٍ green, عجز N, فائض N.
     var rows = need.rows.filter(function (r) {
       return !opts.shortagesOnly || r.deficit > 0 || r.uncoveredPeriods > 0;
     });
     var head = '<tr><th class="start">المادة</th><th>الطلب الأسبوعي</th>' +
-      '<th>الحاليون</th><th>المطلوب</th><th>العجز/الفائض</th>' +
-      '<th>الحالة</th><th class="start">التوصية</th></tr>';
+      '<th>الحاليون</th><th>متوسط حصص كل معلم</th><th>المطلوب</th>' +
+      '<th>الحالة</th></tr>';
     var body = rows.map(function (r) {
       var cls = r.uncoveredPeriods > 0 ? 'needs-decision' : r.deficit > 0 ? 'exceptional' : r.demand === 0 ? 'staffing-zero' : '';
-      var gap = r.demand === 0 ? '—' : r.gap > 0 ? 'ينقص ' + r.gap
-        : r.gap < 0 ? 'فائض ' + (-r.gap) : 'كافٍ';
-      var badge = r.uncoveredPeriods > 0 ? 'err' : r.deficit > 0 ? 'warn' : r.demand === 0 ? 'info' : 'ok';
+      var badge = r.deficit > 0 || r.uncoveredPeriods > 0 ? 'err'
+        : r.demand === 0 ? 'info' : r.surplus > 0 ? 'warn' : 'ok';
+      var avg = r.averageLoad == null ? '—'
+        : (Math.round(r.averageLoad * 10) / 10).toString();
       return '<tr' + (cls ? ' class="' + cls + '"' : '') + '>' +
         '<td class="start" title="' + esc(r.subject) + '"><b>' + esc(r.abbreviation) + '</b></td>' +
-         '<td><b>' + r.demand + '</b></td><td>' + esc(r.currentLabel || r.currentTeachers) + '</td>' +
+         '<td><b>' + r.demand + '</b></td><td>' +
+        esc(r.currentReserveTeachers
+          ? (r.currentTeachers - r.currentReserveTeachers) + ' + ' +
+            r.currentReserveTeachers + ' احتياط'
+          : r.currentTeachers) +
+        (r.currentDelegatedNote
+          ? '<br><small class="muted">(' + esc(r.currentDelegatedNote) + ')</small>' : '') +
+        '</td>' +
+        '<td><b>' + esc(avg) + '</b></td>' +
         '<td><b>' + r.requiredTeachers + '</b></td>' +
-        '<td>' + esc(gap) + '</td>' +
-        '<td><span class="badge ' + badge + '">' + esc(r.status) + '</span></td>' +
-        '<td class="start staffing-rec">' + esc(r.recommendation) + '</td></tr>';
+        '<td><span class="badge ' + badge + '">' + esc(r.status) + '</span></td></tr>';
     }).join('');
     if (!rows.length)
-      body = '<tr><td colspan="7">✅ لا نواقص: كل المواد كافية عند الحد الأقصى للنصاب.</td></tr>';
+      body = '<tr><td colspan="6">✅ لا نواقص: كل المواد كافية عند الحد الأقصى للنصاب.</td></tr>';
     var totalCurrent = t.currentReserveTeachers
       ? t.currentBasicTeachers + ' + ' + t.currentReserveTeachers + ' احتياط'
       : t.currentTeachers;
     var total = '<tr class="total-row"><td class="start">الإجمالي</td>' +
-      '<td>' + t.demand + '</td><td>' + esc(totalCurrent) + '</td>' +
+      '<td>' + t.demand + '</td><td>' + esc(totalCurrent) + '</td><td>—</td>' +
       '<td>' + t.requiredTeachers + '</td>' +
-      '<td>عجز ' + t.deficitTeachers + ' / فائض ' + t.surplusTeachers + '</td><td></td>' +
-      '<td class="start staffing-rec">العجز والفائض في مواد مختلفة.</td></tr>';
+      '<td>عجز ' + t.deficitTeachers + ' / فائض ' + t.surplusTeachers + '</td></tr>';
     return thirdNote +
       '<div class="table-wrap staffing-wrap"><table class="staffing-table">' +
-      '<colgroup><col style="width:13%"><col style="width:11%"><col style="width:9%">' +
-      '<col style="width:9%"><col style="width:13%"><col style="width:11%">' +
-      '<col style="width:34%"></colgroup><thead>' + head +
+      '<colgroup><col style="width:22%"><col style="width:16%"><col style="width:14%">' +
+      '<col style="width:20%"><col style="width:12%">' +
+      '<col style="width:16%"></colgroup><thead>' + head +
       '</thead><tbody>' + body + total + '</tbody></table></div>';
   }
 
