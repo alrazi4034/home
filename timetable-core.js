@@ -3787,6 +3787,57 @@
   }
 
   /*
+   * Manual sections are binding (Mahmoud 2026-12-22): a hand edit in
+   * «العرض والتعديل» must never give a section's lesson to a teacher
+   * whose manual sections (t.classes, agreed with administration) do
+   * not include that section — e.g. 5/1 must not go to a teacher who
+   * does not teach 5/1. Only a NEW teacher+section pairing created by
+   * the edit is judged: moving a lesson in time, or swapping times,
+   * keeps the pairing and stays allowed even for a pre-existing
+   * vacancy-cover lesson. Vacancy drag-and-drop in the teachers step
+   * (redistributeLesson) is a separate, deliberate temporary transfer
+   * and is not touched by this rule.
+   */
+  function teacherOwnsClass(state, teacherId, classId) {
+    var t = teacherById(state, teacherId);
+    return !!t && arr(t.classes).map(String).indexOf(String(classId)) >= 0;
+  }
+  function sectionAssignmentErrors(state, original, proposed) {
+    var errors = [], seen = {};
+    arr(proposed).forEach(function (c, i) {
+      if (!c || c.formal) return;
+      var o = arr(original)[i];
+      if (o && String(o.teacherId) === String(c.teacherId) &&
+          String(o.classId) === String(c.classId)) return;
+      if (teacherOwnsClass(state, c.teacherId, c.classId)) return;
+      var msg = 'لا تُعطى شعبة ' + classLabel(c.classId) + ' لـ' +
+        teacherName(state, c.teacherId) +
+        ' لأنها ليست من شعبه اليدوية الملزمة؛ لم يتغير شيء.';
+      if (!seen[msg]) { seen[msg] = 1; errors.push(msg); }
+    });
+    return errors;
+  }
+
+  /*
+   * Undo stack for hand edits in «العرض والتعديل» (Mahmoud
+   * 2026-12-22): a snapshot of the cells before each applied edit,
+   * «تراجع» restores the last one. Pure helpers so the semantics are
+   * testable; the page keeps the stack and clears it on save/cancel
+   * of step 6, generation, and backup restore.
+   */
+  function pushEditUndo(stack, cells, limit) {
+    var out = arr(stack).slice();
+    out.push(clone(arr(cells)));
+    var max = num(limit) > 0 ? num(limit) : 50;
+    while (out.length > max) out.shift();
+    return out;
+  }
+  function popEditUndo(stack) {
+    var out = arr(stack).slice();
+    return { stack: out, cells: out.length ? out.pop() : null };
+  }
+
+  /*
    * previewEdit(state, edit) — edit is one of:
    *  {type:'move', cellIndex, toDay, toPeriod}
    *  {type:'swap', aIndex, bIndex}          (exchange the two lessons' times)
@@ -3820,6 +3871,8 @@
       else if (!teacherById(state, edit.teacherId)) errors.push('معلم غير معروف: ' + edit.teacherId);
       else proposed[edit.cellIndex].teacherId = edit.teacherId;
     } else errors.push('نوع تعديل غير معروف: ' + edit.type);
+    if (!errors.length)
+      errors = sectionAssignmentErrors(state, original, proposed);
     if (!errors.length) {
       // Formal lessons (from teachers) join validation for teacher double-booking,
       // but stay exempt against class lessons of the same class.
@@ -3911,9 +3964,12 @@
    *  {type:'addLesson', classId, day, period, teacherId, subject?}
    *    (dropping a teacher onto an empty slot adds his lesson there)
    * Returns {ok, errors, cells, conflicts}; state is not mutated.
+   * One hard refusal inside the free rearrangement: giving a section
+   * to a teacher whose manual sections do not include it (above).
    */
   function directEditCells(state, edit) {
-    var proposed = clone(cellsOf(state));
+    var original = clone(cellsOf(state));
+    var proposed = clone(original);
     var errors = [];
     function badIndex(i) { return i == null || i < 0 || i >= proposed.length; }
     if (!edit || !edit.type) errors.push('نوع تعديل غير معروف');
@@ -3957,8 +4013,10 @@
         teacherId: t.id
       });
     } else errors.push('نوع تعديل غير معروف: ' + edit.type);
+    if (!errors.length)
+      errors = sectionAssignmentErrors(state, original, proposed);
     var ok = errors.length === 0;
-    return { ok: ok, errors: errors, cells: ok ? proposed : clone(cellsOf(state)),
+    return { ok: ok, errors: errors, cells: ok ? proposed : original,
       conflicts: ok ? timetableConflicts(state, proposed) : timetableConflicts(state) };
   }
 
@@ -5415,6 +5473,384 @@
     if (friday > 2) score -= (friday - 2) * 10;
     return { score: Math.max(0, Math.min(100, Math.round(score))),
       load: load, maxLoad: max, maxRun: maxRun, gaps: gaps };
+  }
+
+  /*
+   * suggestLessonMoves(state, {cellIndex, limit}) — Mahmoud
+   * 2026-12-22: clicking a lesson asks the program to move it
+   * smartly instead of the old manual edit form. Ranked proposals:
+   * move to an empty slot, swap times with another subject's lesson
+   * for the same section, swap with another lesson, give it to
+   * another teacher (same slot or a new day/period), convert it to
+   * another subject with that subject's teacher (labelled: section
+   * subject counts change), and three-lesson rotations inside the
+   * section involving two or more other teachers. Every proposal
+   * respects the binding manual sections (a section never goes to a
+   * teacher whose sections do not include it), introduces no new
+   * conflict, and is ranked by least harm to the other teachers and
+   * the timetable as a whole. Pure proposal: nothing changes until
+   * Mahmoud picks an option and approves it in the UI.
+   */
+  function lessonMoveDescription(state, changes) {
+    return changes.map(function (ch) {
+      var what = ch.fromSubject + ' ' + classLabel(ch.classId);
+      if (String(ch.fromTeacherId) !== String(ch.toTeacherId) &&
+          ch.fromSubject !== ch.toSubject)
+        return 'تصبح حصة ' + ch.toSubject + ' ' + classLabel(ch.classId) +
+          ' عند ' + teacherName(state, ch.toTeacherId) + ' بدل ' + what +
+          ' عند ' + teacherName(state, ch.fromTeacherId) + ' — ' +
+          CONFIG.DAYS[ch.toDay] + ' الحصة ' + ch.toPeriod +
+          ' (يتغير عدد حصص المادتين للشعبة)';
+      if (String(ch.fromTeacherId) !== String(ch.toTeacherId))
+        return 'تنتقل حصة ' + what + ' إلى ' +
+          teacherName(state, ch.toTeacherId) + ' — ' +
+          CONFIG.DAYS[ch.toDay] + ' الحصة ' + ch.toPeriod;
+      return 'تنتقل حصة ' + what + ' عند ' +
+        teacherName(state, ch.fromTeacherId) + ' من ' +
+        CONFIG.DAYS[ch.fromDay] + ' الحصة ' + ch.fromPeriod + ' إلى ' +
+        CONFIG.DAYS[ch.toDay] + ' الحصة ' + ch.toPeriod;
+    }).join('؛ ');
+  }
+  function cellChangesBetween(state, original, proposed) {
+    var changes = [], involved = [];
+    arr(proposed).forEach(function (c, i) {
+      var o = arr(original)[i];
+      if (!o) return;
+      if (String(o.teacherId) === String(c.teacherId) &&
+          String(o.classId) === String(c.classId) &&
+          o.subject === c.subject && o.day === c.day && o.period === c.period)
+        return;
+      changes.push({ index: i, classId: String(c.classId),
+        fromClassId: String(o.classId),
+        fromTeacherId: String(o.teacherId), toTeacherId: String(c.teacherId),
+        fromSubject: o.subject, toSubject: c.subject,
+        fromDay: o.day, fromPeriod: o.period, toDay: c.day, toPeriod: c.period });
+      [o.teacherId, c.teacherId].forEach(function (id) {
+        if (involved.indexOf(String(id)) < 0) involved.push(String(id));
+      });
+    });
+    return { changes: changes, involvedTeacherIds: involved };
+  }
+  function introducedConflicts(state, original, proposed) {
+    var sig = function (x) {
+      return x.type + '|' + (x.teacherId || '') + '|' +
+        (x.cell ? x.cell.classId + '|' + x.cell.day + '|' + x.cell.period +
+          '|' + x.cell.teacherId : '') + '|' + (x.message || '');
+    };
+    var before = {};
+    validateCells(state, arr(original).concat(formalCells(state)))
+      .forEach(function (x) { before[sig(x)] = 1; });
+    return validateCells(state, arr(proposed).concat(formalCells(state)))
+      .filter(function (x) { return !before[sig(x)]; });
+  }
+  function suggestLessonMoves(state, opts) {
+    opts = opts || {};
+    var original = clone(cellsOf(state));
+    var idx = num(opts.cellIndex, -1);
+    var a = original[idx];
+    if (!a || a.formal)
+      return { ok: false, error: 'حصة غير موجودة لاقتراح نقلها. لم يتغير شيء.' };
+    var limit = num(opts.limit) > 0 ? num(opts.limit) : 8;
+    var ppd = configOf(state).periodsPerDay;
+    var qualityBefore = timetableQuality(state).overall;
+    var comfortBefore = {};
+    function comfortBeforeOf(id) {
+      if (!comfortBefore[id])
+        comfortBefore[id] = teacherComfortScore(state, original, id);
+      return comfortBefore[id];
+    }
+    function repeatPenalty(cells, keys) {
+      var counts = {};
+      cells.forEach(function (c) {
+        if (c.formal) return;
+        var k = c.classId + '|' + c.subject + '|' + c.day;
+        if (keys[k]) counts[k] = (counts[k] || 0) + 1;
+      });
+      return Object.keys(counts).reduce(function (sum, k) {
+        return sum + Math.max(0, counts[k] - 1);
+      }, 0);
+    }
+    var candidates = [], seenSig = {};
+    function addCandidate(kind, proposed, typePenalty) {
+      var diff = cellChangesBetween(state, original, proposed);
+      if (!diff.changes.length) return;
+      if (sectionAssignmentErrors(state, original, proposed).length) return;
+      if (introducedConflicts(state, original, proposed).length) return;
+      var sig = diff.changes.map(function (ch) {
+        return [ch.index, ch.toTeacherId, ch.toSubject, ch.toDay, ch.toPeriod].join('|');
+      }).join(';');
+      if (seenSig[sig]) return;
+      seenSig[sig] = 1;
+      var comfort = diff.involvedTeacherIds.map(function (id) {
+        var before = comfortBeforeOf(id);
+        var after = teacherComfortScore(state, proposed, id);
+        return { teacherId: id, name: teacherName(state, id),
+          // An empty timetable is not discomfort: comfort score 0 at
+          // load 0 must not bury every change-teacher proposal.
+          scoreBefore: before.load ? before.score : 100,
+          scoreAfter: after.load ? after.score : 100,
+          loadBefore: before.load, loadAfter: after.load,
+          maxRunBefore: before.maxRun, maxRunAfter: after.maxRun };
+      });
+      var keys = {};
+      diff.changes.forEach(function (ch) {
+        keys[ch.fromClassId + '|' + ch.fromSubject + '|' + ch.fromDay] = 1;
+        keys[ch.classId + '|' + ch.toSubject + '|' + ch.toDay] = 1;
+      });
+      var score = comfort.reduce(function (sum, c) {
+        var weight = String(c.teacherId) === String(a.teacherId) ? 1.5 : 1;
+        return sum + weight * (c.scoreAfter - c.scoreBefore) -
+          2 * Math.abs(c.loadAfter - c.loadBefore);
+      }, 0);
+      score -= typePenalty + 1.5 * (diff.changes.length - 1);
+      score -= 3 * Math.max(0,
+        repeatPenalty(proposed, keys) - repeatPenalty(original, keys));
+      diff.changes.forEach(function (ch) {
+        var heavy = HEAVY_SUBJECTS.indexOf(canonicalSubject(ch.toSubject)) >= 0;
+        var wasHeavyLate = ch.fromPeriod >= num(ppd[ch.fromDay]) - 1;
+        var isHeavyLate = ch.toPeriod >= num(ppd[ch.toDay]) - 1;
+        if (heavy && isHeavyLate && !wasHeavyLate) score -= 2;
+        if (heavy && wasHeavyLate && !isHeavyLate) score += 1;
+      });
+      var main = diff.changes.filter(function (ch) { return ch.index === idx; })[0] ||
+        diff.changes[0];
+      if (main.toDay !== a.day) score += 0.5;
+      candidates.push({ kind: kind, cells: proposed,
+        changes: diff.changes, involvedTeacherIds: diff.involvedTeacherIds,
+        comfort: comfort, score: Math.round(score * 10) / 10,
+        description: lessonMoveDescription(state, diff.changes),
+        toDay: main.toDay, toPeriod: main.toPeriod });
+    }
+    function proposedWith(mutator) {
+      var proposed = clone(original);
+      mutator(proposed);
+      return proposed;
+    }
+    // 1) Move to an empty slot, same teacher and section.
+    ppd.forEach(function (count, day) {
+      for (var period = 1; period <= num(count); period++) {
+        if (day === a.day && period === a.period) continue;
+        addCandidate('move', proposedWith(function (p) {
+          p[idx].day = day; p[idx].period = period;
+        }), 0);
+      }
+    });
+    // 2) Swap times with any other lesson: another subject for the
+    //    same section first in ranking, then the teacher's own other
+    //    lessons, then any other lesson.
+    original.forEach(function (b, j) {
+      if (j === idx || b.formal) return;
+      if (b.day === a.day && b.period === a.period) return;
+      var kind = String(b.classId) === String(a.classId) &&
+          b.subject !== a.subject ? 'swap-subject'
+        : String(b.teacherId) === String(a.teacherId) ? 'swap-own'
+        : 'swap';
+      addCandidate(kind, proposedWith(function (p) {
+        var d = p[idx].day, per = p[idx].period;
+        p[idx].day = p[j].day; p[idx].period = p[j].period;
+        p[j].day = d; p[j].period = per;
+      }), kind === 'swap' ? 3 : 1);
+    });
+    // 3) Another teacher: same slot, a new slot, or as another subject.
+    var sectionBusy = {};
+    original.forEach(function (c) {
+      if (!c.formal && String(c.classId) === String(a.classId))
+        sectionBusy[c.day + ':' + c.period] = 1;
+    });
+    teachersOf(state).forEach(function (t) {
+      if (String(t.id) === String(a.teacherId) || isGroupTeacher(t)) return;
+      if (!teacherOwnsClass(state, t.id, a.classId)) return;
+      var subjects = canonicalSubjects(arr(t.subjects).concat(t.dept || []));
+      var sameSubject = subjects.indexOf(canonicalSubject(a.subject)) >= 0;
+      addCandidate('change-teacher', proposedWith(function (p) {
+        p[idx].teacherId = t.id;
+      }), sameSubject ? 4 : 12);
+      ppd.forEach(function (count, day) {
+        for (var period = 1; period <= num(count); period++) {
+          if (sectionBusy[day + ':' + period]) continue;
+          addCandidate('change-teacher-move', proposedWith(function (p) {
+            p[idx].teacherId = t.id; p[idx].day = day; p[idx].period = period;
+          }), sameSubject ? 5 : 13);
+        }
+      });
+      var primary = subjects[0];
+      if (primary && primary !== canonicalSubject(a.subject))
+        addCandidate('convert-subject', proposedWith(function (p) {
+          p[idx].teacherId = t.id; p[idx].subject = primary;
+        }), 25);
+    });
+    // 4) Three-lesson rotation inside the section: two or more other
+    //    teachers change with him, often the only way out of a full
+    //    timetable without breaking anything.
+    var sameSection = original.map(function (c, j) { return j; })
+      .filter(function (j) {
+        return j !== idx && !original[j].formal &&
+          String(original[j].classId) === String(a.classId);
+      });
+    sameSection.forEach(function (j) {
+      sameSection.forEach(function (k) {
+        if (k === j) return;
+        addCandidate('cycle', proposedWith(function (p) {
+          var ad = p[idx].day, ap = p[idx].period;
+          p[idx].day = p[j].day; p[idx].period = p[j].period;
+          p[j].day = p[k].day; p[j].period = p[k].period;
+          p[k].day = ad; p[k].period = ap;
+        }), 6);
+      });
+    });
+    if (!candidates.length)
+      return { ok: false, error: 'لا اقتراح نقل سليم لهذه الحصة دون كسر الشعب ' +
+        'اليدوية الملزمة أو إحداث تعارض. لم يتغير شيء.' };
+    candidates.sort(function (x, y) {
+      return y.score - x.score || x.changes.length - y.changes.length ||
+        x.toDay - y.toDay || x.toPeriod - y.toPeriod ||
+        x.description.localeCompare(y.description);
+    });
+    // Diverse shortlist, still presented in ranked order: best of
+    // each kind first, then fill by rank with a cap per kind.
+    var selected = [], perKind = {};
+    function take(c) {
+      if (selected.indexOf(c) >= 0 || selected.length >= limit) return;
+      selected.push(c); perKind[c.kind] = (perKind[c.kind] || 0) + 1;
+    }
+    ['move', 'swap-subject', 'swap-own', 'change-teacher',
+     'change-teacher-move', 'cycle'].forEach(function (kind) {
+      var best = candidates.filter(function (c) { return c.kind === kind; })[0];
+      if (best) take(best);
+    });
+    candidates.forEach(function (c) {
+      if ((perKind[c.kind] || 0) < 3) take(c);
+    });
+    candidates.forEach(take);
+    selected.sort(function (x, y) {
+      return y.score - x.score || x.changes.length - y.changes.length ||
+        x.toDay - y.toDay || x.toPeriod - y.toPeriod;
+    });
+    selected.forEach(function (c, i) {
+      c.rank = i + 1;
+      var qState = clone(state);
+      qState.timetable = clone(state.timetable || {});
+      qState.timetable.cells = c.cells;
+      c.qualityBefore = qualityBefore;
+      c.qualityAfter = timetableQuality(qState).overall;
+    });
+    return { ok: true, cellIndex: idx,
+      lesson: { classId: String(a.classId), subject: a.subject,
+        teacherId: String(a.teacherId),
+        teacherName: teacherName(state, a.teacherId),
+        day: a.day, period: a.period },
+      qualityBefore: qualityBefore, options: selected };
+  }
+
+  /*
+   * autoFixConflicts(state) — Mahmoud 2026-12-22: after a hand edit
+   * leaves wrong conflicts, «تعديل تلقائي» repairs them again by
+   * itself, least harm first and respecting the binding manual
+   * sections. Greedy: at each step, among every move / time swap /
+   * teacher change touching a conflicted lesson that strictly
+   * reduces the conflict count, apply the least harmful (comfort of
+   * the involved teachers, fewer changed lessons). Pure proposal
+   * with a clear change list for approval or rejection; nothing
+   * changes before Mahmoud approves. If it cannot clear every
+   * conflict it says so and lists what remains.
+   */
+  function autoFixConflicts(state) {
+    var original = clone(cellsOf(state));
+    var conflictsBefore = timetableConflicts(state, original);
+    if (!conflictsBefore.length)
+      return { ok: false, error: 'لا تعارضات خاطئة لإصلاحها تلقائياً. لم يتغير شيء.' };
+    var ppd = configOf(state).periodsPerDay;
+    var cells = clone(original);
+    var steps = [];
+    function conflictCells(list, conflicts) {
+      var focus = {};
+      conflicts.forEach(function (c) {
+        if (c.index != null && list[c.index] && !list[c.index].formal)
+          focus[c.index] = 1;
+        if (c.otherIndex != null && list[c.otherIndex] &&
+            !list[c.otherIndex].formal) focus[c.otherIndex] = 1;
+        if (c.teacherId != null)
+          list.forEach(function (cell, i) {
+            if (!cell.formal && String(cell.teacherId) === String(c.teacherId))
+              focus[i] = 1;
+          });
+        if (c.type === 'shared-room')
+          list.forEach(function (cell, i) {
+            if (!cell.formal && cell.day === c.day && cell.period === c.period)
+              focus[i] = 1;
+          });
+      });
+      return Object.keys(focus).map(Number);
+    }
+    for (var iter = 0; iter < 16; iter++) {
+      var conflicts = timetableConflicts(state, cells);
+      if (!conflicts.length) break;
+      var focus = conflictCells(cells, conflicts);
+      var best = null;
+      function consider(proposed) {
+        if (sectionAssignmentErrors(state, cells, proposed).length) return;
+        var remaining = timetableConflicts(state, proposed).length;
+        if (remaining >= conflicts.length) return;
+        var diff = cellChangesBetween(state, cells, proposed);
+        if (!diff.changes.length) return;
+        var score = diff.involvedTeacherIds.reduce(function (sum, id) {
+          var b = teacherComfortScore(state, cells, id);
+          var a2 = teacherComfortScore(state, proposed, id);
+          return sum + (a2.load ? a2.score : 100) - (b.load ? b.score : 100);
+        }, 0) - 1.5 * diff.changes.length;
+        if (!best || remaining < best.remaining ||
+            (remaining === best.remaining && score > best.score))
+          best = { cells: proposed, remaining: remaining, score: score,
+            changes: diff.changes };
+      }
+      focus.forEach(function (i) {
+        var a = cells[i];
+        ppd.forEach(function (count, day) {
+          for (var period = 1; period <= num(count); period++) {
+            if (day === a.day && period === a.period) continue;
+            var moved = clone(cells);
+            moved[i].day = day; moved[i].period = period;
+            consider(moved);
+          }
+        });
+        cells.forEach(function (b, j) {
+          if (j === i || b.formal) return;
+          if (b.day === a.day && b.period === a.period) return;
+          var swapped = clone(cells);
+          var d = swapped[i].day, per = swapped[i].period;
+          swapped[i].day = swapped[j].day; swapped[i].period = swapped[j].period;
+          swapped[j].day = d; swapped[j].period = per;
+          consider(swapped);
+        });
+        teachersOf(state).forEach(function (t) {
+          if (String(t.id) === String(a.teacherId) || isGroupTeacher(t)) return;
+          if (!teacherOwnsClass(state, t.id, a.classId)) return;
+          var changed = clone(cells);
+          changed[i].teacherId = t.id;
+          consider(changed);
+        });
+      });
+      if (!best) break;
+      steps.push(lessonMoveDescription(state, best.changes));
+      cells = best.cells;
+    }
+    var conflictsAfter = timetableConflicts(state, cells);
+    if (conflictsAfter.length >= conflictsBefore.length)
+      return { ok: false, conflictsBefore: conflictsBefore.length,
+        error: 'تعذّر إصلاح التعارضات تلقائياً دون كسر الشعب اليدوية الملزمة ' +
+          'أو إحداث تعارضات جديدة. لم يتغير شيء.' };
+    var diff = cellChangesBetween(state, original, cells);
+    var qState = clone(state);
+    qState.timetable = clone(state.timetable || {});
+    qState.timetable.cells = cells;
+    return { ok: true, cells: cells, changes: diff.changes,
+      involvedTeacherIds: diff.involvedTeacherIds, steps: steps,
+      description: lessonMoveDescription(state, diff.changes),
+      conflictsBefore: conflictsBefore.length,
+      conflictsAfter: conflictsAfter.length,
+      remaining: conflictsAfter.map(function (c) { return c.message || String(c); }),
+      qualityBefore: timetableQuality(state).overall,
+      qualityAfter: timetableQuality(qState).overall };
   }
 
   /*
@@ -7528,9 +7964,13 @@
     currentTimetableBackedUp: currentTimetableBackedUp,
     cellsSignature: cellsSignature, timetableDiff: timetableDiff,
     redistributeSelected: redistributeSelected,
+    suggestLessonMoves: suggestLessonMoves,
+    autoFixConflicts: autoFixConflicts,
     validateCells: validateCells,
     previewEdit: previewEdit,
     directEditCells: directEditCells, editLoadDeltas: editLoadDeltas,
+    teacherOwnsClass: teacherOwnsClass,
+    pushEditUndo: pushEditUndo, popEditUndo: popEditUndo,
     timetableConflicts: timetableConflicts,
     formalCells: formalCells,
     rankSubstitutes: rankSubstitutes,

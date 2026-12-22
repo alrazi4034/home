@@ -338,9 +338,15 @@ table.visual-cover td.ineligible{opacity:.45}
 .backup-ref{font-weight:900;direction:ltr;unicode-bidi:embed}
 .redist-teachers{display:flex;gap:.45rem .9rem;flex-wrap:wrap;max-height:180px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:10px;background:#fff}
 .redist-teachers label{display:inline-flex;gap:.3em;align-items:center;font-weight:500}
-.redist-compare{display:grid;grid-template-columns:1fr;gap:14px;margin-top:10px}
-.redist-compare.side-by-side{grid-template-columns:1fr 1fr}
-@media(max-width:1100px){.redist-compare.side-by-side{grid-template-columns:1fr}}
+/* Current above proposed, each full page width so rows stay clear
+   (Mahmoud 2026-12-22); thick lines separate the days. */
+.redist-compare.stacked{display:grid;grid-template-columns:1fr;gap:18px;
+  margin-top:10px;width:100%}
+.redist-compare.stacked>div{width:100%;min-width:0}
+.redist-compare .tt-grid{width:100%}
+.redist-compare .tt-grid td.day-end,.redist-compare .tt-grid th.day-end{
+  border-inline-end:5px solid var(--teal-dark,#115e59)!important}
+.redist-compare .tt-grid th.day-group{background:var(--teal-soft,#e6f4f1)}
 .tt-grid td.cell.redist-changed{background:#fde68a!important;outline:3px solid #d97706;outline-offset:-3px;font-weight:800}
 .redist-legend-changed{display:inline-block;width:14px;height:14px;background:#fde68a;border:2px solid #d97706;border-radius:3px;vertical-align:-2px}
 
@@ -606,7 +612,22 @@ table.edit-teacher-rows .section-label{white-space:nowrap;font-weight:800}
 .constraint-off{opacity:.55}
 .group-week-grid td.group-slot{min-width:90px;min-height:34px;vertical-align:top}
 .group-class-chip{cursor:grab}
-.edit-totals-strip{display:flex;flex-wrap:wrap;gap:.35rem;align-items:center;margin:.5rem 0;padding:.45rem .6rem;background:var(--teal-soft,#e6f4f1);border:1px solid #bfe3dc;border-radius:10px}
+/* Section totals above the edit grid: a clear table, one column per
+   section (Mahmoud 2026-12-22), not a strip of chips. */
+.edit-totals-wrap{overflow-x:auto;margin:.5rem 0}
+table.edit-totals-table{width:100%;border-collapse:collapse;background:#fff;
+  border:1px solid #bfe3dc;border-radius:10px;overflow:hidden;font-size:.85rem}
+table.edit-totals-table th,table.edit-totals-table td{border:1px solid #d7e8e3;
+  padding:.3rem .45rem;text-align:center;white-space:nowrap}
+table.edit-totals-table thead th{background:var(--teal,#0f766e);color:#fff;font-weight:800}
+table.edit-totals-table thead th.grade-5{background:#2F6B4F}
+table.edit-totals-table thead th.grade-6{background:#3B6FA0}
+table.edit-totals-table thead th.grade-7{background:#C9A227}
+table.edit-totals-table thead th.grade-8{background:#A13A3A}
+table.edit-totals-table th.edit-totals-label{background:var(--teal-soft,#e6f4f1);
+  color:var(--teal-dark,#115e59);text-align:start}
+table.edit-totals-table td.bad{background:#fef2f2;color:#b91c1c;font-weight:800}
+table.edit-totals-table td.ok{color:#166534;font-weight:700}
 .edit-total-chip{background:#fff;border:1px solid #bfe3dc;border-radius:999px;padding:.12rem .55rem;font-size:.82rem;white-space:nowrap}
 .edit-total-chip.bad{background:#fef2f2;border-color:#fecaca;color:#b91c1c;font-weight:700}
 .teacher-mark{font-size:.8rem}
@@ -620,17 +641,40 @@ table.edit-teacher-rows .section-label{white-space:nowrap;font-weight:800}
    Two display ways, both kept (Mahmoud): «fit» compresses the whole
    school into the screen, no slider; «scroll» comfortable row height
    with a slider. Applies to عرض الجدول and العرض والتعديل, fullscreen
-   included. Load column: ▲ red risen, ▼ amber fallen, ✓ unchanged,
-   against the baseline from before this editing session. */
+   included. Load column: ▲ red risen, ▼ green fallen (ordinary cells
+   are white, Mahmoud 2026-12-22), ✓ unchanged, against the baseline
+   from before this editing session. Hover/focus popup names only the
+   sections gained/lost — no native yellow title strip. */
 .grid-mode-toggle{display:inline-flex;gap:.35rem;flex-wrap:wrap}
 table.edit-teacher-rows .edit-load-col{width:46px;min-width:46px;max-width:46px}
 table.edit-teacher-rows td.edit-load-col .load-mark{font-size:.68rem;margin-inline-start:.15em;vertical-align:super}
 table.edit-teacher-rows td.edit-load-col.load-up{background:#fee2e2;color:#b91c1c}
-table.edit-teacher-rows td.edit-load-col.load-down{background:#fef9c3;color:#854d0e}
+table.edit-teacher-rows td.edit-load-col.load-down{background:#dcfce7;color:#166534}
 table.edit-teacher-rows td.edit-load-col.load-same .load-mark{color:#16a34a}
 table.edit-teacher-rows td.edit-load-col:focus{outline:2px solid var(--teal);outline-offset:-2px}
 .load-up-text{color:#b91c1c;font-weight:800}
-.load-down-text{color:#854d0e;font-weight:800}
+.load-down-text{color:#166534;font-weight:800}
+.edit-load-popup{position:fixed;z-index:200;background:#fff;color:#111827;
+  border:2px solid var(--teal,#0f766e);border-radius:10px;
+  box-shadow:0 10px 28px rgba(0,0,0,.25);padding:.5rem .8rem;
+  font-size:.95rem;font-weight:700;line-height:1.7;pointer-events:none}
+.edit-load-popup .gained{color:#b91c1c}
+.edit-load-popup .lost{color:#166534}
+/* Smart move proposals + auto-fix preview (Mahmoud 2026-12-22) */
+.smart-options{display:flex;flex-direction:column;gap:.45rem;margin:.6rem 0;
+  max-height:38vh;overflow:auto}
+.smart-option{display:block;background:#fff;border:1px solid #bfe3dc;
+  border-radius:10px;padding:.55rem .7rem;cursor:pointer;line-height:1.7}
+.smart-option:has(input:checked){border-color:var(--teal,#0f766e);
+  background:var(--teal-soft,#e6f4f1);outline:2px solid var(--teal,#0f766e)}
+table.smart-teacher-table{width:100%;border-collapse:collapse;background:#fff;
+  font-size:.82rem;margin-bottom:.8rem}
+table.smart-teacher-table th,table.smart-teacher-table td{
+  border:1px solid #d7e8e3;padding:.28rem .4rem;text-align:center;white-space:nowrap}
+table.smart-teacher-table thead th{background:var(--teal,#0f766e);color:#fff}
+table.smart-teacher-table td.smart-cell.changed{background:#fef3c7;
+  outline:2px solid #d97706;font-weight:800}
+table.smart-teacher-table td.smart-cell.off{background:#f3f4f6;color:#9ca3af}
 /* scroll mode: comfortable height, slider does the rest */
 .grid-scroll .table-wrap,.grid-scroll .teacher-rows-wrap,.grid-scroll .edit-full-wrap{overflow:auto;max-height:72vh}
 .grid-scroll table.edit-teacher-rows{font-size:.85rem}

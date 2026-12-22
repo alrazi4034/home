@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>إدارة الجدول المدرسي — مدرسة الرازي</title>
-<link rel="stylesheet" href="./timetable-ui.css?v=20261222ab">
+<link rel="stylesheet" href="./timetable-ui.css?v=20261222ac">
 </head>
 <body>
 <header class="app-header" id="appHeader"></header>
@@ -546,18 +546,18 @@
     <div class="card">
       <h2>✏️ العرض والتعديل — تعديل مباشر على الجدول نفسه</h2>
       <div class="note">آخر فرصة للتعديل قبل العرض النهائي، والجدول كامل لكل المدرسة لا شعبة بشعبة:
-      اسحب أي حصة وأفلتها على توقيت فارغ لنقلها، أو على حصة أخرى لمبادلتهما، واسحب أي معلم من
-      القائمة أسفل الجدول وأفلته على حصة لتغيير معلمها أو على توقيت فارغ لإضافة حصته هناك.
-      أو انقر الحصة لتعديلها بمعاينة. التعارضات الخاطئة تظهر في الأعلى فوراً، والحفظ هنا يحفظ
+      اسحب أي حصة وأفلتها على توقيت فارغ لنقلها، أو على حصة أخرى لمبادلتهما.
+      أو انقر الحصة فيقترح البرنامج نقلها بطريقة ذكية: لأستاذ آخر أو مادة أخرى في يوم وتوقيت
+      محددين، بخيارات مرتبة بأقل ضرر وجداول المعلمين الذين سيتغير معهم، وتختار الأنسب وتوافق أو ترفض.
+      التعارضات الخاطئة تظهر في الأعلى فوراً، والحفظ هنا يحفظ
       في عرض الجدول، ولا يُقبل الحفظ إن بقيت تعارضات قائمة.</div>
       <div id="editConflicts"></div>
       <div class="btn-row no-print">
         <span class="grid-mode-toggle" role="group" aria-label="طريقة عرض الجدول"><button type="button" class="btn small" data-grid-mode="fit" aria-pressed="false" title="ضغط الجدول ليكفي في الشاشة دون منزلق">🗜️ مضغوط بلا منزلق</button><button type="button" class="btn small" data-grid-mode="scroll" aria-pressed="true" title="طول مناسب للصفوف مع منزلق للتمرير">↕️ طول مناسب مع منزلق</button></span>
+        <button type="button" class="btn" id="editUndoBtn" disabled title="التراجع عن آخر تعديل في العرض والتعديل">↩️ تراجع</button>
         <button type="button" class="btn" id="editFullscreen" title="ملء الشاشة: تعديل وأنت ترى المدرسة كلها">⛶ ملء الشاشة</button>
       </div>
       <div id="editGrid"></div>
-      <h3>المعلمون — اسحب معلماً وأفلته على الجدول</h3>
-      <div id="editTeachers" class="edit-teachers"></div>
     </div>
     <div class="card" id="redistCard">
       <h2>🔀 إعادة توزيع المختار</h2>
@@ -601,10 +601,10 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="./datalink.js?v=20261222ab"></script>
-<script src="./timetable-core.js?v=20261222ab"></script>
-<script src="./timetable-app.js?v=20261222ab"></script>
-<script src="./qrcode-lib.js?v=20261222ab"></script>
+<script src="./datalink.js?v=20261222ac"></script>
+<script src="./timetable-core.js?v=20261222ac"></script>
+<script src="./timetable-app.js?v=20261222ac"></script>
+<script src="./qrcode-lib.js?v=20261222ac"></script>
 <script>
 (function () {
   'use strict';
@@ -659,8 +659,28 @@
      Reset whenever the edited state becomes the new original: save or
      cancel of step 6, a fresh generation, or a backup restore. */
   var editLoadBaselineCells = null;
+  /* Undo stack for step-6 hand edits (Mahmoud 2026-12-22): «تراجع» at
+     the top restores the cells from before the last applied edit.
+     Cleared with the baseline — save/cancel of step 6, generation,
+     backup restore all make the current cells the new original. */
+  var editUndoStack = [];
+  var editLoadPopupLines = {}; // teacherId -> [{kind:'gained'|'lost', text}]
   function resetEditLoadBaseline() {
     editLoadBaselineCells = App.clone((S().timetable || {}).cells || []);
+    editUndoStack = [];
+    if (typeof updateEditUndoButton === 'function') updateEditUndoButton();
+  }
+  function pushEditUndo() {
+    var r = App.coreCall('pushEditUndo',
+      [editUndoStack, (S().timetable || {}).cells || []]);
+    editUndoStack = (!r.missing && !r.error && Array.isArray(r.value))
+      ? r.value
+      : editUndoStack.concat([App.clone((S().timetable || {}).cells || [])]);
+    updateEditUndoButton();
+  }
+  function updateEditUndoButton() {
+    var btn = document.getElementById('editUndoBtn');
+    if (btn) btn.disabled = !editUndoStack.length;
   }
   function wizardDirtySteps() {
     // Step 5 is the generation page itself: never required saved
@@ -3133,20 +3153,25 @@
       : conflicts.length
         ? '<div class="alert err">⛔ تنبيه تعارضات خاطئة (' + conflicts.length + '):<ul>' +
           conflicts.map(function (c) { return '<li>' + esc(c.message || c) + '</li>'; }).join('') +
-           '</ul>صحّحها قبل الحفظ؛ لا يُقبل الحفظ مع تعارضات.</div>'
+           '</ul>صحّحها قبل الحفظ؛ لا يُقبل الحفظ مع تعارضات. ' +
+           '<button type="button" class="btn small primary" id="editAutoFixBtn" ' +
+           'title="إصلاح التعارضات تلقائياً بأقل ضرر، مع عرض ما سيتغير للموافقة أو الرفض">' +
+           '🛠️ تعديل تلقائي</button></div>'
         : '<div class="alert ok">✅ لا تعارضات خاطئة في الجدول الحالي.</div>';
+    var fixBtn = document.getElementById('editAutoFixBtn');
+    if (fixBtn) fixBtn.addEventListener('click', openAutoFixModal);
   }
   function applyDirectEdit(edit, doneMsg) {
-    var result = null;
-    App.update(function (st) {
-      var r = App.coreCall('directEditCells', [st, edit]);
-      result = (!r.missing && !r.error && r.value) ? r.value
-        : { ok: false, errors: ['تعذّر التعديل؛ وحدة الجدول الأساسية غير محمّلة.'], conflicts: [] };
-      if (result.ok) {
+    var r = App.coreCall('directEditCells', [S(), edit]);
+    var result = (!r.missing && !r.error && r.value) ? r.value
+      : { ok: false, errors: ['تعذّر التعديل؛ وحدة الجدول الأساسية غير محمّلة.'], conflicts: [] };
+    if (result.ok) {
+      pushEditUndo(); // «تراجع» restores the cells from before this edit
+      App.update(function (st) {
         st.timetable.cells = App.normalizeCells(result.cells);
         st.timetable.manuallyEdited = true;
-      }
-    }, 'manual-edit');
+      }, 'manual-edit');
+    }
     if (result && result.ok) { wizardDirty[6] = true; renderWizardHeads(); }
     if (result && result.ok) {
       App.toast(doneMsg + (result.conflicts && result.conflicts.length
@@ -3158,6 +3183,24 @@
     }
     renderEdit();
   }
+  function undoLastEdit() {
+    var r = App.coreCall('popEditUndo', [editUndoStack]);
+    var popped = (!r.missing && !r.error && r.value) ? r.value
+      : { stack: editUndoStack.slice(0, -1),
+          cells: editUndoStack.length ? editUndoStack[editUndoStack.length - 1] : null };
+    if (!popped.cells) { App.toast('لا تعديل للتراجع عنه.', 'warn'); return; }
+    editUndoStack = popped.stack;
+    App.update(function (st) {
+      st.timetable.cells = App.normalizeCells(App.clone(popped.cells));
+      st.timetable.manuallyEdited = true;
+    }, 'manual-edit');
+    updateEditUndoButton();
+    refreshWizardDirty(6);
+    App.toast('↩️ تُراجع عن آخر تعديل.');
+    renderEdit();
+  }
+  document.getElementById('editUndoBtn')
+    .addEventListener('click', undoLastEdit);
   var editRowTeacherId = null;   // row clicked in the big grid
   var editMoveArmed = false;     // «إعادة توزيع»: move a lesson elsewhere
   var editMoveCellIndex = null;  // lesson chosen to move
@@ -3182,28 +3225,39 @@
       [editLoadBaselineCells, stateCells]);
     var loadDeltas = (!loadDeltaRes.missing && !loadDeltaRes.error &&
       loadDeltaRes.value) || {};
+    editLoadPopupLines = {};
     function loadDeltaCell(r, load) {
       var d = loadDeltas[String(r.teacherId)] ||
         { baseline: App.num(load.total), current: App.num(load.total),
           delta: 0, added: [], removed: [] };
-      function describe(list) {
-        return list.map(function (c) {
-          return App.classLabel(c.classId) + ' ' +
-            App.subjectAbbreviation(c.subject) + ' — ' +
-            App.dayName(c.day) + ' الحصة ' + c.period;
-        }).join('؛ ');
-      }
+      // Clear popup, sections only (Mahmoud 2026-12-22): net per
+      // section, «شعبة زائدة 5/3» / «شعبة ناقصة 5/1», no subject,
+      // day or period, and no native yellow title strip. A pure slot
+      // move nets to nothing and shows no popup.
+      var net = {};
+      (d.added || []).forEach(function (c) {
+        net[c.classId] = (net[c.classId] || 0) + 1;
+      });
+      (d.removed || []).forEach(function (c) {
+        net[c.classId] = (net[c.classId] || 0) - 1;
+      });
+      var lines = Object.keys(net).filter(function (cid) { return net[cid] !== 0; })
+        .sort().map(function (cid) {
+          var n = net[cid];
+          return { kind: n > 0 ? 'gained' : 'lost',
+            text: (n > 0 ? 'شعبة زائدة ' : 'شعبة ناقصة ') +
+              App.classLabel(cid) +
+              (Math.abs(n) > 1 ? ' ×' + Math.abs(n) : '') };
+        });
+      editLoadPopupLines[String(r.teacherId)] = lines;
       var cls = d.delta > 0 ? 'load-up' : d.delta < 0 ? 'load-down' : 'load-same';
       var mark = d.delta > 0 ? '▲' : d.delta < 0 ? '▼' : '✓';
-      var title = d.delta === 0
-        ? 'النصاب ' + App.num(load.total) + ' — لا تغيير عن الأصل قبل التعديل ✓'
-        : 'النصاب كان ' + d.baseline + ' وصار ' + App.num(load.total) +
-          ' (' + mark + (d.delta > 0 ? '+' : '') + d.delta +
-          ') — تعديل غير نهائي حتى تحفظ الخطوة.' +
-          (d.added.length ? ' زادت عليه: ' + describe(d.added) + '.' : '') +
-          (d.removed.length ? ' نقصت منه: ' + describe(d.removed) + '.' : '');
-      return '<td class="sticky-col edit-load-col ' + cls + '" tabindex="0" title="' +
-        esc(title) + '"><b>' + App.num(load.total) + '</b>' +
+      return '<td class="sticky-col edit-load-col ' + cls + '" tabindex="0"' +
+        (lines.length
+          ? ' data-load-popup="' + esc(r.teacherId) + '" aria-label="' +
+            esc(lines.map(function (l) { return l.text; }).join('، ')) + '"'
+          : '') +
+        '><b>' + App.num(load.total) + '</b>' +
         '<span class="load-mark" aria-hidden="true">' + mark + '</span></td>';
     }
     // Quick-error strip: section totals + a mark beside every teacher.
@@ -3227,26 +3281,37 @@
         teacherBad[r.teacherId] = 'فوق أعلى نصابه';
     });
     var conflictCount = editConflicts().length;
-    var stripHTML = '<div class="edit-totals-strip" title="مجاميع حصص الشعب للتنبيه السريع على أي خطأ">' +
-      '<b>مجاميع الشعب:</b> ' +
-      (s.classes.length ? s.classes.slice().sort().map(function (cid) {
+    // All sections above the grid as one clear table (Mahmoud
+    // 2026-12-22): a column per section, its total under it.
+    var sortedClasses = s.classes.slice().sort();
+    var stripHTML = '<div class="edit-totals-wrap">' +
+      '<table class="edit-totals-table" aria-label="مجاميع الشعب">' +
+      '<thead><tr><th class="edit-totals-label">مجاميع الشعب</th>' +
+      (sortedClasses.length ? sortedClasses.map(function (cid) {
+        return '<th class="' + esc(App.gradeClass(cid).trim()) + '">' +
+          esc(App.classLabel(cid)) + '</th>';
+      }).join('') : '<th>لا شعب</th>') +
+      '<th>التعارضات</th></tr></thead><tbody><tr>' +
+      '<th class="edit-totals-label">الحصص</th>' +
+      (sortedClasses.length ? sortedClasses.map(function (cid) {
         var tot = classTotals[cid] || 0;
         var dup = Object.keys(classSlotCount).some(function (k) {
           return k.split('|')[0] === String(cid) && classSlotCount[k] > 1;
         });
         var bad = tot !== expectedTotal || dup;
-        return '<span class="edit-total-chip' + (bad ? ' bad' : '') + '">' +
-          (bad ? '⚠️ ' : '✅ ') + esc(App.classLabel(cid)) + ': ' + tot +
-          '/' + expectedTotal + '</span>';
-      }).join(' ') : '<span class="muted">لا شعب</span>') +
+        return '<td class="' + (bad ? 'bad' : 'ok') + '">' +
+          (bad ? '⚠️ ' : '✅ ') + tot + '/' + expectedTotal + '</td>';
+      }).join('') : '<td>—</td>') +
+      '<td class="' + (conflictCount ? 'bad' : 'ok') + '">' +
+      (conflictCount ? '⛔ ' + conflictCount + ' — لا يُقبل الحفظ'
+        : '✅ لا تعارضات') + '</td></tr></tbody></table></div>' +
       (Object.keys(loadDeltas).some(function (id) { return loadDeltas[id].delta !== 0; })
-        ? ' <span class="edit-total-chip load-delta-legend" title="عمود النصاب يقارن بالأصل قبل بدء التعديل؛ مرّر الماوس على نصاب أي معلم لترى الشعب التي زادت عليه أو نقصت منه">' +
+        ? '<div><span class="edit-total-chip load-delta-legend">' +
           '<span class="load-up-text">▲ ارتفع النصاب</span> ' +
-          '<span class="load-down-text">▼ انخفض</span> ✓ لم يتغير — تعديل غير نهائي حتى الحفظ</span>'
+          '<span class="load-down-text">▼ انخفض</span> ✓ لم يتغير — ' +
+          'مرّر الماوس على النصاب لترى الشعب الزائدة أو الناقصة، ' +
+          'وتعديل غير نهائي حتى الحفظ</span></div>'
         : '') +
-      ' <span class="edit-total-chip' + (conflictCount ? ' bad' : '') + '">' +
-      (conflictCount ? '⛔ تعارضات: ' + conflictCount + ' — لا يُقبل الحفظ'
-        : '✅ لا تعارضات') + '</span></div>' +
       (editRowTeacherId
         ? '<div class="edit-row-actions"><b>صف ' +
           esc(App.teacherName(editRowTeacherId)) + ':</b> ' +
@@ -3325,7 +3390,7 @@
             App.teacherName(r.teacherId) + ' — ' + c.dayName + ' الحصة ' + c.period +
             (c.vacancy ? ' (سد شاغر)' : '') +
             (dup > 1 ? ' — تعارض: ' + dup + ' حصص في التوقيت نفسه' : '') +
-            '؛ اسحب للنقل أو المبادلة، أو انقر للتعديل بمعاينة');
+            '؛ اسحب للنقل أو المبادلة، أو انقر لاقتراحات نقل ذكية');
           var inner = idx >= 0 && !c.formal
             ? '<div class="edit-section' +
               (editMoveCellIndex === idx ? ' move-selected' : '') +
@@ -3349,23 +3414,40 @@
         head1 + head2 + '</thead><tbody>' + body + '</tbody></table></div>' +
         App.freeLegendHTML();
     }
-    var tbox = $('#editTeachers');
-    if (tbox) {
-      tbox.innerHTML = s.teachers.length
-        ? App.sortTeachersForDisplay(s.teachers).map(function (t) {
-            var subj = App.subjectAbbreviation((t.subjects || [])[0] || t.dept || '');
-            return '<span class="edit-teacher-chip" draggable="true" data-drag-teacher="' +
-              esc(t.id) + '" title="اسحب ' + esc(t.name) +
-              ' وأفلته على حصة لتغيير معلمها أو على توقيت فارغ لإضافة حصته">' +
-              esc(App.shortTeacherName(t.name)) +
-              (subj ? ' <span class="muted">(' + esc(subj) + ')</span>' : '') + '</span>';
-          }).join('')
-        : '<span class="muted">لا معلمون بعد.</span>';
-    }
     wireEditDrag();
   }
   function wireEditDrag() {
     var grid = $('#editGrid'); if (!grid) return;
+    // Clear load popup on hover/focus: sections only, white box.
+    App.$all('[data-load-popup]', grid).forEach(function (cell) {
+      function show() {
+        var lines = editLoadPopupLines[cell.dataset.loadPopup] || [];
+        if (!lines.length) return;
+        var pop = document.getElementById('editLoadPopup');
+        if (!pop) {
+          pop = document.createElement('div');
+          pop.id = 'editLoadPopup'; pop.className = 'edit-load-popup';
+          document.body.appendChild(pop);
+        }
+        pop.innerHTML = lines.map(function (l) {
+          return '<div class="' + l.kind + '">' + esc(l.text) + '</div>';
+        }).join('');
+        var rect = cell.getBoundingClientRect();
+        pop.hidden = false;
+        pop.style.top = Math.min(window.innerHeight - pop.offsetHeight - 8,
+          rect.bottom + 6) + 'px';
+        pop.style.left = Math.max(8,
+          Math.min(window.innerWidth - pop.offsetWidth - 8, rect.left)) + 'px';
+      }
+      function hide() {
+        var pop = document.getElementById('editLoadPopup');
+        if (pop) pop.hidden = true;
+      }
+      cell.addEventListener('mouseenter', show);
+      cell.addEventListener('mouseleave', hide);
+      cell.addEventListener('focus', show);
+      cell.addEventListener('blur', hide);
+    });
     App.$all('[data-edit-row]', grid).forEach(function (head) {
       head.addEventListener('click', function () {
         var tid = head.dataset.editRow;
@@ -3400,15 +3482,6 @@
           e.dataTransfer.effectAllowed = 'move';
           try { e.dataTransfer.setData('text/plain',
             JSON.stringify({ kind: 'cell', index: Number(el.dataset.dragCell) })); } catch (err) {}
-        }
-      });
-    });
-    App.$all('[data-drag-teacher]').forEach(function (el) {
-      el.addEventListener('dragstart', function (e) {
-        if (e.dataTransfer) {
-          e.dataTransfer.effectAllowed = 'move';
-          try { e.dataTransfer.setData('text/plain',
-            JSON.stringify({ kind: 'teacher', teacherId: el.dataset.dragTeacher })); } catch (err) {}
         }
       });
     });
@@ -3478,36 +3551,7 @@
               Number(c.day) === day && Number(c.period) === per && !c.formal)
             occupant = idx;
         });
-        if (data.kind === 'teacher') {
-          if (occupant >= 0) {
-            applyDirectEdit({ type: 'changeTeacher', cellIndex: occupant, teacherId: data.teacherId },
-              'غُيّر معلم الحصة إلى ' + App.teacherName(data.teacherId) + '.');
-          } else {
-            var classes = S().classes.slice().sort();
-            if (!classes.length) { App.toast('لا شعب لإضافة حصة لها.', 'warn'); return; }
-            var rootRef2 = null;
-            App.modal({
-              title: 'إضافة حصة ' + App.teacherName(data.teacherId),
-              bodyHTML: '<div class="field"><label>الشعبة — ' + esc(App.dayName(day)) +
-                ' الحصة ' + per + '</label><select id="editAddClass">' +
-                classes.map(function (cid) {
-                  return '<option value="' + esc(cid) + '">' +
-                    esc(App.classLabel(cid)) + '</option>';
-                }).join('') + '</select></div>',
-              actions: [
-                { label: 'إضافة الحصة', kind: 'primary', value: true },
-                { label: 'إلغاء', value: false }
-              ],
-              onOpen: function (root) { rootRef2 = root; }
-            }).then(function (ok) {
-              if (!ok || !rootRef2) return;
-              applyDirectEdit({ type: 'addLesson',
-                classId: rootRef2.querySelector('#editAddClass').value,
-                day: day, period: per, teacherId: data.teacherId },
-                'أُضيفت حصة ' + App.teacherName(data.teacherId) + ' إلى الجدول.');
-            });
-          }
-        } else if (data.kind === 'cell') {
+        if (data.kind === 'cell') {
           var dragged = cells[data.index];
           if (!dragged || occupant === data.index) return;
           if (occupant >= 0) {
@@ -3570,115 +3614,163 @@
     return esc(c.subject) + ' — شعبة ' + esc(App.classLabel(c.classId)) + ' — ' +
       esc(App.teacherName(c.teacherId)) + ' — ' + esc(App.dayName(c.day)) + ' الحصة ' + c.period;
   }
-  function openEditModal(cellIndex) {
+  /* Proposed timetables of the teachers a proposal changes with
+     (Mahmoud 2026-12-22): one clear table per involved teacher,
+     destination cells highlighted. */
+  function involvedTeacherTablesHTML(cells, involvedIds, changes) {
+    var periods = App.periodsArray(S());
+    var maxPeriod = Math.max.apply(null, periods.map(function (x) { return App.num(x); }).concat([1]));
+    var changedAt = {};
+    (changes || []).forEach(function (ch) {
+      changedAt[ch.toTeacherId + '|' + ch.toDay + '|' + ch.toPeriod] = 1;
+    });
+    return (involvedIds || []).map(function (tid) {
+      var rows = App.days().map(function (d) {
+        var tds = Array.from({ length: maxPeriod }, function (_, i) {
+          var period = i + 1;
+          if (period > App.num(periods[d.index]))
+            return '<td class="smart-cell off">—</td>';
+          var mine = (cells || []).filter(function (c) {
+            return !c.formal && String(c.teacherId) === String(tid) &&
+              Number(c.day) === d.index && Number(c.period) === period;
+          });
+          var changed = changedAt[tid + '|' + d.index + '|' + period];
+          return '<td class="smart-cell' + (changed ? ' changed' : '') + '">' +
+            (mine.length ? mine.map(function (c) {
+              return esc(App.classLabel(c.classId)) + ' ' +
+                esc(App.subjectAbbreviation(c.subject));
+            }).join('<br>') : '—') + '</td>';
+        }).join('');
+        return '<tr><th class="start">' + esc(d.name) + '</th>' + tds + '</tr>';
+      }).join('');
+      return '<h4>جدول ' + esc(App.teacherName(tid)) + ' بعد الاقتراح</h4>' +
+        '<div class="table-wrap"><table class="smart-teacher-table">' +
+        '<thead><tr><th class="start">اليوم</th>' +
+        Array.from({ length: maxPeriod }, function (_, i) {
+          return '<th>' + (i + 1) + '</th>';
+        }).join('') + '</tr></thead><tbody>' + rows + '</tbody></table></div>';
+    }).join('');
+  }
+  function applyProposalCells(cells, doneMsg) {
+    pushEditUndo();
+    App.update(function (st) {
+      st.timetable.cells = App.normalizeCells(App.clone(cells));
+      st.timetable.manuallyEdited = true;
+    }, 'manual-edit');
+    wizardDirty[6] = true; renderWizardHeads();
+    App.toast(doneMsg);
+    renderEdit();
+  }
+  var SMART_KIND_LABELS = {
+    'move': 'نقل إلى توقيت فارغ',
+    'swap-subject': 'مبادلة مع مادة أخرى',
+    'swap-own': 'مبادلة مع حصة أخرى للمعلم نفسه',
+    'swap': 'مبادلة توقيت مع حصة أخرى',
+    'change-teacher': 'نقلها إلى أستاذ آخر',
+    'change-teacher-move': 'أستاذ آخر في يوم وتوقيت آخرين',
+    'convert-subject': 'تصبح مادة أخرى عند أستاذها',
+    'cycle': 'دورة تبديل بين حصص ومعلمين'
+  };
+  /* Clicking a lesson: smart move proposals instead of the old manual
+     edit form (Mahmoud 2026-12-22). Ranked least-harm options, the
+     involved teachers' proposed timetables, approve or reject —
+     nothing changes before approval. */
+  function openSmartMoveModal(cellIndex) {
     var cells = S().timetable.cells || [];
     var cell = cells[cellIndex];
     if (!cell) return;
-    var periods = App.periodsArray(S());
-    var otherCells = cells.map(function (c, i) { return { c: c, i: i }; }).filter(function (x) { return x.i !== cellIndex; });
-    var body =
-      '<p>الحصة الحالية: <b>' + describeCell(App.normalizeCell(cell)) + '</b></p>' +
-      '<div class="checks" role="radiogroup" aria-label="نوع التعديل">' +
-      '<label><input type="radio" name="editType" value="move" checked> نقل إلى توقيت آخر</label>' +
-      '<label><input type="radio" name="editType" value="swap"> مبادلة مع حصة أخرى</label>' +
-      '<label><input type="radio" name="editType" value="changeTeacher"> تغيير المعلم</label></div>' +
-      '<div id="editMoveFields" class="form-grid" style="margin-top:.7rem">' +
-        '<div class="field"><label>اليوم الجديد</label><select id="editToDay">' +
-          App.days().map(function (d) { return '<option value="' + d.index + '">' + esc(d.name) + '</option>'; }).join('') + '</select></div>' +
-        '<div class="field"><label>الحصة الجديدة</label><select id="editToPeriod"></select></div></div>' +
-      '<div id="editSwapFields" class="field" style="display:none;margin-top:.7rem"><label>الحصة الأخرى (تتبادل التوقيتان)</label>' +
-        '<select id="editSwapCell">' + otherCells.map(function (x) {
-          return '<option value="' + x.i + '">' + describeCell(App.normalizeCell(x.c)) + '</option>';
-        }).join('') + '</select></div>' +
-      '<div id="editTeacherFields" class="field" style="display:none;margin-top:.7rem"><label>المعلم الجديد</label>' +
-        '<select id="editTeacher">' + S().teachers.map(function (t) {
-          return '<option value="' + esc(t.id) + '"' + (String(t.id) === String(cell.teacherId) ? ' selected' : '') + '>' + esc(t.name) + '</option>';
-        }).join('') + '</select></div>' +
-      '<div class="btn-row"><button type="button" class="btn" id="editPreviewBtn" title="معاينة التعديل وفحص التعارضات قبل الاعتماد">👁️ معاينة التعديل</button></div>' +
-      '<div id="editPreviewResult"></div>';
-    var preview = null;
+    var r = App.coreCall('suggestLessonMoves', [S(), { cellIndex: cellIndex }]);
+    if (r.missing || r.error || !r.value || !r.value.ok) {
+      App.toast('⛔ ' + ((r.value && r.value.error) ||
+        'تعذّر بناء اقتراحات نقل لهذه الحصة. لم يتغير شيء.'), 'err');
+      return;
+    }
+    var options = r.value.options;
+    var selected = 0;
+    var body = '<p>الحصة الحالية: <b>' +
+      describeCell(App.normalizeCell(cell)) + '</b></p>' +
+      '<p class="muted">اقتراحات نقل ذكية مرتبة بأقل ضرر لبقية المعلمين ' +
+      'والجدول ككل، وتحترم الشعب اليدوية الملزمة. اختر الأنسب لك؛ ' +
+      'لا يتغير شيء قبل موافقتك.</p>' +
+      '<div class="smart-options" role="radiogroup" aria-label="اقتراحات نقل الحصة">' +
+      options.map(function (o, i) {
+        return '<label class="smart-option"><input type="radio" name="smartMoveOption" value="' +
+          i + '"' + (i === 0 ? ' checked' : '') + '> <b>' + o.rank + '. ' +
+          esc(SMART_KIND_LABELS[o.kind] || o.kind) + '</b> — ' +
+          esc(o.description) +
+          '<span class="muted"> (الجودة ' + o.qualityBefore + ' ← ' +
+          o.qualityAfter + '/100؛ المعلمون المتأثرون: ' +
+          esc(o.involvedTeacherIds.map(function (id) {
+            return App.teacherName(id);
+          }).join('، ')) + ')</span></label>';
+      }).join('') + '</div><div id="smartMoveDetail"></div>';
     App.modal({
-      title: '✏️ تعديل حصة يدوياً', bodyHTML: body, wide: true,
+      title: '🧠 اقتراحات نقل ذكية للحصة', bodyHTML: body, wide: true,
       actions: [
-        { label: 'اعتماد التعديل', kind: 'primary', value: 'approve' },
-        { label: 'إلغاء دون تغيير', value: null }
+        { label: '✅ موافقة على الاقتراح المختار', kind: 'primary', value: 'approve' },
+        { label: 'رفض دون تغيير', value: null }
       ],
-      onOpen: function (root, close) {
-        var daySel = root.querySelector('#editToDay'), perSel = root.querySelector('#editToPeriod');
-        function fillPeriods() {
-          var max = periods[Number(daySel.value)] || 8;
-          perSel.innerHTML = Array.from({ length: max }, function (_, i) {
-            return '<option value="' + (i + 1) + '">الحصة ' + (i + 1) + '</option>';
-          }).join('');
+      onOpen: function (root) {
+        function renderDetail() {
+          var o = options[selected];
+          root.querySelector('#smartMoveDetail').innerHTML =
+            '<div class="alert info"><b>الاقتراح ' + o.rank + ':</b> ' +
+            esc(o.description) + '</div>' +
+            involvedTeacherTablesHTML(o.cells, o.involvedTeacherIds, o.changes);
         }
-        daySel.value = String(cell.day); fillPeriods(); perSel.value = String(cell.period);
-        function invalidatePreview() {
-          preview = null;
-          root.querySelector('#editPreviewResult').innerHTML =
-            '<div class="alert warn">تغيّر الاختيار بعد المعاينة؛ عاين من جديد قبل الاعتماد.</div>';
-        }
-        daySel.addEventListener('change', function () { fillPeriods(); invalidatePreview(); });
-        perSel.addEventListener('change', invalidatePreview);
-        root.querySelector('#editSwapCell').addEventListener('change', invalidatePreview);
-        root.querySelector('#editTeacher').addEventListener('change', invalidatePreview);
-        App.$all('input[name=editType]', root).forEach(function (radio) {
+        App.$all('input[name=smartMoveOption]', root).forEach(function (radio) {
           radio.addEventListener('change', function () {
-            preview = null;
-            root.querySelector('#editMoveFields').style.display = radio.value === 'move' ? '' : 'none';
-            root.querySelector('#editSwapFields').style.display = radio.value === 'swap' ? '' : 'none';
-            root.querySelector('#editTeacherFields').style.display = radio.value === 'changeTeacher' ? '' : 'none';
-            root.querySelector('#editPreviewResult').innerHTML = '';
+            selected = Number(radio.value); renderDetail();
           });
         });
-        root.querySelector('#editPreviewBtn').addEventListener('click', function () {
-          var type = root.querySelector('input[name=editType]:checked').value;
-          var edit = type === 'move'
-            ? { type: 'move', cellIndex: cellIndex, toDay: Number(daySel.value), toPeriod: Number(perSel.value) }
-            : type === 'swap'
-              ? { type: 'swap', aIndex: cellIndex, bIndex: Number(root.querySelector('#editSwapCell').value) }
-              : { type: 'changeTeacher', cellIndex: cellIndex, teacherId: root.querySelector('#editTeacher').value };
-          var r = App.coreCall('previewEdit', [S(), edit]);
-          var box = root.querySelector('#editPreviewResult');
-          if (r.missing || r.error) {
-            preview = null;
-            box.innerHTML = '<div class="alert err">تعذّرت المعاينة: ' + esc(r.error ? r.error.message : 'الوحدة الأساسية غير محمّلة') + '</div>';
-            return;
-          }
-          preview = r.value;
-          var errors = App.errorList(preview);
-          box.innerHTML = preview.ok
-            ? '<div class="alert ok">✅ المعاينة سليمة: لا تعارضات. اضغط «اعتماد التعديل» لتطبيقه على الجدول الأساسي، أو «إلغاء» للتراجع.</div>'
-            : '<div class="alert err">⛔ رُفض التعديل لوجود تعارض حقيقي:<ul>' +
-              errors.map(function (e) { return '<li>' + esc(e) + '</li>'; }).join('') +
-              '</ul>لن يُعتمد أي تغيير.</div>';
-        });
-        // Intercept approve: only close/apply after a successful preview.
-        var approveBtn = root.querySelector('.modal-actions .btn.primary');
-        approveBtn.addEventListener('click', function (e) {
-          if (!preview || !preview.ok) {
-            e.stopImmediatePropagation(); e.preventDefault();
-            App.toast('عاين التعديل أولاً؛ لا اعتماد دون معاينة سليمة خالية من التعارض.', 'warn');
-          }
-        }, true);
-        void close;
+        renderDetail();
       }
     }).then(function (choice) {
       if (choice !== 'approve') return;
-      if (!preview || !preview.ok) {
-        App.toast('لم يُعتمد التعديل: لا معاينة سليمة.', 'warn');
-        return;
-      }
-      var newCells = preview.cells;
-      App.update(function (st) {
-        st.timetable.cells = App.normalizeCells(newCells);
-        st.timetable.manuallyEdited = true;
-      }, 'manual-edit');
-      App.toast('طُبّق التعديل اليدوي على الجدول الأساسي في المسودة. احفظ في الملف عند الجاهزية.');
+      applyProposalCells(options[selected].cells,
+        '✅ طُبّق اقتراح النقل ' + options[selected].rank +
+        '. اضغط «حفظ» في هذه الخطوة، أو «تراجع» للرجوع عنه.');
+    });
+  }
+  /* «تعديل تلقائي»: repair wrong conflicts least-harm, preview the
+     change and the involved teachers' tables, approve or reject. */
+  function openAutoFixModal() {
+    var r = App.coreCall('autoFixConflicts', [S()]);
+    if (r.missing || r.error || !r.value || !r.value.ok) {
+      App.toast('⛔ ' + ((r.value && r.value.error) ||
+        'تعذّر الإصلاح التلقائي. لم يتغير شيء.'), 'err');
+      return;
+    }
+    var fix = r.value;
+    var body = '<p>التعارضات الخاطئة: <b>' + fix.conflictsBefore + ' ← ' +
+      fix.conflictsAfter + '</b> (الجودة ' + fix.qualityBefore + ' ← ' +
+      fix.qualityAfter + '/100).</p>' +
+      '<div class="alert info"><b>ما سيتغير:</b><ul>' +
+      fix.steps.map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('') +
+      '</ul></div>' +
+      (fix.remaining.length
+        ? '<div class="alert err">⚠️ سيبقى ' + fix.remaining.length +
+          ' تعارض لم يستطع الإصلاح التلقائي حله دون كسر الشعب اليدوية:<ul>' +
+          fix.remaining.map(function (m) { return '<li>' + esc(m) + '</li>'; }).join('') +
+          '</ul></div>'
+        : '<div class="alert ok">✅ سيختفي كل تعارض خاطئ.</div>') +
+      involvedTeacherTablesHTML(fix.cells, fix.involvedTeacherIds, fix.changes);
+    App.modal({
+      title: '🛠️ تعديل تلقائي للتعارضات', bodyHTML: body, wide: true,
+      actions: [
+        { label: '✅ موافقة على الإصلاح', kind: 'primary', value: 'approve' },
+        { label: 'رفض دون تغيير', value: null }
+      ]
+    }).then(function (choice) {
+      if (choice !== 'approve') return;
+      applyProposalCells(fix.cells,
+        '✅ طُبّق التعديل التلقائي: التعارضات ' + fix.conflictsBefore +
+        ' ← ' + fix.conflictsAfter + '. اضغط «حفظ» في هذه الخطوة، أو «تراجع».');
     });
   }
   document.addEventListener('click', function (e) {
     var td = e.target.closest('[data-edit-cell]');
-    if (td && !editMoveArmed) openEditModal(Number(td.dataset.editCell));
+    if (td && !editMoveArmed) openSmartMoveModal(Number(td.dataset.editCell));
   });
 
 
@@ -3846,7 +3938,7 @@
     }
   });
 
-  var redistProposal = null, redistCompareMode = 'side';
+  var redistProposal = null, redistCompareMode = 'both'; // stacked, full page width (Mahmoud 2026-12-22)
   function renderRedist() {
     var teachers = App.sortTeachersForDisplay(S().teachers);
     var checkedT = {};
@@ -3885,7 +3977,9 @@
         for (var p = 1; p <= (periods[d] || 0); p++) {
           var c = lookup[String(tid) + '|' + d + '|' + p];
           var changed = proposal.changedKeys && proposal.changedKeys[String(tid) + '|' + d + '|' + p];
-          out += '<td class="cell teacher-cell' + (changed ? ' redist-changed' : '') + '"' +
+          out += '<td class="cell teacher-cell' +
+            (p === (periods[d] || 0) ? ' day-end' : '') +
+            (changed ? ' redist-changed' : '') + '"' +
             (c ? ' title="' + esc(c.subject + ' — شعبة ' + App.classLabel(c.classId)) + '"' : '') + '>' +
             (c ? '<span class="section-label">' + esc(App.classLabel(c.classId)) + '</span>' +
               '<span class="cell-tag">' + esc(App.subjectAbbreviation(c.subject)) + '</span>' : '—') + '</td>';
@@ -3938,19 +4032,20 @@
       '<span class="redist-legend-changed"></span> الخلايا المعدّلة مظللة مؤقتاً حتى الاعتماد، ' +
       'ولم يتغير الجدول الفعلي بعد.</div>' +
       '<div class="btn-row no-print">' +
-      '<button type="button" class="btn small' + (redistCompareMode === 'side' ? ' primary' : '') + '" data-redist-mode="side">جنباً إلى جنب</button>' +
+      '<button type="button" class="btn small' + (redistCompareMode === 'both' ? ' primary' : '') + '" data-redist-mode="both">فوق بعض</button>' +
       '<button type="button" class="btn small' + (redistCompareMode === 'current' ? ' primary' : '') + '" data-redist-mode="current">الحالية فقط</button>' +
       '<button type="button" class="btn small' + (redistCompareMode === 'proposed' ? ' primary' : '') + '" data-redist-mode="proposed">المقترحة فقط</button>' +
       '<span class="spacer"></span>' +
       '<button type="button" class="btn primary" id="redistApproveBtn">✅ اعتماد إعادة التوزيع</button>' +
       '<button type="button" class="btn" id="redistCancelBtn">إلغاء دون تغيير</button></div>' +
-      '<div class="redist-compare' + (redistCompareMode === 'side' ? ' side-by-side' : '') + '">' + grids + '</div>';
+      '<div class="redist-compare stacked">' + grids + '</div>';
     App.$all('[data-redist-mode]', box).forEach(function (b) {
       b.addEventListener('click', function () { redistCompareMode = b.dataset.redistMode; renderRedistPreview(); });
     });
     $('#redistApproveBtn').addEventListener('click', function () {
       var proposed = p.cells;
       redistProposal = null;
+      pushEditUndo();
       App.update(function (st) {
         st.timetable.previousQuality = st.timetable.quality || null;
         st.timetable.cells = App.normalizeCells(proposed);
@@ -3980,7 +4075,7 @@
       return;
     }
     redistProposal = r.value;
-    redistCompareMode = 'side';
+    redistCompareMode = 'both';
     renderRedistPreview();
     $('#redistPreview').scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
