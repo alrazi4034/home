@@ -3274,8 +3274,12 @@ function loadWorkbookFromArrayBuffer(buf, fileName){
       delete t._editing; delete t._collapsed; delete t._photo; delete t._px; delete t._py; delete t._pz;
       t._classes = classesFromString(r['الصفوف']);
       t._homeroom = classesFromString(String(r['رائد الصف'] || '').replace(/\s+/g, ''));
+      // Leave an unset type empty in the data (display falls back to
+      // defaultTeacherType): stamping 'معلم أساسي' here and saving would
+      // overwrite a منتدب/احتياط type set in the timetable program when
+      // it re-imports, since the portal value wins there.
       if(!TEACHER_TYPES.includes(String(t['نوع المعلم'] || '').trim()))
-        t['نوع المعلم'] = defaultTeacherType(t);
+        t['نوع المعلم'] = '';
       DAYS.forEach(d => { t['_'+d] = String(r[d]||'').split('-'); while(t['_'+d].length < 8) t['_'+d].push('0'); });
       return t;
     });

@@ -1350,6 +1350,10 @@
       return v == null ? null : String(v);
     }
     var oldRows = App.portal.teacherRows || [];
+    // Exact subject string the export will write (core canonicalises it),
+    // so the preview shows that change too instead of writing it silently.
+    var updR = coreCall('applyToTeacherRows', [clone(oldRows), App.state]);
+    var updRows = (!updR.missing && !updR.error && Array.isArray(updR.value)) ? updR.value : [];
     return App.state.teachers.map(function (t) {
       var old = oldRows.filter(function (row) {
         return String(row['اسم المعلم'] || '').trim() === t.name ||
@@ -1360,7 +1364,13 @@
       });
       var typeLabel = (TEACHER_TYPES.filter(function (x) {
         return x.value === teacherTypeOf(t); })[0] || {}).label || '';
+      var upd = updRows.filter(function (row) {
+        return String(row['اسم المعلم'] || '').trim() === t.name ||
+          (t.oracle && String(row['رقم الاوراكل'] || '').trim() === String(t.oracle));
+      })[0] || {};
       return { teacher: t,
+        oldSubject: String(old['مادة التدريس'] == null ? '' : old['مادة التدريس']),
+        newSubject: String(upd['مادة التدريس'] == null ? (old['مادة التدريس'] || '') : upd['مادة التدريس']),
         oldClasses: String(old['الصفوف'] == null ? '' : old['الصفوف']),
         newClasses: (t.classes || []).join('-'),
         oldType: String(old['نوع المعلم'] == null ? '' : old['نوع المعلم']),
@@ -1383,6 +1393,7 @@
     var changed = preview.filter(function (p) {
       return p.days.some(function (d) { return d.next != null && d.next !== d.old; }) ||
         p.newClasses !== p.oldClasses || p.newType !== p.oldType ||
+        p.newSubject !== p.oldSubject ||
         p.newHomeroom !== p.oldHomeroom;
     });
     var body = '<p>ستُكتب أعمدة الأيام (الاثنين–الجمعة) وتعديلات المعلمين (الصفوف، نوع المعلم، رائد الصف) في ورقة «' + esc(TEACHER_SHEET) +
@@ -1392,6 +1403,9 @@
           DAY_COLUMNS.map(function (d) { return '<th>' + d + '</th>'; }).join('') + '</tr></thead><tbody>' +
           changed.map(function (p) {
             return '<tr><td class="start">' + esc(p.teacher.name) + '</td><td>' +
+              (p.newSubject !== p.oldSubject
+                ? '<span class="diff-old">' + esc(p.oldSubject || '—') + '</span> ← <span class="diff-new">' + esc(p.newSubject || '—') + '</span>'
+                : esc(p.newSubject || '—')) + '</td><td>' +
               (p.newClasses !== p.oldClasses
                 ? '<span class="diff-old">' + esc(p.oldClasses || '—') + '</span> ← <span class="diff-new">' + esc(p.newClasses || '—') + '</span>'
                 : esc(p.newClasses || '—')) + '</td><td>' +
@@ -1424,7 +1438,11 @@
   function writePortalWorkbook(forceDownload) {
     try {
       var wb = App.portal.workbook;
-      var headers = App.portal.headers;
+      // Clone: ensureColumn splices headers; mutating App.portal.headers
+      // in place while the aoa snapshot stays old (download path) would
+      // shift every column index on a second export in this session and
+      // write type/classes over phone/day columns.
+      var headers = clone(App.portal.headers) || [];
       var aoa = clone(App.portal.aoa);
       // Core computes updated teacher rows; we apply them cell-by-cell
       // onto the original sheet grid to preserve everything else.
@@ -1452,7 +1470,6 @@
         if (firstDay != null && firstDay > 0) ensureColumn('الصفوف', headers[firstDay - 1]);
         else ensureColumn('الصفوف', null);
       }
-      App.portal.headers = headers;
       var nameIdx = headers.indexOf('اسم المعلم');
       var oracleIdx = headers.indexOf('رقم الاوراكل');
       var classesIdx = headers.indexOf('الصفوف');
@@ -1496,6 +1513,7 @@
         // Portal API: writeToLinkedFile(handle, arrayBuffer)
         var outBuf = out instanceof ArrayBuffer ? out : new Uint8Array(out).buffer;
         return Promise.resolve(RL.writeToLinkedFile(App.portal.handle, outBuf)).then(function () {
+          App.portal.headers = headers;
           App.portal.aoa = aoa;
           App.portal.teacherRows = window.XLSX.utils.sheet_to_json(wb.Sheets[App.portal.sheetName], { defval: '' });
           toast('كُتب الجدول المعتمد في ملف البوابة المرتبط مع تعديلات المعلمين (الصفوف، نوع المعلم، رائد الصف). مزامنة المجلد تتم خارج البرنامج.');
