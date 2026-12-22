@@ -38,7 +38,7 @@
     'التربية الاسلامية', 'اللغة العربية', 'اللغة الانجليزية', 'اللغة الفرنسية',
     'اللغة الصينية', 'اللغة الاسبانية', 'اللغة اليابانية',
     'الرياضيات', 'العلوم', 'الدراسات الاجتماعية', 'الذكاء الاصطناعي والتكنولوجيا',
-    'التربية الرياضية', 'مدرب الجيوجتسو', 'الفنون السمعية', 'الدراما', 'الفنون البصرية', 'مصادر التعلم', 'معلم التربية الخاصة'
+    'التربية الرياضية', 'مدرب الجيوجتسو', 'الفنون السمعية', 'الدراما', 'الفنون البصرية', 'مصادر التعلم', 'معلم التربية الخاصة', 'ريادة'
   ];
   var THIRD_LANGUAGES = ['اللغة الفرنسية', 'اللغة الصينية', 'اللغة الاسبانية', 'اللغة اليابانية'];
   var DEFAULT_THIRD_LANGUAGE = {
@@ -51,7 +51,7 @@
     'اللغة الاسبانية': 0, 'اللغة اليابانية': 0, 'الرياضيات': 7, 'العلوم': 6,
     'الذكاء الاصطناعي والتكنولوجيا': 2, 'التربية الرياضية': 2,
     'الفنون السمعية': 2, 'الدراما': 0, 'الفنون البصرية': 0, 'مصادر التعلم': 0,
-    'معلم التربية الخاصة': 0, 'مدرب الجيوجتسو': 0
+    'معلم التربية الخاصة': 0, 'مدرب الجيوجتسو': 0, 'ريادة': 0
   };
   var ROLES = ['معلم', 'معلم احتياط', 'معلم مصادر', 'مدرب الجيوجتسو', 'معلم التربية الخاصة', 'دور آخر'];
   function canonicalSubject(v) {
@@ -269,7 +269,7 @@
       classId: classId == null ? '' : String(classId),
       teacherId: c.teacherId != null ? String(c.teacherId) : (c.teacher != null ? String(c.teacher) : ''),
       subject: c.subject || c.label || '',
-      formal: !!c.formal, vacancy: !!c.vacancy,
+      formal: !!c.formal, vacancy: !!c.vacancy, room: c.room || '',
       status: c.status || null, // cover | swap | cancel (day view)
       note: c.note || c.reason || ''
     };
@@ -454,8 +454,9 @@
     }).join('') + '<span>خلايا التفريغ تأخذ لون السبب بدل لون الصف.</span></div>';
   }
   function freeCellStyle(free) {
-    return free ? ' style="background:' + free.bg + ';border-top:3px solid ' + free.strong +
-      ';color:' + free.ink + '"' : '';
+    return free && free.visible !== false && free.label
+      ? ' style="background:' + free.bg + ';border-top:3px solid ' + free.strong +
+        ';color:' + free.ink + '"' : '';
   }
   function normalizePhone(raw) {
     var r = coreCall('normalizePhone', [raw]);
@@ -1533,7 +1534,7 @@
         mergeFreeRuns(dayCells).forEach(function (run) {
           var c = dayCells[run.start];
           var de = (run.start + run.span - 1) === maxP - 1 ? ' day-end' : '';
-          if (run.free) {
+          if (run.free && run.free.label) {
             h += '<td class="free-cell' + de + '" colspan="' + run.span + '"' + freeCellStyle(run.free) +
               '><b class="free-label">' + esc(run.free.label) + '</b></td>';
             return;
@@ -1576,7 +1577,7 @@
           var c = r.cells[run.start];
           var last = r.cells[run.start + run.span - 1];
           var de = last.period === periods[last.day] ? ' day-end' : '';
-          if (run.free) return '<td class="free-cell' + de + '" colspan="' + run.span + '"' +
+          if (run.free && run.free.label) return '<td class="free-cell' + de + '" colspan="' + run.span + '"' +
             freeCellStyle(run.free) + ' title="تفريغ: ' + esc(run.free.label) + '">' +
             esc(run.free.label) + '</td>';
           if (c.empty) return '<td class="off' + de + '">—</td>';
@@ -2061,7 +2062,7 @@
         var c = r.cells[run.start];
         var last = r.cells[run.start + run.span - 1];
         var dayEnd = last.period === periods[last.day] ? ' day-end' : '';
-        if (run.free) return '<td class="cell teacher-cell free-cell' + dayEnd + '" colspan="' + run.span + '"' +
+        if (run.free && run.free.label) return '<td class="cell teacher-cell free-cell' + dayEnd + '" colspan="' + run.span + '"' +
           freeCellStyle(run.free) + ' title="تفريغ: ' + esc(run.free.label) + '">' +
           '<span class="free-label">' + esc(run.free.label) + '</span></td>';
         if (c.empty) return '<td class="cell empty-cell teacher-cell' + dayEnd + '">—</td>';
@@ -2171,7 +2172,8 @@
     return function (day, period) { return map[day + ':' + period] || null; };
   }
   function emptyFreeCellHTML(free) {
-    if (!free) return '<td class="cell empty-cell">فارغة</td>';
+    if (!free || free.visible === false || !free.label)
+      return '<td class="cell empty-cell">فارغة</td>';
     return '<td class="cell free-cell"' + freeCellStyle(free) + ' title="تفريغ: ' + esc(free.label) + '">' +
       '<span class="free-label">' + esc(free.fullDay ? free.label : free.short) + '</span></td>';
   }
@@ -2179,6 +2181,7 @@
     opts = opts || {};
     if (!cell) return emptyFreeCellHTML(opts.free);
     var free = opts.free || freeInfoAt(cell.teacherId, cell.day, cell.period, cell.subject);
+    if (free && (free.visible === false || !free.label)) free = null;
     var cls = 'cell' + (free ? ' free-cell' : gradeClass(cell.classId)) + (cell.formal ? ' formal' : '') + (cell.status ? ' ' + cell.status : '');
     var attrs = opts.attrs ? ' ' + opts.attrs : '';
     var who = opts.who != null ? opts.who : shortTeacherName(App.teacherName(cell.teacherId));
