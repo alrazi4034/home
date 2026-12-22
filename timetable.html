@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>إدارة الجدول المدرسي — مدرسة الرازي</title>
-<link rel="stylesheet" href="./timetable-ui.css?v=20261223a">
+<link rel="stylesheet" href="./timetable-ui.css?v=20261223c">
 </head>
 <body>
 <header class="app-header" id="appHeader"></header>
@@ -262,12 +262,41 @@
 
   <!-- ===== إعدادات الجدول: معالج خطوات ===== -->
   <section class="tab-panel" id="panel-settings">
-    <p class="muted">ست خطوات مرتبة بترتيب العمل ليسهل إيجاد أي تعديل: اضغط عنوان أي خطوة لفتحها أو طيّها، وزرا «حفظ» و«إلغاء الحفظ» أسفل كل خطوة، وعلامة «لم يُحفظ» تنبّهك لأي تعديل لم تحفظه.</p>
-    <div class="wizard-step" data-step="1">
-      <button type="button" class="wizard-head" data-wizard-head="1" aria-expanded="true">
-        <span>الخطوة 1: إعدادات عامة</span><span class="wizard-state" data-wizard-state="1">مفتوحة</span>
-        <span class="wizard-edit">تعديل</span>
-      </button>
+    <nav id="wizardNav" class="wizard-nav no-print" aria-label="محطات إعداد الجدول">
+      <div class="wizard-mobile-current" aria-hidden="true"><span id="wizardMobileName">الشعب والإعدادات</span><span id="wizardMobileCount">١ من ٦</span></div>
+      <ol class="wizard-stations">
+        <li><button type="button" class="wizard-station" data-wizard-go="1" aria-controls="wizardStep1" aria-current="step">
+          <span class="wizard-stop" aria-hidden="true">١<span class="wizard-stop-icon">○</span></span>
+          <span class="wizard-station-label">الشعب والإعدادات</span>
+        </button></li>
+        <li><button type="button" class="wizard-station" data-wizard-go="2" aria-controls="wizardStep2">
+          <span class="wizard-stop" aria-hidden="true">٢<span class="wizard-stop-icon">○</span></span>
+          <span class="wizard-station-label">خطة المواد</span>
+        </button></li>
+        <li><button type="button" class="wizard-station" data-wizard-go="3" aria-controls="wizardStep3">
+          <span class="wizard-stop" aria-hidden="true">٣<span class="wizard-stop-icon">○</span></span>
+          <span class="wizard-station-label">المعلمون</span>
+        </button></li>
+        <li><button type="button" class="wizard-station" data-wizard-go="4" aria-controls="wizardStep4">
+          <span class="wizard-stop" aria-hidden="true">٤<span class="wizard-stop-icon">○</span></span>
+          <span class="wizard-station-label">القيود</span>
+        </button></li>
+        <li><button type="button" class="wizard-station" data-wizard-go="5" aria-controls="wizardStep5">
+          <span class="wizard-stop" aria-hidden="true">٥<span class="wizard-stop-icon">○</span></span>
+          <span class="wizard-station-label">المراجعة والتوليد</span>
+        </button></li>
+        <li><button type="button" class="wizard-station" data-wizard-go="6" aria-controls="wizardStep6">
+          <span class="wizard-stop" aria-hidden="true">٦<span class="wizard-stop-icon">○</span></span>
+          <span class="wizard-station-label">العرض والتعديل</span>
+        </button></li>
+      </ol>
+    </nav>
+    <div class="wizard-key no-print" aria-label="معاني رموز المحطات">
+      <span class="wizard-key-done">✓ مكتملة</span><span class="wizard-key-todo">○ لم تبدأ</span><span class="wizard-key-review">! تحتاج مراجعة</span>
+    </div>
+    <section class="wizard-step" id="wizardStep1" data-step="1" aria-labelledby="wizardTitle1">
+      <h2 class="wizard-title" id="wizardTitle1" tabindex="-1"><span class="wizard-index">المحطة ١ من ٦</span>الشعب والإعدادات العامة</h2>
+      <div class="wizard-issues" data-wizard-issues="1" hidden></div>
       <div class="wizard-body" data-wizard-body="1">
 <div class="card">
       <h2>🏫 الشعب</h2>
@@ -297,13 +326,11 @@
     </div>
         <div class="btn-row no-print" data-wizard-actions="1"></div>
       </div>
-    </div>
-    <div class="wizard-step" data-step="2">
-      <button type="button" class="wizard-head" data-wizard-head="2" aria-expanded="false">
-        <span>الخطوة 2: خطة المواد الأسبوعية حسب الصف</span><span class="wizard-state" data-wizard-state="2"></span>
-        <span class="wizard-edit">تعديل</span>
-      </button>
-      <div class="wizard-body" data-wizard-body="2" hidden>
+    </section>
+    <section class="wizard-step" id="wizardStep2" data-step="2" aria-labelledby="wizardTitle2" hidden>
+      <h2 class="wizard-title" id="wizardTitle2" tabindex="-1"><span class="wizard-index">المحطة ٢ من ٦</span>خطة المواد الأسبوعية</h2>
+      <div class="wizard-issues" data-wizard-issues="2" hidden></div>
+      <div class="wizard-body" data-wizard-body="2">
 <div class="btn-row no-print">
         <button type="button" class="btn primary" id="activityThirdSettingsBtn" title="فتح إعدادات اللغة الثالثة ومواد النشاط معاً في نافذة منبثقة واحدة، ثم تطبيق الخطة مرة واحدة في نهاية النافذة">🌐🎨 اللغة الثالثة ومواد النشاط</button>
       </div>
@@ -397,13 +424,11 @@
     </div>
         <div class="btn-row no-print" data-wizard-actions="2"></div>
       </div>
-    </div>
-    <div class="wizard-step" data-step="3">
-      <button type="button" class="wizard-head" data-wizard-head="3" aria-expanded="false">
-        <span>الخطوة 3: المعلمون</span><span class="wizard-state" data-wizard-state="3"></span>
-        <span class="wizard-edit">تعديل</span>
-      </button>
-      <div class="wizard-body" data-wizard-body="3" hidden>
+    </section>
+    <section class="wizard-step" id="wizardStep3" data-step="3" aria-labelledby="wizardTitle3" hidden>
+      <h2 class="wizard-title" id="wizardTitle3" tabindex="-1"><span class="wizard-index">المحطة ٣ من ٦</span>المعلمون</h2>
+      <div class="wizard-issues" data-wizard-issues="3" hidden></div>
+      <div class="wizard-body" data-wizard-body="3">
 <div class="card">
       <h2>👥 المعلمون</h2>
       <p class="muted">«أعلى نصاب» يبدأ بقيمة الإعدادات العامة ويمكن رفعه أو خفضه لمعلم بعينه، ويظهر بالأخضر عند تجاوز الافتراضي.
@@ -450,13 +475,11 @@
 </div>
         <div class="btn-row no-print" data-wizard-actions="3"></div>
       </div>
-    </div>
-    <div class="wizard-step" data-step="4">
-      <button type="button" class="wizard-head" data-wizard-head="4" aria-expanded="false">
-        <span>الخطوة 4: قيود التوليد</span><span class="wizard-state" data-wizard-state="4"></span>
-        <span class="wizard-edit">تعديل</span>
-      </button>
-      <div class="wizard-body" data-wizard-body="4" hidden>
+    </section>
+    <section class="wizard-step" id="wizardStep4" data-step="4" aria-labelledby="wizardTitle4" hidden>
+      <h2 class="wizard-title" id="wizardTitle4" tabindex="-1"><span class="wizard-index">المحطة ٤ من ٦</span>قيود التوليد</h2>
+      <div class="wizard-issues" data-wizard-issues="4" hidden></div>
+      <div class="wizard-body" data-wizard-body="4">
 <h3>القسم الأول: التفريغ</h3>
 <div class="card">
       <h2>🕐 التفريغ</h2>
@@ -504,13 +527,11 @@
     </div>
         <div class="btn-row no-print" data-wizard-actions="4"></div>
       </div>
-    </div>
-    <div class="wizard-step" data-step="5">
-      <button type="button" class="wizard-head" data-wizard-head="5" aria-expanded="false">
-        <span>الخطوة 5: المراجعة والتوليد</span><span class="wizard-state" data-wizard-state="5"></span>
-        <span class="wizard-edit">تعديل</span>
-      </button>
-      <div class="wizard-body" data-wizard-body="5" hidden>
+    </section>
+    <section class="wizard-step" id="wizardStep5" data-step="5" aria-labelledby="wizardTitle5" hidden>
+      <h2 class="wizard-title" id="wizardTitle5" tabindex="-1"><span class="wizard-index">المحطة ٥ من ٦</span>المراجعة والتوليد</h2>
+      <div class="wizard-issues" data-wizard-issues="5" hidden></div>
+      <div class="wizard-body" data-wizard-body="5">
 <div class="card"><h2>✅ قائمة التحقق قبل التوليد</h2><div id="wizardChecklist"></div></div>
 <div class="card">
       <h2>🗓️ توليد الجدول الأساسي</h2>
@@ -523,25 +544,22 @@
         <span class="muted">البذرة رقم يحدد نتيجة التوليد العشوائي: نفس الرقم = نفس الجدول كل مرة،
         وغيّر الرقم (مثلاً 43 أو 7) إن أردت جدولاً بديلاً بتوزيع مختلف. الرقم 42 مجرد قيمة افتراضية.</span>
         <input type="text" id="generationDraftNote" placeholder="ملاحظة تذكير لمسودة هذا التوليد (اختياري)" aria-label="ملاحظة تذكير لمسودة التوليد" style="min-width:260px">
-        <button type="button" class="btn primary" id="generateBtn" title="توليد الجدول الأسبوعي">⚙️ توليد الجدول</button>
         <button type="button" class="btn" id="validateBtn" title="فحص الجدول الحالي بحثاً عن تعارضات">🔍 فحص التعارضات</button>
       </div>
       <div id="genResult"></div>
+      <div class="btn-row no-print"><button type="button" class="btn" id="wizardViewResult" data-wizard-go="6" hidden>انتقل إلى العرض والتعديل <span aria-hidden="true">←</span></button></div>
       <div id="genQuality"></div>
       <div id="unplacedPanel"></div>
       <h3>مسودات جداول التوليد</h3>
       <p class="muted">كل توليد يُحفظ مسودة باسم تاريخ توليده ورقمه مع ملاحظة تذكير؛ ارجع لأي مسودة في أي وقت واستعدها.</p>
       <div id="generationDraftList"></div>
     </div>
-        <div class="btn-row no-print" data-wizard-actions="5"></div>
       </div>
-    </div>
-    <div class="wizard-step" data-step="6">
-      <button type="button" class="wizard-head" data-wizard-head="6" aria-expanded="false">
-        <span>الخطوة 6: العرض والتعديل</span><span class="wizard-state" data-wizard-state="6"></span>
-        <span class="wizard-edit">تعديل</span>
-      </button>
-      <div class="wizard-body" data-wizard-body="6" hidden>
+    </section>
+    <section class="wizard-step" id="wizardStep6" data-step="6" aria-labelledby="wizardTitle6" hidden>
+      <h2 class="wizard-title" id="wizardTitle6" tabindex="-1"><span class="wizard-index">المحطة ٦ من ٦</span>العرض والتعديل</h2>
+      <div class="wizard-issues" data-wizard-issues="6" hidden></div>
+      <div class="wizard-body" data-wizard-body="6">
     <div class="card">
       <h2>✏️ العرض والتعديل — تعديل مباشر على الجدول نفسه</h2>
       <div class="note">آخر فرصة للتعديل قبل العرض النهائي، والجدول كامل لكل المدرسة لا شعبة بشعبة:
@@ -584,6 +602,11 @@
     </div>
         <div class="btn-row no-print" data-wizard-actions="6"></div>
       </div>
+    </section>
+    <div class="wizard-footer no-print" role="group" aria-label="التنقل بين المحطات">
+      <button type="button" class="btn" id="wizardPrev" disabled><span aria-hidden="true">→</span> السابق</button>
+      <button type="button" class="btn primary" id="wizardNext">التالي <span aria-hidden="true">←</span></button>
+      <button type="button" class="btn primary" id="generateBtn" title="توليد الجدول الأسبوعي" hidden>⚙️ ولّد الجدول</button>
     </div>
   </section>
 </main>
@@ -646,9 +669,22 @@
   if (location.hash || location.search) {
     try { history.replaceState(null, '', location.pathname); } catch (e) { /* ignore */ }
   }
-  /* ---------- wizard accordion: طي/فتح حر، حفظ/إلغاء، علامة لم يُحفظ ---------- */
-  var wizardDone = {};
-  var wizardOpen = { 1: true };
+  /* ---------- wizard stations: one visible step with direct RTL navigation ---------- */
+  var wizardCurrent = 1;
+  var wizardVisited = { 1: true };
+  var wizardAnimation = null;
+  var wizardReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  var wizardHeader = $('#appHeader');
+  var wizardNav = $('#wizardNav');
+  var wizardPanels = App.$all('.wizard-step[data-step]');
+  var wizardStations = App.$all('.wizard-station');
+  var wizardStatusLabels = { done: 'مكتملة', todo: 'لم تبدأ', review: 'تحتاج مراجعة', dirty: 'لم تُحفظ' };
+  var wizardStatusIcons = { done: '✓', todo: '○', review: '!', dirty: '!' };
+  function wizardHeaderSize() {
+    $('#panel-settings').style.setProperty('--wizard-header', wizardHeader.offsetHeight + 'px');
+  }
+  if (window.ResizeObserver) new ResizeObserver(wizardHeaderSize).observe(wizardHeader);
+  wizardHeaderSize();
   var wizardDirty = {};
   var wizardSnap = {};
   function wizardSnapshot(n) { wizardSnap[n] = App.clone(S()); }
@@ -690,58 +726,117 @@
       .map(Number).sort(function (a, b) { return a - b; });
   }
   var wizardStatusCache = {};
+  var wizardStatusVersion = -1;
   function wizardAutoStatus(step) {
-    var version = App.stateVersion ? App.stateVersion() : 0;
-    var key = version + ':' + step;
-    if (!wizardStatusCache[key]) {
-      var r = App.coreCall('wizardStepStatus', [S(), step]);
+    var version = App.stateVersion();
+    if (wizardStatusVersion !== version) {
+      wizardStatusVersion = version;
       wizardStatusCache = {};
-      wizardStatusCache[key] = (!r.missing && !r.error && r.value)
-        ? r.value : { complete: false, issues: [] };
+    }
+    // Review and edit use the same timetable-readiness check.
+    var key = step === 6 ? 5 : step;
+    if (!wizardStatusCache[key]) {
+      var r = key === 5 ? App.coreCall('timetableReadiness', [S()]) : App.coreCall('wizardStepStatus', [S(), key]);
+      var status = (!r.missing && !r.error && r.value)
+        ? { complete: r.value.complete, issues: r.value.issues.slice() }
+        : { complete: false, issues: ['تعذّر التحقق من حالة المحطة.'] };
+      if (key === 3 && S().classes.length && S().teachers.length) {
+        var required = App.coreCall('requiredLessons', [S()]);
+        var unassigned = required.value && required.value.unassigned || [];
+        if (unassigned.length) {
+          status.complete = false;
+          status.issues.unshift(unassigned.reduce(function (sum, row) { return sum + App.num(row.count); }, 0) +
+            ' حصة بلا معلم مسند. راجع تكليفات المعلمين.');
+        }
+      }
+      wizardStatusCache[key] = status;
     }
     return wizardStatusCache[key];
   }
-  function renderWizardHeads() {
-    App.$all('[data-wizard-body]').forEach(function (body) {
-      body.hidden = !wizardOpen[Number(body.dataset.wizardBody)];
-    });
-    App.$all('[data-wizard-head]').forEach(function (head) {
-      var step = Number(head.dataset.wizardHead);
-      head.setAttribute('aria-expanded', wizardOpen[step] ? 'true' : 'false');
-      head.classList.toggle('open', !!wizardOpen[step]);
-      var auto = wizardAutoStatus(step);
-      var complete = !wizardDirty[step] && auto.complete;
-      head.classList.toggle('done', complete && !wizardOpen[step]);
-      head.classList.toggle('dirty', !!wizardDirty[step]);
-      var state = head.querySelector('[data-wizard-state]');
-      if (state) {
-        // «مكتمل» automatic: no defect/conflict/warning means complete,
-        // without forcing a save on a step Mahmoud never edited.
-        state.textContent = wizardDirty[step] ? '⚠️ لم يُحفظ'
-          : complete ? '✅ مكتمل'
-          : wizardOpen[step] ? 'مفتوحة' : '⚠️ يحتاج مراجعة';
-        state.title = auto.issues && auto.issues.length ? auto.issues.join('؛ ') : '';
-        state.classList.toggle('wizard-unsaved', !!wizardDirty[step]);
-      }
-      var edit = head.querySelector('.wizard-edit');
-      if (edit) edit.textContent = wizardOpen[step] ? 'طيّ ▲' : 'فتح ▼';
-    });
+  function wizardStatus(step, auto) {
+    if (wizardDirty[step]) return 'dirty';
+    if (auto.complete) return 'done';
+    if (wizardVisited[step]) return 'review';
+    if ((step === 1 && !S().classes.length) || (step === 3 && !S().teachers.length) ||
+        (step >= 5 && !S().timetable.generatedAt && !App.cells().length)) return 'todo';
+    return 'review';
   }
-  function openWizardStep(n, scroll) {
-    wizardOpen[n] = true;
-    if (!wizardSnap[n]) wizardSnapshot(n);
-    renderWizardHeads();
-    if (scroll !== false) {
-      var el = document.querySelector('[data-step="' + n + '"]');
-      if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  function renderWizardStations() {
+    wizardStations.forEach(function (button, i) {
+      var step = i + 1;
+      var auto = wizardAutoStatus(step);
+      var status = wizardStatus(step, auto);
+      button.dataset.status = status;
+      if (step === wizardCurrent) button.setAttribute('aria-current', 'step');
+      else button.removeAttribute('aria-current');
+      var label = button.querySelector('.wizard-station-label').textContent;
+      button.setAttribute('aria-label', label + '، المحطة ' + step + ' من 6، ' + wizardStatusLabels[status]);
+      button.title = label + '، ' + wizardStatusLabels[status];
+      button.querySelector('.wizard-stop-icon').textContent = wizardStatusIcons[status];
+    });
+    var activeStation = wizardStations[wizardCurrent - 1];
+    $('#wizardMobileName').textContent = activeStation.querySelector('.wizard-station-label').textContent;
+    $('#wizardMobileCount').textContent = '١٢٣٤٥٦'[wizardCurrent - 1] + ' من ٦';
+    $('#wizardPrev').disabled = wizardCurrent === 1;
+    $('#wizardNext').hidden = wizardCurrent >= 5;
+    $('#generateBtn').hidden = wizardCurrent !== 5;
+    $('#wizardViewResult').hidden = !App.cells().length;
+    var issueBox = wizardPanels[wizardCurrent - 1].querySelector('[data-wizard-issues]');
+    var current = wizardAutoStatus(wizardCurrent);
+    // Avoid duplicating the full generation result and conflict list on 5/6.
+    var issues = wizardCurrent < 5 ? current.issues.slice() : [];
+    if (wizardDirty[wizardCurrent]) issues.unshift('في هذه المحطة تعديلات لم تحفظها بعد.');
+    issueBox.hidden = !issues.length;
+    issueBox.replaceChildren();
+    if (issues.length) {
+      var list = document.createElement('ul');
+      issues.slice(0, 3).forEach(function (msg) {
+        var item = document.createElement('li');
+        item.textContent = msg;
+        list.appendChild(item);
+      });
+      if (issues.length > 3) {
+        var more = document.createElement('li');
+        more.textContent = 'راجع تفاصيل المحطة أدناه لبقية الملاحظات.';
+        list.appendChild(more);
+      }
+      issueBox.appendChild(list);
     }
   }
-  function toggleWizardStep(n) {
-    if (wizardOpen[n]) { wizardOpen[n] = false; renderWizardHeads(); }
-    else openWizardStep(n, false);
+  function openWizardStep(n, fieldId) {
+    if (n < 1 || n > wizardPanels.length) return;
+    var prev = wizardCurrent;
+    var panel = wizardPanels[n - 1];
+    if (n !== prev) {
+      if (wizardAnimation) wizardAnimation.cancel();
+      wizardPanels[prev - 1].hidden = true;
+      wizardCurrent = n;
+      wizardVisited[n] = true;
+      if (!wizardSnap[n] && n !== 5) wizardSnapshot(n);
+      panel.hidden = false;
+      if (n === 5) renderGenerate();
+      if (n === 6) renderEdit();
+      if (!wizardReducedMotion.matches && panel.animate) {
+        // Advancing in RTL enters from the left; going back enters from the right.
+        wizardAnimation = panel.querySelector('.wizard-body').animate([
+          { transform: 'translateX(' + (n > prev ? '-22px' : '22px') + ')', opacity: 0.55 },
+          { transform: 'translateX(0)', opacity: 1 }
+        ], { duration: 210, easing: 'ease-out' });
+      }
+    }
+    renderWizardStations();
+    var target = (fieldId && document.getElementById(fieldId)) || panel.querySelector('.wizard-title');
+    target.focus({ preventScroll: true });
+    var rect = target.getBoundingClientRect();
+    var navStyle = getComputedStyle(wizardNav);
+    var top = navStyle.position === 'sticky' ? (parseFloat(navStyle.top) || 0) + wizardNav.offsetHeight + 14 : 14;
+    if (rect.top < top || rect.bottom > window.innerHeight - 14) {
+      window.scrollTo({ top: window.scrollY + rect.top - top, behavior: wizardReducedMotion.matches ? 'instant' : 'smooth' });
+    }
   }
-  // Each step has exactly two buttons: «حفظ» and «إلغاء الحفظ».
-  // Folding/navigation is by pressing the step head; nothing auto-opens.
+  $('#wizardPrev').addEventListener('click', function () { openWizardStep(wizardCurrent - 1); });
+  $('#wizardNext').addEventListener('click', function () { openWizardStep(wizardCurrent + 1); });
+  // The existing per-step save/cancel is independent from navigation.
   App.$all('[data-wizard-actions]').forEach(function (row) {
     var save = document.createElement('button');
     save.type = 'button'; save.className = 'btn primary';
@@ -757,7 +852,7 @@
     row.appendChild(cancel);
   });
   wizardSnapshot(1);
-  renderWizardHeads();
+  renderWizardStations();
 
   /* Activity / third-language / staffing-report cards live in hidden
      hosts inside their step and move into a popup on open, then return
@@ -836,15 +931,15 @@
     });
   }
   function refreshWizardDirty(n) {
-    if (n === 5) { if (wizardDirty[5]) { wizardDirty[5] = false; renderWizardHeads(); } return; }
+    if (n === 5) { if (wizardDirty[5]) { wizardDirty[5] = false; renderWizardStations(); } return; }
     var changed = wizardStepChanged(n);
-    if (!!wizardDirty[n] !== changed) { wizardDirty[n] = changed; renderWizardHeads(); }
+    if (!!wizardDirty[n] !== changed) { wizardDirty[n] = changed; renderWizardStations(); }
   }
   function markWizardDirty(e) {
     var body = e.target.closest ? e.target.closest('[data-wizard-body]') : null;
     var owner = e.target.closest ? e.target.closest('[data-wizard-step-owner]') : null;
     if (!body && !owner) return;
-    if (e.target.closest('[data-wizard-cancel],[data-wizard-save],.info-btn,.advanced-link')) return;
+    if (e.target.closest('[data-wizard-cancel],[data-wizard-save],[data-wizard-go],.info-btn,.advanced-link')) return;
     var n = owner ? Number(owner.dataset.wizardStepOwner) : Number(body.dataset.wizardBody);
     if (n === 5) return; // generation page: no unsaved state
     if (!wizardSnap[n]) wizardSnapshot(n);
@@ -854,22 +949,25 @@
     // a phantom «لم يُحفظ», and undoing an edit clears it.
     setTimeout(function () { refreshWizardDirty(n); }, 0);
   }
-  document.addEventListener('change', markWizardDirty);
-  document.addEventListener('input', markWizardDirty);
+  // Capture the owner before an input handler replaces its table or form.
+  document.addEventListener('change', markWizardDirty, true);
+  document.addEventListener('input', markWizardDirty, true);
+  document.addEventListener('click', function (e) {
+    if (e.target.closest('button')) markWizardDirty(e);
+  }, true);
   document.addEventListener('click', function (e) {
     var saveBtn = e.target.closest('[data-wizard-save]');
     if (saveBtn) {
       var sn = Number(saveBtn.dataset.wizardSave);
       var doSave = function () {
-        wizardDone[sn] = true; wizardDirty[sn] = false; wizardSnapshot(sn);
+        wizardDirty[sn] = false; wizardSnapshot(sn);
         // Saved work is the new baseline for every step that has no
         // unsaved edits of its own.
         Object.keys(wizardSnap).forEach(function (n) {
           if (!wizardDirty[n]) wizardSnapshot(Number(n));
         });
         if (sn === 6) resetEditLoadBaseline(); // الحفظ يجعل المعدَّل هو الأصل: تعود ألوان النصاب لطبيعتها
-        wizardOpen[sn] = false; // حفظ يطوي الخطوة المفتوحة تلقائياً
-        renderWizardHeads();
+        renderWizardStations();
         App.toast('✅ حُفظت تعديلات الخطوة ' + sn + '.' +
           (sn === 6 ? ' وحُفظ الجدول في عرض الجدول.' : ''));
       };
@@ -903,14 +1001,13 @@
           thirdDraft = null; activityDraft = null;
           if (cn === 6) resetEditLoadBaseline(); // إلغاء التعديل يعيد النصاب وألوانه للأصل
           wizardDirty[cn] = false;
-          renderWizardHeads();
+          renderWizardStations();
           App.toast('↩️ أُلغيت تعديلات الخطوة ' + cn + ' ورجعت لآخر نسخة محفوظة.');
         });
       return;
     }
-    var head = e.target.closest('[data-wizard-head]');
-    if (head && !e.target.closest('.info-btn')) { toggleWizardStep(Number(head.dataset.wizardHead)); return; }
-    if (e.target.closest('button') && (e.target.closest('[data-wizard-body]') || e.target.closest('[data-wizard-step-owner]'))) markWizardDirty(e);
+    var station = e.target.closest('[data-wizard-go]');
+    if (station) { openWizardStep(Number(station.dataset.wizardGo)); return; }
   });
 
   document.addEventListener('click', function (e) {
@@ -1458,7 +1555,7 @@
       Object.keys(wizardSnap).forEach(function (n) {
         wizardDirty[n] = false; wizardSnapshot(Number(n));
       });
-      renderWizardHeads();
+      renderWizardStations();
       App.toast(toRamadan
         ? '🌙 انتقلت إلى وضع رمضان: المجموع الأسبوعي 31. أعد توليد الجدول، واحفظ في الملف عند الجاهزية.'
         : 'عدت إلى الوضع العادي: المجموع الأسبوعي 36. أعد توليد الجدول، واحفظ في الملف عند الجاهزية.');
@@ -1791,7 +1888,7 @@
       App.update(function (s) {
         App.coreCall('applyRedistributionWithoutVacancyCover', [s, p]);
       }, 'settings');
-      wizardDirty[3] = true; renderWizardHeads();
+      wizardDirty[3] = true; renderWizardStations();
       App.toast('🧹 أُلغي كل نقل سد شاغر (' + (p.cancelledVacancyLessons || 0) +
         ' حصة عادت لمعلميها الأساسيين) دون المساس بشعب أي معلم' +
         (p.overMax.length
@@ -2059,7 +2156,7 @@
       }, 'settings');
       if (result && result.ok) {
         selected = null;
-        wizardDirty[3] = true; renderWizardHeads();
+        wizardDirty[3] = true; renderWizardStations();
         var to = App.teacherById(targetId);
         App.toast('نُقلت حصة ' + App.classLabel(chip.classId) + ' (' +
           App.subjectAbbreviation(chip.subject) + ') إلى ' + (to ? to.name : '') +
@@ -2089,7 +2186,7 @@
           }, 'settings');
           if (result && result.ok) {
             selected = null;
-            wizardDirty[3] = true; renderWizardHeads();
+            wizardDirty[3] = true; renderWizardStations();
             var owner = App.teacherById(result.toTeacherId);
             App.toast('↩️ أُعيدت حصة ' + App.classLabel(parts[1]) + ' إلى معلمها الأساسي ' +
               (owner ? owner.name : '') + '، ورجعت خطة المواد إلى أصلها. ' +
@@ -2112,7 +2209,7 @@
           }, 'settings');
           if (result && result.returned) {
             selected = null;
-            wizardDirty[3] = true; renderWizardHeads();
+            wizardDirty[3] = true; renderWizardStations();
             App.toast('↩️ أُعيدت ' + result.returned + ' حصة إلى معلميها الأساسيين دفعة واحدة، ' +
               'ورجعت خطة المواد إلى أصلها. ' +
               (result.needsRegeneration ? 'أعد التوليد لتظهر في مواضعها. ' : '') +
@@ -2178,11 +2275,11 @@
       if (v !== 'save-close') return;
       // Moves already applied to state on each drop; «حفظ» fixes them
       // as step 3's saved baseline so no phantom «لم يُحفظ» remains.
-      wizardDone[3] = true; wizardDirty[3] = false; wizardSnapshot(3);
+      wizardDirty[3] = false; wizardSnapshot(3);
       Object.keys(wizardSnap).forEach(function (n) {
         if (!wizardDirty[n]) wizardSnapshot(Number(n));
       });
-      renderWizardHeads();
+      renderWizardStations();
       App.toast('💾 حُفظ توزيع الشواغر وأُغلق.');
     });
   }
@@ -2251,7 +2348,7 @@
               : { ok: false, errors: ['تعذّرت الإضافة'] };
           }, 'formal');
           if (result && result.ok) {
-            wizardDirty[3] = true; renderWizardHeads();
+            wizardDirty[3] = true; renderWizardStations();
             App.toast('أُضيفت حصة مجموعة ' + App.classLabel(classId) + ' — ' +
               App.dayName(day) + ' الحصة ' + period + '.');
           } else {
@@ -2311,7 +2408,7 @@
                 })[0];
                 if (tt) tt.formalLessons.splice(idx, 1);
               }, 'formal');
-              wizardDirty[3] = true; renderWizardHeads();
+              wizardDirty[3] = true; renderWizardStations();
               refresh();
             });
           });
@@ -2320,8 +2417,8 @@
       }
     }).then(function (v) {
       if (v !== 'save-close') return;
-      wizardDone[3] = true; wizardDirty[3] = false; wizardSnapshot(3);
-      renderWizardHeads();
+      wizardDirty[3] = false; wizardSnapshot(3);
+      renderWizardStations();
       App.toast('💾 حُفظ جدول معلم المجموعة وأُغلق.');
     });
   }
@@ -2874,16 +2971,16 @@
       return l && l.maxLoad != null && l.total > l.maxLoad;
     });
     var checks = [
-      { ok: s.classes.length > 0, label: 'الشعب مُدخلة (' + s.classes.length + ')' },
-      { ok: !badGrades.length, label: badGrades.length
+      { ok: s.classes.length > 0, step: 1, label: s.classes.length ? 'الشعب مُدخلة (' + s.classes.length + ')' : 'أضف شعبة واحدة على الأقل' },
+      { ok: !badGrades.length, step: 2, label: badGrades.length
           ? 'مجموع خطة الصفوف ' + badGrades.map(function (r) { return r.grade; }).join('، ') + ' لا يساوي حصص الأسبوع'
           : 'مجموع خطة كل صف يساوي حصص الأسبوع (36 افتراضياً)' },
-      { ok: s.teachers.length > 0, label: 'المعلمون مُدخلون (' + s.teachers.length + '، منهم ' +
-          s.teachers.filter(function (t) { return t.manual; }).length + ' مضاف يدوياً)' },
-      { ok: !unassigned.length, label: unassigned.length
+      { ok: s.teachers.length > 0, step: 3, label: s.teachers.length ? 'المعلمون مُدخلون (' + s.teachers.length + '، منهم ' +
+          s.teachers.filter(function (t) { return t.manual; }).length + ' مضاف يدوياً)' : 'أضف معلماً واحداً على الأقل' },
+      { ok: !unassigned.length, step: 3, label: unassigned.length
           ? unassigned.reduce(function (a, u) { return a + App.num(u.count); }, 0) + ' حصة بلا معلم مسند'
           : 'كل الحصص مسندة إلى معلمين' },
-      { ok: !overloaded.length, label: overloaded.length
+      { ok: !overloaded.length, step: 3, label: overloaded.length
           ? 'معلمون تجاوزوا نصابهم: ' + overloaded.map(function (t) { return t.name; }).join('، ')
           : 'لا معلم تجاوز نصابه' },
       { ok: !wizardDirtySteps().length, label: wizardDirtySteps().length
@@ -2895,7 +2992,8 @@
           : 'غير مفعّلة') }
     ];
     $('#wizardChecklist').innerHTML = '<ul class="checklist">' + checks.map(function (c) {
-      return '<li class="' + (c.ok ? 'ok' : 'bad') + '">' + (c.ok ? '✅ ' : '⚠️ ') + esc(c.label) + '</li>';
+      return '<li class="' + (c.ok ? 'ok' : 'bad') + '">' + (c.ok ? '✅ ' : '⚠️ ') + esc(c.label) +
+        (!c.ok && c.step ? ' <button type="button" class="btn small" data-wizard-go="' + c.step + '">افتح المحطة ' + c.step + '</button>' : '') + '</li>';
     }).join('') + '</ul>';
     var unplaced = S().timetable.unplaced || [];
     $('#unplacedPanel').innerHTML = unplaced.length
@@ -2909,6 +3007,12 @@
       : (App.cells().length ? '<div class="alert ok">لا حصص متبقية بلا توزيع.</div>' : '');
   }
   $('#generateBtn').addEventListener('click', function () {
+    if (!S().classes.length || !S().teachers.length) {
+      var missingClasses = !S().classes.length;
+      openWizardStep(missingClasses ? 1 : 3, missingClasses ? 'newClassCode' : 'addTeacherBtn');
+      App.toast(missingClasses ? 'أضف شعبة واحدة على الأقل قبل التوليد.' : 'أضف معلماً واحداً على الأقل قبل التوليد.', 'warn');
+      return;
+    }
     var dirtySteps = wizardDirtySteps();
     if (dirtySteps.length) {
       App.modal({
@@ -2983,7 +3087,10 @@
         s.timetable.draftName = draftRes.value.backup.name;
       }
     }, 'generate');
+    wizardDirty[6] = false;
+    if (wizardSnap[6]) wizardSnapshot(6);
     resetEditLoadBaseline();
+    renderWizardStations();
     var mand = res.mandatoryUnmet || [];
     var viol = res.constraintViolations || [];
     App.toast((res.complete
@@ -3132,7 +3239,7 @@
         st.timetable.manuallyEdited = true;
       }, 'manual-edit');
     }
-    if (result && result.ok) { wizardDirty[6] = true; renderWizardHeads(); }
+    if (result && result.ok) { wizardDirty[6] = true; renderWizardStations(); }
     if (result && result.ok) {
       App.toast(doneMsg + (result.conflicts && result.conflicts.length
         ? ' ⚠️ ظهرت ' + result.conflicts.length + ' تعارضات خاطئة في الأعلى؛ صحّحها قبل الحفظ.'
@@ -3617,7 +3724,7 @@
       st.timetable.cells = App.normalizeCells(App.clone(cells));
       st.timetable.manuallyEdited = true;
     }, 'manual-edit');
-    wizardDirty[6] = true; renderWizardHeads();
+    wizardDirty[6] = true; renderWizardStations();
     App.toast(doneMsg);
     renderEdit();
   }
@@ -4549,7 +4656,10 @@
     renderEdit, renderRedist, renderBackups];
   var VIEW_RENDERERS = [renderView, renderExport];
   function renderPanel(name) {
-    if (name === 'settings') SETTINGS_RENDERERS.forEach(function (fn) { fn(); });
+    if (name === 'settings') {
+      SETTINGS_RENDERERS.forEach(function (fn) { fn(); });
+      renderWizardStations();
+    }
     else if (name === 'view') VIEW_RENDERERS.forEach(function (fn) { fn(); });
     else if (name === 'duties') renderDuties();
     else if (name === 'timing') renderTiming();
@@ -4576,8 +4686,15 @@
     absence: {}, cancellation: {}, events: {}
   };
   function renderAll(state, label) {
-    if (['load-file', 'upload-json', 'dummy', 'replace', 'portal-import', 'external-draft', 'wizard-cancel']
-        .indexOf(label) >= 0) { thirdDraft = null; activityDraft = null; }
+    if (['load-file', 'upload-json', 'dummy', 'replace', 'portal-import', 'external-draft'].indexOf(label) >= 0) {
+      thirdDraft = null; activityDraft = null;
+      wizardDirty = {};
+      Object.keys(wizardSnap).forEach(function (n) { wizardSnapshot(Number(n)); });
+      resetEditLoadBaseline();
+    } else if (label === 'wizard-cancel') {
+      thirdDraft = null; activityDraft = null;
+    }
+    if (label && activeTab !== 'settings') dirtyPanels.settings = true;
     var plan = label ? LABEL_RENDER[label] : null;
     if (!plan) {
       // Full refresh: visible panel now, the rest when opened.
@@ -4591,6 +4708,7 @@
       if (panel === activeTab) plan[panel].forEach(function (fn) { fn(); });
       else dirtyPanels[panel] = true;
     });
+    if (activeTab === 'settings') renderWizardStations();
     // The reserve tab depends on teachers/cells: mark it dirty on any
     // state edit; its own script renders it when the tab is opened.
     if (activeTab !== 'reserve') dirtyPanels.reserve = true;
@@ -5599,7 +5717,7 @@
   var groups = new Map();
   document.querySelectorAll('main p.muted, main .note, main span.muted').forEach(function (el) {
     if (el.id) return;
-    if (el.closest('.alert, .legend, .wizard-head, .tabs')) return;
+    if (el.closest('.alert, .legend, .wizard-nav, .tabs')) return;
     var text = (el.textContent || '').trim();
     if (text.length < 45) return;
     var host = el.closest('.card') || el.closest('.wizard-step') || el.parentNode;
@@ -5609,7 +5727,7 @@
   groups.forEach(function (els, host) {
     var heading = host.querySelector ? host.querySelector('h2,h3') : null;
     var stepHead = host.classList && host.classList.contains('wizard-step')
-      ? host.querySelector('.wizard-head span') : null;
+      ? host.querySelector('.wizard-title') : null;
     var title = heading ? heading.textContent.trim()
       : stepHead ? stepHead.textContent.trim() : 'شرح';
     var html = els.map(function (el) { return '<p>' + el.innerHTML + '</p>'; }).join('');
