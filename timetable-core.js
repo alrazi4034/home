@@ -3840,6 +3840,65 @@
   function timetableConflicts(state, cells) {
     return validateCells(state, arr(cells || cellsOf(state)).concat(formalCells(state)));
   }
+
+  /*
+   * editLoadDeltas(baselineCells, currentCells) — Mahmoud 2026-12-22:
+   * while hand-editing step 6, each teacher's load column must move
+   * with the edits and say what changed. Pure multiset diff of the
+   * non-formal cells against the baseline taken before this editing
+   * session (reset on save / cancel / generation / restore):
+   * {teacherId:{baseline,current,delta,added:[cell],removed:[cell]}}
+   * added/removed carry classId+subject+day+period per lesson, so the
+   * hover popup can name the sections gained or lost. A pure slot
+   * move for the same teacher nets to delta 0 with one added + one
+   * removed entry at the two slots.
+   */
+  function editLoadDeltas(baselineCells, currentCells) {
+    function keyOf(c) {
+      return [c.teacherId, c.classId, c.subject, c.day, c.period].join('|');
+    }
+    function tally(cells) {
+      var map = {}, totals = {};
+      arr(cells).forEach(function (c) {
+        if (!c || c.formal || c.teacherId == null) return;
+        var entry = {
+          teacherId: String(c.teacherId), classId: String(c.classId),
+          subject: c.subject || '', day: Number(c.day), period: Number(c.period)
+        };
+        var k = keyOf(entry);
+        if (!map[k]) map[k] = { entry: entry, count: 0 };
+        map[k].count++;
+        totals[entry.teacherId] = (totals[entry.teacherId] || 0) + 1;
+      });
+      return { map: map, totals: totals };
+    }
+    var before = tally(baselineCells), after = tally(currentCells);
+    var out = {};
+    function slot(id) {
+      if (!out[id]) out[id] = {
+        teacherId: id, baseline: before.totals[id] || 0,
+        current: after.totals[id] || 0, delta: 0, added: [], removed: []
+      };
+      return out[id];
+    }
+    Object.keys(before.totals).forEach(slot);
+    Object.keys(after.totals).forEach(slot);
+    var keys = {};
+    Object.keys(before.map).forEach(function (k) { keys[k] = 1; });
+    Object.keys(after.map).forEach(function (k) { keys[k] = 1; });
+    Object.keys(keys).sort().forEach(function (k) {
+      var b = before.map[k], a = after.map[k];
+      var diff = (a ? a.count : 0) - (b ? b.count : 0);
+      var entry = (a || b).entry;
+      for (var i = 0; i < Math.abs(diff); i++)
+        slot(entry.teacherId)[diff > 0 ? 'added' : 'removed'].push(entry);
+    });
+    Object.keys(out).forEach(function (id) {
+      out[id].delta = out[id].current - out[id].baseline;
+    });
+    return out;
+  }
+
   /*
    * directEditCells(state, edit) — direct drag-and-drop editing on the
    * timetable itself. Unlike previewEdit (which refuses conflicts),
@@ -7471,7 +7530,7 @@
     redistributeSelected: redistributeSelected,
     validateCells: validateCells,
     previewEdit: previewEdit,
-    directEditCells: directEditCells,
+    directEditCells: directEditCells, editLoadDeltas: editLoadDeltas,
     timetableConflicts: timetableConflicts,
     formalCells: formalCells,
     rankSubstitutes: rankSubstitutes,
