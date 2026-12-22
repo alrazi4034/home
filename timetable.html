@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>إدارة الجدول المدرسي — مدرسة الرازي</title>
-<link rel="stylesheet" href="./timetable-ui.css?v=20261222ac">
+<link rel="stylesheet" href="./timetable-ui.css?v=20261223a">
 </head>
 <body>
 <header class="app-header" id="appHeader"></header>
@@ -305,8 +305,7 @@
       </button>
       <div class="wizard-body" data-wizard-body="2" hidden>
 <div class="btn-row no-print">
-        <button type="button" class="btn primary" id="activitySettingsBtn" title="فتح إعدادات مواد النشاط في نافذة منبثقة">🎨 مواد النشاط</button>
-        <button type="button" class="btn primary" id="thirdLanguageSettingsBtn" title="فتح إعدادات اللغة الثالثة في نافذة منبثقة">🌐 اللغة الثالثة</button>
+        <button type="button" class="btn primary" id="activityThirdSettingsBtn" title="فتح إعدادات اللغة الثالثة ومواد النشاط معاً في نافذة منبثقة واحدة، ثم تطبيق الخطة مرة واحدة في نهاية النافذة">🌐🎨 اللغة الثالثة ومواد النشاط</button>
       </div>
 <div hidden id="activityThirdHost">
 <div class="card" id="activityCard">
@@ -364,8 +363,8 @@
     </div>
     <div class="card" id="applyOfficialPlanCard">
       <h2>✅ تطبيق الخطة الرسمية</h2>
-      <p class="muted">بعد إتمام إعدادات مواد النشاط واللغة الثالثة معاً، اضغط التطبيق لمعاينة أثرهما
-      على خطة كل صف قبل الاعتماد. لن يتغيّر شيء قبل تأكيد المعاينة.</p>
+      <p class="muted">بعد إتمام إعدادات اللغة الثالثة ومواد النشاط معاً في هذه النافذة، اضغط التطبيق مرة واحدة هنا في نهايتها لمعاينة أثرهما
+      على خطة كل صف قبل الاعتماد، لا كل واحد لحاله. لن يتغيّر شيء قبل تأكيد المعاينة.</p>
       <div class="btn-row">
         <button type="button" class="btn primary" id="applyOfficialPlanBtn" title="معاينة أثر مواد النشاط واللغة الثالثة معاً قبل التطبيق">✅ تطبيق الخطة الرسمية (معاينة أولاً)</button>
       </div>
@@ -601,10 +600,10 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="./datalink.js?v=20261222ac"></script>
-<script src="./timetable-core.js?v=20261222ac"></script>
-<script src="./timetable-app.js?v=20261222ac"></script>
-<script src="./qrcode-lib.js?v=20261222ac"></script>
+<script src="./datalink.js?v=20261223a"></script>
+<script src="./timetable-core.js?v=20261223a"></script>
+<script src="./timetable-app.js?v=20261223a"></script>
+<script src="./qrcode-lib.js?v=20261223a"></script>
 <script>
 (function () {
   'use strict';
@@ -782,11 +781,12 @@
       refreshWizardDirty(ownerStep);
     });
   }
-  document.getElementById('activitySettingsBtn').addEventListener('click', function () {
-    openCardModal(['activityCard', 'applyOfficialPlanCard'], '🎨 مواد النشاط', 2, false);
-  });
-  document.getElementById('thirdLanguageSettingsBtn').addEventListener('click', function () {
-    openCardModal(['thirdLanguageCard', 'applyOfficialPlanCard'], '🌐 اللغة الثالثة', 2, false);
+  /* One merged button: third language + activity subjects together in a
+     single popup, with the official-plan apply once at the end of the
+     popup after both are finished — never each one on its own. */
+  document.getElementById('activityThirdSettingsBtn').addEventListener('click', function () {
+    openCardModal(['thirdLanguageCard', 'activityCard', 'applyOfficialPlanCard'],
+      '🌐🎨 اللغة الثالثة ومواد النشاط', 2, false);
   });
   document.getElementById('staffingReportBtn').addEventListener('click', function () {
     if (typeof renderStaffing === 'function') renderStaffing();
