@@ -2032,7 +2032,7 @@
   function teacherRowsHTML(cellAttrsFn) {
     var periods = periodsArray(App.state);
     var rows = teacherRowsData();
-    // Same layout as step 10 «العرض والتعديل» (Mahmoud 2026-12-22):
+    // Same layout as step 6 «العرض والتعديل» (Mahmoud 2026-12-22):
     // teacher column first (narrower), then a very small load column;
     // the subject sits beside the teacher's name in a smaller font.
     var head1 = '<tr><th class="start sticky-col edit-teacher-col" rowspan="2">المعلم</th><th class="sticky-col edit-load-col" rowspan="2">النصاب</th>' +

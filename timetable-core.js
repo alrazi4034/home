@@ -3523,7 +3523,7 @@
   }
 
   /*
-   * vacancySummary(state) — the view-and-approve summary for step 8.
+   * vacancySummary(state) — the view-only summary in the staffing report.
    * moves: what was redistributed from teacher to teacher as vacancy
    * cover, NET of opposite moves (drag a lesson over and back = zero,
    * not two movements), plus the legacy ownerless-vacancy allocations
@@ -3847,7 +3847,7 @@
 
 
 
-  /* ---------- القيود (step 8): إلزامي / إن أمكن ----------
+  /* ---------- القيود (قيود التوليد): إلزامي / إن أمكن ----------
      Mahmoud picks which constraints are on, each one's priority
      (mandatory / optional) and their order. Mandatory is
      a hard filter during generation (or reported unmet); optional constraints weigh into placement penalty + attempt score by rank.
@@ -4095,19 +4095,16 @@
       .reduce(function (a, u) { return a + num(u.count, 1); }, 0);
     if (step === 1) {
       if (!classes.length) issues.push('لا شعب معرفة');
-    } else if (step === 2) {
       if (!(cfg.maxLoad > 0)) issues.push('النصاب الأعلى غير صالح');
       if (!cfg.periodsPerDay.length || cfg.periodsPerDay.some(function (x) { return num(x) < 0; }) ||
           !cfg.periodsPerDay.some(function (x) { return num(x) > 0; }))
         issues.push('حصص الأيام غير صالحة');
-    } else if (step === 3) {
+    } else if (step === 2) {
       issues = issues.concat(officialPlanProblems(
         state && state.config && state.config.activitySubjects,
         state && state.config && state.config.thirdLanguage));
       if (!planValidation(state).ok) issues.push('مجموع خطة شعبة لا يساوي حصص الأسبوع');
-    } else if (step === 4) {
-      if (!planValidation(state).ok) issues.push('مجموع خطة شعبة لا يساوي حصص الأسبوع');
-    } else if (step === 5) {
+    } else if (step === 3) {
       if (!teachers.length) issues.push('لا معلمون');
       var loads = teacherLoads(state);
       teachers.forEach(function (t) {
@@ -4115,22 +4112,17 @@
         if (l.total > l.max) issues.push(t.name + ' فوق نصابه');
         if (l.deficit > 0) issues.push(t.name + ' عنده عجز غير مغطى');
       });
-    } else if (step === 6) {
+    } else if (step === 4) {
       if (cells.length && validateCells(state, cells).some(function (x) {
         return x.type === 'free-condition';
       })) issues.push('حصص تخالف شروط التفريغ');
-    } else if (step === 7) {
-      var needs = staffingNeeds(state);
-      if (needs && needs.totals && needs.totals.uncoveredPeriods > 0)
-        issues.push('حصص غير مغطاة في احتياج المدرسة');
-    } else if (step === 8) {
       if (cells.length) constraintViolations(state, cells)
         .filter(function (v) { return v.priority === 'mandatory'; })
         .forEach(function (v) { issues.push('قيد إلزامي غير محترم: ' + v.label); });
-    } else if (step === 9) {
+    } else if (step === 5) {
       if (!cells.length) issues.push('لم يُولّد الجدول بعد');
       if (unplaced) issues.push(unplaced + ' حصة بلا توزيع');
-    } else if (step === 10) {
+    } else if (step === 6) {
       if (!cells.length) issues.push('لا جدول مولّد');
       if (unplaced) issues.push(unplaced + ' حصة بلا توزيع');
       if (cells.length && validateCells(state, cells).length)
