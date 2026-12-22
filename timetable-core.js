@@ -404,6 +404,7 @@
       dept: canonicalSubject(input.dept || subjects[0] || ''),
       subjects: subjects,
       classes: arr(input.classes).map(String),
+      classesManual: true, // chosen by hand; re-import must not replace them silently
       maxLoad: input.maxLoad != null && input.maxLoad !== '' ? num(input.maxLoad) : null,
       role: input.role || 'معلم',
       teacherType: input.teacherType || input.type || '',
@@ -1885,6 +1886,25 @@
         if (step.toSubject) step.toSubject = resolveSubject(step.toSubject, third);
       });
     });
+    // Manual sections are binding (2026-12-22): the old «التوزيع وفق
+    // خطة المواد» balanced sections between teachers and pinned that
+    // distribution over the portal sections. Clear those legacy pins
+    // once so generation/loads derive from each teacher's own sections
+    // again; سد الشاغر pins (keys removed from the list when a lesson
+    // moved) are preserved. The teachers' section lists themselves may
+    // already have been overwritten by that distribution — only a
+    // portal re-import or a manual edit can restore them, so flag it
+    // for a visible warning instead of pretending otherwise.
+    if (!s.config.manualSectionsV1) {
+      var legacyKeys = arr(s.planDistributionPinKeys);
+      if (legacyKeys.length && s.lessonAssignments) {
+        legacyKeys.forEach(function (k) { delete s.lessonAssignments[k]; });
+        s.legacyPlanDistributionCleared = true;
+      }
+      s.planDistributionPinKeys = [];
+      s.planDistributionPending = false;
+      s.config.manualSectionsV1 = true;
+    }
     // Legacy سد الشاغر records (missing / stale ids) heal from the pins.
     migrateRedistributedLessons(s);
     return s;
@@ -2165,7 +2185,7 @@
           : count });
     });
     state.redistributedLessons = records;
-    // «إعادة توزيع بدون سد شواغر» deliberately cancelled every cover
+    // «إلغاء كل سد الشواغر» deliberately cancelled every cover
     // move while the old generated cells (cross-subject lessons at the
     // taker) still await regeneration: they are stale evidence and
     // must not resurrect the cancelled records. Explicit new moves
@@ -2647,9 +2667,14 @@
    * requiredLessons(state) -> array of {classId,subject,teacherId,count,vacancy?}
    * Unassigned class/subject combos are included with teacherId:null,
    * unassigned:true and a reason, and also listed on result.unassigned.
-   * When several teachers match a class+subject the count is split fairly
-   * (lowest current load first), never exceeding a teacher's effective max;
-   * any overflow becomes unassigned with a max-load reason.
+   * A teacher teaches ONLY the sections manually assigned to him
+   * (t.classes, from the portal / administration agreement): a teacher
+   * with no sections teaches nothing, and the program never balances
+   * or reassigns sections between teachers (Mahmoud, 2026-12-22).
+   * When several teachers are manually assigned the same class+subject
+   * the count is split between them (lowest current load first), never
+   * exceeding a teacher's effective max; any overflow becomes
+   * unassigned with a max-load reason.
    */
   function lessonAssignmentsOf(state) {
     var raw = (state && state.lessonAssignments) || {};
@@ -2690,8 +2715,7 @@
                 String(m.t.id) === String(homeTeacher.id);
             }).map(function (m) { return m.t; })
           : meta.filter(function (m) {
-              return !m.group && m.subs[subject] &&
-                (!m.cls.length || m.clsSet[classId]);
+              return !m.group && m.subs[subject] && m.clsSet[classId];
             }).map(function (m) { return m.t; });
         combos.push({ classId: classId, subject: subject, count: count, matching: matching });
       });
@@ -2922,7 +2946,7 @@
       var candidates = teachersOf(state).filter(function (t) {
         return !isGroupTeacher(t) &&
           arr(t.subjects).some(function (x) { return resolveSubject(x, third) === subject; }) &&
-          (!arr(t.classes).length || arr(t.classes).map(String).indexOf(String(e.classId)) >= 0);
+          arr(t.classes).map(String).indexOf(String(e.classId)) >= 0;
       });
       if (!candidates.length) return;
       candidates.sort(function (a, b) {
@@ -3242,70 +3266,65 @@
 
   /*
    * planDistribution(state) -> proposal, no mutation.
-   * «التوزيع وفق خطة المواد الأسبوعية»: every section's lessons of a
-   * subject go whole to one teacher of that subject (never split a
-   * section between two teachers), balancing the running load across
-   * the subject's teachers. No max-load cap is applied while assigning,
-   * so a teacher who would exceed his max is reported in overMax and
-   * the caller asks Mahmoud first: approve -> he is given above his
-   * max; decline -> nothing is applied. Group teachers are excluded
-   * (manual lessons outside the 36). Subjects with demand but no
-   * teacher are reported in unassigned, never invented.
+   * The MANUAL distribution exactly as assigned: each section's lessons
+   * of a subject go to the teacher(s) manually assigned that section
+   * (t.classes from the portal / administration agreement). The
+   * program never balances, moves or invents sections (Mahmoud,
+   * 2026-12-22: «تحديد الشعب لكل معلم يدوي بالاتفاق مع الإدارة»).
+   * A section+subject with no manually assigned teacher is reported
+   * in unassigned, never given to someone else. Teachers over their
+   * max on their manual sections are reported in overMax. Group
+   * teachers are excluded (manual lessons outside the 36).
    */
   function planDistribution(state) {
     // Heal legacy cover records on a clone first: demand must reflect
-    // lessons already moved as سد شاغر, or the approval message counts
-    // them back to the owner (29) while the table shows 26.
+    // lessons already moved as سد شاغر, or the counts disagree with
+    // the teachers table.
     state = migrateRedistributedLessons(clone(state || {}));
     var classes = arr(state && state.classes).map(String).slice().sort();
     var third = thirdLanguageOf(state);
     var teachers = teachersOf(state).filter(function (t) { return !isGroupTeacher(t); });
-    var bySubject = {};
-    teachers.forEach(function (t) {
-      arr(t.subjects).forEach(function (x) {
-        var s = resolveSubject(x, third);
-        if (!bySubject[s]) bySubject[s] = [];
-        if (bySubject[s].indexOf(t) < 0) bySubject[s].push(t);
-      });
-    });
-    var demand = {}; // subject -> [{classId,count}]
+    var load = {}, assignments = [], unassigned = [];
+    teachers.forEach(function (t) { load[t.id] = 0; });
     classes.forEach(function (classId) {
       var plan = planForClass(state, classId);
       Object.keys(plan).forEach(function (subject) {
         var count = Math.max(0, Math.floor(num(plan[subject])));
         if (!count || SUPPORT_SUBJECTS.indexOf(subject) >= 0) return;
-        if (!demand[subject]) demand[subject] = [];
-        demand[subject].push({ classId: classId, count: count });
-      });
-    });
-    var load = {}, sectionsOf = {}, assignments = [], unassigned = [];
-    teachers.forEach(function (t) { load[t.id] = 0; sectionsOf[t.id] = []; });
-    // Most constrained subjects first (fewest teachers, then most demand)
-    // so multi-subject teachers' loads balance sensibly.
-    Object.keys(demand).sort(function (a, b) {
-      var ta = (bySubject[a] || []).length, tb = (bySubject[b] || []).length;
-      var da = demand[a].reduce(function (x, e) { return x + e.count; }, 0);
-      var db = demand[b].reduce(function (x, e) { return x + e.count; }, 0);
-      return (ta - tb) || (db - da) || String(a).localeCompare(String(b));
-    }).forEach(function (subject) {
-      var pool = bySubject[subject] || [];
-      demand[subject].forEach(function (e) {
+        var homeTeacher = subject === 'ريادة'
+          ? homeroomTeacherForClass(state, classId) : null;
+        var pool = teachers.filter(function (t) {
+          if (subject === 'ريادة')
+            return homeTeacher && String(t.id) === String(homeTeacher.id);
+          return arr(t.subjects).some(function (x) {
+              return resolveSubject(x, third) === subject;
+            }) && arr(t.classes).map(String).indexOf(classId) >= 0;
+        });
         if (!pool.length) {
-          unassigned.push({ classId: e.classId, subject: subject, count: e.count });
+          unassigned.push({ classId: classId, subject: subject, count: count });
           return;
         }
-        var best = null;
-        pool.forEach(function (t) {
-          if (!best || load[t.id] < load[best.id] ||
-              (load[t.id] === load[best.id] &&
-                (sectionsOf[t.id].length < sectionsOf[best.id].length ||
-                 (sectionsOf[t.id].length === sectionsOf[best.id].length &&
-                  String(t.id) < String(best.id))))) best = t;
-        });
-        load[best.id] += e.count;
-        if (sectionsOf[best.id].indexOf(e.classId) < 0) sectionsOf[best.id].push(e.classId);
-        assignments.push({ classId: e.classId, subject: subject,
-          teacherId: best.id, count: e.count });
+        // Normally one manually assigned teacher takes the whole
+        // section; a manual overlap splits between those teachers only.
+        var left = count;
+        while (left > 0) {
+          var best = pool[0];
+          pool.forEach(function (t) {
+            if (load[t.id] < load[best.id] ||
+                (load[t.id] === load[best.id] && String(t.id) < String(best.id)))
+              best = t;
+          });
+          var mine = assignments.filter(function (a) {
+            return a.classId === classId && a.subject === subject &&
+              String(a.teacherId) === String(best.id);
+          })[0];
+          if (!mine) {
+            mine = { classId: classId, subject: subject,
+              teacherId: best.id, count: 0 };
+            assignments.push(mine);
+          }
+          mine.count++; load[best.id]++; left--;
+        }
       });
     });
     var overMax = teachers.filter(function (t) {
@@ -3315,20 +3334,22 @@
         max: effectiveMax(state, t) };
     }).sort(function (a, b) { return (b.total - b.max) - (a.total - a.max); });
     var classesByTeacher = {};
-    Object.keys(sectionsOf).forEach(function (tid) {
-      if (sectionsOf[tid].length) classesByTeacher[tid] = sectionsOf[tid].slice().sort();
+    teachers.forEach(function (t) {
+      classesByTeacher[t.id] = arr(t.classes).map(String).slice().sort();
     });
     return { assignments: assignments, classesByTeacher: classesByTeacher,
       loads: load, overMax: overMax, unassigned: unassigned };
   }
   /*
    * applyPlanDistribution(state, proposal) -> proposal applied.
-   * Sets each distributed teacher's sections and pins every distributed
-   * class+subject whole to its teacher (explicit zeros for the subject's
-   * other teachers, so a teacher given no section of a subject is never
-   * refilled by the empty-classes wildcard). Existing pins of combos the
-   * distribution does not touch — and every redistributedLessons record
-   * (سد الشاغر) — are preserved exactly.
+   * Pins the MANUAL distribution (each class+subject to its manually
+   * assigned teacher) so loads/generation honour it exactly, including
+   * above a max. It NEVER changes any teacher's sections: t.classes
+   * is the administration's manual assignment, read-only here. Pins
+   * are a snapshot of that assignment — a manual section edit or a
+   * portal re-import clears them (see timetable.html / timetable-app.js).
+   * Existing pins of combos the distribution does not touch — and every
+   * redistributedLessons record (سد الشاغر) — are preserved exactly.
    */
   function applyPlanDistribution(state, proposal) {
     migrateRedistributedLessons(state);
@@ -3336,13 +3357,7 @@
     var third = thirdLanguageOf(state);
     var distributedSubjects = {};
     p.assignments.forEach(function (a) { distributedSubjects[a.subject] = 1; });
-    teachersOf(state).forEach(function (t) {
-      if (isGroupTeacher(t)) return;
-      var mine = arr(t.subjects).some(function (x) {
-        return distributedSubjects[resolveSubject(x, third)];
-      });
-      if (mine && p.classesByTeacher[t.id]) t.classes = p.classesByTeacher[t.id].slice();
-    });
+    // Sections are manual and binding: never rewritten here.
     state.lessonAssignments = lessonAssignmentsOf(state);
     // Pins this distribution itself created may be rewritten by pressing
     // the button again; any other pin (a vacancy-cover move) is preserved.
@@ -3372,9 +3387,9 @@
   }
   /*
    * planDistributionWithoutVacancyCover(state) -> proposal, no mutation.
-   * «إعادة توزيع بدون سد شواغر»: the clean distribution as if no cover
+   * «إلغاء كل سد الشواغر»: the manual distribution as if no cover
    * lesson had ever been moved — demand from the official plan (no
-   * vacancy overlay), whole sections to their subject's teachers.
+   * vacancy overlay), sections exactly as manually assigned.
    * cancelledVacancyLessons counts the cover lessons applying it
    * would return to their original teachers.
    */
@@ -3399,8 +3414,8 @@
    * applyRedistributionWithoutVacancyCover(state, proposal)
    * Cancels every سد شاغر move at once: records and their pins are
    * wiped, legacy vacancy allocations/reduced plan cleared, so plan
-   * cells return to the official original and its notices disappear;
-   * then sections are redistributed clean per the weekly plan.
+   * cells return to the official original and its notices disappear.
+   * Teachers' manual sections are never touched.
    * vacancyCoverResetPending stops the stale generated cells from
    * resurrecting the cancelled moves on load until regeneration.
    */
