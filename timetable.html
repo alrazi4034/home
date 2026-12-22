@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>إدارة الجدول المدرسي — مدرسة الرازي</title>
-<link rel="stylesheet" href="./timetable-ui.css?v=20261222z">
+<link rel="stylesheet" href="./timetable-ui.css?v=20261222aa">
 </head>
 <body>
 <header class="app-header" id="appHeader"></header>
@@ -559,8 +559,9 @@
     </div>
     <div class="card" id="redistCard">
       <h2>🔀 إعادة توزيع المختار</h2>
-      <p class="muted">اختر معلماً أو عدة معلمين ويوماً أو عدة أيام، فتُعاد إعادة توزيع حصص المختارين في الأيام
-      المختارة فقط مع تثبيت بقية الجدول كما هو. الأوضح اختيار معلمين يشاركون الشعب نفسها.
+      <p class="muted">اختر معلماً واحداً فيختار البرنامج بنفسه المعلمين الأكثر راحة والأعلى تقييماً
+      ممن يشاركونه الشعب، ويبدّل معهم بعدالة حتى يتحسن جدوله، ويعرض خلاصة: ماذا بدّل ومع من.
+      أو اختر عدة معلمين وأياماً فتُعاد إعادة توزيع حصصهم في الأيام المختارة مع تثبيت بقية الجدول.
       ستعاين النسختين والخلايا المعدّلة بلون مختلف قبل الاعتماد، ولا يتغير الجدول إلا بضغط «اعتماد».</p>
       <h3>المعلمون</h3>
       <div class="redist-teachers" id="redistTeachers"></div>
@@ -598,10 +599,10 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="./datalink.js?v=20261222z"></script>
-<script src="./timetable-core.js?v=20261222z"></script>
-<script src="./timetable-app.js?v=20261222z"></script>
-<script src="./qrcode-lib.js?v=20261222z"></script>
+<script src="./datalink.js?v=20261222aa"></script>
+<script src="./timetable-core.js?v=20261222aa"></script>
+<script src="./timetable-app.js?v=20261222aa"></script>
+<script src="./qrcode-lib.js?v=20261222aa"></script>
 <script>
 (function () {
   'use strict';
@@ -3824,7 +3825,32 @@
       : redistCompareMode === 'proposed'
         ? redistGridHTML(p.cells, p, 'النسخة المقترحة')
         : redistGridHTML(App.cells(), p, 'النسخة الحالية') + redistGridHTML(p.cells, p, 'النسخة المقترحة');
-    box.innerHTML =
+    var summaryHTML = '';
+    if (p.summary) {
+      var sm = p.summary;
+      summaryHTML = '<div class="alert info"><b>خلاصة التبديل الذكي لجدول ' +
+        esc(sm.targetName) + ':</b> تقييمه ' + sm.targetScoreBefore + ' ← <b>' +
+        sm.targetScoreAfter + '</b>/100، أطول سلسلة متتالية ' + sm.targetMaxRunBefore +
+        ' ← <b>' + sm.targetMaxRunAfter + '</b> حصص. اختار البرنامج شركاء التبديل ' +
+        'من الأكثر راحة والأعلى تقييماً، ولا يتغير شيء قبل موافقتك.</div>' +
+        '<div class="table-wrap"><table class="data-table"><thead><tr>' +
+        '<th class="start">حصة ' + esc(App.shortTeacherName(sm.targetName)) + '</th>' +
+        '<th class="start">بُدّلت مع</th><th class="start">حصة الشريك</th>' +
+        '<th>تقييم الشريك</th></tr></thead><tbody>' +
+        sm.swaps.map(function (s) {
+          var tl = s.targetLesson, pl = s.partnerLesson;
+          return '<tr><td class="start">' + esc(tl.subject) + ' ' + esc(App.classLabel(tl.classId)) +
+            ': ' + esc(App.dayName(tl.fromDay)) + ' حصة ' + tl.fromPeriod + ' ← ' +
+            esc(App.dayName(tl.toDay)) + ' حصة ' + tl.toPeriod + '</td>' +
+            '<td class="start">' + (s.partnerName ? esc(s.partnerName) : 'توقيت فارغ') + '</td>' +
+            '<td class="start">' + (pl ? esc(pl.subject) + ' ' + esc(App.classLabel(pl.classId)) +
+              ': ' + esc(App.dayName(pl.fromDay)) + ' حصة ' + pl.fromPeriod + ' ← ' +
+              esc(App.dayName(pl.toDay)) + ' حصة ' + pl.toPeriod : '—') + '</td>' +
+            '<td>' + (s.partnerName ? s.partnerScoreBefore + ' ← ' + s.partnerScoreAfter : '—') +
+            '</td></tr>';
+        }).join('') + '</tbody></table></div>';
+    }
+    box.innerHTML = summaryHTML +
       '<div class="alert info">معاينة إعادة التوزيع: <b>' + p.changeCount + ' خلية معدّلة</b>، ' +
       'درجة الجودة ' + p.qualityBefore + ' ← <b>' + p.qualityAfter + '</b>/100. ' +
       '<span class="redist-legend-changed"></span> الخلايا المعدّلة مظللة مؤقتاً حتى الاعتماد، ' +

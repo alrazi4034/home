@@ -5142,7 +5142,7 @@
    * -> {ok, cells, changed, changeCount, qualityBefore, qualityAfter}
    *    | {ok:false, error}
    */
-  function redistributeSelected(state, opts) {
+  function redistributePool(state, opts) {
     opts = opts || {};
     var teacherIds = arr(opts.teacherIds).map(String);
     var days = arr(opts.days).map(function (d) { return num(d, -1); })
@@ -5310,6 +5310,259 @@
       changeCount: best.diff.changeCount, changedKeys: best.diff.changedKeys,
       qualityBefore: qualityBefore, qualityAfter: best.qualityAfter,
       teacherIds: teacherIds, days: days };
+  }
+
+
+  /* Light per-teacher comfort score (same ingredients as
+     teacherQualitySummary) for fast swap evaluation. */
+  function teacherComfortScore(state, cells, teacherId) {
+    var ppd = configOf(state).periodsPerDay;
+    var shortDay = ppd.indexOf(Math.min.apply(null,
+      ppd.filter(function (x) { return num(x) > 0; })));
+    var mine = cells.filter(function (c) {
+      return !c.formal && String(c.teacherId) === String(teacherId);
+    });
+    var load = mine.length;
+    var t = teacherById(state, teacherId);
+    var max = t ? effectiveMax(state, t) : 0;
+    var td = {}, tp = {};
+    mine.forEach(function (c) {
+      td[c.day] = (td[c.day] || 0) + 1;
+      (tp[c.day] = tp[c.day] || []).push(c.period);
+    });
+    var targets = dayLoadTargets(load, ppd);
+    var dev = 0, maxRun = 0, gaps = 0, noBreak = 0;
+    ppd.forEach(function (x, day) {
+      if (!num(x)) return;
+      dev += Math.abs((td[day] || 0) - targets[day]);
+      var ps = (tp[day] || []).slice().sort(function (a, b) { return a - b; });
+      var run = 0;
+      ps.forEach(function (per, i) {
+        run = i && per === ps[i - 1] + 1 ? run + 1 : 1;
+        if (run > maxRun) maxRun = run;
+      });
+      if (ps.length >= 2) gaps += (ps[ps.length - 1] - ps[0] + 1) - ps.length;
+      if (num(x) >= 6 && ps.length >= num(x)) noBreak++;
+    });
+    var friday = shortDay >= 0 ? (td[shortDay] || 0) : 0;
+    var score = 100;
+    if (!load) score = 0;
+    if (max && load > max) score -= 35;
+    if (maxRun >= 4) score -= (maxRun - 3) * 12;
+    score -= noBreak * 10;
+    if (dev > 4) score -= Math.min(20, (dev - 4) * 3);
+    if (gaps >= 6) score -= Math.min(15, gaps);
+    if (load >= 8 && friday === 0) score -= 8;
+    if (friday > 2) score -= (friday - 2) * 10;
+    return { score: Math.max(0, Math.min(100, Math.round(score))),
+      load: load, maxLoad: max, maxRun: maxRun, gaps: gaps };
+  }
+
+  /*
+   * redistributeSelected(state, {teacherIds, days, seed})
+   * Several teachers: re-place their lessons on the selected days
+   * (redistributePool). ONE teacher (Mahmoud 2026-12-22): never answer
+   * «لا توزيع مختلف ممكن» or ask him to pick more teachers — the
+   * program itself picks the most comfortable, highest-rated partners
+   * who share his classes, swaps lessons with them so the average
+   * stays fair, and returns a clear summary (what swapped, with whom,
+   * scores before/after) for his approval. Pure proposal: the live
+   * timetable changes only when he approves in the UI.
+   */
+  function redistributeSelected(state, opts) {
+    opts = opts || {};
+    var teacherIds = arr(opts.teacherIds).map(String);
+    if (teacherIds.length !== 1) return redistributePool(state, opts);
+    var targetId = teacherIds[0];
+    var target = teacherById(state, targetId);
+    var all = cellsOf(state).filter(function (c) { return !c.formal; });
+    if (!target || !all.some(function (c) { return String(c.teacherId) === targetId; }))
+      return { ok: false, error: 'لا حصص لهذا المعلم في الجدول الحالي لإعادة توزيعها. لم يتغير شيء.' };
+    var ppd = configOf(state).periodsPerDay;
+    var qualityBefore = timetableQuality(state).overall;
+    var targetBefore = teacherComfortScore(state, all, targetId);
+    // Partner ranking: highest evaluation / most comfortable first,
+    // sharing a class with the target (a swap needs a shared class
+    // slot), lighter relative load, shorter consecutive run.
+    var targetClasses = {};
+    all.forEach(function (c) {
+      if (String(c.teacherId) === targetId) targetClasses[String(c.classId)] = 1;
+    });
+    var summaryById = {};
+    teacherQualitySummary(state).forEach(function (r) { summaryById[String(r.teacherId)] = r; });
+    var partners = teachersOf(state).filter(function (t) {
+      return String(t.id) !== targetId && !isGroupTeacher(t) &&
+        all.some(function (c) {
+          return String(c.teacherId) === String(t.id) && targetClasses[String(c.classId)];
+        });
+    }).map(function (t) {
+      var q = summaryById[String(t.id)] || teacherComfortScore(state, all, t.id);
+      return { id: String(t.id), name: t.name, score: q.score,
+        load: q.load, maxLoad: q.maxLoad, maxRun: q.maxRun,
+        evaluation: q.evaluation || '' };
+    }).sort(function (a, b) {
+      return b.score - a.score ||
+        (a.maxLoad ? a.load / a.maxLoad : 9) - (b.maxLoad ? b.load / b.maxLoad : 9) ||
+        a.maxRun - b.maxRun;
+    }).slice(0, 8);
+    var partnerIds = {};
+    partners.forEach(function (x) { partnerIds[x.id] = x; });
+
+    var cells = clone(all);
+    var swaps = [], usedPairs = {};
+    // Selected day(s) = where the problem is: target lessons there are
+    // swapped first, partners may come from any day. Only if that
+    // yields nothing does the search widen to the target's whole week.
+    var problemDays = arr(opts.days).map(function (d) { return num(d, -1); })
+      .filter(function (d) { return d >= 0 && d < CONFIG.DAYS.length; });
+    var focusDays = problemDays.length ? problemDays.slice() : null;
+    function busyAt(list, key, value, day, period, except) {
+      return list.some(function (c) {
+        return c !== except && String(c[key]) === String(value) &&
+          c.day === day && c.period === period;
+      });
+    }
+    function swapValid(a, b) { // a: target cell, b: partner cell
+      if (a.day === b.day && a.period === b.period) return false;
+      var pt = teacherById(state, b.teacherId);
+      if (isFreeBlocked(state, target, a.subject, b.day, b.period)) return false;
+      if (isFreeBlocked(state, pt, b.subject, a.day, a.period)) return false;
+      if (busyAt(cells, 'teacherId', targetId, b.day, b.period, a)) return false;
+      if (busyAt(cells, 'teacherId', b.teacherId, a.day, a.period, b)) return false;
+      if (busyAt(cells, 'classId', a.classId, b.day, b.period, b)) return false;
+      if (busyAt(cells, 'classId', b.classId, a.day, a.period, a)) return false;
+      return true;
+    }
+    for (var iter = 0; iter < 8; iter++) {
+      var curTarget = teacherComfortScore(state, cells, targetId).score;
+      var bestSwap = null;
+      var targetCells = cells.filter(function (c) {
+        return String(c.teacherId) === targetId &&
+          (!focusDays || focusDays.indexOf(c.day) >= 0);
+      });
+      var partnerCells = cells.filter(function (c) { return partnerIds[String(c.teacherId)]; });
+      targetCells.forEach(function (a) {
+        partnerCells.forEach(function (b) {
+          var pairKey = [a.classId, a.day, a.period, b.classId, b.day, b.period].join('|');
+          if (usedPairs[pairKey] || !swapValid(a, b)) return;
+          var ad = a.day, ap = a.period, bd = b.day, bp = b.period;
+          a.day = bd; a.period = bp; b.day = ad; b.period = ap;
+          var tAfter = teacherComfortScore(state, cells, targetId).score;
+          var pBefore = teacherComfortScore(state,
+            cells.map(function (c) { return c === a ? Object.assign({}, c, { day: ad, period: ap })
+              : c === b ? Object.assign({}, c, { day: bd, period: bp }) : c; }),
+            b.teacherId).score;
+          var pAfter = teacherComfortScore(state, cells, b.teacherId).score;
+          a.day = ad; a.period = ap; b.day = bd; b.period = bp;
+          // Fair average: target gain counts triple, partner loss
+          // counts fully, and pushing a partner below the target's
+          // starting comfort is penalised extra.
+          var delta = 3 * (tAfter - curTarget) + 2 * (pAfter - pBefore) - 1 -
+            Math.max(0, targetBefore.score - pAfter) * 0.5;
+          if (!bestSwap || delta > bestSwap.delta)
+            bestSwap = { a: a, b: b, delta: delta, tAfter: tAfter,
+              pBefore: pBefore, pAfter: pAfter, pairKey: pairKey };
+        });
+      });
+      // Move to a genuinely empty class slot (incomplete timetable).
+      targetCells.forEach(function (a) {
+        ppd.forEach(function (count, day) {
+          for (var period = 1; period <= num(count); period++) {
+            if (day === a.day && period === a.period) continue;
+            if (busyAt(cells, 'classId', a.classId, day, period, a)) continue;
+            if (busyAt(cells, 'teacherId', targetId, day, period, a)) continue;
+            if (isFreeBlocked(state, target, a.subject, day, period)) continue;
+            var ad = a.day, ap = a.period;
+            a.day = day; a.period = period;
+            var tAfter = teacherComfortScore(state, cells, targetId).score;
+            a.day = ad; a.period = ap;
+            var delta = 3 * (tAfter - curTarget) - 1;
+            if (!bestSwap || delta > bestSwap.delta)
+              bestSwap = { a: a, b: null, day: day, period: period,
+                delta: delta, tAfter: tAfter, pairKey: 'move|' + a.classId + '|' + day + '|' + period };
+          }
+        });
+      });
+      if (!bestSwap || bestSwap.delta <= 0.5) {
+        if (focusDays && !swaps.length) { focusDays = null; continue; }
+        break;
+      }
+      usedPairs[bestSwap.pairKey] = 1;
+      var a0 = bestSwap.a;
+      if (bestSwap.b) {
+        var b0 = bestSwap.b;
+        swaps.push({
+          partnerId: String(b0.teacherId),
+          partnerName: teacherName(state, b0.teacherId),
+          targetLesson: { classId: String(a0.classId), subject: a0.subject,
+            fromDay: a0.day, fromPeriod: a0.period, toDay: b0.day, toPeriod: b0.period },
+          partnerLesson: { classId: String(b0.classId), subject: b0.subject,
+            fromDay: b0.day, fromPeriod: b0.period, toDay: a0.day, toPeriod: a0.period },
+          partnerScoreBefore: bestSwap.pBefore, partnerScoreAfter: bestSwap.pAfter
+        });
+        var td0 = a0.day, tp0 = a0.period;
+        a0.day = b0.day; a0.period = b0.period; b0.day = td0; b0.period = tp0;
+      } else {
+        swaps.push({
+          partnerId: null, partnerName: '',
+          targetLesson: { classId: String(a0.classId), subject: a0.subject,
+            fromDay: a0.day, fromPeriod: a0.period,
+            toDay: bestSwap.day, toPeriod: bestSwap.period },
+          partnerLesson: null
+        });
+        a0.day = bestSwap.day; a0.period = bestSwap.period;
+      }
+    }
+    if (!swaps.length) {
+      return { ok: false, comfortable: true,
+        error: 'جدول ' + teacherName(state, targetId) + ' مريح أصلاً (تقييمه ' +
+          targetBefore.score + '/100، أطول سلسلة ' + targetBefore.maxRun +
+          ' حصص): أي تبديل مع المعلمين الأكثر راحة سيجعله أو يجعلهم أسوأ، ' +
+          'فلم يُقترح تغيير. لم يتغير شيء.' };
+    }
+    var proposed = cells.slice().sort(function (x, y) {
+      return x.day - y.day || x.period - y.period ||
+        String(x.classId).localeCompare(String(y.classId));
+    });
+    // Reject only conflicts the proposal INTRODUCES; pre-existing
+    // issues (e.g. a teacher already over max) must not block a
+    // least-harm improvement.
+    var conflictSig = function (x) {
+      return x.type + '|' + (x.teacherId || '') + '|' +
+        (x.cell ? x.cell.classId + '|' + x.cell.day + '|' + x.cell.period : '');
+    };
+    var beforeSigs = {};
+    validateCells(state, all.concat(formalCells(state)))
+      .forEach(function (x) { beforeSigs[conflictSig(x)] = 1; });
+    var conflicts = validateCells(state, proposed.concat(formalCells(state)))
+      .filter(function (x) { return !beforeSigs[conflictSig(x)]; });
+    if (conflicts.length)
+      return { ok: false, error: 'تعذّر بناء مقترح سليم دون تعارضات جديدة. لم يتغير شيء.' };
+    var diff = timetableDiff(all, proposed);
+    var qState = clone(state);
+    qState.timetable = clone(state.timetable || {});
+    qState.timetable.cells = proposed;
+    var involved = [targetId], involvedDays = {};
+    swaps.forEach(function (s) {
+      if (s.partnerId && involved.indexOf(s.partnerId) < 0) involved.push(s.partnerId);
+      involvedDays[s.targetLesson.fromDay] = 1;
+      involvedDays[s.targetLesson.toDay] = 1;
+    });
+    var targetAfter = teacherComfortScore(state, proposed, targetId);
+    return { ok: true, cells: proposed, changed: diff.changed,
+      changeCount: diff.changeCount, changedKeys: diff.changedKeys,
+      qualityBefore: qualityBefore,
+      qualityAfter: timetableQuality(qState).overall,
+      teacherIds: involved,
+      days: Object.keys(involvedDays).map(Number).sort(function (x, y) { return x - y; }),
+      autoPartners: partners.filter(function (x) { return involved.indexOf(x.id) >= 0; }),
+      problemDays: problemDays,
+      summary: {
+        targetId: targetId, targetName: teacherName(state, targetId),
+        targetScoreBefore: targetBefore.score, targetScoreAfter: targetAfter.score,
+        targetMaxRunBefore: targetBefore.maxRun, targetMaxRunAfter: targetAfter.maxRun,
+        swaps: swaps
+      } };
   }
 
   // ---------- absence / cover machinery ----------
