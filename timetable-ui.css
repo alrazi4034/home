@@ -615,3 +615,37 @@ table.edit-teacher-rows .section-label{white-space:nowrap;font-weight:800}
 .edit-row-head.selected-row{background:var(--teal-soft,#e6f4f1);outline:2px solid var(--teal,#0f766e)}
 .edit-row-actions{display:flex;flex-wrap:wrap;gap:.45rem;align-items:center;margin:.45rem 0}
 .edit-section.move-selected{outline:3px solid #d97706;background:#fef3c7}
+
+/* --- 2026-12-22: grid display modes + live load column ---
+   Two display ways, both kept (Mahmoud): «fit» compresses the whole
+   school into the screen, no slider; «scroll» comfortable row height
+   with a slider. Applies to عرض الجدول and العرض والتعديل, fullscreen
+   included. Load column: ▲ red risen, ▼ amber fallen, ✓ unchanged,
+   against the baseline from before this editing session. */
+.grid-mode-toggle{display:inline-flex;gap:.35rem;flex-wrap:wrap}
+table.edit-teacher-rows .edit-load-col{width:46px;min-width:46px;max-width:46px}
+table.edit-teacher-rows td.edit-load-col .load-mark{font-size:.68rem;margin-inline-start:.15em;vertical-align:super}
+table.edit-teacher-rows td.edit-load-col.load-up{background:#fee2e2;color:#b91c1c}
+table.edit-teacher-rows td.edit-load-col.load-down{background:#fef9c3;color:#854d0e}
+table.edit-teacher-rows td.edit-load-col.load-same .load-mark{color:#16a34a}
+table.edit-teacher-rows td.edit-load-col:focus{outline:2px solid var(--teal);outline-offset:-2px}
+.load-up-text{color:#b91c1c;font-weight:800}
+.load-down-text{color:#854d0e;font-weight:800}
+/* scroll mode: comfortable height, slider does the rest */
+.grid-scroll .table-wrap,.grid-scroll .teacher-rows-wrap,.grid-scroll .edit-full-wrap{overflow:auto;max-height:72vh}
+.grid-scroll table.edit-teacher-rows{font-size:.85rem}
+.grid-scroll table.edit-teacher-rows td.teacher-cell{height:44px}
+#viewGrid.grid-scroll:fullscreen,#editGrid.grid-scroll:fullscreen{overflow:auto}
+#viewGrid.grid-scroll:fullscreen .table-wrap,#editGrid.grid-scroll:fullscreen .edit-full-wrap{max-height:none;overflow:visible}
+/* fit mode: whole school on one screen, slider hidden */
+.grid-fit .table-wrap,.grid-fit .teacher-rows-wrap,.grid-fit .edit-full-wrap{overflow:hidden;max-height:none}
+.grid-fit table.edit-teacher-rows{font-size:.7rem}
+.grid-fit table.edit-teacher-rows td.teacher-cell{height:24px;padding:0 .05em}
+#viewGrid.grid-fit:fullscreen,#editGrid.grid-fit:fullscreen{overflow:hidden;display:flex;flex-direction:column;height:100%}
+#viewGrid.grid-fit:fullscreen .table-wrap,#editGrid.grid-fit:fullscreen .edit-full-wrap{flex:1;min-height:0;overflow:hidden}
+#viewGrid.grid-fit:fullscreen table.edit-teacher-rows,#editGrid.grid-fit:fullscreen table.edit-teacher-rows{height:100%;font-size:.68rem}
+#viewGrid.grid-fit:fullscreen table.edit-teacher-rows td.teacher-cell,#editGrid.grid-fit:fullscreen table.edit-teacher-rows td.teacher-cell{height:auto;padding:0 .05em}
+@media print{
+  .grid-fit .table-wrap,.grid-scroll .table-wrap{overflow:visible;max-height:none}
+  table.edit-teacher-rows .edit-load-col{width:4.5%}
+}

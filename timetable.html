@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>إدارة الجدول المدرسي — مدرسة الرازي</title>
-<link rel="stylesheet" href="./timetable-ui.css?v=20261222aa">
+<link rel="stylesheet" href="./timetable-ui.css?v=20261222ab">
 </head>
 <body>
 <header class="app-header" id="appHeader"></header>
@@ -33,6 +33,7 @@
         </select>
         <select id="viewEntity" aria-label="اختيار الشعبة أو المعلم"></select>
         <span class="spacer"></span>
+        <span class="grid-mode-toggle" role="group" aria-label="طريقة عرض الجدول"><button type="button" class="btn small" data-grid-mode="fit" aria-pressed="false" title="ضغط الجدول ليكفي في الشاشة دون منزلق">🗜️ مضغوط بلا منزلق</button><button type="button" class="btn small" data-grid-mode="scroll" aria-pressed="true" title="طول مناسب للصفوف مع منزلق للتمرير">↕️ طول مناسب مع منزلق</button></span>
         <button type="button" class="btn small" id="viewFullscreen" title="عرض الشبكة بملء الشاشة">⛶ ملء الشاشة</button>
         <button type="button" class="btn small" id="viewExcel" title="تصدير الجدول إلى Excel قابل للتحرير">📗 Excel</button>
         <button type="button" class="btn small" id="exportImportBtn" title="استيراد ملف البوابة أولاً لمعاينة الفروق">⬇️ استيراد من البوابة</button>
@@ -551,6 +552,7 @@
       في عرض الجدول، ولا يُقبل الحفظ إن بقيت تعارضات قائمة.</div>
       <div id="editConflicts"></div>
       <div class="btn-row no-print">
+        <span class="grid-mode-toggle" role="group" aria-label="طريقة عرض الجدول"><button type="button" class="btn small" data-grid-mode="fit" aria-pressed="false" title="ضغط الجدول ليكفي في الشاشة دون منزلق">🗜️ مضغوط بلا منزلق</button><button type="button" class="btn small" data-grid-mode="scroll" aria-pressed="true" title="طول مناسب للصفوف مع منزلق للتمرير">↕️ طول مناسب مع منزلق</button></span>
         <button type="button" class="btn" id="editFullscreen" title="ملء الشاشة: تعديل وأنت ترى المدرسة كلها">⛶ ملء الشاشة</button>
       </div>
       <div id="editGrid"></div>
@@ -599,10 +601,10 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="./datalink.js?v=20261222aa"></script>
-<script src="./timetable-core.js?v=20261222aa"></script>
-<script src="./timetable-app.js?v=20261222aa"></script>
-<script src="./qrcode-lib.js?v=20261222aa"></script>
+<script src="./datalink.js?v=20261222ab"></script>
+<script src="./timetable-core.js?v=20261222ab"></script>
+<script src="./timetable-app.js?v=20261222ab"></script>
+<script src="./qrcode-lib.js?v=20261222ab"></script>
 <script>
 (function () {
   'use strict';
@@ -651,6 +653,15 @@
   var wizardDirty = {};
   var wizardSnap = {};
   function wizardSnapshot(n) { wizardSnap[n] = App.clone(S()); }
+  /* Step-6 load-delta baseline (Mahmoud 2026-12-22): the cells as they
+     were before this editing session, so the load column can show
+     ▲ risen / ▼ fallen / ✓ unchanged with the sections gained/lost.
+     Reset whenever the edited state becomes the new original: save or
+     cancel of step 6, a fresh generation, or a backup restore. */
+  var editLoadBaselineCells = null;
+  function resetEditLoadBaseline() {
+    editLoadBaselineCells = App.clone((S().timetable || {}).cells || []);
+  }
   function wizardDirtySteps() {
     // Step 5 is the generation page itself: never required saved
     // before generation, never shown unsaved.
@@ -836,6 +847,7 @@
         Object.keys(wizardSnap).forEach(function (n) {
           if (!wizardDirty[n]) wizardSnapshot(Number(n));
         });
+        if (sn === 6) resetEditLoadBaseline(); // الحفظ يجعل المعدَّل هو الأصل: تعود ألوان النصاب لطبيعتها
         wizardOpen[sn] = false; // حفظ يطوي الخطوة المفتوحة تلقائياً
         renderWizardHeads();
         App.toast('✅ حُفظت تعديلات الخطوة ' + sn + '.' +
@@ -869,6 +881,7 @@
             App.replaceState(snap, 'wizard-cancel');
           }
           thirdDraft = null; activityDraft = null;
+          if (cn === 6) resetEditLoadBaseline(); // إلغاء التعديل يعيد النصاب وألوانه للأصل
           wizardDirty[cn] = false;
           renderWizardHeads();
           App.toast('↩️ أُلغيت تعديلات الخطوة ' + cn + ' ورجعت لآخر نسخة محفوظة.');
@@ -2990,6 +3003,7 @@
         s.timetable.draftName = draftRes.value.backup.name;
       }
     }, 'generate');
+    resetEditLoadBaseline();
     var mand = res.mandatoryUnmet || [];
     var viol = res.constraintViolations || [];
     App.toast((res.complete
@@ -3161,6 +3175,37 @@
     var periods = App.periodsArray(s);
     var stateCells = s.timetable.cells || [];
     var rows = App.teacherRowsData();
+    // Load column moves with hand edits (Mahmoud 2026-12-22): compare
+    // against the baseline from before this editing session.
+    if (!editLoadBaselineCells) resetEditLoadBaseline();
+    var loadDeltaRes = App.coreCall('editLoadDeltas',
+      [editLoadBaselineCells, stateCells]);
+    var loadDeltas = (!loadDeltaRes.missing && !loadDeltaRes.error &&
+      loadDeltaRes.value) || {};
+    function loadDeltaCell(r, load) {
+      var d = loadDeltas[String(r.teacherId)] ||
+        { baseline: App.num(load.total), current: App.num(load.total),
+          delta: 0, added: [], removed: [] };
+      function describe(list) {
+        return list.map(function (c) {
+          return App.classLabel(c.classId) + ' ' +
+            App.subjectAbbreviation(c.subject) + ' — ' +
+            App.dayName(c.day) + ' الحصة ' + c.period;
+        }).join('؛ ');
+      }
+      var cls = d.delta > 0 ? 'load-up' : d.delta < 0 ? 'load-down' : 'load-same';
+      var mark = d.delta > 0 ? '▲' : d.delta < 0 ? '▼' : '✓';
+      var title = d.delta === 0
+        ? 'النصاب ' + App.num(load.total) + ' — لا تغيير عن الأصل قبل التعديل ✓'
+        : 'النصاب كان ' + d.baseline + ' وصار ' + App.num(load.total) +
+          ' (' + mark + (d.delta > 0 ? '+' : '') + d.delta +
+          ') — تعديل غير نهائي حتى تحفظ الخطوة.' +
+          (d.added.length ? ' زادت عليه: ' + describe(d.added) + '.' : '') +
+          (d.removed.length ? ' نقصت منه: ' + describe(d.removed) + '.' : '');
+      return '<td class="sticky-col edit-load-col ' + cls + '" tabindex="0" title="' +
+        esc(title) + '"><b>' + App.num(load.total) + '</b>' +
+        '<span class="load-mark" aria-hidden="true">' + mark + '</span></td>';
+    }
     // Quick-error strip: section totals + a mark beside every teacher.
     var expectedTotal = periods.reduce(function (a, x) { return a + App.num(x); }, 0);
     var classTotals = {}, teacherSlotCount = {}, classSlotCount = {};
@@ -3194,6 +3239,11 @@
           (bad ? '⚠️ ' : '✅ ') + esc(App.classLabel(cid)) + ': ' + tot +
           '/' + expectedTotal + '</span>';
       }).join(' ') : '<span class="muted">لا شعب</span>') +
+      (Object.keys(loadDeltas).some(function (id) { return loadDeltas[id].delta !== 0; })
+        ? ' <span class="edit-total-chip load-delta-legend" title="عمود النصاب يقارن بالأصل قبل بدء التعديل؛ مرّر الماوس على نصاب أي معلم لترى الشعب التي زادت عليه أو نقصت منه">' +
+          '<span class="load-up-text">▲ ارتفع النصاب</span> ' +
+          '<span class="load-down-text">▼ انخفض</span> ✓ لم يتغير — تعديل غير نهائي حتى الحفظ</span>'
+        : '') +
       ' <span class="edit-total-chip' + (conflictCount ? ' bad' : '') + '">' +
       (conflictCount ? '⛔ تعارضات: ' + conflictCount + ' — لا يُقبل الحفظ'
         : '✅ لا تعارضات') + '</span></div>' +
@@ -3246,8 +3296,7 @@
           esc(abbr || App.subjectAbbreviation(r.dept || '') || r.role || '') +
           ((App.num(load.vacancy) + App.num(load.redistributedIn))
             ? ' • سد شاغر ' + (App.num(load.vacancy) + App.num(load.redistributedIn)) : '') +
-          '</span></th>' +
-          '<td class="sticky-col edit-load-col"><b>' + App.num(load.total) + '</b></td>';
+          '</span></th>' + loadDeltaCell(r, load);
         var tds = App.mergeFreeRuns(r.cells).map(function (run) {
           var c = r.cells[run.start];
           var last = r.cells[run.start + run.span - 1];
@@ -3479,6 +3528,38 @@
       });
     });
   }
+  /* Grid display mode (Mahmoud 2026-12-22): two ways, both kept —
+     «fit» compresses the whole school into the screen with no slider,
+     «scroll» keeps a comfortable row height with a slider. One shared
+     choice drives عرض الجدول and خطوة العرض والتعديل, in fullscreen too. */
+  var gridDisplayMode = 'scroll';
+  try {
+    var savedGridMode = window.localStorage.getItem('razi-grid-display-mode');
+    if (savedGridMode === 'fit' || savedGridMode === 'scroll')
+      gridDisplayMode = savedGridMode;
+  } catch (e) { /* private mode: session-only choice */ }
+  function applyGridDisplayMode() {
+    ['viewGrid', 'editGrid'].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (!el) return;
+      el.classList.toggle('grid-fit', gridDisplayMode === 'fit');
+      el.classList.toggle('grid-scroll', gridDisplayMode === 'scroll');
+    });
+    App.$all('[data-grid-mode]').forEach(function (btn) {
+      var active = btn.dataset.gridMode === gridDisplayMode;
+      btn.classList.toggle('primary', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+  }
+  App.$all('[data-grid-mode]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      gridDisplayMode = btn.dataset.gridMode;
+      try { window.localStorage.setItem('razi-grid-display-mode', gridDisplayMode); }
+      catch (e) { /* ignore */ }
+      applyGridDisplayMode();
+    });
+  });
+  applyGridDisplayMode();
   $('#viewMode').addEventListener('change', renderView);
   $('#viewEntity').addEventListener('change', renderView);
   $('#editFullscreen').addEventListener('click', function () { App.toggleFullscreen($('#editGrid')); });
@@ -3759,6 +3840,7 @@
               st.config.periodsPerDay = restored.periodsPerDay.slice();
             App.coreCall('syncRedistributedCellMoved', [st]);
           }, 'backup-restore');
+          resetEditLoadBaseline();
           App.toast('↩️ استُعيدت النسخة الاحتياطية ' + ref + '. احفظ في الملف عند الجاهزية.');
         });
     }
