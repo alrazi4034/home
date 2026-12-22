@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>إدارة الجدول المدرسي — مدرسة الرازي</title>
-<link rel="stylesheet" href="./timetable-ui.css?v=20261222r">
+<link rel="stylesheet" href="./timetable-ui.css?v=20261222s">
 </head>
 <body>
 <header class="app-header" id="appHeader"></header>
@@ -270,10 +270,10 @@
 
   <!-- ===== إعدادات الجدول: معالج خطوات ===== -->
   <section class="tab-panel" id="panel-settings">
-    <p class="muted">كل خطوة بموضوع واحد ليسهل إيجاد أي تعديل: اضغط عنوان أي خطوة لفتحها أو طيّها، وزرا «حفظ» و«إلغاء الحفظ» أسفل كل خطوة، وعلامة «لم يُحفظ» تنبّهك لأي تعديل لم تحفظه.</p>
+    <p class="muted">ست خطوات مرتبة بترتيب العمل ليسهل إيجاد أي تعديل: اضغط عنوان أي خطوة لفتحها أو طيّها، وزرا «حفظ» و«إلغاء الحفظ» أسفل كل خطوة، وعلامة «لم يُحفظ» تنبّهك لأي تعديل لم تحفظه.</p>
     <div class="wizard-step" data-step="1">
       <button type="button" class="wizard-head" data-wizard-head="1" aria-expanded="true">
-        <span>الخطوة 1: الشعب</span><span class="wizard-state" data-wizard-state="1">مفتوحة</span>
+        <span>الخطوة 1: إعدادات عامة</span><span class="wizard-state" data-wizard-state="1">مفتوحة</span>
         <span class="wizard-edit">تعديل</span>
       </button>
       <div class="wizard-body" data-wizard-body="1">
@@ -288,15 +288,6 @@
         <button type="button" class="btn small" id="addClassBtn" title="إضافة شعبة برمز يدوي">إضافة بالرمز</button>
       </div>
     </div>
-        <div class="btn-row no-print" data-wizard-actions="1"></div>
-      </div>
-    </div>
-    <div class="wizard-step" data-step="2">
-      <button type="button" class="wizard-head" data-wizard-head="2" aria-expanded="false">
-        <span>الخطوة 2: الإعدادات العامة وأيام وحصص الأسبوع</span><span class="wizard-state" data-wizard-state="2"></span>
-        <span class="wizard-edit">تعديل</span>
-      </button>
-      <div class="wizard-body" data-wizard-body="2" hidden>
 <div class="card">
       <h2>⚙️ الإعدادات العامة</h2>
       <p class="muted">القيم الافتراضية هي التوزيع الوزاري للحلقة الثانية (36 حصة أسبوعياً) ونصاب أقصى 25 حصة،
@@ -312,15 +303,20 @@
         <span class="muted" id="ramadanModeStatus"></span>
       </div>
     </div>
-        <div class="btn-row no-print" data-wizard-actions="2"></div>
+        <div class="btn-row no-print" data-wizard-actions="1"></div>
       </div>
     </div>
-    <div class="wizard-step" data-step="3">
-      <button type="button" class="wizard-head" data-wizard-head="3" aria-expanded="false">
-        <span>الخطوة 3: مواد النشاط واللغة الثالثة</span><span class="wizard-state" data-wizard-state="3"></span>
+    <div class="wizard-step" data-step="2">
+      <button type="button" class="wizard-head" data-wizard-head="2" aria-expanded="false">
+        <span>الخطوة 2: خطة المواد الأسبوعية حسب الصف</span><span class="wizard-state" data-wizard-state="2"></span>
         <span class="wizard-edit">تعديل</span>
       </button>
-      <div class="wizard-body" data-wizard-body="3" hidden>
+      <div class="wizard-body" data-wizard-body="2" hidden>
+<div class="btn-row no-print">
+        <button type="button" class="btn primary" id="activitySettingsBtn" title="فتح إعدادات مواد النشاط في نافذة منبثقة">🎨 مواد النشاط</button>
+        <button type="button" class="btn primary" id="thirdLanguageSettingsBtn" title="فتح إعدادات اللغة الثالثة في نافذة منبثقة">🌐 اللغة الثالثة</button>
+      </div>
+<div hidden id="activityThirdHost">
 <div class="card" id="activityCard">
       <h2>🎨 مواد النشاط (اختيارية)</h2>
       <p class="muted">مواد النشاط ثلاث فقط: الفنون البصرية والفنون السمعية والدراما، بحسب معلمي الأنشطة المتوفرين: اختر المواد المقررة
@@ -374,7 +370,7 @@
       </div>
       <div id="thirdVacancyNote"></div><span class="muted" id="thirdStatus"></span>
     </div>
-    <div class="card">
+    <div class="card" id="applyOfficialPlanCard">
       <h2>✅ تطبيق الخطة الرسمية</h2>
       <p class="muted">بعد إتمام إعدادات مواد النشاط واللغة الثالثة معاً، اضغط التطبيق لمعاينة أثرهما
       على خطة كل صف قبل الاعتماد. لن يتغيّر شيء قبل تأكيد المعاينة.</p>
@@ -382,15 +378,7 @@
         <button type="button" class="btn primary" id="applyOfficialPlanBtn" title="معاينة أثر مواد النشاط واللغة الثالثة معاً قبل التطبيق">✅ تطبيق الخطة الرسمية (معاينة أولاً)</button>
       </div>
     </div>
-        <div class="btn-row no-print" data-wizard-actions="3"></div>
-      </div>
-    </div>
-    <div class="wizard-step" data-step="4">
-      <button type="button" class="wizard-head" data-wizard-head="4" aria-expanded="false">
-        <span>الخطوة 4: خطة المواد الأسبوعية حسب الصف</span><span class="wizard-state" data-wizard-state="4"></span>
-        <span class="wizard-edit">تعديل</span>
-      </button>
-      <div class="wizard-body" data-wizard-body="4" hidden>
+</div>
 <div class="card">
       <h2>📚 خطة المواد الأسبوعية حسب الصف</h2>
       <p class="muted">كل عمود هو خطة صف كامل لكل شعبة فيه. المجموع أسفل كل عمود يجب أن يساوي حصص الأسبوع
@@ -416,15 +404,15 @@
         <div id="planSectionsDetail"></div>
       </div>
     </div>
-        <div class="btn-row no-print" data-wizard-actions="4"></div>
+        <div class="btn-row no-print" data-wizard-actions="2"></div>
       </div>
     </div>
-    <div class="wizard-step" data-step="5">
-      <button type="button" class="wizard-head" data-wizard-head="5" aria-expanded="false">
-        <span>الخطوة 5: المعلمون</span><span class="wizard-state" data-wizard-state="5"></span>
+    <div class="wizard-step" data-step="3">
+      <button type="button" class="wizard-head" data-wizard-head="3" aria-expanded="false">
+        <span>الخطوة 3: المعلمون</span><span class="wizard-state" data-wizard-state="3"></span>
         <span class="wizard-edit">تعديل</span>
       </button>
-      <div class="wizard-body" data-wizard-body="5" hidden>
+      <div class="wizard-body" data-wizard-body="3" hidden>
 <div class="card">
       <h2>👥 المعلمون</h2>
       <p class="muted">«أعلى نصاب» يبدأ بقيمة الإعدادات العامة ويمكن رفعه أو خفضه لمعلم بعينه، ويظهر بالأخضر عند تجاوز الافتراضي.
@@ -441,15 +429,42 @@
         <button type="button" class="btn primary" id="addTeacherBtn" title="إضافة معلم غير موجود في البوابة">➕ إضافة معلم</button>
       </div>
     </div>
-        <div class="btn-row no-print" data-wizard-actions="5"></div>
+<div class="btn-row no-print">
+        <button type="button" class="btn primary" id="staffingReportBtn" title="عرض تقرير احتياج المعلمين للرؤية والقراءة فقط">🧑‍🏫 تقرير احتياج المعلمين</button>
+      </div>
+<div hidden id="staffingHost">
+<div class="card" id="staffingCard">
+      <h2>🧑‍🏫 تقرير احتياج المعلمين</h2>
+      <p class="muted">ملخص مبسط فقط: ما في المدرسة، وما تحتاج المدرسة، وما يزيد عن حاجتها.
+      المواد غير الموجودة في الخطة مخفية، والتربية الخاصة ومصادر التعلم والجيوجتسو تظهر فقط إن كان لمعلميها جداول.
+      زر «النواقص فقط» يخفي المواد الكافية. هذا التقرير للرؤية والقراءة فقط، والتعديل من خطوة المعلمين.</p>
+      <div class="btn-row no-print">
+        <label for="staffingTargetLoad">النصاب المستهدف العادل (حصة أسبوعياً)</label>
+        <input type="number" id="staffingTargetLoad" min="1" max="40" step="1" style="width:90px"
+               title="يُحفظ في إعدادات البرنامج ويُستخدم لحساب الاحتياج">
+        <button type="button" class="btn small" id="staffingFilterBtn" title="إخفاء المواد الكافية وإظهار النواقص فقط كتقرير مبسط">🔎 النواقص فقط</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn small" id="staffingExcel" title="تصدير الجدول واحتياج المعلمين إلى Excel">📗 Excel</button>
+        <button type="button" class="btn small" id="staffingPrintA4" title="طباعة احتياج المعلمين A4 أفقي">🖨️ طباعة A4</button>
+        <button type="button" class="btn small" id="staffingPrintA3" title="طباعة احتياج المعلمين A3 أفقي">🖨️ طباعة A3</button>
+      </div>
+      <div id="staffingTable"></div>
+      <h3>🧩 ملخص سد الشواغر</h3>
+      <p class="muted">ملخص صافي لما وُزّع من معلم إلى معلم آخر كسد شواغر،
+      سطر واحد لكل زوج معلمين وكل الشعب مجمعة فيه. التعديل من خطوة المعلمين بزر 🔀.</p>
+      <div id="vacancySummaryView"></div>
+    </div>
+</div>
+        <div class="btn-row no-print" data-wizard-actions="3"></div>
       </div>
     </div>
-    <div class="wizard-step" data-step="6">
-      <button type="button" class="wizard-head" data-wizard-head="6" aria-expanded="false">
-        <span>الخطوة 6: التفريغ</span><span class="wizard-state" data-wizard-state="6"></span>
+    <div class="wizard-step" data-step="4">
+      <button type="button" class="wizard-head" data-wizard-head="4" aria-expanded="false">
+        <span>الخطوة 4: قيود التوليد</span><span class="wizard-state" data-wizard-state="4"></span>
         <span class="wizard-edit">تعديل</span>
       </button>
-      <div class="wizard-body" data-wizard-body="6" hidden>
+      <div class="wizard-body" data-wizard-body="4" hidden>
+<h3>القسم الأول: التفريغ</h3>
 <div class="card">
       <h2>🕐 التفريغ</h2>
       <p class="muted">شرط يمنع إسناد حصص فعلية في الأوقات المحددة: لأقسام باختيار متعدد
@@ -483,45 +498,7 @@
       <div class="btn-row"><button type="button" class="btn primary" id="addFreeBtn" title="إضافة شرط التفريغ">➕ إضافة الشرط</button><button type="button" class="btn" id="cancelFreeEditBtn" hidden>إلغاء التعديل</button></div>
       <div id="freeList"></div>
     </div>
-        <div class="btn-row no-print" data-wizard-actions="6"></div>
-      </div>
-    </div>
-    <div class="wizard-step" data-step="7">
-      <button type="button" class="wizard-head" data-wizard-head="7" aria-expanded="false">
-        <span>الخطوة 7: احتياج المدرسة من المعلمين</span><span class="wizard-state" data-wizard-state="7"></span>
-        <span class="wizard-edit">تعديل</span>
-      </button>
-      <div class="wizard-body" data-wizard-body="7" hidden>
-<div class="card">
-      <h2>🧑‍🏫 احتياج المدرسة من المعلمين</h2>
-      <p class="muted">ملخص مبسط فقط: ما في المدرسة، وما تحتاج المدرسة، وما يزيد عن حاجتها.
-      المواد غير الموجودة في الخطة مخفية، والتربية الخاصة ومصادر التعلم والجيوجتسو تظهر فقط إن كان لمعلميها جداول.
-      زر «النواقص فقط» يخفي المواد الكافية.</p>
-      <div class="btn-row no-print">
-        <label for="staffingTargetLoad">النصاب المستهدف العادل (حصة أسبوعياً)</label>
-        <input type="number" id="staffingTargetLoad" min="1" max="40" step="1" style="width:90px"
-               title="يُحفظ في إعدادات البرنامج ويُستخدم لحساب الاحتياج">
-        <button type="button" class="btn small" id="staffingFilterBtn" title="إخفاء المواد الكافية وإظهار النواقص فقط كتقرير مبسط">🔎 النواقص فقط</button>
-        <span class="spacer"></span>
-        <button type="button" class="btn small" id="staffingExcel" title="تصدير الجدول واحتياج المعلمين إلى Excel">📗 Excel</button>
-        <button type="button" class="btn small" id="staffingPrintA4" title="طباعة احتياج المعلمين A4 أفقي">🖨️ طباعة A4</button>
-        <button type="button" class="btn small" id="staffingPrintA3" title="طباعة احتياج المعلمين A3 أفقي">🖨️ طباعة A3</button>
-      </div>
-      <div id="staffingTable"></div>
-      <h3>🧩 ملخص سد الشواغر</h3>
-      <p class="muted">ملخص صافي لما وُزّع من معلم إلى معلم آخر كسد شواغر،
-      سطر واحد لكل زوج معلمين وكل الشعب مجمعة فيه. التعديل من خطوة المعلمين بزر 🔀.</p>
-      <div id="vacancySummaryView"></div>
-    </div>
-        <div class="btn-row no-print" data-wizard-actions="7"></div>
-      </div>
-    </div>
-    <div class="wizard-step" data-step="8">
-      <button type="button" class="wizard-head" data-wizard-head="8" aria-expanded="false">
-        <span>الخطوة 8: القيود</span><span class="wizard-state" data-wizard-state="8"></span>
-        <span class="wizard-edit">تعديل</span>
-      </button>
-      <div class="wizard-body" data-wizard-body="8" hidden>
+<h3>القسم الثاني: القيود</h3>
 <div class="card">
       <h2>⚖️ القيود</h2>
       <p class="muted">فعّل القيد واختر أولويته: <b>إلزامي</b> يُحترم في التوليد أو يُبلَّغ تعذّره،
@@ -532,15 +509,15 @@
       <p class="muted">فعّل المكان وحدّد سعته، فلا تقع حصتان في المكان نفسه في التوقيت نفسه عند التوليد.</p>
       <div id="sharedRoomsView"></div>
     </div>
-        <div class="btn-row no-print" data-wizard-actions="8"></div>
+        <div class="btn-row no-print" data-wizard-actions="4"></div>
       </div>
     </div>
-    <div class="wizard-step" data-step="9">
-      <button type="button" class="wizard-head" data-wizard-head="9" aria-expanded="false">
-        <span>الخطوة 9: المراجعة والتوليد</span><span class="wizard-state" data-wizard-state="9"></span>
+    <div class="wizard-step" data-step="5">
+      <button type="button" class="wizard-head" data-wizard-head="5" aria-expanded="false">
+        <span>الخطوة 5: المراجعة والتوليد</span><span class="wizard-state" data-wizard-state="5"></span>
         <span class="wizard-edit">تعديل</span>
       </button>
-      <div class="wizard-body" data-wizard-body="9" hidden>
+      <div class="wizard-body" data-wizard-body="5" hidden>
 <div class="card"><h2>✅ قائمة التحقق قبل التوليد</h2><div id="wizardChecklist"></div></div>
 <div class="card">
       <h2>🗓️ توليد الجدول الأساسي</h2>
@@ -563,15 +540,15 @@
       <p class="muted">كل توليد يُحفظ مسودة باسم تاريخ توليده ورقمه مع ملاحظة تذكير؛ ارجع لأي مسودة في أي وقت واستعدها.</p>
       <div id="generationDraftList"></div>
     </div>
-        <div class="btn-row no-print" data-wizard-actions="9"></div>
+        <div class="btn-row no-print" data-wizard-actions="5"></div>
       </div>
     </div>
-    <div class="wizard-step" data-step="10">
-      <button type="button" class="wizard-head" data-wizard-head="10" aria-expanded="false">
-        <span>الخطوة 10: العرض والتعديل</span><span class="wizard-state" data-wizard-state="10"></span>
+    <div class="wizard-step" data-step="6">
+      <button type="button" class="wizard-head" data-wizard-head="6" aria-expanded="false">
+        <span>الخطوة 6: العرض والتعديل</span><span class="wizard-state" data-wizard-state="6"></span>
         <span class="wizard-edit">تعديل</span>
       </button>
-      <div class="wizard-body" data-wizard-body="10" hidden>
+      <div class="wizard-body" data-wizard-body="6" hidden>
     <div class="card">
       <h2>✏️ العرض والتعديل — تعديل مباشر على الجدول نفسه</h2>
       <div class="note">آخر فرصة للتعديل قبل العرض النهائي، والجدول كامل لكل المدرسة لا شعبة بشعبة:
@@ -610,7 +587,7 @@
       </div>
       <div id="backupList"></div>
     </div>
-        <div class="btn-row no-print" data-wizard-actions="10"></div>
+        <div class="btn-row no-print" data-wizard-actions="6"></div>
       </div>
     </div>
   </section>
@@ -628,10 +605,10 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="./datalink.js?v=20261222r"></script>
-<script src="./timetable-core.js?v=20261222r"></script>
-<script src="./timetable-app.js?v=20261222r"></script>
-<script src="./qrcode-lib.js?v=20261222r"></script>
+<script src="./datalink.js?v=20261222s"></script>
+<script src="./timetable-core.js?v=20261222s"></script>
+<script src="./timetable-app.js?v=20261222s"></script>
+<script src="./qrcode-lib.js?v=20261222s"></script>
 <script>
 (function () {
   'use strict';
@@ -681,10 +658,10 @@
   var wizardSnap = {};
   function wizardSnapshot(n) { wizardSnap[n] = App.clone(S()); }
   function wizardDirtySteps() {
-    // Step 9 is the generation page itself: never required saved
+    // Step 5 is the generation page itself: never required saved
     // before generation, never shown unsaved.
     return Object.keys(wizardDirty).filter(function (n) {
-      return wizardDirty[n] && Number(n) !== 9;
+      return wizardDirty[n] && Number(n) !== 5;
     })
       .map(Number).sort(function (a, b) { return a - b; });
   }
@@ -757,27 +734,57 @@
   });
   wizardSnapshot(1);
   renderWizardHeads();
+
+  /* Activity / third-language / staffing-report cards live in hidden
+     hosts inside their step and move into a popup on open, then return
+     to the host on close — same nodes, same wiring, same sync. */
+  function openCardModal(cardIds, title, ownerStep, readOnly) {
+    var host = document.getElementById(cardIds[0]).parentNode;
+    var cards = cardIds.map(function (id) { return document.getElementById(id); });
+    cards.forEach(function (c) { c.dataset.wizardStepOwner = ownerStep; });
+    var targetLoad = document.getElementById('staffingTargetLoad');
+    if (readOnly && targetLoad) targetLoad.disabled = true;
+    return App.modal({
+      title: title, bodyHTML: '', wide: true,
+      actions: [{ label: 'إغلاق', kind: 'primary', value: 'close' }],
+      onOpen: function (root) {
+        var body = root.querySelector('.modal-body');
+        cards.forEach(function (c) { body.appendChild(c); });
+      }
+    }).then(function () {
+      cards.forEach(function (c) { host.appendChild(c); delete c.dataset.wizardStepOwner; });
+      if (readOnly && targetLoad) targetLoad.disabled = false;
+      refreshWizardDirty(ownerStep);
+    });
+  }
+  document.getElementById('activitySettingsBtn').addEventListener('click', function () {
+    openCardModal(['activityCard', 'applyOfficialPlanCard'], '🎨 مواد النشاط', 2, false);
+  });
+  document.getElementById('thirdLanguageSettingsBtn').addEventListener('click', function () {
+    openCardModal(['thirdLanguageCard', 'applyOfficialPlanCard'], '🌐 اللغة الثالثة', 2, false);
+  });
+  document.getElementById('staffingReportBtn').addEventListener('click', function () {
+    if (typeof renderStaffing === 'function') renderStaffing();
+    if (typeof renderVacancySummaryView === 'function') renderVacancySummaryView();
+    openCardModal(['staffingCard'], '🧑‍🏫 تقرير احتياج المعلمين — للقراءة فقط', 3, true);
+  });
   /* «إلغاء الحفظ» restores only the fields that belong to its own step.
      Restoring the whole snapshot wiped work saved later in another step
-     (e.g. vacancy moves saved in step 5 vanished when cancelling step 7
+     (e.g. vacancy moves saved in step 3 vanished when cancelling another step
      whose snapshot predated them). */
   var WIZARD_STEP_FIELDS = {
-    1: ['classes'],
-    2: ['config.maxLoad', 'config.periodsPerDay', 'config.ranking',
+    1: ['classes', 'config.maxLoad', 'config.periodsPerDay', 'config.ranking',
         'config.mode', 'config.modeSnapshots', 'config.plan',
         'config.planByGrade', 'config.planBySection',
         'config.activitySubjects', 'config.thirdLanguage', 'timing'],
-    3: ['config.activitySubjects', 'config.thirdLanguage', 'config.plan',
+    2: ['config.activitySubjects', 'config.thirdLanguage', 'config.plan',
         'config.planByGrade', 'config.planBySection'],
-    4: ['config.plan', 'config.planByGrade', 'config.planBySection'],
-    5: ['teachers', 'lessonAssignments', 'redistributedLessons',
+    3: ['teachers', 'lessonAssignments', 'redistributedLessons',
         'vacancy', 'planDistributionPinKeys', 'planDistributionPending',
-        'vacancyCoverResetPending'],
-    6: ['freeConditions'],
-    7: ['config.targetLoad'],
-    8: ['config.constraints', 'config.sharedRooms'],
-    9: ['timetable'],
-    10: ['timetable']
+        'vacancyCoverResetPending', 'config.targetLoad'],
+    4: ['freeConditions', 'config.constraints', 'config.sharedRooms'],
+    5: ['timetable'],
+    6: ['timetable']
   };
   function wizardFieldGet(obj, path) {
     return path.split('.').reduce(function (o, k) {
@@ -794,7 +801,7 @@
     else target[last] = value;
   }
   function wizardStepChanged(n) {
-    if (n === 9 || !wizardSnap[n]) return false;
+    if (n === 5 || !wizardSnap[n]) return false;
     var fields = WIZARD_STEP_FIELDS[n];
     if (!fields) return !!wizardDirty[n];
     var snap = wizardSnap[n], cur = S();
@@ -804,16 +811,17 @@
     });
   }
   function refreshWizardDirty(n) {
-    if (n === 9) { if (wizardDirty[9]) { wizardDirty[9] = false; renderWizardHeads(); } return; }
+    if (n === 5) { if (wizardDirty[5]) { wizardDirty[5] = false; renderWizardHeads(); } return; }
     var changed = wizardStepChanged(n);
     if (!!wizardDirty[n] !== changed) { wizardDirty[n] = changed; renderWizardHeads(); }
   }
   function markWizardDirty(e) {
     var body = e.target.closest ? e.target.closest('[data-wizard-body]') : null;
-    if (!body) return;
+    var owner = e.target.closest ? e.target.closest('[data-wizard-step-owner]') : null;
+    if (!body && !owner) return;
     if (e.target.closest('[data-wizard-cancel],[data-wizard-save],.info-btn,.advanced-link')) return;
-    var n = Number(body.dataset.wizardBody);
-    if (n === 9) return; // generation page: no unsaved state
+    var n = owner ? Number(owner.dataset.wizardStepOwner) : Number(body.dataset.wizardBody);
+    if (n === 5) return; // generation page: no unsaved state
     if (!wizardSnap[n]) wizardSnapshot(n);
     // Decide by comparing this step's fields with its saved snapshot
     // after the specific handler ran — a button that changed nothing
@@ -837,10 +845,10 @@
         wizardOpen[sn] = false; // حفظ يطوي الخطوة المفتوحة تلقائياً
         renderWizardHeads();
         App.toast('✅ حُفظت تعديلات الخطوة ' + sn + '.' +
-          (sn === 10 ? ' وحُفظ الجدول في عرض الجدول.' : ''));
+          (sn === 6 ? ' وحُفظ الجدول في عرض الجدول.' : ''));
       };
       // «العرض والتعديل»: saving is refused while wrong conflicts remain.
-      if (sn === 10 && typeof editConflicts === 'function' && editConflicts().length) {
+      if (sn === 6 && typeof editConflicts === 'function' && editConflicts().length) {
         App.toast('⛔ لا يُقبل الحفظ: في الجدول ' + editConflicts().length +
           ' تعارضات خاطئة ظاهرة في أعلى الخطوة. صحّحها أولاً ثم احفظ.', 'err');
         return;
@@ -875,7 +883,7 @@
     }
     var head = e.target.closest('[data-wizard-head]');
     if (head && !e.target.closest('.info-btn')) { toggleWizardStep(Number(head.dataset.wizardHead)); return; }
-    if (e.target.closest('button') && e.target.closest('[data-wizard-body]')) markWizardDirty(e);
+    if (e.target.closest('button') && (e.target.closest('[data-wizard-body]') || e.target.closest('[data-wizard-step-owner]'))) markWizardDirty(e);
   });
 
   document.addEventListener('click', function (e) {
@@ -1790,7 +1798,7 @@
           ? '، وأُعطي ' + p.overMax.map(function (o) { return o.name; }).join(' و') +
             ' فوق النصاب بموافقتك'
           : '') +
-        '. أعد توليد الجدول ليظهر التوزيع، واحفظ الخطوة 5 بزر «حفظ».');
+        '. أعد توليد الجدول ليظهر التوزيع، واحفظ الخطوة 3 بزر «حفظ».');
     };
     var unassignedNote = p.unassigned.length
       ? '<div class="alert warn">مواد في الخطة بلا معلم، لم تُوزَّع: ' +
@@ -1839,7 +1847,7 @@
         (p.overMax.length
           ? '، وأُعطي من تعدّوا النصاب فوق نصابهم بموافقتك'
           : '') +
-        '. أعد توليد الجدول ليظهر التوزيع، واحفظ الخطوة 5 بزر «حفظ».');
+        '. أعد توليد الجدول ليظهر التوزيع، واحفظ الخطوة 3 بزر «حفظ».');
     };
     var unassignedNote = p.unassigned.length
       ? '<div class="alert warn">مواد في الخطة بلا معلم، لم تُوزَّع: ' +
@@ -2110,7 +2118,7 @@
           (result.needsRegeneration
             ? 'لا موضع متفرغ لها في الجدول الحالي، فأعد التوليد لتظهر في موضعها. '
             : '') +
-          'احفظ الخطوة 5 بزر «حفظ».');
+          'احفظ الخطوة 3 بزر «حفظ».');
       } else {
         App.toast('لم يتم النقل: ' + ((result && result.errors) || []).join('؛ '), 'err');
       }
@@ -2137,7 +2145,7 @@
             App.toast('↩️ أُعيدت حصة ' + App.classLabel(parts[1]) + ' إلى معلمها الأساسي ' +
               (owner ? owner.name : '') + '، ورجعت خطة المواد إلى أصلها. ' +
               (result.needsRegeneration ? 'أعد التوليد لتظهر في موضعها. ' : '') +
-              'احفظ الخطوة 5 بزر «حفظ».');
+              'احفظ الخطوة 3 بزر «حفظ».');
           } else {
             App.toast('لم تتم الإعادة: ' + ((result && result.errors) || []).join('؛ '), 'err');
           }
@@ -2159,7 +2167,7 @@
             App.toast('↩️ أُعيدت ' + result.returned + ' حصة إلى معلميها الأساسيين دفعة واحدة، ' +
               'ورجعت خطة المواد إلى أصلها. ' +
               (result.needsRegeneration ? 'أعد التوليد لتظهر في مواضعها. ' : '') +
-              'احفظ الخطوة 5 بزر «حفظ».');
+              'احفظ الخطوة 3 بزر «حفظ».');
           }
           if (!result || !result.ok)
             App.toast('لم تتم إعادة الكل: ' + ((result && result.errors) || []).join('؛ '), 'err');
@@ -2220,7 +2228,7 @@
     }).then(function (v) {
       if (v !== 'save-close') return;
       // Moves already applied to state on each drop; «حفظ» fixes them
-      // as step 5's saved baseline so no phantom «لم يُحفظ» remains.
+      // as step 3's saved baseline so no phantom «لم يُحفظ» remains.
       wizardDone[5] = true; wizardDirty[5] = false; wizardSnapshot(5);
       Object.keys(wizardSnap).forEach(function (n) {
         if (!wizardDirty[n]) wizardSnapshot(Number(n));
@@ -2392,8 +2400,8 @@
     App.toast('حُفظ النصاب المستهدف (' + v + ' حصة) وأُعيد حساب احتياج المعلمين.');
   });
   $('#staffingExcel').addEventListener('click', function () { App.exportTimetableExcel(); });
-  $('#staffingPrintA4').addEventListener('click', function () { App.printPage('A4', document.querySelector('[data-wizard-body="7"]')); });
-  $('#staffingPrintA3').addEventListener('click', function () { App.printPage('A3', document.querySelector('[data-wizard-body="7"]')); });
+  $('#staffingPrintA4').addEventListener('click', function () { App.printPage('A4', document.getElementById('staffingCard')); });
+  $('#staffingPrintA3').addEventListener('click', function () { App.printPage('A3', document.getElementById('staffingCard')); });
 
   /* ---------- التفريغ ---------- */
   // Selected days with their own periods: {dayIndex: [period,...]}.
@@ -2668,12 +2676,12 @@
     App.update(function (s) { s.freeConditions.splice(delIdx, 1); }, 'free');
   });
 
-  /* ---------- الشواغر: ملخص الخطوة 8 فقط ----------
+  /* ---------- الشواغر: ملخص تقرير الاحتياج فقط ----------
      Ownerless-vacancy / reduced-plan entry was removed at Mahmoud's
      request; any legacy data stays untouched in timetable.json and
      its allocations still show in the net summary below. */
   function renderVacancy() { renderVacancySummaryView(); }
-  /* Step 8 is view-and-approve only: net summary of vacancy cover moved
+  /* Staffing report is view-only: net summary of vacancy cover moved
      from teacher to teacher, legacy ownerless allocations included, and
      what remains uncovered. No inputs or edit buttons here. */
   function renderVacancySummaryView() {
@@ -2713,7 +2721,7 @@
     }
     box.innerHTML = html;
   }
-  /* ---------- الخطوة 8: القيود ---------- */
+  /* ---------- قيود التوليد: قسم القيود ---------- */
   function renderConstraints() {
     var box = $('#constraintsView'); if (!box) return;
     var r = App.coreCall('constraintsOf', [S()]);
