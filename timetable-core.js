@@ -6801,10 +6801,15 @@
       var teacher = (idVal != null && byId[String(idVal)]) || (nameVal != null && byName[String(nameVal)]) || null;
       if (!teacher) return copy;
       CONFIG.DAYS.forEach(function (dayName) { copy[dayName] = columns[teacher.id][dayName]; });
-      if ('الصفوف' in copy) copy['الصفوف'] = arr(teacher.classes).join('-');
+      // Teacher edits made in the timetable program ride along with the
+      // جدول export (Mahmoud 2026-12-22): sections, type and homeroom are
+      // always written back, even when the workbook lacks the column yet
+      // (the app inserts the missing header into the sheet grid).
+      copy['الصفوف'] = arr(teacher.classes).join('-');
       if ('مادة التدريس' in copy) copy['مادة التدريس'] = canonicalSubjects(teacher.subjects)
         .map(function (x) { return resolveSubject(x, thirdLanguageOf(state)); }).join('، ');
-      if ('رائد الصف' in copy) copy['رائد الصف'] = teacher.homeroom || '';
+      copy['نوع المعلم'] = teacherTypeLabel(teacher);
+      copy['رائد الصف'] = teacher.homeroom || '';
       return copy;
     });
   }
@@ -6852,11 +6857,16 @@
         maxLoad: row.maxLoad != null ? num(row.maxLoad) : null,
         homeroom: row['رائد الصف'] != null ? String(row['رائد الصف'])
           : row.homeroom != null ? String(row.homeroom) : '',
+        // «نوع المعلم» lives in بيانات المدرسة.xlsx; the portal label is
+        // read back as-is and normalized to the program's type value.
+        teacherType: row['نوع المعلم'] != null ? String(row['نوع المعلم'])
+          : row.teacherType != null ? String(row.teacherType) : '',
         phone: row['رقم التواصل'] != null ? String(row['رقم التواصل'])
           : row.phone != null ? String(row.phone) : '',
         oracle: row['رقم الاوراكل'] != null ? String(row['رقم الاوراكل']) : '',
         role: row.role || '', vacancyEligible: row.vacancyEligible === true, formalLessons: []
       };
+      teacher.teacherType = teacherTypeOf(teacher);
       teacherClasses.forEach(addClass);
       CONFIG.DAYS.forEach(function (dayName, day) {
         var raw = row[dayName];

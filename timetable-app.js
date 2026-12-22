@@ -1215,7 +1215,11 @@
           if (old && String(old.id) !== String(t.id)) idMap[String(old.id)] = t.id;
           if (old) { // keep local-only settings for the same teacher
             t.role = old.role || t.role;
-            t.teacherType = old.teacherType || t.teacherType;
+            // «نوع المعلم» is stored in بيانات المدرسة: a value coming
+            // from the portal wins; only an empty portal cell keeps the
+            // type set in the program.
+            if (!String(raw['نوع المعلم'] == null ? '' : raw['نوع المعلم']).trim())
+              t.teacherType = old.teacherType || t.teacherType;
             t.manual = !!old.manual;
             if (old.classesManual && !replaceManualSections) {
               // Manual sections win over the portal unless Mahmoud
@@ -1354,7 +1358,15 @@
       var dayCells = DAY_DEFS.map(function (d) {
         return { day: d.name, old: String(old[d.name] == null ? '' : old[d.name]), next: newCol(t, DAY_DEFS.indexOf(d), d.name) };
       });
-      return { teacher: t, oldClasses: String(old['الصفوف'] == null ? '' : old['الصفوف']), newClasses: (t.classes || []).join('-'), days: dayCells };
+      var typeLabel = (TEACHER_TYPES.filter(function (x) {
+        return x.value === teacherTypeOf(t); })[0] || {}).label || '';
+      return { teacher: t,
+        oldClasses: String(old['الصفوف'] == null ? '' : old['الصفوف']),
+        newClasses: (t.classes || []).join('-'),
+        oldType: String(old['نوع المعلم'] == null ? '' : old['نوع المعلم']),
+        newType: typeLabel,
+        oldHomeroom: String(old['رائد الصف'] == null ? '' : old['رائد الصف']),
+        newHomeroom: String(t.homeroom || ''), days: dayCells };
     });
   }
 
@@ -1369,25 +1381,33 @@
     }
     var preview = portalExportPreview();
     var changed = preview.filter(function (p) {
-      return p.days.some(function (d) { return d.next != null && d.next !== d.old; }) || p.newClasses !== p.oldClasses;
+      return p.days.some(function (d) { return d.next != null && d.next !== d.old; }) ||
+        p.newClasses !== p.oldClasses || p.newType !== p.oldType ||
+        p.newHomeroom !== p.oldHomeroom;
     });
-    var body = '<p>ستُكتب أعمدة الأيام (الاثنين–الجمعة) وعمود «الصفوف» فقط في ورقة «' + esc(TEACHER_SHEET) +
+    var body = '<p>ستُكتب أعمدة الأيام (الاثنين–الجمعة) وتعديلات المعلمين (الصفوف، نوع المعلم، رائد الصف) في ورقة «' + esc(TEACHER_SHEET) +
       '»؛ بقية الأوراق والصفوف والأعمدة تبقى كما هي. راجع الفروق ثم اعتمد:</p>' +
       (changed.length
-        ? '<div class="table-wrap"><table><thead><tr><th class="start">المعلم</th><th>الصفوف</th>' +
+        ? '<div class="table-wrap"><table><thead><tr><th class="start">المعلم</th><th>الصفوف</th><th>نوع المعلم</th><th>رائد الصف</th>' +
           DAY_COLUMNS.map(function (d) { return '<th>' + d + '</th>'; }).join('') + '</tr></thead><tbody>' +
           changed.map(function (p) {
             return '<tr><td class="start">' + esc(p.teacher.name) + '</td><td>' +
               (p.newClasses !== p.oldClasses
                 ? '<span class="diff-old">' + esc(p.oldClasses || '—') + '</span> ← <span class="diff-new">' + esc(p.newClasses || '—') + '</span>'
-                : esc(p.newClasses || '—')) + '</td>' +
+                : esc(p.newClasses || '—')) + '</td><td>' +
+              (p.newType !== p.oldType
+                ? '<span class="diff-old">' + esc(p.oldType || '—') + '</span> ← <span class="diff-new">' + esc(p.newType || '—') + '</span>'
+                : esc(p.newType || '—')) + '</td><td>' +
+              (p.newHomeroom !== p.oldHomeroom
+                ? '<span class="diff-old">' + esc(p.oldHomeroom || '—') + '</span> ← <span class="diff-new">' + esc(p.newHomeroom || '—') + '</span>'
+                : esc(p.newHomeroom || '—')) + '</td>' +
               p.days.map(function (d) {
                 return '<td>' + (d.next != null && d.next !== d.old
                   ? '<span class="diff-old">' + esc(d.old || '0') + '</span> ← <span class="diff-new">' + esc(d.next || '0') + '</span>'
                   : esc(d.old || '0')) + '</td>';
               }).join('') + '</tr>';
           }).join('') + '</tbody></table></div>'
-        : '<div class="alert info">لا فروق بين الجدول الحالي وأعمدة الأيام في ملف البوابة المستورد.</div>');
+        : '<div class="alert info">لا فروق بين الجدول الحالي وتعديلات المعلمين وملف البوابة المستورد.</div>');
     return modal({
       title: 'معاينة التصدير إلى البوابة', bodyHTML: body, wide: true,
       actions: [
@@ -1411,9 +1431,33 @@
       var r = coreCall('applyToTeacherRows', [clone(App.portal.teacherRows), App.state]);
       var updatedRows = (!r.missing && !r.error && Array.isArray(r.value)) ? r.value : null;
       var preview = portalExportPreview();
+      // Teacher-edit columns must exist in بيانات المدرسة itself: insert
+      // any missing header (نوع المعلم after مادة التدريس, رائد الصف after
+      // اسم المعلم, الصفوف before the day columns) into the sheet grid.
+      function ensureColumn(name, afterName) {
+        if (headers.indexOf(name) >= 0) return;
+        var at = afterName ? headers.indexOf(afterName) : -1;
+        var pos = at >= 0 ? at + 1 : headers.length;
+        headers.splice(pos, 0, name);
+        aoa.forEach(function (row, ri) {
+          while (row.length < pos) row.push('');
+          row.splice(pos, 0, ri === 0 ? name : '');
+        });
+      }
+      ensureColumn('رائد الصف', 'اسم المعلم');
+      ensureColumn('نوع المعلم', 'مادة التدريس');
+      if (headers.indexOf('الصفوف') < 0) {
+        var firstDay = DAY_COLUMNS.map(function (d) { return headers.indexOf(d); })
+          .filter(function (i) { return i >= 0; })[0];
+        if (firstDay != null && firstDay > 0) ensureColumn('الصفوف', headers[firstDay - 1]);
+        else ensureColumn('الصفوف', null);
+      }
+      App.portal.headers = headers;
       var nameIdx = headers.indexOf('اسم المعلم');
       var oracleIdx = headers.indexOf('رقم الاوراكل');
       var classesIdx = headers.indexOf('الصفوف');
+      var typeIdx = headers.indexOf('نوع المعلم');
+      var homeroomIdx = headers.indexOf('رائد الصف');
       var dayIdx = DAY_COLUMNS.map(function (d) { return headers.indexOf(d); });
       for (var i = 1; i < aoa.length; i++) {
         var rowName = nameIdx >= 0 ? String(aoa[i][nameIdx] || '').trim() : '';
@@ -1435,6 +1479,14 @@
           var cv = upd && upd['الصفوف'] != null ? upd['الصفوف'] : (prev ? prev.newClasses : null);
           if (cv != null) aoa[i][classesIdx] = Array.isArray(cv) ? cv.join('-') : cv;
         }
+        if (typeIdx >= 0) {
+          var tv = upd && upd['نوع المعلم'] != null ? upd['نوع المعلم'] : (prev ? prev.newType : null);
+          if (tv != null) aoa[i][typeIdx] = tv;
+        }
+        if (homeroomIdx >= 0) {
+          var hv = upd && upd['رائد الصف'] != null ? upd['رائد الصف'] : (prev ? prev.newHomeroom : null);
+          if (hv != null) aoa[i][homeroomIdx] = hv;
+        }
       }
       wb.Sheets[App.portal.sheetName] = window.XLSX.utils.aoa_to_sheet(aoa);
       var out = window.XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
@@ -1446,7 +1498,7 @@
         return Promise.resolve(RL.writeToLinkedFile(App.portal.handle, outBuf)).then(function () {
           App.portal.aoa = aoa;
           App.portal.teacherRows = window.XLSX.utils.sheet_to_json(wb.Sheets[App.portal.sheetName], { defval: '' });
-          toast('كُتب الجدول المعتمد في ملف البوابة المرتبط (أعمدة الأيام والصفوف فقط). مزامنة المجلد تتم خارج البرنامج.');
+          toast('كُتب الجدول المعتمد في ملف البوابة المرتبط مع تعديلات المعلمين (الصفوف، نوع المعلم، رائد الصف). مزامنة المجلد تتم خارج البرنامج.');
           return true;
         }).catch(function (e) {
           toast('تعذّرت الكتابة إلى ملف البوابة المرتبط: ' + (e && e.message) + '. سأُنزّل نسخة محدّثة بدلاً من ذلك.', 'warn');

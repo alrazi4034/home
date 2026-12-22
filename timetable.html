@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>إدارة الجدول المدرسي — مدرسة الرازي</title>
-<link rel="stylesheet" href="./timetable-ui.css?v=20261222t">
+<link rel="stylesheet" href="./timetable-ui.css?v=20261222v">
 </head>
 <body>
 <header class="app-header" id="appHeader"></header>
@@ -607,10 +607,10 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="./datalink.js?v=20261222t"></script>
-<script src="./timetable-core.js?v=20261222t"></script>
-<script src="./timetable-app.js?v=20261222t"></script>
-<script src="./qrcode-lib.js?v=20261222t"></script>
+<script src="./datalink.js?v=20261222v"></script>
+<script src="./timetable-core.js?v=20261222v"></script>
+<script src="./timetable-app.js?v=20261222v"></script>
+<script src="./qrcode-lib.js?v=20261222v"></script>
 <script>
 (function () {
   'use strict';
@@ -1806,7 +1806,7 @@
       App.update(function (s) {
         App.coreCall('applyRedistributionWithoutVacancyCover', [s, p]);
       }, 'settings');
-      wizardDirty[5] = true; renderWizardHeads();
+      wizardDirty[3] = true; renderWizardHeads();
       App.toast('🧹 أُلغي كل نقل سد شاغر (' + (p.cancelledVacancyLessons || 0) +
         ' حصة عادت لمعلميها الأساسيين) دون المساس بشعب أي معلم' +
         (p.overMax.length
@@ -2074,7 +2074,7 @@
       }, 'settings');
       if (result && result.ok) {
         selected = null;
-        wizardDirty[5] = true; renderWizardHeads();
+        wizardDirty[3] = true; renderWizardHeads();
         var to = App.teacherById(targetId);
         App.toast('نُقلت حصة ' + App.classLabel(chip.classId) + ' (' +
           App.subjectAbbreviation(chip.subject) + ') إلى ' + (to ? to.name : '') +
@@ -2104,7 +2104,7 @@
           }, 'settings');
           if (result && result.ok) {
             selected = null;
-            wizardDirty[5] = true; renderWizardHeads();
+            wizardDirty[3] = true; renderWizardHeads();
             var owner = App.teacherById(result.toTeacherId);
             App.toast('↩️ أُعيدت حصة ' + App.classLabel(parts[1]) + ' إلى معلمها الأساسي ' +
               (owner ? owner.name : '') + '، ورجعت خطة المواد إلى أصلها. ' +
@@ -2127,7 +2127,7 @@
           }, 'settings');
           if (result && result.returned) {
             selected = null;
-            wizardDirty[5] = true; renderWizardHeads();
+            wizardDirty[3] = true; renderWizardHeads();
             App.toast('↩️ أُعيدت ' + result.returned + ' حصة إلى معلميها الأساسيين دفعة واحدة، ' +
               'ورجعت خطة المواد إلى أصلها. ' +
               (result.needsRegeneration ? 'أعد التوليد لتظهر في مواضعها. ' : '') +
@@ -2193,7 +2193,7 @@
       if (v !== 'save-close') return;
       // Moves already applied to state on each drop; «حفظ» fixes them
       // as step 3's saved baseline so no phantom «لم يُحفظ» remains.
-      wizardDone[5] = true; wizardDirty[5] = false; wizardSnapshot(5);
+      wizardDone[3] = true; wizardDirty[3] = false; wizardSnapshot(3);
       Object.keys(wizardSnap).forEach(function (n) {
         if (!wizardDirty[n]) wizardSnapshot(Number(n));
       });
@@ -2266,7 +2266,7 @@
               : { ok: false, errors: ['تعذّرت الإضافة'] };
           }, 'formal');
           if (result && result.ok) {
-            wizardDirty[5] = true; renderWizardHeads();
+            wizardDirty[3] = true; renderWizardHeads();
             App.toast('أُضيفت حصة مجموعة ' + App.classLabel(classId) + ' — ' +
               App.dayName(day) + ' الحصة ' + period + '.');
           } else {
@@ -2326,7 +2326,7 @@
                 })[0];
                 if (tt) tt.formalLessons.splice(idx, 1);
               }, 'formal');
-              wizardDirty[5] = true; renderWizardHeads();
+              wizardDirty[3] = true; renderWizardHeads();
               refresh();
             });
           });
@@ -2335,7 +2335,7 @@
       }
     }).then(function (v) {
       if (v !== 'save-close') return;
-      wizardDone[5] = true; wizardDirty[5] = false; wizardSnapshot(5);
+      wizardDone[3] = true; wizardDirty[3] = false; wizardSnapshot(3);
       renderWizardHeads();
       App.toast('💾 حُفظ جدول معلم المجموعة وأُغلق.');
     });
@@ -3136,7 +3136,7 @@
         st.timetable.manuallyEdited = true;
       }
     }, 'manual-edit');
-    wizardDirty[10] = true; renderWizardHeads();
+    if (result && result.ok) { wizardDirty[6] = true; renderWizardHeads(); }
     if (result && result.ok) {
       App.toast(doneMsg + (result.conflicts && result.conflicts.length
         ? ' ⚠️ ظهرت ' + result.conflicts.length + ' تعارضات خاطئة في الأعلى؛ صحّحها قبل الحفظ.'

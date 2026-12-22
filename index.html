@@ -2907,11 +2907,11 @@ function downloadEmptyTemplate(){
   ];
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(adminExamples, {header: adminHeaders}), 'الاداريين');
 
-  const teacherHeaders = ['اسم المعلم','رقم الاوراكل','مادة التدريس','رقم التواصل','الصفوف', ...DAYS];
+  const teacherHeaders = ['اسم المعلم','رائد الصف','رقم الاوراكل','مادة التدريس','نوع المعلم','رقم التواصل','الصفوف', ...DAYS];
   const blankDays = Object.fromEntries(DAYS.map(d => [d, '']));
   const teacherExamples = [
-    Object.assign({'اسم المعلم':'معلم 1','رقم الاوراكل':'800111','مادة التدريس':'الرياضيات','رقم التواصل':'971500000005','الصفوف':'51-52-61'}, blankDays),
-    Object.assign({'اسم المعلم':'معلم 2','رقم الاوراكل':'800222','مادة التدريس':'اللغة العربية','رقم التواصل':'971500000006','الصفوف':'71-72-81-82'}, blankDays)
+    Object.assign({'اسم المعلم':'معلم 1','رائد الصف':'51','رقم الاوراكل':'800111','مادة التدريس':'الرياضيات','نوع المعلم':'معلم أساسي','رقم التواصل':'971500000005','الصفوف':'51-52-61'}, blankDays),
+    Object.assign({'اسم المعلم':'معلم 2','رائد الصف':'','رقم الاوراكل':'800222','مادة التدريس':'اللغة العربية','نوع المعلم':'معلم احتياط','رقم التواصل':'971500000006','الصفوف':'71-72-81-82'}, blankDays)
   ];
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(teacherExamples, {header: teacherHeaders}), 'المعلمين والجداول');
 
@@ -2982,10 +2982,10 @@ function buildGuideView(){
           {'اسم الموظف':'موظف 2','رقم الاوراكل':'900456','الوظيفة':'رئيس وحدة الشؤون الاكاديمية','رقم التواصل':'971500000004','البريد الإلكتروني':'admin2@moe.gov.ae'}
         ])}
 
-      ${sheetSection('3) المعلمين والجداول', 'عمود "الصفوف" يحتوي كل رموز الصفوف اللي يدرّسها المعلم مفصولة بشرطة (مثل 51-52-61). أعمدة أيام الأسبوع (الاثنين...الجمعة) اتركها فارغة بالملف — الجدول التفصيلي (كل حصة) يُبنى من داخل البرنامج نفسه بعد ربط الملف، مو بالكتابة اليدوية بالإكسل.',
+      ${sheetSection('3) المعلمين والجداول', 'عمود "نوع المعلم" من القائمة: معلم أساسي، معلم منتدب، معلم احتياط، معلم تربية خاصة، اختصاصي مصادر تعلم، مدرب جيوجتسو. عمود "الصفوف" يحتوي كل رموز الصفوف اللي يدرّسها المعلم مفصولة بشرطة (مثل 51-52-61). أعمدة أيام الأسبوع (الاثنين...الجمعة) اتركها فارغة بالملف — الجدول التفصيلي (كل حصة) يُبنى من داخل البرنامج نفسه بعد ربط الملف، مو بالكتابة اليدوية بالإكسل.',
         [
-          {'اسم المعلم':'معلم 1','رقم الاوراكل':'800111','مادة التدريس':'الرياضيات','رقم التواصل':'971500000005','الصفوف':'51-52-61'},
-          {'اسم المعلم':'معلم 2','رقم الاوراكل':'800222','مادة التدريس':'اللغة العربية','رقم التواصل':'971500000006','الصفوف':'71-72-81-82'}
+          {'اسم المعلم':'معلم 1','رقم الاوراكل':'800111','مادة التدريس':'الرياضيات','نوع المعلم':'معلم أساسي','رقم التواصل':'971500000005','الصفوف':'51-52-61'},
+          {'اسم المعلم':'معلم 2','رقم الاوراكل':'800222','مادة التدريس':'اللغة العربية','نوع المعلم':'معلم احتياط','رقم التواصل':'971500000006','الصفوف':'71-72-81-82'}
         ])}
 
       <div style="background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 18px;margin-bottom:14px;">
@@ -3033,6 +3033,15 @@ let state = {
 };
 
 const DAYS = ['الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة'];
+// نوع المعلم — نفس قائمة برنامج الجدول المدرسي، ويُحفظ في عمود «نوع المعلم» بملف بيانات المدرسة
+const TEACHER_TYPES = ['معلم أساسي','معلم منتدب','معلم احتياط','معلم تربية خاصة','اختصاصي مصادر تعلم','مدرب جيوجتسو'];
+function defaultTeacherType(t){
+  const subj = String((t && t['مادة التدريس']) || '');
+  if(subj.includes('تربية خاصة')) return 'معلم تربية خاصة';
+  if(subj.includes('مصادر')) return 'اختصاصي مصادر تعلم';
+  if(subj.includes('جيوجتسو') || subj.includes('جيوجيتسو')) return 'مدرب جيوجتسو';
+  return 'معلم أساسي';
+}
 const PERIOD_LABELS_FULL = ['الأولى','الثانية','الثالثة','الرابعة','الخامسة','السادسة','السابعة','الثامنة'];
 
 document.querySelectorAll('.tab').forEach(t => {
@@ -3255,11 +3264,18 @@ function loadWorkbookFromArrayBuffer(buf, fileName){
       const ni = state.teacherHeaders.indexOf('اسم المعلم');
       state.teacherHeaders.splice(ni >= 0 ? ni + 1 : 0, 0, 'رائد الصف');
     }
+    // عمود «نوع المعلم» بعد مادة التدريس (يُضاف إن لم يكن موجوداً، ويُحفظ في الملف نفسه)
+    if(!state.teacherHeaders.includes('نوع المعلم')){
+      const si = state.teacherHeaders.indexOf('مادة التدريس');
+      state.teacherHeaders.splice(si >= 0 ? si + 1 : state.teacherHeaders.length, 0, 'نوع المعلم');
+    }
     state.teachers = rows.map(r => {
       const t = {...r};
       delete t._editing; delete t._collapsed; delete t._photo; delete t._px; delete t._py; delete t._pz;
       t._classes = classesFromString(r['الصفوف']);
       t._homeroom = classesFromString(String(r['رائد الصف'] || '').replace(/\s+/g, ''));
+      if(!TEACHER_TYPES.includes(String(t['نوع المعلم'] || '').trim()))
+        t['نوع المعلم'] = defaultTeacherType(t);
       DAYS.forEach(d => { t['_'+d] = String(r[d]||'').split('-'); while(t['_'+d].length < 8) t['_'+d].push('0'); });
       return t;
     });
@@ -4885,7 +4901,7 @@ function renderTeachers(){
     if(t._collapsed === undefined) t._collapsed = true;
     if(subjFilter && (t['مادة التدريس']||'') !== subjFilter) return;
     shown++;
-    const baseFields = state.teacherHeaders.filter(h => !DAYS.includes(h) && h !== 'الصفوف' && h !== 'مادة التدريس' && h !== 'رائد الصف');
+    const baseFields = state.teacherHeaders.filter(h => !DAYS.includes(h) && h !== 'الصفوف' && h !== 'مادة التدريس' && h !== 'رائد الصف' && h !== 'نوع المعلم');
     if(!t._homeroom) t._homeroom = classesFromString(String(t['رائد الصف'] || ''));
     const hrChips = t._homeroom.length ? t._homeroom.map(c=>`<span class="chip" style="background:rgba(201,162,39,.18);border-color:#C9A227">⭐ رائد ${codeToDisplay(c)}</span>`).join('') : '';
     const classesForTeacher = t._classes.length ? t._classes : state.schoolClasses;
@@ -4907,7 +4923,7 @@ function renderTeachers(){
     } else if(!t._editing){
       bodyHtml = `
         <div class="chip-row" style="margin-bottom:12px;">
-          ${hrChips}${t._classes.length ? t._classes.map(c=>`<span class="chip">${codeToDisplay(c)}</span>`).join('') : '<span class="chip" style="opacity:.6">لا صفوف محددة</span>'}
+          <span class="chip">${t['نوع المعلم'] || defaultTeacherType(t)}</span>${hrChips}${t._classes.length ? t._classes.map(c=>`<span class="chip">${codeToDisplay(c)}</span>`).join('') : '<span class="chip" style="opacity:.6">لا صفوف محددة</span>'}
         </div>
         ${renderScheduleTable(t, ti, classesForTeacher, true)}
       `;
@@ -4920,6 +4936,12 @@ function renderTeachers(){
             <select onchange="state.teachers[${ti}]['مادة التدريس']=this.value;renderTeachers()">
               <option value="">— اختر —</option>
               ${SUBJECTS.map(sub => `<option value="${sub}" ${t['مادة التدريس']===sub?'selected':''}>${sub}</option>`).join('')}
+            </select>
+          </div>
+          <div class="field">
+            <label>نوع المعلم</label>
+            <select onchange="state.teachers[${ti}]['نوع المعلم']=this.value">
+              ${TEACHER_TYPES.map(tt => `<option value="${tt}" ${(t['نوع المعلم']||defaultTeacherType(t))===tt?'selected':''}>${tt}</option>`).join('')}
             </select>
           </div>
         </div>
@@ -4978,7 +5000,7 @@ function applyQuickSchedule(ti, day, maxPeriods){
   renderTeachers();
 }
 function openAddTeacherModal(){
-  const baseFields = state.teacherHeaders.filter(h => !DAYS.includes(h) && h !== 'الصفوف' && h !== 'مادة التدريس');
+  const baseFields = state.teacherHeaders.filter(h => !DAYS.includes(h) && h !== 'الصفوف' && h !== 'مادة التدريس' && h !== 'نوع المعلم');
   const box = document.getElementById('addTeacherFields');
   box.innerHTML = baseFields.map(h => `
     <div class="field">
@@ -4991,14 +5013,21 @@ function openAddTeacherModal(){
         <option value="">— اختر —</option>
         ${SUBJECTS.map(s => `<option value="${s}">${s}</option>`).join('')}
       </select>
+    </div>
+    <div class="field">
+      <label>نوع المعلم</label>
+      <select id="addTeacherTypeSelect">
+        ${TEACHER_TYPES.map(tt => `<option value="${tt}">${tt}</option>`).join('')}
+      </select>
     </div>`;
   document.getElementById('addTeacherModal').classList.add('open');
 }
 function idcFieldId(h){ return String(h).replace(/[^a-zA-Z0-9]/g,'_'); }
 function confirmAddTeacher(){
-  const baseFields = state.teacherHeaders.filter(h => !DAYS.includes(h) && h !== 'الصفوف' && h !== 'مادة التدريس');
+  const baseFields = state.teacherHeaders.filter(h => !DAYS.includes(h) && h !== 'الصفوف' && h !== 'مادة التدريس' && h !== 'نوع المعلم');
   const values = {};
   baseFields.forEach(h => { values[h] = document.getElementById('addTeacherField_' + idcFieldId(h)).value.trim(); });
+  values['نوع المعلم'] = document.getElementById('addTeacherTypeSelect').value;
   const subject = document.getElementById('addTeacherSubjectSelect').value;
   addTeacherRow(subject, values);
   closeModal('addTeacherModal');
@@ -5007,6 +5036,8 @@ function addTeacherRow(subject, values){
   const row = {}; state.teacherHeaders.forEach(h => row[h] = '');
   if(values) Object.keys(values).forEach(h => { row[h] = values[h]; });
   if(subject) row['مادة التدريس'] = subject;
+  if(!TEACHER_TYPES.includes(String(row['نوع المعلم'] || '').trim()))
+    row['نوع المعلم'] = defaultTeacherType(row);
   row._classes = [];
   row._editing = true;
   row._collapsed = false;
