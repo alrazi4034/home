@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>إدارة الجدول المدرسي — مدرسة الرازي</title>
-<link rel="stylesheet" href="./timetable-ui.css?v=20261222s">
+<link rel="stylesheet" href="./timetable-ui.css?v=20261222t">
 </head>
 <body>
 <header class="app-header" id="appHeader"></header>
@@ -418,7 +418,9 @@
       <p class="muted">«أعلى نصاب» يبدأ بقيمة الإعدادات العامة ويمكن رفعه أو خفضه لمعلم بعينه، ويظهر بالأخضر عند تجاوز الافتراضي.
       «مؤهل لسد الشاغر» غير مفعّلة افتراضياً وفعّلها لمن تحتاجه فقط. معلم المجموعة (التربية الخاصة ومصادر التعلم ومدرب الجيوجتسو)
       حصصه يدوية بجدول مستقل خارج الـ36 وتُدار من زر 👥 في الإجراءات.</p>
-      <div class="btn-row no-print"><button type="button" class="btn primary" id="planDistributeBtn" title="توزيع الشعب على معلمي كل مادة وفق خطة المواد الأسبوعية">📐 التوزيع وفق خطة المواد الأسبوعية</button><button type="button" class="btn danger" id="cleanRedistributeBtn" title="إلغاء كل نقل سد شاغر وإعادة توزيع الشعب وفق خطة المواد الأسبوعية نظيفاً">🧹 إعادة توزيع بدون سد شواغر</button><span class="spacer"></span><span class="muted" id="teacherCount"></span></div>
+      <div class="alert err" id="legacyDistributionWarning" hidden>⚠️ كان في نسخة سابقة زر يوزّع الشعب بالعدل بين معلمي المادة، وقد غيّر شعب بعض المعلمين عن بيانات البوابة. أُلغي ذلك التوزيع نهائياً: الشعب الآن يدوية ملزمة كما في البوابة أو كما عدّلتها من القلم، والبرنامج لا يغيّرها. <b>أعد الاستيراد من البوابة</b> لاسترجاع شعب كل معلم كما هي فيها، أو صحّحها يدوياً من ✏️، ثم أعد توليد الجدول.</div>
+      <p class="muted"><b>شعب كل معلم يدوية ملزمة</b> بالاتفاق مع الإدارة من بداية السنة، تؤخذ من البوابة كما هي ولا يوزّعها البرنامج بالعدل ولا يغيّرها؛ تعديلها من ✏️ فقط. الأنصبة والتوليد يلتزمان بها كما هي ولو اختلفت بين معلمي المادة الواحدة.</p>
+      <div class="btn-row no-print"><button type="button" class="btn danger" id="cleanRedistributeBtn" title="إلغاء كل نقل سد شاغر وإعادة الحصص لمعلميها الأساسيين، دون المساس بشعب أي معلم">🧹 إلغاء كل سد الشواغر</button><span class="spacer"></span><span class="muted" id="teacherCount"></span></div>
       <datalist id="subjectList"></datalist>
       <p class="muted">المعلم المضاف يدوياً يُميَّز بشارة «مضاف يدوياً»، ويُحفظ في <code>timetable.json</code>،
       ويشارك في التوليد وسد الشاغر والاحتياط كغيره، ولا يُحذف عند إعادة الاستيراد من البوابة.
@@ -605,10 +607,10 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="./datalink.js?v=20261222s"></script>
-<script src="./timetable-core.js?v=20261222s"></script>
-<script src="./timetable-app.js?v=20261222s"></script>
-<script src="./qrcode-lib.js?v=20261222s"></script>
+<script src="./datalink.js?v=20261222t"></script>
+<script src="./timetable-core.js?v=20261222t"></script>
+<script src="./timetable-app.js?v=20261222t"></script>
+<script src="./qrcode-lib.js?v=20261222t"></script>
 <script>
 (function () {
   'use strict';
@@ -1667,6 +1669,8 @@
   function renderTeachers() {
     var s = S(), loads = App.teacherLoads(s);
     $('#teacherCount').textContent = s.teachers.length + ' معلماً';
+    var legacyWarn = $('#legacyDistributionWarning');
+    if (legacyWarn) legacyWarn.hidden = !s.legacyPlanDistributionCleared;
     var sl = $('#subjectList');
     if (sl) sl.innerHTML = App.PORTAL_SUBJECTS.map(function (x) { return '<option value="' + esc(x) + '">'; }).join('');
     if (!s.teachers.length) {
@@ -1772,68 +1776,30 @@
         tt.maxLoad = maxLoad === App.num(s.config.maxLoad, 25) ? null : maxLoad;
         tt.vacancyEligible = vacancy;
         tt.classes = chosen;
+        tt.classesManual = true; // hand-edited: re-import needs explicit confirmation to replace
+        // A pinned distribution snapshot no longer matches the manual
+        // sections: drop it (سد الشاغر pins stay) so loads/generation
+        // derive from the sections just chosen.
+        (s.planDistributionPinKeys || []).forEach(function (k) {
+          if (s.lessonAssignments) delete s.lessonAssignments[k];
+        });
+        s.planDistributionPinKeys = [];
+        s.planDistributionPending = false;
         App.coreCall('setHomeroomTeacher', [s, teacherId, homeroom]);
       }, 'teachers');
     });
   }
-  /* «التوزيع وفق خطة المواد الأسبوعية»: sections of each subject are
-     distributed whole among its teachers per the weekly plan. If the
-     distribution puts anyone over his max load, Mahmoud is asked first
-     («فلان وفلان تعدّوا النصاب، هل توافق؟»): approve -> they are given
-     above their max; decline -> nothing is given/applied. */
-  $('#planDistributeBtn').addEventListener('click', function () {
-    var r = App.coreCall('planDistribution', [S()]);
-    var p = (!r.missing && !r.error && r.value) ? r.value : null;
-    if (!p || !p.assignments.length) {
-      App.toast('لا توزيع ممكن: تحقق من الشعب والمعلمين وخطة المواد الأسبوعية.', 'warn');
-      return;
-    }
-    var apply = function () {
-      App.update(function (s) {
-        App.coreCall('applyPlanDistribution', [s, p]);
-      }, 'teachers');
-      wizardDirty[5] = true; renderWizardHeads();
-      App.toast('📐 وُزّعت الشعب على معلمي كل مادة وفق خطة المواد الأسبوعية' +
-        (p.overMax.length
-          ? '، وأُعطي ' + p.overMax.map(function (o) { return o.name; }).join(' و') +
-            ' فوق النصاب بموافقتك'
-          : '') +
-        '. أعد توليد الجدول ليظهر التوزيع، واحفظ الخطوة 3 بزر «حفظ».');
-    };
-    var unassignedNote = p.unassigned.length
-      ? '<div class="alert warn">مواد في الخطة بلا معلم، لم تُوزَّع: ' +
-        p.unassigned.map(function (u) {
-          return esc(u.subject) + ' ' + esc(App.classLabel(u.classId)) + ' (' + u.count + ')';
-        }).join('، ') + '.</div>'
-      : '';
-    if (p.overMax.length) {
-      App.confirm('⚠️ تعدّي النصاب',
-        '<div class="alert err">' +
-        p.overMax.map(function (o) {
-          return '<b>' + esc(o.name) + '</b> (' + o.total + ' من ' + o.max + ')';
-        }).join('<br>') +
-        '<br>تعدّوا النصاب بهذا التوزيع، هل توافق؟ إن وافقت أُعطوا فوق النصاب، ' +
-        'وإن لم توافق لم يُعطوا ولم يتغير شيء.</div>' + unassignedNote,
-        'أوافق، أعطهم فوق النصاب').then(function (ok) {
-          if (ok) apply();
-          else App.toast('لم يُطبَّق التوزيع، ولم يُعطَ أحد فوق نصابه.');
-        });
-    } else if (unassignedNote) {
-      App.confirm('📐 التوزيع وفق خطة المواد الأسبوعية',
-        '<p>سيُوزَّع كل قسم كاملاً على معلم من معلمي مادته وفق الخطة، دون أن يتعدى أحد نصابه.</p>' +
-        unassignedNote, 'توزيع').then(function (ok) { if (ok) apply(); });
-    } else apply();
-  });
-  /* «إعادة توزيع بدون سد شواغر»: cancel every cover move at once —
-     lessons return to their original teachers, plan cells to the
-     official original, notices gone — then redistribute sections
-     clean per the weekly plan. Confirmed first; over-max teachers
-     are named one per line for approval, decline changes nothing. */
+  /* «إلغاء كل سد الشواغر»: cancel every cover move at once — lessons
+     return to their original teachers, plan cells to the official
+     original, notices gone. Teachers' manual sections are never
+     touched and never rebalanced. Confirmed first; over-max teachers
+     on their manual sections are named one per line for approval,
+     decline changes nothing. */
   $('#cleanRedistributeBtn').addEventListener('click', function () {
     var r = App.coreCall('planDistributionWithoutVacancyCover', [S()]);
     var p = (!r.missing && !r.error && r.value) ? r.value : null;
-    if (!p || !p.assignments.length) {
-      App.toast('لا توزيع ممكن: تحقق من الشعب والمعلمين وخطة المواد الأسبوعية.', 'warn');
+    if (!p) {
+      App.toast('تعذّر إلغاء سد الشواغر: تحقق من الشعب والمعلمين وخطة المواد الأسبوعية.', 'warn');
       return;
     }
     var apply = function () {
@@ -1842,29 +1808,27 @@
       }, 'settings');
       wizardDirty[5] = true; renderWizardHeads();
       App.toast('🧹 أُلغي كل نقل سد شاغر (' + (p.cancelledVacancyLessons || 0) +
-        ' حصة عادت لمعلميها الأساسيين) وأُعيد توزيع الشعب وفق خطة المواد ' +
-        'الأسبوعية نظيفاً بلا أي سد شاغر' +
+        ' حصة عادت لمعلميها الأساسيين) دون المساس بشعب أي معلم' +
         (p.overMax.length
-          ? '، وأُعطي من تعدّوا النصاب فوق نصابهم بموافقتك'
+          ? '، وبقي من تعدّوا النصاب بشعبهم اليدوية فوق نصابهم بموافقتك'
           : '') +
-        '. أعد توليد الجدول ليظهر التوزيع، واحفظ الخطوة 3 بزر «حفظ».');
+        '. أعد توليد الجدول، واحفظ الخطوة 3 بزر «حفظ».');
     };
     var unassignedNote = p.unassigned.length
-      ? '<div class="alert warn">مواد في الخطة بلا معلم، لم تُوزَّع: ' +
+      ? '<div class="alert warn">حصص في الخطة لا معلم مسنداً يدوياً لشعبتها، تبقى بلا إسناد حتى تسند شعبتها لمعلم من ✏️: ' +
         p.unassigned.map(function (u) {
           return esc(u.subject) + ' ' + esc(App.classLabel(u.classId)) + ' (' + u.count + ')';
         }).join('، ') + '.</div>'
       : '';
-    App.confirm('🧹 إعادة توزيع بدون سد شواغر',
+    App.confirm('🧹 إلغاء كل سد الشواغر',
       '<div class="alert warn">سيُلغى كل نقل سد شاغر قائم' +
       (p.cancelledVacancyLessons
         ? ' (' + p.cancelledVacancyLessons + ' حصة)'
         : '') +
       ' وتعود الحصص إلى معلميها الأساسيين وخلايا خطة المواد إلى أصلها ' +
-      'الرسمي وتختفي تنبيهات سد الشواغر، ثم تُعاد إعادة توزيع الشعب وفق ' +
-      'خطة المواد الأسبوعية نظيفاً بلا أي سد شاغر. هل تتابع؟</div>' +
+      'الرسمي وتختفي تنبيهات سد الشواغر. <b>شعب كل معلم اليدوية لا تتغير إطلاقاً.</b> هل تتابع؟</div>' +
       unassignedNote,
-      'نعم، ألغِ سد الشواغر وأعد التوزيع').then(function (ok) {
+      'نعم، ألغِ سد الشواغر').then(function (ok) {
         if (!ok) {
           App.toast('لم يتغير شيء، وبقي سد الشواغر كما هو.');
           return;
@@ -1875,10 +1839,10 @@
           p.overMax.map(function (o) {
             return '<b>' + esc(o.name) + '</b> (' + o.total + ' من ' + o.max + ')';
           }).join('<br>') +
-          '<br>تعدّوا النصاب بعد إعادة التوزيع بدون سد شواغر، هل توافق؟ ' +
-          'إن وافقت أُعطوا فوق النصاب، وإن لم توافق لم يتغير شيء ' +
+          '<br>هؤلاء فوق النصاب بشعبهم اليدوية نفسها بعد إلغاء سد الشواغر، هل توافق على بقائهم فوقه؟ ' +
+          'إن وافقت أُلغي سد الشواغر وبقوا فوق النصاب، وإن لم توافق لم يتغير شيء ' +
           'ولم يُلغَ أي سد شاغر.</div>',
-          'أوافق، أعطهم فوق النصاب').then(function (ok2) {
+          'أوافق، ألغِ سد الشواغر').then(function (ok2) {
             if (ok2) apply();
             else App.toast('لم يُطبَّق شيء، وبقي سد الشواغر كما هو.');
           });
@@ -1935,7 +1899,7 @@
         if (r.missing || r.error) {
           s.teachers.push({
             id: App.uid('manual'), name: input.name, dept: subject,
-            subjects: subject ? [subject] : [], classes: input.classes,
+            subjects: subject ? [subject] : [], classes: input.classes, classesManual: true,
             maxLoad: input.maxLoad, role: 'معلم', teacherType: input.teacherType,
             manual: true, vacancyEligible: input.vacancyEligible,
             homeroom: input.homeroom ? App.classLabel(input.homeroom) : '', formalLessons: []

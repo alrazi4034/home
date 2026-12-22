@@ -236,7 +236,10 @@
       phone: t.phone || t.contact || '',
       homeroom: t.homeroom || t.classTeacherOf || '',
       formalLessons: asArray(t.formalLessons).map(normalizeFormal),
-      manual: !!t.manual
+      manual: !!t.manual,
+      // Sections edited by hand in the program: a portal re-import
+      // must not replace them without Mahmoud's explicit confirmation.
+      classesManual: !!t.classesManual
     };
     out.teacherType = teacherTypeOf(Object.assign({}, t, out));
     return out;
@@ -1147,7 +1150,7 @@
     return { schoolInfo: schoolInfo, teacherRows: teacherRows };
   }
 
-  function mergePortalData(data) {
+  function mergePortalData(data, replaceManualSections) {
     var r = coreCall('parsePortalData', [data]);
     if (r.missing) { toast('وحدة الجدول الأساسية (timetable-core.js) غير محمّلة؛ تعذّر تفسير بيانات البوابة.', 'err'); return false; }
     if (r.error) { toast('تعذّر تفسير بيانات البوابة: ' + r.error.message, 'err'); return false; }
@@ -1158,6 +1161,35 @@
       toast('لم تُستخرج شعب أو معلمون من ملف البوابة. تحقق من ورقة «' + TEACHER_SHEET + '».', 'warn');
       return false;
     }
+    // Sections are a manual administration assignment. Ones edited by
+    // hand in the program are never replaced by a re-import silently:
+    // ask explicitly first; declining keeps the manual sections and
+    // imports everything else.
+    if (replaceManualSections == null && App.state && teachers.length) {
+      var prevByName = {};
+      asArray(App.state.teachers).forEach(function (t) { prevByName[t.name] = t; });
+      var conflicts = teachers.filter(function (t) {
+        var old = prevByName[t.name];
+        return old && old.classesManual &&
+          asArray(old.classes).map(String).slice().sort().join('-') !==
+            asArray(t.classes).map(String).slice().sort().join('-');
+      });
+      if (conflicts.length) {
+        return confirmDialog('⚠️ شعب معدّلة يدوياً',
+          '<p>شعب هؤلاء المعلمين عُدّلت يدوياً في البرنامج وتختلف عن البوابة:</p>' +
+          '<div class="alert warn">' + conflicts.map(function (t) {
+            var old = prevByName[t.name];
+            return '<b>' + esc(t.name) + '</b>: يدوياً (' +
+              asArray(old.classes).join('-') + ')، في البوابة (' +
+              asArray(t.classes).join('-') + ')';
+          }).join('<br>') + '</div>' +
+          '<p>هل تستبدلها بشعب البوابة؟ إن لم توافق بقيت الشعب اليدوية كما هي واستُورد الباقي.</p>',
+          'نعم، استبدل بشعب البوابة').then(function (ok) {
+            return mergePortalData(data, !!ok);
+          });
+      }
+    }
+    var keptManual = [];
     App.update(function (s) {
       // Merge classes/teachers; preserve timetable.json settings, plan,
       // free conditions, vacancy and absence data already in the draft.
@@ -1185,6 +1217,13 @@
             t.role = old.role || t.role;
             t.teacherType = old.teacherType || t.teacherType;
             t.manual = !!old.manual;
+            if (old.classesManual && !replaceManualSections) {
+              // Manual sections win over the portal unless Mahmoud
+              // explicitly confirmed replacing them above.
+              t.classes = asArray(old.classes).map(String);
+              t.classesManual = true;
+              keptManual.push(t.name);
+            }
             t.maxLoad = old.maxLoad != null ? old.maxLoad : t.maxLoad;
             t.vacancyEligible = old.vacancyEligible;
             if ((old.formalLessons || []).length) t.formalLessons = old.formalLessons;
@@ -1207,6 +1246,15 @@
         });
         if (Object.keys(idMap).length)
           coreCall('remapTeacherIds', [s, idMap]);
+        // Portal sections are authoritative again for everyone else:
+        // drop any pinned distribution snapshot and the legacy
+        // balanced-distribution warning. سد الشاغر pins stay.
+        asArray(s.planDistributionPinKeys).forEach(function (k) {
+          if (s.lessonAssignments) delete s.lessonAssignments[k];
+        });
+        s.planDistributionPinKeys = [];
+        s.planDistributionPending = false;
+        delete s.legacyPlanDistributionCleared;
       }
       // Adopt portal timetable cells only when we have none yet.
       var incomingCells = parsed.timetable && parsed.timetable.cells;
@@ -1225,7 +1273,10 @@
     var sug = coreCall('thirdLanguageSuggestion', [App.state]);
     var sugNote = (!sug.missing && !sug.error && sug.value)
       ? ' تنبيه: ' + sug.value.message : '';
-    toast('استُوردت بيانات البوابة: ' + classes.length + ' شعبة و' + teachers.length + ' معلماً. إعدادات الجدول الحالية محفوظة.' + mappingNote + sugNote);
+    toast('استُوردت بيانات البوابة: ' + classes.length + ' شعبة و' + teachers.length + ' معلماً. إعدادات الجدول الحالية محفوظة.' +
+      (keptManual.length
+        ? ' بقيت الشعب اليدوية كما هي لـ: ' + keptManual.join('، ') + '.'
+        : ' شعب كل معلم كما هي في البوابة.') + mappingNote + sugNote);
     return true;
   }
 
