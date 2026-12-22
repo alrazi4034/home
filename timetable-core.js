@@ -1161,35 +1161,38 @@
 
   /* ---------- free-condition reasons (أسباب التفريغ) ---------- */
   var FREE_REASONS = [
-    { key: 'none', label: 'بدون سبب', short: '', bg: 'transparent', strong: 'transparent', ink: 'inherit', visible: false },
     { key: 'delegation', label: 'انتداب', short: 'انتداب', bg: '#ede9fe', strong: '#7c3aed', ink: '#4c1d95', visible: true },
     { key: 'deptMeeting', label: 'اجتماع قسم', short: 'اجتماع', bg: '#ffedd5', strong: '#ea580c', ink: '#7c2d12', visible: true },
-    { key: 'other', label: 'أخرى', short: '', bg: 'transparent', strong: 'transparent', ink: 'inherit', visible: false }
+    { key: 'other', label: 'أخرى', short: 'أخرى', bg: '#fce7f3', strong: '#db2777', ink: '#831843', visible: true },
+    { key: 'otherHidden', label: 'أخرى لا يظهر على الجدول', short: '', bg: 'transparent', strong: 'transparent', ink: 'inherit', visible: false }
   ];
-  /* Mahmoud: a free period with no reason, or reason «أخرى», must show
-     NO colour and NO label on the timetable (free a teacher without
-     stating why). Only انتداب / اجتماع قسم are displayed. The block
-     itself still applies in generation and cover. displayLabel is for
-     the settings list only, never for the timetable/print/Excel. */
+  /* Mahmoud 2026-12-22: «بدون سبب» is deleted. انتداب / اجتماع قسم /
+     أخرى show on the timetable with colour and label; the new
+     «أخرى لا يظهر على الجدول» frees a teacher with no colour or label.
+     Legacy empty/«بدون سبب» conditions migrate to the hidden other,
+     preserving their hidden display; legacy «أخرى» now shows. */
   function freeReasonInfo(cond) {
     var raw = cond && typeof cond === 'object' ? String(cond.reason == null ? '' : cond.reason).trim() : '';
     var info = null;
     FREE_REASONS.forEach(function (r) { if (r.label === raw || r.key === raw) info = r; });
-    if (!info) info = raw ? FREE_REASONS[3] : FREE_REASONS[0];
+    if (!info) info = (!raw || raw === 'بدون سبب' || raw === 'none')
+      ? FREE_REASONS[3] : FREE_REASONS[2];
     var other = cond && typeof cond === 'object' ? String(cond.reasonOther == null ? '' : cond.reasonOther).trim() : '';
     var visible = !!info.visible;
     return { key: info.key, label: visible ? info.label : '',
       short: visible ? info.short : '', visible: visible,
-      displayLabel: info.key === 'none' ? 'بدون سبب (لا يظهر على الجدول)'
-        : info.key === 'other' ? ('أخرى' + (other ? ': ' + other : '') + ' (لا يظهر على الجدول)')
+      displayLabel: info.key === 'otherHidden'
+        ? ('أخرى لا يظهر على الجدول' + (other ? ': ' + other : ''))
+        : info.key === 'other' ? ('أخرى' + (other ? ': ' + other : ''))
         : info.label,
-      bg: info.bg, strong: info.strong, ink: info.ink, hasReason: !!raw };
+      bg: info.bg, strong: info.strong, ink: info.ink, hasReason: true };
   }
   function normalizeFreeReason(reason, otherText) {
     var info = freeReasonInfo({ reason: reason, reasonOther: otherText });
-    return { reason: info.key === 'none' ? '' : FREE_REASONS.filter(function (r) {
+    return { reason: FREE_REASONS.filter(function (r) {
         return r.key === info.key; })[0].label,
-      reasonOther: info.key === 'other' ? String(otherText == null ? '' : otherText).trim() : '' };
+      reasonOther: (info.key === 'other' || info.key === 'otherHidden')
+        ? String(otherText == null ? '' : otherText).trim() : '' };
   }
 
   /* ---------- WhatsApp cover notice (إعلام واتساب) ---------- */
@@ -2010,6 +2013,24 @@
     // Legacy سد الشاغر records (missing / stale ids) heal from the pins.
     migrateRedistributedLessons(s);
     return s;
+  }
+  // Red legacy-distribution warning lifecycle (Mahmoud 2026-12-22):
+  // it shows until sections are restored by portal re-import OR
+  // corrected by hand, AND the timetable is regenerated; then it
+  // disappears for good and never returns.
+  function noteLegacySectionsCorrected(state) {
+    if (state && state.legacyPlanDistributionCleared)
+      state.legacySectionsCorrected = true;
+    return state;
+  }
+  function settleLegacyWarningAfterGeneration(state) {
+    if (state && state.legacyPlanDistributionCleared &&
+        state.legacySectionsCorrected) {
+      delete state.legacyPlanDistributionCleared;
+      delete state.legacySectionsCorrected;
+      return true;
+    }
+    return false;
   }
   function configOf(state) {
     var c = (state && state.config) || {};
@@ -6502,8 +6523,14 @@
         return teacherTypeOf(t) === 'reserve';
       }).length;
       var currentBasic = current - currentReserve;
-      var currentLabel = currentReserve
-        ? currentBasic + ' + ' + currentReserve + ' احتياط' : String(current);
+      var currentDelegated = matched.filter(function (t) {
+        return teacherTypeOf(t) === 'delegated';
+      }).length;
+      var delegatedNote = currentDelegated
+        ? 'منهم ' + (currentDelegated === 1 ? 'واحد' : currentDelegated) + ' منتدب' : '';
+      var currentLabel = (currentReserve
+        ? currentBasic + ' + ' + currentReserve + ' احتياط' : String(current)) +
+        (delegatedNote ? ' (' + delegatedNote + ')' : '');
       var scheduledLessons = matched.reduce(function (a, t) {
         return a + arr(t.formalLessons).length;
       }, 0) + arr(state && state.timetable && state.timetable.cells).filter(function (c) {
@@ -6590,7 +6617,7 @@
         status = 'جدول مجموعة';
         recommendation = 'جدول مجموعة يدوي خارج الـ36.';
       } else if (gap > 0) {
-        status = 'ينقص ' + gap;
+        status = 'عجز ' + gap;
         recommendation = 'ينقص ' + gap + ' معلم' +
           (uncovered > 0 ? '؛ ' + uncovered + ' حصة فوق الحد الأقصى.' : '.');
       } else if (gap < 0) {
@@ -6605,7 +6632,9 @@
         periodsPerClass: perClass, periodsLabel: periodsLabel, periodsByGrade: periodsByGrade,
         classCount: relevantClasses, totalClassCount: classCount, demand: demand,
         currentTeachers: current, currentBasicTeachers: currentBasic,
-        currentReserveTeachers: currentReserve, currentLabel: currentLabel,
+        currentReserveTeachers: currentReserve,
+        currentDelegatedTeachers: currentDelegated,
+        currentDelegatedNote: delegatedNote, currentLabel: currentLabel,
         capacityAtMax: capacity,
         averageLoad: current > 0 ? round1(demand / current) : null,
         requiredAtMax: requiredAtMax, requiredAtTarget: requiredAtTarget,
@@ -6652,20 +6681,18 @@
     var sheet = [
       ['احتياج المدرسة من المعلمين لكل مادة', 'النصاب المستهدف', need.targetLoad, 'الحد الأقصى للنصاب', need.maxLoad, 'عدد الشعب', need.classCount],
       ['المادة', 'الاختصار', 'حصص لكل شعبة (حسب الصف)', 'الشعب المعنية', 'إجمالي الطلب الأسبوعي', 'المعلمون الحاليون',
-       'الطاقة بالحد الأقصى', 'متوسط نصاب المعلم الحالي', 'المطلوب بالحد الأقصى', 'المطلوب بالنصاب المستهدف',
-       'العجز/الفائض (الحد الأقصى)', 'حصص بلا تغطية', 'الحالة', 'التوصية']
+       'الطاقة بالحد الأقصى', 'متوسط حصص كل معلم', 'المطلوب بالحد الأقصى', 'المطلوب بالنصاب المستهدف',
+       'حصص بلا تغطية', 'الحالة']
     ];
     need.rows.forEach(function (r) {
       sheet.push([r.subject, r.abbreviation, r.periodsLabel, r.classCount, r.demand, r.currentLabel,
         r.capacityAtMax, r.averageLoad == null ? '' : r.averageLoad, r.requiredAtMax, r.requiredAtTarget,
-        r.demand === 0 ? '' : (r.gap > 0 ? 'ينقص ' + r.gap : r.gap < 0 ? 'فائض ' + (-r.gap) : 'كافٍ'),
-        r.uncoveredPeriods, r.status, r.recommendation]);
+        r.uncoveredPeriods, r.status]);
     });
     var t = need.totals;
     sheet.push(['الإجمالي', '', '', t.classCount, t.demand, t.currentTeachers, t.capacityAtMax, '',
       t.requiredAtMax, t.requiredAtTarget,
-      'عجز ' + t.deficitTeachers + ' / فائض ' + t.surplusTeachers, t.uncoveredPeriods, '',
-      'العجز والفائض في مواد مختلفة.']);
+      t.uncoveredPeriods, 'عجز ' + t.deficitTeachers + ' / فائض ' + t.surplusTeachers]);
     return sheet;
   }
 
@@ -7082,6 +7109,8 @@
     teacherRowsView: teacherRowsView,
     groupTeachersView: groupTeachersView,
     staffingNeeds: staffingNeeds,
+    noteLegacySectionsCorrected: noteLegacySectionsCorrected,
+    settleLegacyWarningAfterGeneration: settleLegacyWarningAfterGeneration,
     staffingSheet: staffingSheet,
     planSheet: planSheet,
     THIRD_LANGUAGES: CONFIG.thirdLanguages,
