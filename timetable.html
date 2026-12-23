@@ -6,7 +6,7 @@
 <title>إدارة الجدول المدرسي — مدرسة الرازي</title>
 <link rel="icon" type="image/png" href="./school_logo.png?v=20261223">
 <link rel="apple-touch-icon" href="./school_logo.png?v=20261223">
-<link rel="stylesheet" href="./timetable-ui.css?v=20261223c">
+<link rel="stylesheet" href="./timetable-ui.css?v=20261223d">
 </head>
 <body>
 <header class="app-header" id="appHeader"></header>
@@ -489,17 +489,14 @@
           </select></div>
         <div class="field"><label for="freeReason">سبب التفريغ</label>
           <select id="freeReason">
-            <option value="انتداب">انتداب</option>
-            <option value="اجتماع قسم">اجتماع قسم</option>
-            <option value="أخرى">أخرى</option>
-            <option value="أخرى لا يظهر على الجدول" selected>أخرى لا يظهر على الجدول</option>
+            <option value="سبب آخر" selected>سبب آخر</option>
           </select></div>
-        <div class="field" id="freeReasonOtherWrap" hidden><label for="freeReasonOther">السبب (أخرى)</label>
-          <input type="text" id="freeReasonOther" placeholder="اكتب سبب التفريغ"></div>
+        <div class="field" id="freeReasonOtherWrap"><label for="freeReasonOther">السبب (المكتوب يظهر على الجدول)</label>
+          <input type="text" id="freeReasonOther" placeholder="اختياري: اكتب السبب ليظهر على الجدول"></div>
       </div>
       <div class="field free-targets-field"><label id="freeTargetsLabel">الهدف</label><div id="freeTargets"></div></div>
-      <p class="muted">«انتداب» و«اجتماع قسم» و«أخرى» تظهر مكتوبة وملوّنة على الجدول مع مفتاح ألوان أسفله.
-      و«أخرى لا يظهر على الجدول» تفرّغ المعلم دون لون أو مسمى؛
+      <p class="muted">ذكر السبب اختياري: إن كتبته ظهر مكتوباً وملوّناً على الجدول مع مفتاح أسفله،
+      وإن تركته فارغاً لم يظهر شيء على الجدول وبقي التفريغ مانعاً للتوليد والاحتياط؛
       وحصص المعلم خارج الخامس–الثامن تبقى تفريغاً كما هي.</p>
       <h3>الأيام</h3>
       <p class="muted">اضغط اليوم لفتح قائمة حصصه من الأولى إلى الثامنة واختر كل الحصص أو
@@ -618,10 +615,10 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="./datalink.js?v=20261223c"></script>
-<script src="./timetable-core.js?v=20261223c"></script>
-<script src="./timetable-app.js?v=20261223c"></script>
-<script src="./qrcode-lib.js?v=20261223c"></script>
+<script src="./datalink.js?v=20261223d"></script>
+<script src="./timetable-core.js?v=20261223d"></script>
+<script src="./timetable-app.js?v=20261223d"></script>
+<script src="./qrcode-lib.js?v=20261223d"></script>
 <script>
 (function () {
   'use strict';
@@ -634,6 +631,23 @@
   var S = function () { return App.state; };
 
   /* ---------- tabs: إعدادات الجدول / عرض الجداول / الاحتياط اليومي ---------- */
+  // Every newly opened tab/step starts at the very top (Mahmoud
+  // 2026-12-23): retaining the previous page scroll hid the options
+  // above. Instant, bypassing the global smooth scroll-behavior;
+  // inner table scrollers are deliberately left untouched.
+  function scrollPageToTop() {
+    var root = document.documentElement;
+    var prev = root ? root.style.scrollBehavior : '';
+    if (root) root.style.scrollBehavior = 'auto';
+    window.scrollTo(0, 0);
+    if (root) root.scrollTop = 0;
+    if (document.body) document.body.scrollTop = 0;
+    if (root) root.style.scrollBehavior = prev;
+  }
+  try {
+    if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+  } catch (e) { /* ignore */ }
+  window.RaziScrollPageToTop = scrollPageToTop;
   var activeTab = 'view';
   var dirtyPanels = {};
   function showTab(name) {
@@ -650,6 +664,7 @@
       dirtyPanels[name] = false;
       renderPanel(name);
     }
+    scrollPageToTop();
   }
   $('#mainTabs').addEventListener('click', function (e) {
     var btn = e.target.closest('.tab-btn[data-tab]'); if (!btn) return;
@@ -660,6 +675,7 @@
   try { startTab = new URLSearchParams(location.search).get('tab') || ''; } catch (e) { /* ignore */ }
   if (!startTab) startTab = (location.hash || '').replace('#', '');
   if (['view', 'reserve', 'duties', 'timing', 'settings'].indexOf(startTab) >= 0) showTab(startTab);
+  else scrollPageToTop();
   // Keep the address bar clean: no #reserve / ?tab= shown to the user.
   if (location.hash || location.search) {
     try { history.replaceState(null, '', location.pathname); } catch (e) { /* ignore */ }
@@ -789,14 +805,11 @@
       void body.offsetWidth; // restart the slide/fade animation
       body.classList.add('wizard-body-in');
     }
-    if (scroll !== false) {
-      var el = document.querySelector('[data-step="' + n + '"]');
-      if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
+    if (scroll !== false) scrollPageToTop();
   }
   function toggleWizardStep(n) {
     if (wizardOpen[n]) { wizardOpen[n] = false; wizardCurrentStep = n; renderWizardHeads(); }
-    else openWizardStep(n, false);
+    else openWizardStep(n);
   }
   function wizardGo(delta) { openWizardStep(wizardCurrentStep + delta); }
   document.addEventListener('click', function (e) {
@@ -2044,7 +2057,10 @@
       onOpen: function (root) {
         addRoot = root;
         var nameEl = root.querySelector('#addTeacherName');
-        if (nameEl) nameEl.focus();
+        if (nameEl) {
+          try { nameEl.focus({ preventScroll: true }); }
+          catch (e) { nameEl.focus(); }
+        }
       }
     }).then(function (ok) {
       if (!ok || !addRoot) return;
@@ -2628,7 +2644,7 @@
             return c.scope === 'teacher' ? App.teacherName(x) : x;
           }).join('، ');
           var ri = App.coreCall('freeReasonInfo', [c]).value ||
-            { label: '', displayLabel: c.reason || 'أخرى لا يظهر على الجدول', visible: false,
+            { label: '', displayLabel: c.reasonOther || 'سبب آخر', visible: false,
               bg: 'transparent', strong: '#cbd5e1', ink: 'inherit' };
           return '<tr><td class="start">' + esc(scopeNames[c.scope] || c.scope) + '</td><td class="start">' + esc(targets) + '</td>' +
             '<td><span class="free-reason-chip" style="background:' + ri.bg + ';border-color:' +
@@ -2644,14 +2660,14 @@
   $('#freeScope').addEventListener('change', renderFreeTargets);
   var freeEditIdx = -1;
   function updateFreeReasonOther() {
-    $('#freeReasonOtherWrap').hidden = ['أخرى', 'أخرى لا يظهر على الجدول']
-      .indexOf($('#freeReason').value) < 0;
+    $('#freeReasonOtherWrap').hidden = false; // optional written reason, always shown
   }
-  $('#freeReason').addEventListener('change', updateFreeReasonOther);
   function resetFreeForm() {
     freeEditIdx = -1;
     freeDayPeriods = {};
     freeOpenDay = null;
+    $('#freeReason').value = 'سبب آخر';
+    $('#freeReasonOther').value = '';
     $('#addFreeBtn').textContent = '➕ إضافة الشرط';
     $('#cancelFreeEditBtn').hidden = true;
   }
@@ -2753,9 +2769,8 @@
         id: i === 0 && editId ? editId : App.uid('free'),
         scope: scope, targets: targets.slice(),
         days: groups[key].days, periods: groups[key].periods,
-        reason: reason,
-        reasonOther: ['أخرى', 'أخرى لا يظهر على الجدول'].indexOf(reason) >= 0
-          ? $('#freeReasonOther').value.trim() : ''
+        reason: 'سبب آخر',
+        reasonOther: $('#freeReasonOther').value.trim()
       };
     });
     App.update(function (s) {
@@ -2795,9 +2810,10 @@
       var editDays = Object.keys(freeDayPeriods).map(Number);
       freeOpenDay = editDays.length ? Number(editDays[0]) : null;
       renderFreeDays();
-      $('#freeReason').value = ['انتداب', 'اجتماع قسم', 'أخرى', 'أخرى لا يظهر على الجدول']
-        .indexOf(c.reason) >= 0 ? c.reason : 'أخرى لا يظهر على الجدول';
-      $('#freeReasonOther').value = c.reasonOther || '';
+      $('#freeReason').value = 'سبب آخر';
+      var nr = App.coreCall('normalizeFreeReason', [c.reason, c.reasonOther]);
+      $('#freeReasonOther').value = (!nr.missing && !nr.error && nr.value)
+        ? nr.value.reasonOther : (c.reasonOther || '');
       updateFreeReasonOther();
       $('#addFreeBtn').textContent = '💾 حفظ تعديل الشرط';
       $('#cancelFreeEditBtn').hidden = false;
@@ -3365,7 +3381,7 @@
     // one row per teacher, teacher column then a very small load
     // column, Mon-Fri day groups with periods 1-8 (Fri 1-4), the cell
     // is the section only (5/1) in its pale grade colour or — for
-    // empty, merged free cells as «انتداب». Drag & drop and direct
+    // empty, merged free cells with their written reason. Drag & drop and direct
     // edit stay: drag a section cell to another slot/teacher, click
     // it for the preview edit modal.
     var s = S();
@@ -4942,6 +4958,7 @@
         var on = p.id === 'subpanel-' + btn.dataset.reserveTab;
         p.classList.toggle('active', on); p.hidden = !on;
       });
+      if (window.RaziScrollPageToTop) window.RaziScrollPageToTop();
     });
   });
 

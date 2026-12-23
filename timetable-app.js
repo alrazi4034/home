@@ -710,7 +710,8 @@
         if (!el && focusKey.duty)
           el = document.querySelector('[data-duty-assign="' + focusKey.duty + '"]');
         if (el && document.activeElement !== el) {
-          el.focus();
+          try { el.focus({ preventScroll: true }); }
+          catch (e) { el.focus(); }
           if (selStart != null && el.setSelectionRange) {
             try { el.setSelectionRange(selStart, selEnd); } catch (e) { /* ignore */ }
           }
@@ -868,9 +869,23 @@
       $all('[data-act]', back).forEach(function (btn) {
         btn.addEventListener('click', function () { close(actions[Number(btn.getAttribute('data-act'))].value); });
       });
-      if (opts.onOpen) opts.onOpen($('.modal', back), close);
+      var modalEl = $('.modal', back);
+      function resetModalScroll() {
+        if (modalEl) modalEl.scrollTop = 0;
+        back.scrollTop = 0;
+      }
+      resetModalScroll();
+      if (opts.onOpen) opts.onOpen(modalEl, close);
+      resetModalScroll();
+      var activeInside = document.activeElement &&
+        document.activeElement !== document.body &&
+        back.contains(document.activeElement);
       var first = $('.modal-actions .btn.primary', back) || $('.modal-actions .btn', back);
-      if (first) first.focus();
+      if (first && !activeInside) {
+        try { first.focus({ preventScroll: true }); }
+        catch (e) { first.focus(); }
+      }
+      resetModalScroll();
     });
   }
   function confirmDialog(title, bodyHTML, okLabel) {
@@ -2176,7 +2191,7 @@
     s.freeConditions = [{
       id: uid('free'), scope: 'depts', targets: ['اللغة العربية', 'الدراسات الاجتماعية'],
       days: [2], periods: [4]
-    , reason: 'اجتماع قسم', reasonOther: '' }];
+    , reason: 'سبب آخر', reasonOther: 'اجتماع قسم' }];
     s.vacancy = { subject: '', total: 0, allocations: {}, reducedPlan: null };
     s.timetable = { cells: [], generatedAt: null, complete: false, unplaced: [] };
     s.absence = { records: [], cancellations: [], events: [] };

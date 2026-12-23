@@ -11,7 +11,7 @@
  *  classes:['51',...] (51 = grade 5 / section 1),
  *  teachers:[{id,name,dept,subjects:[],classes:[],maxLoad:null|number,role:'',
  *             vacancyEligible:bool,formalLessons:[{day,period,classId,label}]}],
- *  freeConditions:[{id,scope:'dept'|'depts'|'teacher'|'subject',targets:[],days:[0-4],periods:[1-8],reason:''|'انتداب'|'اجتماع قسم'|'أخرى',reasonOther:''}], // ''/أخرى = hidden on timetable
+ *  freeConditions:[{id,scope:'dept'|'depts'|'teacher'|'subject',targets:[],days:[0-4],periods:[1-8],reason:'سبب آخر',reasonOther:''}], // written reasonOther shows; empty shows nothing but still blocks
  *  vacancy:{subject:'',total:0,allocations:{teacherId:count},reducedPlan:null|{classId:count}},
  *  loadAdjustments:{teacherId:delta},
  *  timetable:{cells:[{day,period,classId,subject,teacherId}],generatedAt,complete,unplaced:[],seed,manuallyEdited},
@@ -1179,40 +1179,45 @@
     return out;
   }
 
-  /* ---------- free-condition reasons (أسباب التفريغ) ---------- */
+  /* ---------- free-condition reason (سبب التفريغ) ---------- */
   var FREE_REASONS = [
-    { key: 'delegation', label: 'انتداب', short: 'انتداب', bg: '#ede9fe', strong: '#7c3aed', ink: '#4c1d95', visible: true },
-    { key: 'deptMeeting', label: 'اجتماع قسم', short: 'اجتماع', bg: '#ffedd5', strong: '#ea580c', ink: '#7c2d12', visible: true },
-    { key: 'other', label: 'أخرى', short: 'أخرى', bg: '#fce7f3', strong: '#db2777', ink: '#831843', visible: true },
-    { key: 'otherHidden', label: 'أخرى لا يظهر على الجدول', short: '', bg: 'transparent', strong: 'transparent', ink: 'inherit', visible: false }
+    { key: 'other', label: 'سبب آخر', short: 'سبب آخر', bg: '#fce7f3', strong: '#db2777', ink: '#831843', visible: true }
   ];
-  /* Mahmoud 2026-12-22: «بدون سبب» is deleted. انتداب / اجتماع قسم /
-     أخرى show on the timetable with colour and label; the new
-     «أخرى لا يظهر على الجدول» frees a teacher with no colour or label.
-     Legacy empty/«بدون سبب» conditions migrate to the hidden other,
-     preserving their hidden display; legacy «أخرى» now shows. */
+  /* Mahmoud 2026-12-23: one option only, «سبب آخر», and writing the
+     reason is optional. Written text appears on the timetable (and in
+     print/export/legend); empty text shows nothing at all, while the
+     free condition still blocks generation and cover. Legacy reasons
+     migrate without losing the condition: انتداب/اجتماع قسم become
+     the written text so they keep showing; أخرى keeps its written
+     text; the deleted hidden-other (and empty/«بدون سبب») becomes
+     empty text, so a formerly hidden note never suddenly appears. */
+  function migratedFreeReasonText(cond) {
+    var raw = cond && typeof cond === 'object'
+      ? String(cond.reason == null ? '' : cond.reason).trim() : '';
+    var other = cond && typeof cond === 'object'
+      ? String(cond.reasonOther == null ? '' : cond.reasonOther).trim() : '';
+    if (raw === 'انتداب' || raw === 'delegation')
+      return other && other !== 'انتداب' ? 'انتداب: ' + other : 'انتداب';
+    if (raw === 'اجتماع قسم' || raw === 'deptMeeting')
+      return other && other !== 'اجتماع قسم' ? 'اجتماع قسم: ' + other : 'اجتماع قسم';
+    if (raw === 'أخرى' || raw === 'other' || raw === 'سبب آخر') return other;
+    if (!raw || raw === 'بدون سبب' || raw === 'none' ||
+        raw === 'أخرى لا يظهر على الجدول' || raw === 'otherHidden') return '';
+    return other && other !== raw ? raw + ': ' + other : raw;
+  }
   function freeReasonInfo(cond) {
-    var raw = cond && typeof cond === 'object' ? String(cond.reason == null ? '' : cond.reason).trim() : '';
-    var info = null;
-    FREE_REASONS.forEach(function (r) { if (r.label === raw || r.key === raw) info = r; });
-    if (!info) info = (!raw || raw === 'بدون سبب' || raw === 'none')
-      ? FREE_REASONS[3] : FREE_REASONS[2];
-    var other = cond && typeof cond === 'object' ? String(cond.reasonOther == null ? '' : cond.reasonOther).trim() : '';
-    var visible = !!info.visible;
-    return { key: info.key, label: visible ? info.label : '',
-      short: visible ? info.short : '', visible: visible,
-      displayLabel: info.key === 'otherHidden'
-        ? ('أخرى لا يظهر على الجدول' + (other ? ': ' + other : ''))
-        : info.key === 'other' ? ('أخرى' + (other ? ': ' + other : ''))
-        : info.label,
-      bg: info.bg, strong: info.strong, ink: info.ink, hasReason: true };
+    var info = FREE_REASONS[0];
+    var text = migratedFreeReasonText(cond);
+    var visible = !!text;
+    return { key: info.key, label: text, short: text, visible: visible,
+      displayLabel: text || 'سبب آخر',
+      bg: visible ? info.bg : 'transparent',
+      strong: visible ? info.strong : 'transparent',
+      ink: visible ? info.ink : 'inherit', hasReason: visible };
   }
   function normalizeFreeReason(reason, otherText) {
-    var info = freeReasonInfo({ reason: reason, reasonOther: otherText });
-    return { reason: FREE_REASONS.filter(function (r) {
-        return r.key === info.key; })[0].label,
-      reasonOther: (info.key === 'other' || info.key === 'otherHidden')
-        ? String(otherText == null ? '' : otherText).trim() : '' };
+    return { reason: 'سبب آخر',
+      reasonOther: migratedFreeReasonText({ reason: reason, reasonOther: otherText }) };
   }
 
   /* ---------- WhatsApp cover notice (إعلام واتساب) ---------- */
@@ -2048,7 +2053,10 @@
       });
     }
     arr(s.freeConditions).forEach(function (c) {
-      if (c && (c.scope === 'dept' || c.scope === 'depts' || c.scope === 'subject'))
+      if (!c) return;
+      var nr = normalizeFreeReason(c.reason, c.reasonOther);
+      c.reason = nr.reason; c.reasonOther = nr.reasonOther;
+      if (c.scope === 'dept' || c.scope === 'depts' || c.scope === 'subject')
         c.targets = canonicalSubjects(c.targets).map(function (x) { return resolveSubject(x, third); });
     });
     if (s.absence) arr(s.absence.events).forEach(function (ev) {
@@ -2850,7 +2858,7 @@
     var seen = {}, out = [];
     arr(state && state.freeConditions).forEach(function (c) {
       var info = freeReasonInfo(c);
-      if (info.visible && !seen[info.key]) { seen[info.key] = 1; out.push(info); }
+      if (info.visible && !seen[info.label]) { seen[info.label] = 1; out.push(info); }
     });
     return out;
   }
