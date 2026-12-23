@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="razi-build" content="20261224f">
+<meta name="razi-build" content="20261224g">
 <script>
 /* Self-update guard (Mahmoud 2026-12-24): he must never clear the
    cache by hand to receive a new build. The HTML itself is the one
@@ -44,7 +44,7 @@
 <title>إدارة الجدول المدرسي — مدرسة الرازي</title>
 <link rel="icon" type="image/png" href="./school_logo.png?v=20261223">
 <link rel="apple-touch-icon" href="./school_logo.png?v=20261223">
-<link rel="stylesheet" href="./timetable-ui.css?v=20261224f">
+<link rel="stylesheet" href="./timetable-ui.css?v=20261224g">
 </head>
 <body>
 <header class="app-header" id="appHeader"></header>
@@ -656,10 +656,10 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="./datalink.js?v=20261224f"></script>
-<script src="./timetable-core.js?v=20261224f"></script>
-<script src="./timetable-app.js?v=20261224f"></script>
-<script src="./qrcode-lib.js?v=20261224f"></script>
+<script src="./datalink.js?v=20261224g"></script>
+<script src="./timetable-core.js?v=20261224g"></script>
+<script src="./timetable-app.js?v=20261224g"></script>
+<script src="./qrcode-lib.js?v=20261224g"></script>
 <script>
 (function () {
   'use strict';
@@ -3277,7 +3277,8 @@
     // One simplified line per constraint box (Mahmoud 2026-12-24):
     // short sentence, small parameter dropdowns beside the words,
     // and every priority selector on that same line. No general
-    // priority for maxConsecutive/fridayFill — each limit/tier his.
+    // priority for maxConsecutive — each limit his. fridayFill is a
+    // relative density classification with one general priority.
     // Full explanation lives behind the show/hide button only.
     function constraintLineHTML(c) {
       if (c.key === 'maxConsecutive')
@@ -3290,16 +3291,8 @@
           priSelect('secondLimitPriority', c.secondLimitPriority,
             'أولوية الحد الثاني');
       if (c.key === 'fridayFill')
-        return '<b>تعبئة الجمعة:</b> ' + [4, 3, 2].map(function (n) {
-          return n + ' حصص لمن نصابه ≥' +
-            '<input type="number" min="0" max="36" ' +
-            'class="num-input constraint-inline-input" ' +
-            'data-constraint-field="friday' + n + 'Load" value="' +
-            c['friday' + n + 'Load'] + '" aria-label="حد نصاب ' + n +
-            ' حصص جمعة">' +
-            priSelect('friday' + n + 'Priority',
-              c['friday' + n + 'Priority'], 'أولوية ' + n + ' حصص جمعة');
-        }).join(' · ');
+        return '<b>أولوية تعبئة الجمعة للأعلى كثافة:</b> الأعلى 4 · ' +
+          'المتوسطون 3 · الأقل 2 أو 1' + generalPriSelect(c);
       if (c.key === 'homeroomLessons')
         return '<b>حصة الريادة:</b>' +
           ' <select class="constraint-inline-select constraint-day-select" data-constraint-field="day" title="يوم حصة الريادة">' +
@@ -3388,27 +3381,20 @@
       App.update(function (s) {
         s.config = s.config || {};
         s.config.constraints = proposed.map(function (c, i) {
-          // No general priority for maxConsecutive/fridayFill: the
-          // saved overall value is derived from his per-limit /
-          // per-tier choices, for ordering only.
+          // No general priority for maxConsecutive: the saved
+          // overall value is derived from his per-limit choices,
+          // for ordering only. fridayFill saves its one priority.
           var derived = c.priority;
           if (c.key === 'maxConsecutive')
             derived = [c.firstLimitPriority, c.secondLimitPriority]
               .indexOf('mandatory') >= 0 ? 'mandatory'
               : [c.firstLimitPriority, c.secondLimitPriority]
                 .indexOf('optional') >= 0 ? 'optional' : 'off';
-          if (c.key === 'fridayFill')
-            derived = [c.friday4Priority, c.friday3Priority,
-              c.friday2Priority].indexOf('mandatory') >= 0 ? 'mandatory'
-              : [c.friday4Priority, c.friday3Priority,
-                c.friday2Priority].indexOf('optional') >= 0
-                ? 'optional' : 'off';
           var out = { key: c.key, enabled: derived !== 'off',
             priority: derived, order: i };
           ['value', 'optionalValue', 'firstLimitPriority',
-           'secondLimitPriority', 'day', 'period', 'subjects',
-           'friday4Load', 'friday4Priority', 'friday3Load', 'friday3Priority',
-           'friday2Load', 'friday2Priority'].forEach(function (f) {
+           'secondLimitPriority', 'day', 'period', 'subjects']
+            .forEach(function (f) {
             if (c[f] != null) out[f] = c[f];
           });
           return out;
