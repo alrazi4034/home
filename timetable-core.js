@@ -534,6 +534,19 @@
     if (/^\d{2,}$/.test(s)) return Number(s.slice(0, -1));
     return null;
   }
+  // A section may be stored as code '62' or label '6/2' (portal/manual
+  // entry variants). Matching must treat them as the same section, or
+  // that section's lessons silently drop out of the teacher's load.
+  function classCodeOf(v) {
+    var s = String(v == null ? '' : v).trim();
+    var m = s.match(/^(\d+)\s*\/\s*(\d+)$/);
+    return m ? String(Number(m[1]) * 10 + Number(m[2])) : s;
+  }
+  function teacherHasClass(teacher, classId) {
+    return arr(teacher && teacher.classes).some(function (c) {
+      return classCodeOf(c) === classCodeOf(classId);
+    });
+  }
   function gradesPresent(state) {
     var seen = {}, out = [];
     arr(state && state.classes).forEach(function (c) {
@@ -2920,7 +2933,7 @@
       var subs = {};
       arr(t.subjects).forEach(function (x) { subs[resolveSubject(x, third)] = 1; });
       var cls = arr(t.classes).map(String), clsSet = {};
-      cls.forEach(function (c) { clsSet[c] = 1; });
+      cls.forEach(function (c) { clsSet[c] = 1; clsSet[classCodeOf(c)] = 1; });
       return { t: t, subs: subs, cls: cls, clsSet: clsSet,
         group: isGroupTeacher(t), max: effectiveMax(state, t) };
     });
@@ -3201,7 +3214,7 @@
             arr(t.subjects).some(function (x) {
               return resolveSubject(x, thirdLanguageOf(state)) === subject0;
             }) &&
-            arr(t.classes).map(String).indexOf(String(e.classId)) >= 0;
+            teacherHasClass(t, e.classId);
         }).sort(function (a, b) {
           return ((out[b.id].requiredTotal || 0) - out[b.id].max) -
             ((out[a.id].requiredTotal || 0) - out[a.id].max) ||
@@ -3229,7 +3242,7 @@
       var candidates = teachersOf(state).filter(function (t) {
         return !isGroupTeacher(t) &&
           arr(t.subjects).some(function (x) { return resolveSubject(x, third) === subject; }) &&
-          arr(t.classes).map(String).indexOf(String(e.classId)) >= 0;
+          teacherHasClass(t, e.classId);
       });
       if (!candidates.length) return;
       candidates.sort(function (a, b) {
@@ -3598,7 +3611,7 @@
         var pool = teachers.filter(function (t) {
           return arr(t.subjects).some(function (x) {
               return resolveSubject(x, third) === subject;
-            }) && arr(t.classes).map(String).indexOf(classId) >= 0;
+            }) && teacherHasClass(t, classId);
         });
         var homeTeacher = (homeroomMandatoryOf(state) &&
             homeroomSlotValid(state, homeroomMandatoryOf(state)))
@@ -3676,18 +3689,27 @@
     // the button again; any other pin (a vacancy-cover move) is preserved.
     var ownPins = {};
     arr(state.planDistributionPinKeys).forEach(function (k) { ownPins[k] = 1; });
+    var grouped = {};
     p.assignments.forEach(function (a) {
       var key = lessonAssignmentKey(a.classId, a.subject);
+      (grouped[key] = grouped[key] || []).push(a);
+    });
+    Object.keys(grouped).forEach(function (key) {
       if (state.lessonAssignments[key] && !ownPins[key]) return; // vacancy pin
       ownPins[key] = 1;
       var dist = {};
       teachersOf(state).forEach(function (t) {
         if (isGroupTeacher(t)) return;
         if (arr(t.subjects).some(function (x) {
-          return resolveSubject(x, third) === a.subject;
+          return resolveSubject(x, third) === grouped[key][0].subject;
         })) dist[t.id] = 0;
       });
-      dist[a.teacherId] = a.count;
+      // A section+subject split between two teachers (overlap or the
+      // homeroom reserve) arrives as two assignments: accumulate, or
+      // the second overwrote the first and a lesson vanished.
+      grouped[key].forEach(function (a) {
+        dist[a.teacherId] = (dist[a.teacherId] || 0) + a.count;
+      });
       state.lessonAssignments[key] = dist;
     });
     state.planDistributionPinKeys = Object.keys(ownPins).sort();
@@ -3836,7 +3858,10 @@
           deficitFrom: b.deficit || 0, deficitTo: a.deficit || 0 });
     });
     var summary = vacancySummary(state);
+    var audit = summary.audit || teacherLoadAudit(state);
     return {
+      audit: audit,
+      auditMismatches: audit.mismatches,
       changes: changes,
       cancelledMoves: summary.moves,
       cancelledVacancyLessons: applied.cancelledVacancyLessons,
@@ -3848,7 +3873,7 @@
       totalsBefore: teacherLoadTotals(state),
       totalsAfter: teacherLoadTotals(afterState),
       hasChanges: changes.length > 0 || summary.moves.length > 0 ||
-        sectionOverrides.length > 0
+        sectionOverrides.length > 0 || audit.fixable
     };
   }
   /*
@@ -3995,7 +4020,7 @@
         return !isGroupTeacher(t) &&
           arr(t.subjects).some(function (x) {
             return resolveSubject(x, third) === subject;
-          }) && arr(t.classes).map(String).indexOf(String(classId)) >= 0;
+          }) && teacherHasClass(t, classId);
       }).sort(function (a, b) { return String(a.id).localeCompare(String(b.id)); });
       return pool[0] || null;
     }
@@ -4028,6 +4053,224 @@
       });
     });
     return moves;
+  }
+
+  /*
+   * teacherLoadAudit(state) — explain every teacher's load section by
+   * section from the weekly plan + his manual sections, and name every
+   * place reality differs (Mahmoud 2026-12-24: اجتماعيات 28 while the
+   * plan says 29, summary green, return button disabled). Three layers
+   * are compared, because each has hidden a lesson before:
+   *   expected   plan + manual sections only (no pins, no cover
+   *              records, no per-section plan override, no reduced
+   *              plan, no legacy allocations, no homeroom reserve);
+   *   assignment requiredLessons as stored (pins/records/overrides);
+   *   cells      the saved generated timetable's cells (stale cells
+   *              kept showing 28 after the assignment was already 29,
+   *              and the UI adapter dropped assignmentTotal, so the
+   *              teachers table read the cells).
+   * natural=true only when all three agree for every teacher/section/
+   * subject and nothing is unassigned. fixable=true when the return /
+   * refresh buttons can actually restore the natural distribution
+   * (a homeroom reserve, a max cap, or a missing manual section is
+   * named but not silently "fixed" by those buttons).
+   */
+  function teacherLoadAudit(state) {
+    var healed = migrateRedistributedLessons(clone(state || {}));
+    var third = thirdLanguageOf(healed);
+    var clean = clone(healed);
+    if (clean.config) {
+      delete clean.config.planBySection;
+      clean.config.constraints = arr(clean.config.constraints).map(function (c) {
+        return c && c.key === 'homeroomLessons'
+          ? Object.assign({}, c, { priority: 'optional', enabled: false }) : c;
+      });
+    }
+    clean.redistributedLessons = [];
+    clean.lessonAssignments = {};
+    clean.planDistributionPinKeys = [];
+    if (clean.vacancy) {
+      clean.vacancy.allocations = {};
+      delete clean.vacancy.reducedPlan;
+    }
+    function keyOf(classId, subject, teacherId) {
+      return String(classId) + '|' + subject + '|' +
+        (teacherId == null ? '__unassigned__' : String(teacherId));
+    }
+    function addTo(map, classId, subject, teacherId, count) {
+      var k = keyOf(classId, subject, teacherId);
+      if (!map[k]) map[k] = { classId: String(classId), subject: subject,
+        teacherId: teacherId == null ? null : teacherId, count: 0 };
+      map[k].count += count;
+    }
+    var expectedDist = planDistribution(clean);
+    var expected = {}, assignment = {}, cellsMap = {};
+    expectedDist.assignments.forEach(function (a) {
+      addTo(expected, a.classId, a.subject, a.teacherId, a.count);
+    });
+    arr(expectedDist.unassigned).forEach(function (u) {
+      addTo(expected, u.classId, u.subject, null, u.count);
+    });
+    var assignmentReq = requiredLessons(healed);
+    assignmentReq.forEach(function (e) {
+      addTo(assignment, e.classId, e.subject, e.teacherId, e.count);
+    });
+    var cells = cellsOf(healed).filter(function (c) { return c && !c.formal; });
+    cells.forEach(function (c) {
+      addTo(cellsMap, c.classId, resolveSubject(c.subject, third),
+        c.teacherId, 1);
+    });
+    var pins = lessonAssignmentsOf(healed);
+    var bySection = (healed.config && healed.config.planBySection) || {};
+    var vac = healed.vacancy || {};
+    var reduced = vac.reducedPlan || {};
+    var homeCons = homeroomMandatoryOf(healed);
+    function causeFor(m) {
+      var classId = m.classId, subject = m.subject, tid = m.teacherId;
+      var record = arr(healed.redistributedLessons).some(function (r) {
+        return r && String(r.classId) === String(classId) &&
+          (resolveSubject(r.subject, third) === subject ||
+           resolveSubject(r.toSubject || r.subject, third) === subject) &&
+          (String(r.fromTeacherId) === String(tid) ||
+           String(r.toTeacherId) === String(tid));
+      });
+      if (record) return { cause: 'سد شاغر مسجل منقول من معلم لآخر', fixable: true };
+      if (pins[lessonAssignmentKey(classId, subject)])
+        return { cause: 'تثبيت توزيع محفوظ لهذه الشعبة والمادة بلا سجل سد شاغر ظاهر', fixable: true };
+      var row = bySection[classId] || {};
+      var override = Object.keys(row).some(function (name) {
+        return resolveSubject(name, third) === subject &&
+          Math.floor(num(row[name])) !==
+            Math.floor(num(planForClass(clean, classId)[subject]));
+      });
+      if (override) return { cause: 'خطة هذه الشعبة مخالفة لخطة الصف', fixable: true };
+      var red = reduced[classId];
+      if (red != null && (typeof red !== 'object' ||
+          Object.keys(red).some(function (name) {
+            return resolveSubject(name, third) === subject;
+          })))
+        return { cause: 'خطة مخفضة قديمة محفوظة لهذه الشعبة', fixable: true };
+      if (tid != null && vac.allocations && num(vac.allocations[tid]) > 0 &&
+          resolveSubject(vac.subject || '', third) === subject)
+        return { cause: 'توزيع شاغر قديم محفوظ', fixable: true };
+      if (homeCons && homeroomSlotValid(healed, homeCons)) {
+        var home = homeroomTeacherForClass(healed, classId);
+        if (home && homeroomSubjectOf(home) === canonicalSubject(subject))
+          return { cause: 'حصة ريادة محجوزة لرائد صف هذه الشعبة (' +
+            home.name + ') من مادته الأولى', fixable: false };
+      }
+      if (tid == null) {
+        var maxed = arr(assignmentReq.unassigned).some(function (u) {
+          return String(u.classId) === String(classId) &&
+            u.subject === subject && /الحد الأقصى/.test(u.reason || '');
+        });
+        if (maxed) return { cause: 'بلغ معلمو المادة المسندون لهذه الشعبة أعلى نصابهم', fixable: false };
+        var labelForm = teachersOf(healed).some(function (t) {
+          return arr(t.subjects).some(function (x) {
+            return resolveSubject(x, third) === subject;
+          }) && arr(t.classes).map(String).indexOf(classLabel(classId)) >= 0 &&
+            arr(t.classes).map(String).indexOf(String(classId)) < 0;
+        });
+        if (labelForm) return { cause: 'الشعبة مكتوبة بصيغة ' +
+          classLabel(classId) + ' لا برمزها ' + classId +
+          ' في شعب معلم المادة', fixable: false };
+        return { cause: 'لا معلم مسنداً لهذه المادة في هذه الشعبة: الشعبة ليست في شعب معلم المادة أو اسم مادته لا يطابق الخطة', fixable: false };
+      }
+      var teacher = teacherById(healed, tid);
+      if (teacher && m.actual < m.expected &&
+          effectiveMax(healed, teacher) <= m.actualTotal)
+        return { cause: 'بلغ المعلم أعلى نصابه (' + effectiveMax(healed, teacher) + ')', fixable: false };
+      return { cause: 'إسناد محفوظ يخالف خطة المواد وشعب المعلم اليدوية', fixable: true };
+    }
+    var totals = { expected: {}, assignment: {}, cells: {} };
+    [['expected', expected], ['assignment', assignment], ['cells', cellsMap]]
+      .forEach(function (pair) {
+        Object.keys(pair[1]).forEach(function (k) {
+          var e = pair[1][k];
+          if (e.teacherId != null)
+            totals[pair[0]][e.teacherId] =
+              (totals[pair[0]][e.teacherId] || 0) + e.count;
+        });
+      });
+    var mismatches = [];
+    var keys = {};
+    Object.keys(expected).concat(Object.keys(assignment))
+      .forEach(function (k) { keys[k] = 1; });
+    Object.keys(keys).sort().forEach(function (k) {
+      var e = expected[k], a = assignment[k];
+      var exp = e ? e.count : 0, act = a ? a.count : 0;
+      if (exp === act) return;
+      var base = e || a;
+      var m = { kind: 'assignment', classId: base.classId,
+        classLabel: classLabel(base.classId), subject: base.subject,
+        teacherId: base.teacherId,
+        teacherName: base.teacherId == null ? 'بلا معلم مسند'
+          : teacherName(healed, base.teacherId),
+        expected: exp, actual: act, diff: act - exp,
+        actualTotal: base.teacherId == null ? 0
+          : (totals.assignment[base.teacherId] || 0) };
+      var c = causeFor(m);
+      m.cause = c.cause; m.fixable = c.fixable;
+      mismatches.push(m);
+    });
+    if (cells.length) {
+      var pending = !!(healed.vacancyCoverResetPending ||
+        healed.planDistributionPending);
+      var cellKeys = {};
+      Object.keys(assignment).concat(Object.keys(cellsMap))
+        .forEach(function (k) { cellKeys[k] = 1; });
+      Object.keys(cellKeys).sort().forEach(function (k) {
+        var a = assignment[k], c = cellsMap[k];
+        var exp = a ? a.count : 0, act = c ? c.count : 0;
+        if (exp === act) return;
+        var base = a || c;
+        mismatches.push({ kind: 'cells', classId: base.classId,
+          classLabel: classLabel(base.classId), subject: base.subject,
+          teacherId: base.teacherId,
+          teacherName: base.teacherId == null ? 'بلا معلم مسند'
+            : teacherName(healed, base.teacherId),
+          expected: exp, actual: act, diff: act - exp,
+          cause: pending
+            ? 'أُرجع الإسناد إلى الطبيعي وبقي الجدول المولّد القديم يحتاج إعادة توليد'
+            : 'خلايا الجدول المولّد المحفوظ لا تطابق الإسناد الحالي (قيمة قديمة في الجدول)',
+          fixable: !pending });
+      });
+    }
+    var perTeacher = teachersOf(healed).filter(function (t) {
+      return !isGroupTeacher(t);
+    }).map(function (t) {
+      var rowKeys = {};
+      [expected, assignment, cellsMap].forEach(function (map) {
+        Object.keys(map).forEach(function (k) {
+          if (String(map[k].teacherId) === String(t.id)) rowKeys[k] = 1;
+        });
+      });
+      var rows = Object.keys(rowKeys).sort().map(function (k) {
+        var base = expected[k] || assignment[k] || cellsMap[k];
+        return { classId: base.classId, classLabel: classLabel(base.classId),
+          subject: base.subject,
+          expected: expected[k] ? expected[k].count : 0,
+          assignment: assignment[k] ? assignment[k].count : 0,
+          cells: cells.length ? (cellsMap[k] ? cellsMap[k].count : 0) : null };
+      });
+      return { teacherId: t.id, name: t.name,
+        subject: arr(t.subjects)[0] || t.dept || '',
+        expectedTotal: totals.expected[t.id] || 0,
+        assignmentTotal: totals.assignment[t.id] || 0,
+        cellsTotal: cells.length ? (totals.cells[t.id] || 0) : null,
+        max: effectiveMax(healed, t), rows: rows };
+    });
+    return { mismatches: mismatches, perTeacher: perTeacher,
+      natural: mismatches.length === 0,
+      fixable: mismatches.some(function (m) { return m.fixable; }),
+      fixableLessons: mismatches.filter(function (m) { return m.fixable; })
+        .reduce(function (sum, m) { return sum + Math.abs(m.diff); }, 0),
+      cellsPresent: cells.length > 0,
+      expectedUnassigned: arr(expectedDist.unassigned),
+      assignmentUnassigned: arr(assignmentReq.unassigned).map(function (u) {
+        return { classId: u.classId, subject: u.subject,
+          count: u.count, reason: u.reason || '' };
+      }) };
   }
 
   /*
@@ -4090,7 +4333,7 @@
           arr(t.subjects).some(function (x) {
             return resolveSubject(x, third) === subject;
           }) &&
-          arr(t.classes).map(String).indexOf(String(e.classId)) >= 0;
+          teacherHasClass(t, e.classId);
       });
       if (!hasCandidate) uncoveredDetails.push({
         teacherId: null, name: 'لا معلم مسند', classId: e.classId,
@@ -4120,7 +4363,12 @@
           String(a.subject).localeCompare(String(b.subject));
       });
     });
+    var audit = teacherLoadAudit(state);
     return {
+      audit: audit,
+      natural: audit.natural && !moves.length &&
+        !uncoveredTeachers.length && !uncoveredDetails.length &&
+        Math.max(0, vTotal - allocated) === 0,
       moves: moves,
       groupedMoves: groupedMoves,
       movedTotal: moves.reduce(function (a, m) { return a + m.count; }, 0),
@@ -4187,7 +4435,7 @@
    */
   function teacherOwnsClass(state, teacherId, classId) {
     var t = teacherById(state, teacherId);
-    return !!t && arr(t.classes).map(String).indexOf(String(classId)) >= 0;
+    return !!t && teacherHasClass(t, classId);
   }
   function sectionAssignmentErrors(state, original, proposed) {
     // Multiset pairing, not index pairing: deleting one extra duplicate
@@ -11437,6 +11685,7 @@
     vacancyPlanNotes: vacancyPlanNotes,
     redistributedChipsForTeacher: redistributedChipsForTeacher,
     vacancySummary: vacancySummary,
+    teacherLoadAudit: teacherLoadAudit,
     planOverrideMoves: planOverrideMoves,
     planDistribution: planDistribution,
     applyPlanDistribution: applyPlanDistribution,
