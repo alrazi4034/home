@@ -6,7 +6,7 @@
 <title>إدارة الجدول المدرسي — مدرسة الرازي</title>
 <link rel="icon" type="image/png" href="./school_logo.png?v=20261223">
 <link rel="apple-touch-icon" href="./school_logo.png?v=20261223">
-<link rel="stylesheet" href="./timetable-ui.css?v=20261223d">
+<link rel="stylesheet" href="./timetable-ui.css?v=20261223e">
 </head>
 <body>
 <header class="app-header" id="appHeader"></header>
@@ -35,13 +35,15 @@
         </select>
         <select id="viewEntity" aria-label="اختيار الشعبة أو المعلم"></select>
         <span class="spacer"></span>
-        <span class="grid-mode-toggle" role="group" aria-label="طريقة عرض الجدول"><button type="button" class="btn small" data-grid-mode="fit" aria-pressed="false" title="ضغط الجدول ليكفي في الشاشة دون منزلق">🗜️ مضغوط بلا منزلق</button><button type="button" class="btn small" data-grid-mode="scroll" aria-pressed="true" title="طول مناسب للصفوف مع منزلق للتمرير">↕️ طول مناسب مع منزلق</button></span>
+        
+        <button type="button" class="btn small" id="highlightMenuBtn" aria-expanded="false" title="قائمة تظليل أخطاء القيود على الجدول: تظهر وتختفي دون تغيير الجدول">🔍 تظليل الأخطاء</button>
         <button type="button" class="btn small" id="viewFullscreen" title="عرض الشبكة بملء الشاشة">⛶ ملء الشاشة</button>
         <button type="button" class="btn small" id="viewExcel" title="تصدير الجدول إلى Excel قابل للتحرير">📗 Excel</button>
         <button type="button" class="btn small" id="exportImportBtn" title="استيراد ملف البوابة أولاً لمعاينة الفروق">⬇️ استيراد من البوابة</button>
         <button type="button" class="btn small primary" id="exportPortalBtn" title="معاينة الفروق ثم الاعتماد والكتابة">📤 تصدير للبوابة (معاينة وتأكيد)</button>
         <button type="button" class="btn small primary" id="viewPrintBtn" title="طباعة مصممة: الجدول المدرسي A3/A4 أفقي، أو جداول الصفوف، أو جداول المعلمين">🖨️ طباعة الجداول</button>
       </div>
+      <div id="highlightMenu" class="highlight-menu no-print" hidden></div>
       <div id="viewStatus"></div>
       <div id="viewQuality"></div>
       <div class="legend">
@@ -429,7 +431,7 @@
       حصصه يدوية بجدول مستقل خارج الـ36 وتُدار من زر 👥 في الإجراءات.</p>
       <div class="alert err" id="legacyDistributionWarning" hidden>⚠️ كان في نسخة سابقة زر يوزّع الشعب بالعدل بين معلمي المادة، وقد غيّر شعب بعض المعلمين عن بيانات البوابة. أُلغي ذلك التوزيع نهائياً: الشعب الآن يدوية ملزمة كما في البوابة أو كما عدّلتها من القلم، والبرنامج لا يغيّرها. <b>أعد الاستيراد من البوابة</b> لاسترجاع شعب كل معلم كما هي فيها، أو صحّحها يدوياً من ✏️، ثم أعد توليد الجدول، وعندها تختفي هذه الملاحظة نهائياً ولا تعود.</div>
       <p class="muted"><b>شعب كل معلم يدوية ملزمة</b> بالاتفاق مع الإدارة من بداية السنة، تؤخذ من البوابة كما هي ولا يوزّعها البرنامج بالعدل ولا يغيّرها؛ تعديلها من ✏️ فقط. الأنصبة والتوليد يلتزمان بها كما هي ولو اختلفت بين معلمي المادة الواحدة.</p>
-      <div class="btn-row no-print"><button type="button" class="btn danger" id="cleanRedistributeBtn" title="إلغاء كل نقل سد شاغر وإعادة الحصص لمعلميها الأساسيين، دون المساس بشعب أي معلم">🧹 إلغاء كل سد الشواغر</button><span class="spacer"></span><span class="muted" id="teacherCount"></span></div>
+      <div class="btn-row no-print"><span class="spacer"></span><span class="muted" id="teacherCount"></span></div>
       <datalist id="subjectList"></datalist>
       <p class="muted">المعلم المضاف يدوياً يُميَّز بشارة «مضاف يدوياً»، ويُحفظ في <code>timetable.json</code>،
       ويشارك في التوليد وسد الشاغر والاحتياط كغيره، ولا يُحذف عند إعادة الاستيراد من البوابة.
@@ -513,9 +515,6 @@
       و<b>إن أمكن</b> يُرجَّح في جودة التوليد، والأعلى في الترتيب أقوى.
       الهدف أكبر راحة ومساواة للمعلمين.</p>
       <div id="constraintsView"></div>
-      <h3>الغرف المشتركة (للمستقبل)</h3>
-      <p class="muted">فعّل المكان وحدّد سعته، فلا تقع حصتان في المكان نفسه في التوقيت نفسه عند التوليد.</p>
-      <div id="sharedRoomsView"></div>
     </div>
         <div class="btn-row no-print" data-wizard-actions="4"></div>
       </div>
@@ -542,6 +541,7 @@
         <button type="button" class="btn" id="validateBtn" title="فحص الجدول الحالي بحثاً عن تعارضات">🔍 فحص التعارضات</button>
       </div>
       <div id="genResult"></div>
+      <div id="mandatoryPanel"></div>
       <div id="genQuality"></div>
       <div id="unplacedPanel"></div>
       <h3>مسودات جداول التوليد</h3>
@@ -560,14 +560,15 @@
     <div class="card">
       <h2>✏️ العرض والتعديل — تعديل مباشر على الجدول نفسه</h2>
       <div class="note">آخر فرصة للتعديل قبل العرض النهائي، والجدول كامل لكل المدرسة لا شعبة بشعبة:
-      اسحب أي حصة وأفلتها على توقيت فارغ لنقلها، أو على حصة أخرى لمبادلتهما.
-      أو انقر الحصة فيقترح البرنامج نقلها بطريقة ذكية: لأستاذ آخر أو مادة أخرى في يوم وتوقيت
-      محددين، بخيارات مرتبة بأقل ضرر وجداول المعلمين الذين سيتغير معهم، وتختار الأنسب وتوافق أو ترفض.
+      اسحب أي حصة وأفلتها على مكان فارغ أو على معلم آخر، فيقترح البرنامج أفضل تبديل مع
+      المعلمين المتأثرين ليرجع الجدول مضبوطاً، ويعرض أشرطتهم قبل وبعد مع التقييم والنصاب:
+      وافق على الاقتراح أو اطلب اقتراحاً آخر أو عدّل يدوياً كما سحبت إن لم يخلق تعارضاً صلباً،
+      أو تراجع فلا يتغير شيء. الضغط على الحصة لا يفعل شيئاً.
       التعارضات الخاطئة تظهر في الأعلى فوراً، والحفظ هنا يحفظ
       في عرض الجدول، ولا يُقبل الحفظ إن بقيت تعارضات قائمة.</div>
       <div id="editConflicts"></div>
       <div class="btn-row no-print">
-        <span class="grid-mode-toggle" role="group" aria-label="طريقة عرض الجدول"><button type="button" class="btn small" data-grid-mode="fit" aria-pressed="false" title="ضغط الجدول ليكفي في الشاشة دون منزلق">🗜️ مضغوط بلا منزلق</button><button type="button" class="btn small" data-grid-mode="scroll" aria-pressed="true" title="طول مناسب للصفوف مع منزلق للتمرير">↕️ طول مناسب مع منزلق</button></span>
+        
         <button type="button" class="btn" id="editUndoBtn" disabled title="التراجع عن آخر تعديل في العرض والتعديل">↩️ تراجع</button>
         <button type="button" class="btn" id="editFullscreen" title="ملء الشاشة: تعديل وأنت ترى المدرسة كلها">⛶ ملء الشاشة</button>
       </div>
@@ -615,10 +616,10 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="./datalink.js?v=20261223d"></script>
-<script src="./timetable-core.js?v=20261223d"></script>
-<script src="./timetable-app.js?v=20261223d"></script>
-<script src="./qrcode-lib.js?v=20261223d"></script>
+<script src="./datalink.js?v=20261223e"></script>
+<script src="./timetable-core.js?v=20261223e"></script>
+<script src="./timetable-app.js?v=20261223e"></script>
+<script src="./qrcode-lib.js?v=20261223e"></script>
 <script>
 (function () {
   'use strict';
@@ -701,10 +702,13 @@
      backup restore all make the current cells the new original. */
   var editUndoStack = [];
   var editLoadPopupLines = {}; // teacherId -> [{kind:'gained'|'lost', text}]
+  var renderEditMemoKey = '';
+  var editRenderEpoch = 0; // bumped when baseline/undo changes w/o state edit
   var editScorePopupLines = {}; // teacherId -> score reasons (hover)
   function resetEditLoadBaseline() {
     editLoadBaselineCells = App.clone((S().timetable || {}).cells || []);
     editUndoStack = [];
+    editRenderEpoch++;
     if (typeof updateEditUndoButton === 'function') updateEditUndoButton();
   }
   function pushEditUndo() {
@@ -728,16 +732,27 @@
       .map(Number).sort(function (a, b) { return a - b; });
   }
   var wizardStatusCache = {};
+  var wizardStatusCacheVersion = -1;
   function wizardAutoStatus(step) {
     var version = App.stateVersion ? App.stateVersion() : 0;
-    var key = version + ':' + step;
-    if (!wizardStatusCache[key]) {
-      var r = App.coreCall('wizardStepStatus', [S(), step]);
+    // One cache per state version (2026-12-23 performance): the old
+    // code reset the whole cache on every miss, so heads + track
+    // recomputed all six statuses twice per render.
+    if (version !== wizardStatusCacheVersion) {
       wizardStatusCache = {};
-      wizardStatusCache[key] = (!r.missing && !r.error && r.value)
+      wizardStatusCacheVersion = version;
+    }
+    if (!wizardStatusCache[step]) {
+      var r = App.coreCall('wizardStepStatus', [S(), step]);
+      wizardStatusCache[step] = (!r.missing && !r.error && r.value)
         ? r.value : { complete: false, issues: [] };
     }
-    return wizardStatusCache[key];
+    return wizardStatusCache[step];
+  }
+  function generationStale() {
+    var r = App.coreCall('generationStale', [S()]);
+    return (!r.missing && !r.error && r.value)
+      ? r.value : { stale: false, notice: '' };
   }
   function renderWizardHeads() {
     App.$all('[data-wizard-body]').forEach(function (body) {
@@ -749,17 +764,25 @@
       head.classList.toggle('open', !!wizardOpen[step]);
       var auto = wizardAutoStatus(step);
       var complete = !wizardDirty[step] && auto.complete;
-      head.classList.toggle('done', complete && !wizardOpen[step]);
+      // Stale inputs (edits since generation): calm notice on the
+      // generation/edit steps, never a «غير صالح» error judgement.
+      var staleStep = !wizardDirty[step] && auto.needsRegeneration &&
+        step >= 4;
+      head.classList.toggle('done', complete && !staleStep && !wizardOpen[step]);
       head.classList.toggle('dirty', !!wizardDirty[step]);
+      head.classList.toggle('stale', !!staleStep);
       var state = head.querySelector('[data-wizard-state]');
       if (state) {
         // «مكتمل» automatic: no defect/conflict/warning means complete,
         // without forcing a save on a step Mahmoud never edited.
         state.textContent = wizardDirty[step] ? '⚠️ لم يُحفظ'
+          : staleStep ? 'ℹ️ يحتاج توليد جديد'
           : complete ? '✅ مكتمل'
           : wizardOpen[step] ? 'مفتوحة' : '⚠️ يحتاج مراجعة';
-        state.title = auto.issues && auto.issues.length ? auto.issues.join('؛ ') : '';
+        state.title = staleStep ? (auto.notice || '')
+          : auto.issues && auto.issues.length ? auto.issues.join('؛ ') : '';
         state.classList.toggle('wizard-unsaved', !!wizardDirty[step]);
+        state.classList.toggle('wizard-stale', !!staleStep);
       }
       var edit = head.querySelector('.wizard-edit');
       if (edit) edit.textContent = wizardOpen[step] ? 'طيّ ▲' : 'فتح ▼';
@@ -770,16 +793,24 @@
       var step = Number(node.dataset.wizardTrack);
       var auto = wizardAutoStatus(step);
       var complete = !wizardDirty[step] && auto.complete;
-      node.classList.toggle('done', complete);
+      var staleStep = !wizardDirty[step] && auto.needsRegeneration &&
+        step >= 4;
+      node.classList.toggle('done', complete && !staleStep);
       node.classList.toggle('dirty', !!wizardDirty[step]);
-      node.classList.toggle('review', !complete && !wizardDirty[step]);
+      node.classList.toggle('stale', !!staleStep);
+      node.classList.toggle('review',
+        !complete && !wizardDirty[step] && !staleStep);
       node.classList.toggle('current', step === wizardCurrentStep);
       node.setAttribute('aria-current', step === wizardCurrentStep ? 'step' : 'false');
       var dot = node.querySelector('.wizard-node-dot');
-      if (dot) dot.textContent = complete ? '✓' : (wizardDirty[step] ? '⚠' : String(step));
+      if (dot) dot.textContent = staleStep ? 'ℹ'
+        : complete ? '✓' : (wizardDirty[step] ? '⚠' : String(step));
       node.title = 'الخطوة ' + step + ': ' + WIZARD_STEP_NAMES[step] +
-        (wizardDirty[step] ? ' — لم يُحفظ' : complete ? ' — مكتملة' : ' — تحتاج مراجعة') +
-        (auto.issues && auto.issues.length ? ' (' + auto.issues.join('؛ ') + ')' : '');
+        (wizardDirty[step] ? ' — لم يُحفظ'
+          : staleStep ? ' — ' + (auto.notice || 'يحتاج توليد جديد')
+          : complete ? ' — مكتملة' : ' — تحتاج مراجعة') +
+        (!staleStep && auto.issues && auto.issues.length
+          ? ' (' + auto.issues.join('؛ ') + ')' : '');
     });
     var fill = document.getElementById('wizardTrackFill');
     if (fill) fill.style.width = ((wizardCurrentStep - 1) / 5 * 100) + '%';
@@ -917,7 +948,7 @@
     3: ['teachers', 'lessonAssignments', 'redistributedLessons',
         'vacancy', 'planDistributionPinKeys', 'planDistributionPending',
         'vacancyCoverResetPending', 'config.targetLoad'],
-    4: ['freeConditions', 'config.constraints', 'config.sharedRooms'],
+    4: ['freeConditions', 'config.constraints'],
     5: ['timetable'],
     6: ['timetable']
   };
@@ -1122,12 +1153,22 @@
     var r = App.coreCall('timetableReadiness', [S()]);
     return (!r.missing && !r.error && r.value) ? r.value : null;
   }
-  function statusBanner() {
+  function statusBanner(readyOpt) {
     var tt = S().timetable, cells = App.cells().length;
     if (!cells) return '<div class="alert info">لا يوجد جدول مولّد بعد. أكمل الشعب والمعلمين ثم «توليد الجدول».</div>';
+    // Edits since generation assume a new generation (Mahmoud
+    // 2026-12-23): calm notice, the saved timetable stays visible
+    // for review and is not judged «غير صالح» by the new inputs.
+    var stale = generationStale();
+    if (stale.stale)
+      return '<div class="alert info">ℹ️ الجدول الحالي محفوظ كما هو (' +
+        cells + ' حصة' +
+        (tt.generatedAt ? '، وُلّد ' + esc(App.fmtTime(tt.generatedAt)) : '') +
+        ')، لكنه ' + esc(stale.notice) +
+        '. عدّل ما تريد ثم ولّد من جديد متى جاهز.</div>';
     // Live readiness against the current plan/constraints — never the
     // stored complete flag, which goes stale when the plan changes.
-    var ready = timetableReadiness();
+    var ready = readyOpt || timetableReadiness();
     if (ready && ready.complete)
       return '<div class="alert ok">✅ جدول مكتمل: ' + cells + ' حصة موزعة دون حصص متبقية' +
         (tt.generatedAt ? ' (وُلّد ' + esc(App.fmtTime(tt.generatedAt)) + ')' : '') + '.</div>';
@@ -1969,65 +2010,9 @@
       }, 'teachers');
     });
   }
-  /* «إلغاء كل سد الشواغر»: cancel every cover move at once — lessons
-     return to their original teachers, plan cells to the official
-     original, notices gone. Teachers' manual sections are never
-     touched and never rebalanced. Confirmed first; over-max teachers
-     on their manual sections are named one per line for approval,
-     decline changes nothing. */
-  $('#cleanRedistributeBtn').addEventListener('click', function () {
-    var r = App.coreCall('planDistributionWithoutVacancyCover', [S()]);
-    var p = (!r.missing && !r.error && r.value) ? r.value : null;
-    if (!p) {
-      App.toast('تعذّر إلغاء سد الشواغر: تحقق من الشعب والمعلمين وخطة المواد الأسبوعية.', 'warn');
-      return;
-    }
-    var apply = function () {
-      App.update(function (s) {
-        App.coreCall('applyRedistributionWithoutVacancyCover', [s, p]);
-      }, 'settings');
-      wizardDirty[3] = true; renderWizardHeads();
-      App.toast('🧹 أُلغي كل نقل سد شاغر (' + (p.cancelledVacancyLessons || 0) +
-        ' حصة عادت لمعلميها الأساسيين) دون المساس بشعب أي معلم' +
-        (p.overMax.length
-          ? '، وبقي من تعدّوا النصاب بشعبهم اليدوية فوق نصابهم بموافقتك'
-          : '') +
-        '. أعد توليد الجدول، واحفظ الخطوة 3 بزر «حفظ».');
-    };
-    var unassignedNote = p.unassigned.length
-      ? '<div class="alert warn">حصص في الخطة لا معلم مسنداً يدوياً لشعبتها، تبقى بلا إسناد حتى تسند شعبتها لمعلم من ✏️: ' +
-        p.unassigned.map(function (u) {
-          return esc(u.subject) + ' ' + esc(App.classLabel(u.classId)) + ' (' + u.count + ')';
-        }).join('، ') + '.</div>'
-      : '';
-    App.confirm('🧹 إلغاء كل سد الشواغر',
-      '<div class="alert warn">سيُلغى كل نقل سد شاغر قائم' +
-      (p.cancelledVacancyLessons
-        ? ' (' + p.cancelledVacancyLessons + ' حصة)'
-        : '') +
-      ' وتعود الحصص إلى معلميها الأساسيين وخلايا خطة المواد إلى أصلها ' +
-      'الرسمي وتختفي تنبيهات سد الشواغر. <b>شعب كل معلم اليدوية لا تتغير إطلاقاً.</b> هل تتابع؟</div>' +
-      unassignedNote,
-      'نعم، ألغِ سد الشواغر').then(function (ok) {
-        if (!ok) {
-          App.toast('لم يتغير شيء، وبقي سد الشواغر كما هو.');
-          return;
-        }
-        if (!p.overMax.length) { apply(); return; }
-        App.confirm('⚠️ تعدّي النصاب',
-          '<div class="alert err">' +
-          p.overMax.map(function (o) {
-            return '<b>' + esc(o.name) + '</b> (' + o.total + ' من ' + o.max + ')';
-          }).join('<br>') +
-          '<br>هؤلاء فوق النصاب بشعبهم اليدوية نفسها بعد إلغاء سد الشواغر، هل توافق على بقائهم فوقه؟ ' +
-          'إن وافقت أُلغي سد الشواغر وبقوا فوق النصاب، وإن لم توافق لم يتغير شيء ' +
-          'ولم يُلغَ أي سد شاغر.</div>',
-          'أوافق، ألغِ سد الشواغر').then(function (ok2) {
-            if (ok2) apply();
-            else App.toast('لم يُطبَّق شيء، وبقي سد الشواغر كما هو.');
-          });
-      });
-  });
+  /* The red «إلغاء كل سد الشواغر» button above the teachers table
+     was deleted for good (Mahmoud 2026-12-23); vacancy cover is
+     returned per lesson from the 🔀 dialog instead. */
   $('#addTeacherBtn').addEventListener('click', function () {
     var classes = S().classes.slice();
     var body = '<div class="form-grid">' +
@@ -2877,69 +2862,93 @@
     var r = App.coreCall('constraintsOf', [S()]);
     var cons = (!r.missing && !r.error && Array.isArray(r.value)) ? r.value : [];
     var pri = [['mandatory', 'إلزامي'], ['optional', 'إن أمكن'], ['off', 'عدم تطبيق']];
-    box.innerHTML = '<div class="table-wrap"><table class="constraints-table"><thead><tr>' +
+    function priSelect(field, value, title) {
+      return ' <select data-constraint-field="' + field + '" title="' + title + '">' +
+        pri.map(function (x) {
+          return '<option value="' + x[0] + '"' +
+            (value === x[0] ? ' selected' : '') + '>' + x[1] + '</option>';
+        }).join('') + '</select>';
+    }
+    function numSelect(field, value, options, title) {
+      return ' <select data-constraint-field="' + field + '" title="' + title + '">' +
+        options.map(function (v) {
+          return '<option value="' + v + '"' +
+            (Number(value) === v ? ' selected' : '') + '>' + v + '</option>';
+        }).join('') + '</select>';
+    }
+    function constraintExtraHTML(c) {
+      if (c.key === 'maxConsecutive')
+        return '<div class="constraint-extra">أطول سلسلة متتالية: الحد الإلزامي' +
+          numSelect('value', c.value, [3, 4], 'الحد الإلزامي لأطول سلسلة متتالية') +
+          ' حصص، وإن أمكن لا تتجاوز' +
+          numSelect('optionalValue', c.optionalValue, [2, 3, 4], 'حد إن أمكن لأطول سلسلة') +
+          ' حصص</div>';
+      if (c.key === 'fridayFill')
+        return [4, 3, 2].map(function (n) {
+          return '<div class="constraint-extra">' + n + ' حصص جمعة لمن نصابه ≥' +
+            ' <input type="number" min="0" max="36" class="num-input" ' +
+            'data-constraint-field="friday' + n + 'Load" value="' +
+            c['friday' + n + 'Load'] + '" aria-label="حد نصاب ' + n + ' حصص جمعة">' +
+            priSelect('friday' + n + 'Priority', c['friday' + n + 'Priority'],
+              'أولوية ' + n + ' حصص جمعة') + '</div>';
+        }).join('');
+      if (c.key === 'homeroomLessons')
+        return '<div class="constraint-extra">توقيت الريادة: اليوم' + ' <select data-constraint-field="day" title="يوم حصة الريادة">' +
+          ['الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة'].map(function (d, i) {
+            return '<option value="' + i + '"' +
+              (Number(c.day) === i ? ' selected' : '') + '>' + d + '</option>';
+          }).join('') + '</select> الحصة' +
+          numSelect('period', c.period, [1, 2, 3, 4, 5, 6, 7, 8], 'حصة الريادة') + '</div>';
+      if (c.key === 'sportLate')
+        return '<div class="constraint-extra">تجنّب الرياضة في' +
+          ' <select data-constraint-field="value" title="رياضة آخر حصة أو آخر حصتين">' +
+          '<option value="1"' + (Number(c.value) === 1 ? ' selected' : '') +
+          '>آخر حصة</option>' +
+          '<option value="2"' + (Number(c.value) === 2 ? ' selected' : '') +
+          '>آخر حصتين</option></select> من اليوم</div>';
+      if (c.key === 'doubleLesson')
+        return [0, 1].map(function (i) {
+          var cur = (c.subjects || [])[i] || '';
+          return '<div class="constraint-extra">مادة الحصة المزدوجة ' + (i + 1) +
+            ' <select data-constraint-subject="' + i + '" title="مادة الحصة المزدوجة">' +
+            '<option value="">— لم تُختر —</option>' +
+            App.PORTAL_SUBJECTS.map(function (x) {
+              return '<option value="' + esc(x) + '"' +
+                (cur === x ? ' selected' : '') + '>' + esc(x) + '</option>';
+            }).join('') + '</select></div>';
+        }).join('');
+      return '';
+    }
+    box.innerHTML = '<div class="table-wrap"><table class="constraints-table">' +
+      '<colgroup><col><col class="constraint-priority-col">' +
+      '<col class="constraint-order-col"></colgroup><thead><tr>' +
       '<th class="start">القيد</th><th>الأولوية</th><th>الترتيب</th>' +
       '</tr></thead><tbody>' +
       cons.map(function (c, i) {
         return '<tr' + (c.enabled ? '' : ' class="constraint-off"') + '>' +
           '<td class="start"><b>' + esc(c.label) + '</b>' +
-          (c.key === 'maxConsecutive' || c.key === 'homeroomLessons'
-            ? ' <select data-constraint-value="' + esc(c.key) + '" title="' +
-              (c.key === 'homeroomLessons' ? 'عدد حصص الريادة' : 'الحد الأقصى') + '">' +
-              (c.key === 'homeroomLessons' ? [1, 2] : [3, 4]).map(function (v) {
-                return '<option value="' + v + '"' +
-                  (c.value === v ? ' selected' : '') + '>' + v +
-                  (v === 1 ? ' حصة' : v === 2 ? ' حصتان' : ' حصص') + '</option>';
-              }).join('') + '</select>'
-            : '') +
+          constraintExtraHTML(c) +
           '<div class="muted">' + esc(c.desc) + '</div></td>' +
           '<td><select data-constraint-priority="' + esc(c.key) + '">' +
           pri.map(function (x) {
             return '<option value="' + x[0] + '"' +
               (c.priority === x[0] ? ' selected' : '') + '>' + x[1] + '</option>';
           }).join('') + '</select></td>' +
-          '<td><button type="button" class="btn small" data-constraint-up="' + i +
-          '" title="رفع الأولوية في الترتيب"' + (i === 0 ? ' disabled' : '') + '>▲</button> ' +
+          // Arrows only reorder inside the same priority group:
+          // mandatory / optional / off grouping is fixed, so at a
+          // group boundary the arrow is disabled (it would be
+          // undone by the fixed ordering anyway).
+          '<td class="constraint-order-cell"><button type="button" class="btn small" data-constraint-up="' + i +
+          '" title="رفع الأولوية في الترتيب داخل مجموعة الأولوية نفسها"' +
+          (i === 0 || cons[i - 1].priority !== c.priority ? ' disabled' : '') +
+          '>▲</button> ' +
           '<button type="button" class="btn small" data-constraint-down="' + i +
-          '" title="خفض الأولوية في الترتيب"' +
-          (i === cons.length - 1 ? ' disabled' : '') + '>▼</button></td></tr>';
+          '" title="خفض الأولوية في الترتيب داخل مجموعة الأولوية نفسها"' +
+          (i === cons.length - 1 || cons[i + 1].priority !== c.priority
+            ? ' disabled' : '') + '>▼</button></td></tr>';
       }).join('') + '</tbody></table></div>' +
       '<p class="muted">لكل قيد: <b>إلزامي</b> يُحترم في التوليد أو يُبلَّغ تعذّره بوضوح، ' +
       'أو <b>إن أمكن</b> يُرجَّح بحسب ترتيبه، أو <b>عدم تطبيق</b> يلغيه. رتّب الأولويات بالأسهم.</p>';
-    var roomsBox = $('#sharedRoomsView');
-    if (roomsBox) {
-      var roomsR = App.coreCall('sharedRoomsOf', [S()]);
-      var rooms = (!roomsR.missing && !roomsR.error && Array.isArray(roomsR.value))
-        ? roomsR.value : [];
-      roomsBox.innerHTML = '<div class="table-wrap"><table><thead><tr>' +
-        '<th class="start">المكان</th><th class="start">المادة</th><th>مفعّل</th><th>السعة</th>' +
-        '</tr></thead><tbody>' + rooms.map(function (r) {
-          return '<tr><td class="start"><b>' + esc(r.label) + '</b></td>' +
-            '<td class="start">' + esc(r.subjects.map(function (x) {
-              return App.subjectAbbreviation(x); }).join('، ')) + '</td>' +
-            '<td><input type="checkbox" data-room-enabled="' + esc(r.key) + '"' +
-              (r.enabled ? ' checked' : '') + ' aria-label="تفعيل ' + esc(r.label) + '"></td>' +
-            '<td><input type="number" min="1" max="9" class="num-input" data-room-capacity="' +
-              esc(r.key) + '" value="' + r.capacity + '" aria-label="سعة ' + esc(r.label) + '"></td></tr>';
-        }).join('') + '</tbody></table></div>';
-      App.$all('[data-room-enabled],[data-room-capacity]', roomsBox).forEach(function (el) {
-        el.addEventListener('change', function () {
-          App.update(function (s) {
-            s.config = s.config || {};
-            var cur = App.coreCall('sharedRoomsOf', [s]);
-            var list = (!cur.missing && !cur.error && Array.isArray(cur.value))
-              ? cur.value : rooms;
-            list.forEach(function (r) {
-              if (el.dataset.roomEnabled === r.key) r.enabled = el.checked;
-              if (el.dataset.roomCapacity === r.key)
-                r.capacity = Math.max(1, Math.floor(App.num(el.value, 1)));
-            });
-            s.config.sharedRooms = list;
-          }, 'settings');
-          setTimeout(function () { refreshWizardDirty(8); }, 0);
-        });
-      });
-    }
     function saveCons(mutator) {
       App.update(function (s) {
         s.config = s.config || {};
@@ -2950,12 +2959,15 @@
         s.config.constraints = list.map(function (c, i) {
           var out = { key: c.key, enabled: c.priority !== 'off',
             priority: c.priority, order: i };
-          if (c.value != null) out.value = c.value;
+          ['value', 'optionalValue', 'day', 'period', 'subjects',
+           'friday4Load', 'friday4Priority', 'friday3Load', 'friday3Priority',
+           'friday2Load', 'friday2Priority'].forEach(function (f) {
+            if (c[f] != null) out[f] = c[f];
+          });
           return out;
         });
       }, 'settings');
-      setTimeout(function () { refreshWizardDirty(8); }, 0);
-      renderConstraints();
+      setTimeout(function () { refreshWizardDirty(4); }, 0);
     }
     App.$all('[data-constraint-priority]', box).forEach(function (el) {
       el.addEventListener('change', function () {
@@ -2963,16 +2975,38 @@
           list.forEach(function (c) {
             if (c.key === el.dataset.constraintPriority) {
               c.priority = el.value; c.enabled = el.value !== 'off';
+              if (c.key === 'fridayFill') {
+                c.friday4Priority = el.value;
+                c.friday3Priority = el.value;
+                c.friday2Priority = el.value;
+              }
             }
           });
         });
       });
     });
-    App.$all('[data-constraint-value]', box).forEach(function (el) {
+    App.$all('[data-constraint-field]', box).forEach(function (el) {
+      el.addEventListener('change', function () {
+        var row = el.closest('tr');
+        var keyEl = row ? row.querySelector('[data-constraint-priority]') : null;
+        var key = keyEl ? keyEl.dataset.constraintPriority : '';
+        var field = el.dataset.constraintField;
+        saveCons(function (list) {
+          list.forEach(function (c) {
+            if (c.key !== key) return;
+            c[field] = /Priority$/.test(field) ? el.value : Number(el.value);
+          });
+        });
+      });
+    });
+    App.$all('[data-constraint-subject]', box).forEach(function (el) {
       el.addEventListener('change', function () {
         saveCons(function (list) {
           list.forEach(function (c) {
-            if (c.key === el.dataset.constraintValue) c.value = Number(el.value);
+            if (c.key !== 'doubleLesson') return;
+            var subjects = (c.subjects || []).slice();
+            subjects[Number(el.dataset.constraintSubject)] = el.value;
+            c.subjects = subjects.filter(Boolean).slice(0, 2);
           });
         });
       });
@@ -2984,6 +3018,7 @@
         var j = btn.dataset.constraintUp != null ? i - 1 : i + 1;
         saveCons(function (list) {
           if (j < 0 || j >= list.length) return;
+          if (list[i].priority !== list[j].priority) return;
           var tmp = list[i]; list[i] = list[j]; list[j] = tmp;
         });
       });
@@ -3042,6 +3077,38 @@
     var g = $('#genQuality'); if (g) g.innerHTML = qualityHTML();
     var v = $('#viewQuality'); if (v) v.innerHTML = qualityHTML();
   });
+  /* Mandatory-constraint panel (Mahmoud 2026-12-23): full details
+     naming the teachers and the longest run, in a panel in step 5 —
+     not a toast alone. Stale inputs: calm notice, no judgement of
+     the saved timetable against the new constraints. */
+  function mandatoryPanelHTML() {
+    if (!App.cells().length) return '';
+    var stale = generationStale();
+    if (stale.stale)
+      return '<div class="alert info">ℹ️ ' + esc(stale.notice) +
+        '؛ مخالفات القيود ستُحسب على الجدول الجديد بعد توليده.</div>';
+    var r = App.coreCall('constraintViolations', [S()]);
+    var viols = (!r.missing && !r.error && Array.isArray(r.value))
+      ? r.value : [];
+    var mand = viols.filter(function (v) { return v.priority === 'mandatory'; });
+    if (!mand.length)
+      return '<div class="alert ok">✅ كل القيود الإلزامية محترمة في الجدول الحالي.</div>';
+    return '<div class="alert err mandatory-panel"><b>⛔ قيود إلزامية تعذّر احترامها:</b>' +
+      mand.map(function (v) {
+        var details = (v.details || []).map(function (d) {
+          var fr = App.coreCall('formatViolationDetail', [d]);
+          var text = (!fr.missing && !fr.error && fr.value)
+            ? fr.value : (d.name || d.classLabel || '');
+          return '<li>' + esc(text) + '</li>';
+        }).join('');
+        return '<div class="mandatory-violation"><b>' + esc(v.label) +
+          ' ×' + v.count + '</b>' +
+          (details ? '<ul>' + details + '</ul>' : '') +
+          (v.detailsTruncated
+            ? '<div class="muted">وتفاصيل أخرى لم تُعرض كلها.</div>' : '') +
+          '</div>';
+      }).join('') + '</div>';
+  }
   function renderGenerate() {
     var s = S();
     var issues = [];
@@ -3062,7 +3129,10 @@
             return '<li>' + esc(App.classLabel(u.classId)) + ' — <span title="' + esc(u.subject) + '">' + esc(App.subjectAbbreviation(u.subject)) + '</span> × ' + u.count + ': ' + esc(u.reason || '') + '</li>';
           }).join('') + '</ul></div>'
         : '');
-    $('#genResult').innerHTML = statusBanner();
+    var readyOnce = timetableReadiness();
+    $('#genResult').innerHTML = statusBanner(readyOnce);
+    var mandPanel = $('#mandatoryPanel');
+    if (mandPanel) mandPanel.innerHTML = mandatoryPanelHTML();
     $('#genQuality').innerHTML = qualityHTML();
     var pm = App.planMatrix(s);
     var badGrades = pm.validation.rows.filter(function (r) { return !r.ok; });
@@ -3088,8 +3158,12 @@
           ? 'خطوات لم تُحفظ: ' + wizardDirtySteps().join('، ')
           : 'كل خطوات الإعدادات محفوظة' },
       (function () {
-        var ready = timetableReadiness();
+        var ready = readyOnce;
         var conf = ready ? ready.conflicts.length : 0;
+        var stale = generationStale();
+        if (stale.stale && App.cells().length)
+          return { ok: true, neutral: true,
+            label: 'الجدول الحالي محفوظ، لكنه ' + stale.notice };
         return { ok: !App.cells().length || !!(ready && ready.complete),
           label: !App.cells().length ? 'الجدول لم يُولّد بعد'
             : ready && ready.complete
@@ -3102,7 +3176,8 @@
           : 'غير مفعّلة') }
     ];
     $('#wizardChecklist').innerHTML = '<ul class="checklist">' + checks.map(function (c) {
-      return '<li class="' + (c.ok ? 'ok' : 'bad') + '">' + (c.ok ? '✅ ' : '⚠️ ') + esc(c.label) + '</li>';
+      return '<li class="' + (c.neutral ? 'neutral' : c.ok ? 'ok' : 'bad') + '">' +
+        (c.neutral ? 'ℹ️ ' : c.ok ? '✅ ' : '⚠️ ') + esc(c.label) + '</li>';
     }).join('') + '</ul>';
     var unplaced = S().timetable.unplaced || [];
     $('#unplacedPanel').innerHTML = unplaced.length
@@ -3155,7 +3230,39 @@
     }
     guardUnsavedBackup(function () { doGenerate(); });
   }
+  /* Busy indicator shown BEFORE the synchronous computation starts
+     (requestAnimationFrame + setTimeout), so generation (7-9s on
+     real data) and drag-proposal search never look frozen. */
+  function showBusy(text) {
+    var el = document.getElementById('busyIndicator');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'busyIndicator';
+      el.className = 'busy-indicator no-print';
+      el.setAttribute('role', 'status');
+      document.body.appendChild(el);
+    }
+    el.innerHTML = '<div class="busy-box"><span class="busy-spinner" ' +
+      'aria-hidden="true"></span>' + esc(text) + '</div>';
+    el.hidden = false;
+  }
+  function hideBusy() {
+    var el = document.getElementById('busyIndicator');
+    if (el) el.hidden = true;
+  }
+  function runWithBusy(text, fn) {
+    showBusy(text);
+    requestAnimationFrame(function () {
+      setTimeout(function () {
+        try { fn(); } finally { hideBusy(); }
+      }, 30);
+    });
+  }
   function doGenerate(seedOverride) {
+    runWithBusy('جارٍ التوليد… قد يستغرق بضع ثوانٍ، لا تغلق الصفحة.',
+      function () { doGenerateNow(seedOverride); });
+  }
+  function doGenerateNow(seedOverride) {
     var seed = seedOverride != null ? seedOverride : App.num($('#genSeed').value, 42);
     var r = App.coreCall('generate', [S(), { seed: seed }]);
     if (r.missing) { App.toast('وحدة الجدول الأساسية (timetable-core.js) غير محمّلة.', 'err'); return; }
@@ -3189,7 +3296,22 @@
         s.timetable.draftRef = draftRes.value.backup.ref;
         s.timetable.draftName = draftRes.value.backup.name;
       }
+      // Fingerprint of the generation inputs, computed last (after
+      // every generation mutation): later edits in earlier steps
+      // make the timetable stale — calm notice, step 6 grid hidden,
+      // saved timetable kept — until the next generation.
+      var fp = App.coreCall('generationFingerprint', [s]);
+      s.timetable.generationFingerprint =
+        (!fp.missing && !fp.error && fp.value) ? fp.value : null;
+      if (s.timetableBackups && s.timetableBackups.length)
+        s.timetableBackups[s.timetableBackups.length - 1]
+          .generationFingerprint = s.timetable.generationFingerprint;
     }, 'generate');
+    // The generated timetable is saved already: generation never
+    // marks step 6 «لم تُحفظ» and no «خطوات لم تُحفظ: 6» appears.
+    wizardDirty[6] = false;
+    wizardSnapshot(6);
+    renderWizardHeads();
     resetEditLoadBaseline();
     var mand = res.mandatoryUnmet || [];
     var viol = res.constraintViolations || [];
@@ -3202,10 +3324,21 @@
           (res.generationDiagnosis.constraintLabel
             ? ' جرّب تخفيف هذا القيد إلى «إن أمكن».' : '') + '.'
         : '') +
+      (res.changedFromBase != null && res.baseCells
+        ? ' تغيّرت ' + res.changedFromBase + ' خلية من ' + res.baseCells +
+          ' عن الجدول السابق (إصلاح بأقل ضرر).'
+        : '') +
       (mand.length
         ? ' ⛔ قيود إلزامية تعذّر احترامها: ' + mand.map(function (v) {
-            return v.label + ' ×' + v.count;
-          }).join('، ') + '.'
+            var names = [];
+            (v.details || []).forEach(function (d) {
+              var who = d.name || d.classLabel || '';
+              if (who && names.indexOf(who) < 0) names.push(who);
+            });
+            return v.label + ' ×' + v.count +
+              (names.length ? ' (' + names.slice(0, 6).join('، ') +
+                (names.length > 6 ? '…' : '') + ')' : '');
+          }).join('، ') + '. التفاصيل الكاملة في لوحة القيود الإلزامية أعلاه.'
         : viol.length
           ? ' مخالفات قيود إن أمكن: ' + viol.map(function (v) {
               return v.label + ' ×' + v.count;
@@ -3246,6 +3379,10 @@
     }
     return -1;
   }
+  function highlightAttrs(teacherId, classId, day, period) {
+    return 'data-hl-cell="' + esc(teacherId) + '|' + day + '|' + period +
+      '" data-hl-class="' + esc(classId) + '|' + day + '|' + period + '"';
+  }
   function gridFor(rows, whoFn) {
     return App.gridHTML({
       corner: 'الشعبة / المعلم', rows: rows,
@@ -3254,12 +3391,101 @@
           var free = row && row.teacherId ? App.freeInfoAt(row.teacherId, d.index, p) : null;
           return App.emptyFreeCellHTML(free);
         }
-        return App.defaultCellHTML(cell, { who: whoFn(cell) });
+        return App.defaultCellHTML(cell, { who: whoFn(cell),
+          attrs: highlightAttrs(cell.teacherId, cell.classId, cell.day, cell.period) });
       }
     });
   }
+  /* Hidden highlight menu on the review timetable (Mahmoud
+     2026-12-23): per-type toggles with counters — long chains,
+     inconsistent teachers (row shaded), repeat subject in a day
+     (weekly <= 5), and every other enabled constraint from core
+     details. Highlighting never changes the timetable. */
+  var highlightOn = {};
+  var highlightMenuOpen = false;
+  function highlightGroups() {
+    var r = App.coreCall('constraintHighlights', [S()]);
+    return (!r.missing && !r.error && Array.isArray(r.value)) ? r.value : [];
+  }
+  function renderHighlightMenu() {
+    var box = $('#highlightMenu'); if (!box) return;
+    box.hidden = !highlightMenuOpen;
+    var btn = $('#highlightMenuBtn');
+    if (btn) btn.setAttribute('aria-expanded',
+      highlightMenuOpen ? 'true' : 'false');
+    if (!highlightMenuOpen) return;
+    var groups = highlightGroups();
+    var allOn = groups.length && groups.every(function (g) {
+      return highlightOn[g.key];
+    });
+    box.innerHTML = '<div class="highlight-menu-head"><b>🔍 تظليل أخطاء القيود على الجدول</b>' +
+      '<label><input type="checkbox" id="highlightAll"' +
+      (allOn ? ' checked' : '') + '> إظهار الكل</label>' +
+      '<span class="muted">التظليل للمراجعة فقط ولا يغيّر الجدول.</span></div>' +
+      '<div class="highlight-menu-items">' + groups.map(function (g) {
+        return '<label class="highlight-item"><input type="checkbox" ' +
+          'data-highlight-key="' + esc(g.key) + '"' +
+          (highlightOn[g.key] ? ' checked' : '') + '> ' +
+          esc(g.label) + ' <span class="badge ' +
+          (g.count ? (g.priority === 'mandatory' ? 'err' : 'warn') : 'ok') +
+          '">' + g.count + '</span></label>';
+      }).join('') + '</div>';
+  }
+  function applyHighlights() {
+    var grid = $('#viewGrid'); if (!grid) return;
+    App.$all('.viol-highlight', grid).forEach(function (el) {
+      el.classList.remove('viol-highlight');
+    });
+    App.$all('.viol-row', grid).forEach(function (el) {
+      el.classList.remove('viol-row');
+    });
+    var active = highlightGroups().filter(function (g) {
+      return highlightOn[g.key] && g.count;
+    });
+    if (!active.length) return;
+    var cellKeys = {}, classKeys = {}, teacherIds = {};
+    active.forEach(function (g) {
+      (g.cellKeys || []).forEach(function (k) { cellKeys[k] = 1; });
+      (g.classKeys || []).forEach(function (k) { classKeys[k] = 1; });
+      (g.teacherIds || []).forEach(function (id) { teacherIds[id] = 1; });
+    });
+    App.$all('[data-hl-cell]', grid).forEach(function (el) {
+      if (cellKeys[el.dataset.hlCell] || classKeys[el.dataset.hlClass])
+        el.classList.add('viol-highlight');
+    });
+    App.$all('tr[data-teacher-row]', grid).forEach(function (tr) {
+      if (teacherIds[tr.dataset.teacherRow]) tr.classList.add('viol-row');
+    });
+  }
+  document.addEventListener('click', function (e) {
+    if (e.target.closest && e.target.closest('#highlightMenuBtn')) {
+      highlightMenuOpen = !highlightMenuOpen;
+      renderHighlightMenu();
+    }
+  });
+  document.addEventListener('change', function (e) {
+    if (e.target.id === 'highlightAll') {
+      var on = e.target.checked;
+      highlightGroups().forEach(function (g) { highlightOn[g.key] = on; });
+      renderHighlightMenu(); applyHighlights();
+      return;
+    }
+    var key = e.target.dataset && e.target.dataset.highlightKey;
+    if (key) {
+      highlightOn[key] = e.target.checked;
+      renderHighlightMenu(); applyHighlights();
+    }
+  });
+  var renderViewMemoKey = '';
   function renderView() {
     var s = S(), mode = $('#viewMode').value, entitySel = $('#viewEntity');
+    // Memoized by state version (2026-12-23 performance): switching
+    // tabs back without an edit does not rebuild the whole grid.
+    var memoKey = (App.stateVersion ? App.stateVersion() : 0) + '|' + mode +
+      '|' + entitySel.value + '|' + qualityExpanded + '|' +
+      JSON.stringify(highlightOn) + '|' + highlightMenuOpen;
+    if (memoKey === renderViewMemoKey && $('#viewGrid').innerHTML) return;
+    renderViewMemoKey = memoKey;
     var entities = mode === 'teacher'
       ? App.sortTeachersForDisplay(s.teachers).map(function (t) { return { value: t.id, label: t.name }; })
       : mode === 'day'
@@ -3277,7 +3503,9 @@
     var cells = allDisplayCells();
     if (!cells.length && mode !== 'teacherRows') { $('#viewGrid').innerHTML = '<div class="empty">لا جدول بعد. ولّد الجدول أولاً أو عبّئ البيانات الوهمية.</div>'; return; }
     if (mode === 'teacherRows') {
-      $('#viewGrid').innerHTML = App.teacherRowsHTML(null);
+      $('#viewGrid').innerHTML = App.teacherRowsHTML(function (c, r) {
+        return highlightAttrs(r.teacherId, c.classId, c.day, c.period);
+      });
     } else if (mode === 'master') {
       $('#viewGrid').innerHTML = gridFor(s.classes.map(function (c) {
         return { label: 'شعبة ' + App.classLabel(c), lookup: App.cellLookup(cells, function (x) { return String(x.classId) === String(c); }) };
@@ -3297,7 +3525,8 @@
                 return String(c.classId) === String(cid) && Number(c.period) === i + 1;
               })[0];
               if (!cell) return '<td class="cell empty-cell">—</td>';
-              return App.defaultCellHTML(cell, { who: App.teacherName(cell.teacherId) });
+              return App.defaultCellHTML(cell, { who: App.teacherName(cell.teacherId),
+                attrs: highlightAttrs(cell.teacherId, cell.classId, cell.day, cell.period) });
             }).join('') + '</tr>';
         }).join('') + '</tbody></table></div>';
     } else if (mode === 'teacher') {
@@ -3313,14 +3542,16 @@
         lookup: App.cellLookup(cells, function (x) { return String(x.classId) === String(cid); })
       }], function (cell) { return App.teacherName(cell.teacherId); });
     }
+    renderHighlightMenu();
+    applyHighlights();
   }
   function editConflicts() {
     var r = App.coreCall('timetableConflicts', [S()]);
     return (!r.missing && !r.error && Array.isArray(r.value)) ? r.value : [];
   }
-  function renderEditConflicts() {
+  function renderEditConflicts(conflictsOpt) {
     var box = $('#editConflicts'); if (!box) return;
-    var conflicts = editConflicts();
+    var conflicts = conflictsOpt || editConflicts();
     box.innerHTML = !App.cells().length ? ''
       : conflicts.length
         ? '<div class="alert err">⛔ تنبيه تعارضات خاطئة (' + conflicts.length + '):<ul>' +
@@ -3386,7 +3617,30 @@
     // it for the preview edit modal.
     var s = S();
     if (!$('#editGrid')) return;
-    renderEditConflicts();
+    // Stale inputs (Mahmoud 2026-12-23): the edit grid is hidden
+    // behind the calm notice; the saved timetable is NOT deleted
+    // and stays visible in عرض الجدول. After a successful
+    // generation the fingerprint matches again and the grid shows.
+    var stale = generationStale();
+    var redistCard = document.getElementById('redistCard');
+    if (stale.stale) {
+      if (redistCard) redistCard.hidden = true;
+      var cbox = $('#editConflicts'); if (cbox) cbox.innerHTML = '';
+      $('#editGrid').innerHTML = '<div class="alert info stale-edit-notice">' +
+        'ℹ️ ' + esc(stale.notice) +
+        '. الجدول المحفوظ لم يُحذف: راجعه في تبويب «عرض الجدول»، ' +
+        'وولّد جدولاً جديداً من الخطوة 5 ليظهر هنا للتعديل.</div>';
+      renderEditMemoKey = '';
+      return;
+    }
+    if (redistCard) redistCard.hidden = false;
+    var memoKey = (App.stateVersion ? App.stateVersion() : 0) + '|' +
+      editRowTeacherId + '|' + editMoveArmed + '|' + editMoveCellIndex +
+      '|' + editRenderEpoch;
+    if (memoKey === renderEditMemoKey && $('#editGrid').innerHTML) return;
+    renderEditMemoKey = memoKey;
+    var conflictsNow = editConflicts();
+    renderEditConflicts(conflictsNow);
     var periods = App.periodsArray(s);
     var stateCells = s.timetable.cells || [];
     var rows = App.teacherRowsData();
@@ -3401,11 +3655,10 @@
     // Teacher timetable score 0-100 before the name (Mahmoud
     // 2026-12-23), from the existing per-teacher quality criteria;
     // hover explains why it dropped and what conflicts to fix by hand.
-    var qualityRes = App.coreCall('teacherQualitySummary', [S(), stateCells]);
+    var qualityRes = App.coreCall('teacherQualitySummary', [S()]);
     var qualityByTeacher = {};
     ((!qualityRes.missing && !qualityRes.error && qualityRes.value) || [])
       .forEach(function (r) { qualityByTeacher[String(r.teacherId)] = r; });
-    var conflictsNow = editConflicts();
     editScorePopupLines = {};
     function scoreCell(r) {
       var q = qualityByTeacher[String(r.teacherId)];
@@ -3426,7 +3679,7 @@
         lines.push({ kind: 'gained', text: '⛔ ' + (c.message || c) });
       });
       if (!mine.length && q.score < 85)
-        lines.push({ kind: 'lost', text: 'لا تعارضات؛ النزول من التوزيع أعلاه، عدّله يدوياً بالنقر على الحصة.' });
+        lines.push({ kind: 'lost', text: 'لا تعارضات؛ النزول من التوزيع أعلاه، عدّله بالسحب والإفلات.' });
       editScorePopupLines[String(r.teacherId)] = lines;
       return '<td class="sticky-col edit-score-col score-' + q.band + '" tabindex="0"' +
         ' data-score-popup="' + esc(r.teacherId) + '" aria-label="' +
@@ -3487,11 +3740,11 @@
       if (l.max != null && App.num(l.total) > App.num(l.max))
         teacherBad[r.teacherId] = 'فوق أعلى نصابه';
     });
-    var conflictCount = editConflicts().length;
+    var conflictCount = conflictsNow.length;
     // All sections above the grid as one clear table (Mahmoud
     // 2026-12-22): a column per section, its total under it.
     var sortedClasses = s.classes.slice().sort();
-    var totalsRes = App.coreCall('sectionTotals', [S(), stateCells]);
+    var totalsRes = App.coreCall('sectionTotals', [S()]);
     var totalsByClass = {};
     ((!totalsRes.missing && !totalsRes.error && totalsRes.value) || [])
       .forEach(function (t) { totalsByClass[t.classId] = t; });
@@ -3611,12 +3864,11 @@
             App.teacherName(r.teacherId) + ' — ' + c.dayName + ' الحصة ' + c.period +
             (c.vacancy ? ' (سد شاغر)' : '') +
             (dup > 1 ? ' — تعارض: ' + dup + ' حصص في التوقيت نفسه' : '') +
-            '؛ اسحب للنقل أو المبادلة، أو انقر لاقتراحات نقل ذكية');
+            '؛ اسحب وأفلت لاقتراح تبديل يرجع الجدول مضبوطاً');
           var inner = idx >= 0 && !c.formal
             ? '<div class="edit-section' +
               (editMoveCellIndex === idx ? ' move-selected' : '') +
-              '" draggable="true" data-drag-cell="' + idx +
-              '" data-edit-cell="' + idx + '">' +
+              '" draggable="true" data-drag-cell="' + idx + '">' +
               '<span class="section-label">' + esc(c.label) + '</span>' +
               (dup > 1 ? '<span class="cell-tag">×' + dup + '</span>' : '') + '</div>'
             : '<span class="section-label">' + esc(c.label) + '</span>';
@@ -3739,20 +3991,7 @@
         var fromIndex = editMoveCellIndex;
         editMoveArmed = false; editMoveCellIndex = null;
         if (!dragged || occupant === fromIndex) { renderEdit(); return; }
-        if (occupant >= 0) {
-          if (String(dragged.teacherId) === String(targetTeacherId)) {
-            applyDirectEdit({ type: 'swap', aIndex: fromIndex, bIndex: occupant },
-              'رُحّلت الحصة وبُودل توقيتاها.');
-          } else {
-            applyDirectEdit({ type: 'swapTeachers', aIndex: fromIndex, bIndex: occupant },
-              'رُحّلت الحصة وبُودل معلماها.');
-          }
-        } else {
-          applyDirectEdit({ type: 'move', cellIndex: fromIndex, toDay: day,
-            toPeriod: per, toTeacherId: targetTeacherId },
-            'رُحّلت الحصة إلى ' + App.teacherName(targetTeacherId) + ' — ' +
-            App.dayName(day) + ' الحصة ' + per + '.');
-        }
+        openDragProposalModal(fromIndex, day, per, targetTeacherId);
       });
       slot.addEventListener('dragover', function (e) {
         e.preventDefault();
@@ -3777,55 +4016,22 @@
         if (data.kind === 'cell') {
           var dragged = cells[data.index];
           if (!dragged || occupant === data.index) return;
-          if (occupant >= 0) {
-            if (String(dragged.teacherId) === String(targetTeacherId)) {
-              applyDirectEdit({ type: 'swap', aIndex: data.index, bIndex: occupant },
-                'بُودل توقيتا الحصتين.');
-            } else {
-              applyDirectEdit({ type: 'swapTeachers', aIndex: data.index, bIndex: occupant },
-                'بُودل معلما الحصتين.');
-            }
-          } else {
-            applyDirectEdit({ type: 'move', cellIndex: data.index, toDay: day,
-              toPeriod: per, toTeacherId: targetTeacherId },
-              'نُقلت الحصة إلى ' + App.teacherName(targetTeacherId) + ' — ' +
-              App.dayName(day) + ' الحصة ' + per + '.');
-          }
+          openDragProposalModal(data.index, day, per, targetTeacherId);
         }
       });
     });
   }
-  /* Grid display mode (Mahmoud 2026-12-22): two ways, both kept —
-     «fit» compresses the whole school into the screen with no slider,
-     «scroll» keeps a comfortable row height with a slider. One shared
-     choice drives عرض الجدول and خطوة العرض والتعديل, in fullscreen too. */
-  var gridDisplayMode = 'scroll';
-  try {
-    var savedGridMode = window.localStorage.getItem('razi-grid-display-mode');
-    if (savedGridMode === 'fit' || savedGridMode === 'scroll')
-      gridDisplayMode = savedGridMode;
-  } catch (e) { /* private mode: session-only choice */ }
+  /* Grid display (Mahmoud 2026-12-23): the two mode buttons were
+     deleted for good; the grid is always compact with no slider
+     («مضغوط بلا منزلق») in عرض الجدول, العرض والتعديل and fullscreen. */
   function applyGridDisplayMode() {
     ['viewGrid', 'editGrid'].forEach(function (id) {
       var el = document.getElementById(id);
       if (!el) return;
-      el.classList.toggle('grid-fit', gridDisplayMode === 'fit');
-      el.classList.toggle('grid-scroll', gridDisplayMode === 'scroll');
-    });
-    App.$all('[data-grid-mode]').forEach(function (btn) {
-      var active = btn.dataset.gridMode === gridDisplayMode;
-      btn.classList.toggle('primary', active);
-      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      el.classList.add('grid-fit');
+      el.classList.remove('grid-scroll');
     });
   }
-  App.$all('[data-grid-mode]').forEach(function (btn) {
-    btn.addEventListener('click', function () {
-      gridDisplayMode = btn.dataset.gridMode;
-      try { window.localStorage.setItem('razi-grid-display-mode', gridDisplayMode); }
-      catch (e) { /* ignore */ }
-      applyGridDisplayMode();
-    });
-  });
   applyGridDisplayMode();
   $('#viewMode').addEventListener('change', renderView);
   $('#viewEntity').addEventListener('change', renderView);
@@ -3884,119 +4090,213 @@
     App.toast(doneMsg);
     renderEdit();
   }
-  var SMART_KIND_ICONS = {
-    'move': '↔️', 'swap-subject': '🔀', 'swap-own': '🔁', 'swap': '🔀',
-    'change-teacher': '👤', 'change-teacher-move': '👤↔️',
-    'convert-subject': '🧩', 'cycle': '♻️'
-  };
-  var SMART_KIND_LABELS = {
-    'move': 'نقل إلى توقيت فارغ',
-    'swap-subject': 'مبادلة مع مادة أخرى',
-    'swap-own': 'مبادلة مع حصة أخرى للمعلم نفسه',
-    'swap': 'مبادلة توقيت مع حصة أخرى',
-    'change-teacher': 'نقلها إلى أستاذ آخر',
-    'change-teacher-move': 'أستاذ آخر في يوم وتوقيت آخرين',
-    'convert-subject': 'تصبح مادة أخرى عند أستاذها',
-    'cycle': 'دورة تبديل بين حصص ومعلمين'
-  };
-  /* Clicking a lesson: smart move proposals instead of the old manual
-     edit form (Mahmoud 2026-12-22). Ranked least-harm options, the
-     involved teachers' proposed timetables, approve or reject —
-     nothing changes before approval. */
-  function openSmartMoveModal(cellIndex) {
-    var cells = S().timetable.cells || [];
-    var cell = cells[cellIndex];
-    if (!cell) return;
-    var r = App.coreCall('suggestLessonMoves', [S(), { cellIndex: cellIndex }]);
-    if (r.missing || r.error || !r.value || !r.value.ok) {
-      App.toast('⛔ ' + ((r.value && r.value.error) ||
-        'تعذّر بناء اقتراحات نقل لهذه الحصة. لم يتغير شيء.'), 'err');
-      return;
-    }
-    var options = r.value.options;
-    var selected = 0;
-    var body = '<div class="smart-current">📌 <b>' +
-      describeCell(App.normalizeCell(cell)) + '</b></div>' +
-      '<div class="table-wrap smart-options-wrap"><table class="smart-options-table">' +
-      '<thead><tr><th>#</th><th>النوع</th><th class="start">الاقتراح</th>' +
-      '<th>الجودة</th><th class="start">المعلمون</th></tr></thead><tbody>' +
-      options.map(function (o, i) {
-        var dq = o.qualityAfter - o.qualityBefore;
-        return '<tr class="smart-option-row' + (i === 0 ? ' selected' : '') +
-          '" data-smart-row="' + i + '"><td><label><input type="radio" ' +
-          'name="smartMoveOption" value="' + i + '"' +
-          (i === 0 ? ' checked' : '') + '> ' + o.rank + '</label></td>' +
-          '<td title="' + esc(SMART_KIND_LABELS[o.kind] || o.kind) + '">' +
-          (SMART_KIND_ICONS[o.kind] || '•') + '<br><small>' +
-          esc(SMART_KIND_LABELS[o.kind] || o.kind) + '</small></td>' +
-          '<td class="start">' + esc(o.description) + '</td>' +
-          '<td><b>' + o.qualityAfter + '</b><br><small class="' +
-          (dq >= 0 ? 'load-down-text' : 'load-up-text') + '">' +
-          (dq > 0 ? '▲ +' + dq : dq < 0 ? '▼ ' + dq : '✓ 0') + '</small></td>' +
-          '<td class="start">' + esc(o.involvedTeacherIds.map(function (id) {
-            return App.shortTeacherName(App.teacherName(id));
-          }).join('، ')) + '</td></tr>';
-      }).join('') + '</tbody></table></div><div id="smartMoveDetail"></div>';
-    App.modal({
-      title: '🧠 اقتراحات نقل ذكية للحصة', bodyHTML: body, wide: true,
-      actions: [
-        { label: '✅ موافقة على الاقتراح المختار', kind: 'primary', value: 'approve' },
-        { label: 'رفض دون تغيير', value: null }
-      ],
-      onOpen: function (root) {
-        function renderDetail() {
-          var o = options[selected];
-          App.$all('[data-smart-row]', root).forEach(function (row) {
-            row.classList.toggle('selected',
-              Number(row.dataset.smartRow) === selected);
+  /* Drag proposal preview (Mahmoud 2026-12-23): only the affected
+     teachers' strips, in the same whole-grid presentation (colours,
+     sizes, all days), before and after, with score + load and the
+     changed lessons shaded and arrowed. */
+  function teacherStripsHTML(cells, involvedIds, changes, side, scores) {
+    var periods = App.periodsArray(S());
+    var changedAt = {};
+    (changes || []).forEach(function (ch) {
+      if (side === 'before')
+        changedAt[ch.fromTeacherId + '|' + ch.fromDay + '|' + ch.fromPeriod] = 1;
+      else if (!ch.removed && ch.toDay != null)
+        changedAt[ch.toTeacherId + '|' + ch.toDay + '|' + ch.toPeriod] = 1;
+    });
+    var scoreById = {};
+    (scores || []).forEach(function (sc) { scoreById[String(sc.teacherId)] = sc; });
+    var head1 = '<tr><th class="sticky-col edit-score-col" rowspan="2">التقييم</th>' +
+      '<th class="start sticky-col edit-teacher-col" rowspan="2">المعلم</th>' +
+      '<th class="sticky-col edit-load-col" rowspan="2">النصاب</th>' +
+      App.days().map(function (d) {
+        return '<th class="day-group day-end" colspan="' + (periods[d.index] || 0) +
+          '">' + esc(d.name) + '</th>';
+      }).join('') + '</tr>';
+    var head2 = '<tr>' + App.days().map(function (d) {
+      return Array.from({ length: periods[d.index] || 0 }, function (_, i) {
+        return '<th class="period-head">' + (i + 1) + '</th>';
+      }).join('');
+    }).join('') + '</tr>';
+    var body = (involvedIds || []).map(function (tid) {
+      var sc = scoreById[String(tid)] || {};
+      var score = side === 'before' ? sc.scoreBefore : sc.scoreAfter;
+      var load = side === 'before' ? sc.loadBefore : sc.loadAfter;
+      if (load == null)
+        load = (cells || []).filter(function (c) {
+          return !c.formal && String(c.teacherId) === String(tid);
+        }).length;
+      var band = score == null ? '' : score >= 85 ? ' score-good'
+        : score >= 65 ? ' score-mid' : ' score-bad';
+      var header = '<td class="sticky-col edit-score-col' + band + '"><b>' +
+        (score == null ? '—' : score) + '</b></td>' +
+        '<th class="start sticky-col edit-teacher-col" title="' +
+        esc(App.teacherName(tid)) + '">' +
+        esc(App.shortTeacherName(App.teacherName(tid))) + '</th>' +
+        '<td class="sticky-col edit-load-col"><b>' + load + '</b>' +
+        (sc.maxLoad != null ? '<span class="load-mark">/' + sc.maxLoad + '</span>' : '') +
+        '</td>';
+      var tds = App.days().map(function (d) {
+        var out = '';
+        for (var p = 1; p <= (periods[d.index] || 0); p++) {
+          var mine = (cells || []).filter(function (c) {
+            return !c.formal && String(c.teacherId) === String(tid) &&
+              Number(c.day) === d.index && Number(c.period) === p;
           });
-          root.querySelector('#smartMoveDetail').innerHTML =
-            '<table class="smart-changes-table"><thead><tr><th class="start">الحصة</th>' +
-            '<th>قبل</th><th></th><th>بعد</th></tr></thead><tbody>' +
-            o.changes.map(function (ch) {
-              return '<tr><td class="start"><b>' +
-                esc(App.subjectAbbreviation(ch.fromSubject)) + ' ' +
-                esc(App.classLabel(ch.fromClassId || ch.classId)) + '</b></td>' +
-                '<td>' + esc(App.dayName(ch.fromDay)) + ' ' + ch.fromPeriod + '<br><small>' +
-                esc(App.shortTeacherName(App.teacherName(ch.fromTeacherId))) + '</small></td>' +
-                '<td>◀</td><td>' + (ch.removed ? '🗑️ تُحذف الزائدة'
-                  : esc(App.dayName(ch.toDay)) + ' ' + ch.toPeriod + '<br><small>' +
-                    esc(App.shortTeacherName(App.teacherName(ch.toTeacherId))) +
-                    (ch.toSubject !== ch.fromSubject
-                      ? ' • تصبح ' + esc(App.subjectAbbreviation(ch.toSubject)) : '') +
-                    '</small>') + '</td></tr>';
-            }).join('') + '</tbody></table>' +
-            involvedTeacherTablesHTML(o.cells, o.involvedTeacherIds, o.changes);
+          var changed = changedAt[tid + '|' + d.index + '|' + p];
+          var dayEnd = p === periods[d.index] ? ' day-end' : '';
+          if (!mine.length) {
+            var free = App.freeInfoAt(tid, d.index, p);
+            out += '<td class="cell empty-cell teacher-cell' + dayEnd +
+              (changed ? ' proposal-changed' : '') + '"' +
+              (free ? App.freeCellStyle(free) : '') + '>' +
+              (changed ? '<span class="proposal-arrow">➜</span>' : '') +
+              (free && free.label
+                ? '<span class="free-label">' + esc(free.label) + '</span>'
+                : '—') + '</td>';
+          } else {
+            out += mine.map(function (c) {
+              return '<td class="cell teacher-cell' + App.gradeClass(c.classId) +
+                dayEnd + (c.vacancy ? ' vacancy' : '') +
+                (changed ? ' proposal-changed' : '') + '" title="' +
+                esc((c.subject || '') + ' — شعبة ' + App.classLabel(c.classId) +
+                  ' — ' + d.name + ' الحصة ' + p) + '">' +
+                (changed ? '<span class="proposal-arrow">➜</span>' : '') +
+                '<span class="section-label">' + esc(App.classLabel(c.classId)) +
+                '</span>' +
+                (c.vacancy ? '<span class="cell-tag">سد شاغر</span>' : '') +
+                '</td>';
+            }).join('');
+          }
         }
-        App.$all('[data-smart-row]', root).forEach(function (row) {
-          row.addEventListener('click', function () {
-            selected = Number(row.dataset.smartRow);
-            var radio = root.querySelector(
-              'input[name=smartMoveOption][value="' + selected + '"]');
-            if (radio) radio.checked = true;
-            renderDetail();
-          });
-        });
-        App.$all('input[name=smartMoveOption]', root).forEach(function (radio) {
-          radio.addEventListener('change', function () {
-            selected = Number(radio.value); renderDetail();
-          });
-        });
-        renderDetail();
-      }
-    }).then(function (choice) {
-      if (choice !== 'approve') return;
-      var check = App.coreCall('validateLessonMoveProposal',
-        [S(), options[selected].cells]);
-      if (check.missing || check.error || !check.value || !check.value.ok) {
-        App.toast('⛔ رُفض الاقتراح عند التطبيق: ' +
-          (((check.value || {}).errors || []).join('؛ ') ||
-           'تعذّر التحقق منه') + '. لم يتغير شيء.', 'err');
+        return out;
+      }).join('');
+      return '<tr data-teacher-row="' + esc(tid) + '">' + header + tds + '</tr>';
+    }).join('');
+    return '<div class="table-wrap edit-full-wrap proposal-strips">' +
+      '<table class="tt-grid teacher-rows edit-grid edit-teacher-rows"><thead>' +
+      head1 + head2 + '</thead><tbody>' + body + '</tbody></table></div>';
+  }
+  /* Dropping a lesson (Mahmoud 2026-12-23): clicking a lesson does
+     nothing; a drop proposes the best compensating swap so the
+     timetable returns مضبوطاً. Buttons: موافق / اقتراح آخر /
+     الرجوع للاقتراح السابق / تعديل يدوي (as dragged, only without
+     a hard conflict) / تراجع (nothing changes). A section is never
+     given to a teacher who does not teach it. */
+  function openDragProposalModal(cellIndex, day, period, targetTeacherId) {
+    runWithBusy('جارٍ حساب أفضل تبديل…', function () {
+      var r = App.coreCall('proposeDragMove', [S(), {
+        cellIndex: cellIndex, toDay: day, toPeriod: period,
+        toTeacherId: targetTeacherId }]);
+      if (r.missing || r.error || !r.value || !r.value.ok) {
+        App.toast('⛔ ' + ((r.value && r.value.error) ||
+          'تعذّر حساب اقتراح لهذا السحب. لم يتغير شيء.'), 'err');
+        renderEdit();
         return;
       }
-      applyProposalCells(options[selected].cells,
-        '✅ طُبّق اقتراح النقل ' + options[selected].rank +
-        '. اضغط «حفظ» في هذه الخطوة، أو «تراجع» للرجوع عنه.');
+      var result = r.value;
+      var proposals = result.proposals || [];
+      var manual = result.manual;
+      var selected = 0;
+      var beforeCells = S().timetable.cells || [];
+      var body = '<div class="smart-current">📌 <b>' +
+        esc(result.lesson.subject) + ' — شعبة ' +
+        esc(App.classLabel(result.lesson.classId)) + ' — ' +
+        esc(App.shortTeacherName(result.lesson.teacherName)) + ' — ' +
+        esc(App.dayName(result.lesson.day)) + ' الحصة ' + result.lesson.period +
+        '</b> ← أُفلتت عند <b>' +
+        esc(App.shortTeacherName(result.target.teacherName)) + ' — ' +
+        esc(App.dayName(result.target.day)) + ' الحصة ' + result.target.period +
+        '</b></div>' +
+        '<div class="btn-row no-print drag-proposal-actions">' +
+        '<button type="button" class="btn primary" data-drag-act="approve">✅ موافق</button>' +
+        '<button type="button" class="btn" data-drag-act="next">اقتراح آخر ◀</button>' +
+        '<button type="button" class="btn" data-drag-act="prev">▶ الرجوع للاقتراح السابق</button>' +
+        '<button type="button" class="btn" data-drag-act="manual" ' +
+        'title="تنفيذ السحب كما هو دون تبديلات مقترحة، إن لم يخلق تعارضاً صلباً">✋ تعديل يدوي</button>' +
+        '</div><div id="dragProposalDetail"></div>' +
+        (manual && manual.hardErrors && manual.hardErrors.length
+          ? '<div class="alert err">التعديل اليدوي كما سحبت يخلق تعارضاً صلباً: ' +
+            esc(manual.hardErrors.join('؛ ')) +
+            ' لذلك هو معطّل؛ وافق على اقتراح أو تراجع.</div>'
+          : '<div class="alert info">«تعديل يدوي» ينفّذ السحب كما هو دون ' +
+            'تبديلات مقترحة: ' + esc(manual ? manual.description : '') + '</div>');
+      App.modal({
+        title: '🔀 اقتراح تبديل بعد السحب', bodyHTML: body, wide: true,
+        actions: [{ label: '↩️ تراجع', value: null }],
+        onOpen: function (root, close) {
+          function renderDetail() {
+            var approveBtn = root.querySelector('[data-drag-act="approve"]');
+            var nextBtn = root.querySelector('[data-drag-act="next"]');
+            var prevBtn = root.querySelector('[data-drag-act="prev"]');
+            var manualBtn = root.querySelector('[data-drag-act="manual"]');
+            if (approveBtn) approveBtn.disabled = !proposals.length;
+            if (nextBtn) nextBtn.disabled = selected >= proposals.length - 1;
+            if (prevBtn) prevBtn.disabled = selected <= 0;
+            if (manualBtn) manualBtn.disabled =
+              !manual || !!(manual.hardErrors && manual.hardErrors.length);
+            var box = root.querySelector('#dragProposalDetail');
+            if (!proposals.length) {
+              box.innerHTML = '<div class="alert warn">⚠️ ' +
+                esc(result.error || 'لا اقتراح تبديل سليم لهذا السحب.') +
+                '</div>';
+              return;
+            }
+            var o = proposals[selected];
+            var dq = o.qualityAfter - o.qualityBefore;
+            box.innerHTML =
+              '<p><b>الاقتراح ' + o.rank + ' من ' + proposals.length +
+              '</b> — ' + esc(o.description) + '<br>' +
+              '<span class="muted">جودة الجدول ' + o.qualityBefore + ' ← <b>' +
+              o.qualityAfter + '</b>/100 (' +
+              (dq > 0 ? '▲ +' + dq : dq < 0 ? '▼ ' + dq : '✓ دون تغيير') +
+              ')، والمعلمون المتأثرون فقط أدناه، والحصص المتغيرة مظللة بسهم ➜.</span></p>' +
+              '<h4>قبل</h4>' +
+              teacherStripsHTML(beforeCells, o.involvedTeacherIds,
+                o.changes, 'before', o.teacherScores) +
+              '<h4>بعد الاقتراح</h4>' +
+              teacherStripsHTML(o.cells, o.involvedTeacherIds,
+                o.changes, 'after', o.teacherScores);
+          }
+          App.$all('[data-drag-act]', root).forEach(function (btn) {
+            btn.addEventListener('click', function () {
+              var act = btn.dataset.dragAct;
+              if (act === 'next' && selected < proposals.length - 1) {
+                selected++; renderDetail();
+              } else if (act === 'prev' && selected > 0) {
+                selected--; renderDetail();
+              } else if (act === 'approve' && proposals.length) {
+                close('approve');
+              } else if (act === 'manual' && manual &&
+                  !(manual.hardErrors && manual.hardErrors.length)) {
+                close('manual');
+              }
+            });
+          });
+          renderDetail();
+        }
+      }).then(function (choice) {
+        if (choice === 'approve' && proposals.length) {
+          var chosen = proposals[selected];
+          var check = App.coreCall('validateLessonMoveProposal',
+            [S(), chosen.cells]);
+          if (check.missing || check.error || !check.value || !check.value.ok) {
+            App.toast('⛔ رُفض الاقتراح عند التطبيق: ' +
+              (((check.value || {}).errors || []).join('؛ ') ||
+               'تعذّر التحقق منه') + '. لم يتغير شيء.', 'err');
+            renderEdit();
+            return;
+          }
+          applyProposalCells(chosen.cells,
+            '✅ طُبّق اقتراح التبديل ' + chosen.rank +
+            '. اضغط «حفظ» في هذه الخطوة، أو «تراجع» للرجوع عنه.');
+        } else if (choice === 'manual' && manual) {
+          applyProposalCells(manual.cells,
+            '✋ نُفّذ التعديل اليدوي كما سحبت. اضغط «حفظ» في هذه الخطوة، أو «تراجع».');
+        } else {
+          App.toast('↩️ تراجع: لم يتغير شيء.');
+          renderEdit();
+        }
+      });
     });
   }
   /* «تعديل تلقائي»: repair wrong conflicts least-harm, preview the
@@ -4042,10 +4342,8 @@
         ' ← ' + fix.conflictsAfter + '. اضغط «حفظ» في هذه الخطوة، أو «تراجع».');
     });
   }
-  document.addEventListener('click', function (e) {
-    var td = e.target.closest('[data-edit-cell]');
-    if (td && !editMoveArmed) openSmartMoveModal(Number(td.dataset.editCell));
-  });
+  /* Clicking a lesson does nothing (Mahmoud 2026-12-23): only
+     drag & drop proposes a compensating swap. */
 
 
   /* ---------- النسخ الاحتياطية + إعادة توزيع المختار ---------- */
@@ -4206,6 +4504,9 @@
               st.config.periodsPerDay = restored.periodsPerDay.slice();
             App.coreCall('syncRedistributedCellMoved', [st]);
           }, 'backup-restore');
+          wizardDirty[6] = false;
+          wizardSnapshot(6);
+          renderWizardHeads();
           resetEditLoadBaseline();
           App.toast('↩️ استُعيدت النسخة الاحتياطية ' + ref + '. احفظ في الملف عند الجاهزية.');
         });
@@ -4382,10 +4683,15 @@
     }
     var ready = timetableReadiness();
     if (!ready || !ready.complete) {
-      App.confirm('جدول غير مكتمل — يحتاج إعادة توليد',
-        '<div class="alert warn">الجدول الحالي غير مكتمل مقابل الخطة والقيود الحالية' +
-        (ready && ready.issues.length ? ': ' + esc(ready.issues.join('؛ ')) : '') +
-        '. التصدير سيكتب ما هو موزع فقط ولن يجعله مكتملاً. هل تتابع إلى المعاينة؟</div>',
+      var stale = generationStale();
+      App.confirm(stale.stale ? 'يحتاج توليد جديد' : 'جدول غير مكتمل — يحتاج إعادة توليد',
+        stale.stale
+          ? '<div class="alert info">ℹ️ الجدول المحفوظ ' + esc(stale.notice) +
+            '. التصدير الآن سيكتب الجدول المحفوظ كما هو، لا جدولاً على ' +
+            'الشروط الجديدة. هل تتابع إلى المعاينة؟</div>'
+          : '<div class="alert warn">الجدول الحالي غير مكتمل مقابل الخطة والقيود الحالية' +
+            (ready && ready.issues.length ? ': ' + esc(ready.issues.join('؛ ')) : '') +
+            '. التصدير سيكتب ما هو موزع فقط ولن يجعله مكتملاً. هل تتابع إلى المعاينة؟</div>',
         'متابعة إلى المعاينة').then(function (ok) { if (ok) App.exportToPortal(); });
       return;
     }
