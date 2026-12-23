@@ -1015,7 +1015,26 @@
   // Official-plan validation shared by UI + tests: warn only when a subject
   // is genuinely enabled with no section chosen. A subject set for the
   // whole school (no chosen-sections list, or the old empty list) is fine.
-  function officialPlanProblems(activity, third) {
+  // Per-section plan totals vs weekly slots, named with the difference.
+  // Applying/saving a plan whose section total != weekly slots (e.g. 38
+  // in a 36 week, English absorber clipped at zero) is refused, never
+  // silently accepted (Mahmoud 2026-12-23).
+  function planTotalProblems(state) {
+    if (!state) return [];
+    var v = planValidation(state);
+    var problems = v.sections.filter(function (r) { return !r.ok; })
+      .map(function (r) {
+        return 'شعبة ' + classLabel(r.classId) + ': مجموع الخطة ' + r.total +
+          ' بدل ' + r.slots + ' (' + (r.diff > 0 ? r.diff + ' زائدة' : (-r.diff) + ' ناقصة') + ')';
+      });
+    if (!v.sections.length)
+      problems = v.rows.filter(function (r) { return !r.ok; }).map(function (r) {
+        return 'الصف ' + r.grade + ': مجموع الخطة ' + r.total + ' بدل ' + r.slots +
+          ' (' + (r.diff > 0 ? r.diff + ' زائدة' : (-r.diff) + ' ناقصة') + ')';
+      });
+    return problems;
+  }
+  function officialPlanProblems(activity, third, proposedState) {
     var problems = [];
     var act = normalizeActivitySubjects(activity, null);
     if (act.enabled) act.subjects.forEach(function (x) {
@@ -1029,6 +1048,7 @@
       problems.push('اختر شعبة واحدة على الأقل للغة الثالثة أو اجعلها لكل المراحل المختارة.');
     if (t && t.enabled && !Array.isArray(t.sections) && !t.grades.length)
       problems.push('اختر صفاً واحداً على الأقل تُدرَّس فيه اللغة الثالثة.');
+    if (proposedState) problems = problems.concat(planTotalProblems(proposedState));
     return problems;
   }
   /*
@@ -1573,7 +1593,7 @@
       includeSupport: true, includeReserve: false, fairByLoad: true
     };
   }
-  function normalizeDuties(raw) {
+  function normalizeDuties(raw, stateOpt) {
     var d = defaultDuties(), r = (raw && typeof raw === 'object') ? raw : {};
     var legacyNames = { break56: 'فسحة 5+6', break78: 'فسحة 7+8',
       prayer56: 'فسحة صلاة 5+6', prayer78: 'فسحة صلاة 7+8' };
@@ -1654,6 +1674,34 @@
     // Fixed person (ثابت دائم): same person, same period, same place,
     // every day of the week. Materialised here so every reader (grid,
     // print, auto-fill, summary) sees them; exempt people get nothing.
+    // Fixed person guards (Mahmoud 2026-12-23): the fixed path was the
+    // only duty path with no check. Never materialise on a day whose
+    // period has no timing (e.g. second break on Friday), never in two
+    // places in the same period/day, never over the individual limit,
+    // and never against a clashing lesson when state is known.
+    function fixedPeriodTime(per, day) {
+      if (per.start && per.end) return { start: per.start, end: per.end };
+      if (!stateOpt) return { start: '00:00', end: '00:00' };
+      var groups = per.group === 'both' ? ['g56', 'g78'] : [per.group];
+      var starts = [], ends = [];
+      groups.forEach(function (g) {
+        var row = scheduleFor(stateOpt, g, day).filter(function (r) {
+          return r.kind === per.kind;
+        })[0];
+        if (row) { starts.push(timeToMin(row.start)); ends.push(timeToMin(row.end)); }
+      });
+      return starts.length ? { start: minToTime(Math.min.apply(null, starts)),
+        end: minToTime(Math.max.apply(null, ends)) } : null;
+    }
+    function fixedLessonClash(fid, slot, day) {
+      if (!stateOpt || !slot) return false;
+      return cellsOf(stateOpt).some(function (c) {
+        if (c.formal || String(c.teacherId) !== String(fid) ||
+            Number(c.day) !== Number(day)) return false;
+        var lt = periodTime(stateOpt, day, c.period, c.classId);
+        return lt && intervalsOverlap(slot, lt);
+      });
+    }
     periods.forEach(function (per) {
       periodPlaces[per.id].forEach(function (e) {
         var fid = e.fixedTeacherId;
@@ -1661,10 +1709,32 @@
         assignments[per.id] = assignments[per.id] || {};
         assignments[per.id][e.placeId] = assignments[per.id][e.placeId] || {};
         for (var day = 0; day < CONFIG.DAYS.length; day++) {
+          var slot = fixedPeriodTime(per, day);
+          if (!slot) continue; // no timing that day: no duty that day
+          var elsewhere = periodPlaces[per.id].some(function (other) {
+            return other.placeId !== e.placeId &&
+              arr(((assignments[per.id] || {})[other.placeId] || {})[day])
+                .map(String).indexOf(String(fid)) >= 0;
+          });
+          if (elsewhere) continue;
+          if (fixedLessonClash(fid, slot, day)) continue;
+          var lim = limits[fid] && limits[fid].max != null ? limits[fid].max : null;
+          if (lim != null) {
+            var countNow = 0;
+            Object.keys(assignments).forEach(function (pp) {
+              Object.keys(assignments[pp]).forEach(function (pl) {
+                Object.keys(assignments[pp][pl]).forEach(function (dd) {
+                  if (arr(assignments[pp][pl][dd]).map(String).indexOf(String(fid)) >= 0)
+                    countNow++;
+                });
+              });
+            });
+            var alreadyHere = arr(assignments[per.id][e.placeId][day])
+              .map(String).indexOf(String(fid)) >= 0;
+            if (!alreadyHere && countNow >= lim) continue;
+          }
           var cur = arr(assignments[per.id][e.placeId][day]).slice();
           if (cur.map(String).indexOf(fid) < 0) {
-            // Fixed person takes the first slot; required count still
-            // leaves room for auto/manual fillers beyond them.
             cur.unshift(fid);
             assignments[per.id][e.placeId][day] = cur;
           }
@@ -1679,7 +1749,7 @@
       includeReserve: r.includeReserve === true,
       fairByLoad: r.fairByLoad !== false };
   }
-  function dutiesOf(state) { return normalizeDuties(state && state.duties); }
+  function dutiesOf(state) { return normalizeDuties(state && state.duties, state); }
   // Places configured for one period, merged with their definitions.
   function dutyPlacesForPeriod(duties, periodId) {
     var byId = {};
@@ -4379,16 +4449,79 @@
       if (cells.length) constraintViolations(state, cells)
         .filter(function (v) { return v.priority === 'mandatory'; })
         .forEach(function (v) { issues.push('قيد إلزامي غير محترم: ' + v.label); });
-    } else if (step === 5) {
-      if (!cells.length) issues.push('لم يُولّد الجدول بعد');
-      if (unplaced) issues.push(unplaced + ' حصة بلا توزيع');
-    } else if (step === 6) {
-      if (!cells.length) issues.push('لا جدول مولّد');
-      if (unplaced) issues.push(unplaced + ' حصة بلا توزيع');
-      if (cells.length && validateCells(state, cells).length)
-        issues.push('تعارضات في الجدول');
+    } else if (step === 5 || step === 6) {
+      // Live readiness against the current plan/constraints, not the
+      // stored complete flag: a plan/constraint/homeroom change after
+      // generation must show here at once.
+      issues = issues.concat(timetableReadiness(state).issues);
+      if (unplaced && cells.length &&
+          !issues.some(function (x) { return x.indexOf('بلا توزيع') >= 0; }))
+        issues.push(unplaced + ' حصة بلا توزيع');
     }
     return { complete: issues.length === 0, issues: issues };
+  }
+
+  /*
+   * timetableReadiness(state) -> live recomputation, never the stored
+   * tt.complete flag (Mahmoud 2026-12-23). Compares the cells against
+   * the CURRENT plan per section/subject, mandatory constraint
+   * violations (incl. mandatory ريادة with no homeroom teacher, which
+   * planForClass never requests), conflicts and plan totals. Any plan /
+   * constraint / homeroom change after generation therefore flips the
+   * banner, steps 5-6 and the export gate to «يحتاج إعادة توليد»
+   * instead of leaving a stale «جدول مكتمل».
+   */
+  function timetableReadiness(state) {
+    var cells = cellsOf(state).filter(function (c) { return !c.formal; });
+    var counts = {};
+    cells.forEach(function (c) {
+      var k = String(c.classId) + '|' + canonicalSubject(c.subject);
+      counts[k] = (counts[k] || 0) + 1;
+    });
+    var missing = [], extra = [];
+    arr(state && state.classes).map(String).forEach(function (cid) {
+      var plan = planForClass(state, cid), names = {};
+      Object.keys(plan).forEach(function (x) { names[canonicalSubject(x)] = 1; });
+      Object.keys(counts).forEach(function (k) {
+        if (k.split('|')[0] === cid) names[k.split('|').slice(1).join('|')] = 1;
+      });
+      Object.keys(names).forEach(function (subj) {
+        var want = 0;
+        Object.keys(plan).forEach(function (x) {
+          if (canonicalSubject(x) === subj) want += num(plan[x]);
+        });
+        var have = counts[cid + '|' + subj] || 0;
+        if (have < want) missing.push({ classId: cid, subject: subj, count: want - have });
+        else if (have > want) extra.push({ classId: cid, subject: subj, count: have - want });
+      });
+    });
+    var mandatory = cells.length
+      ? constraintViolations(state, cells).filter(function (v) {
+          return v.priority === 'mandatory';
+        }) : constraintViolations(state, []).filter(function (v) {
+          return v.priority === 'mandatory' && v.key === 'homeroomLessons';
+        });
+    var conflicts = cells.length ? validateCells(state, cells) : [];
+    var planProblems = planTotalProblems(state);
+    var missingCount = missing.reduce(function (a, x) { return a + x.count; }, 0);
+    var extraCount = extra.reduce(function (a, x) { return a + x.count; }, 0);
+    var issues = [];
+    if (!cells.length) issues.push('لم يُولّد الجدول بعد');
+    if (missingCount) issues.push(missingCount + ' حصة ناقصة عن الخطة الحالية');
+    if (extraCount) issues.push(extraCount + ' حصة زائدة عن الخطة الحالية');
+    mandatory.forEach(function (v) {
+      issues.push('قيد إلزامي غير محترم: ' + v.label + ' ×' + v.count);
+    });
+    if (conflicts.length) issues.push(conflicts.length + ' تعارضات في الجدول');
+    planProblems.forEach(function (x) { issues.push(x); });
+    var complete = cells.length > 0 && !missingCount && !extraCount &&
+      !mandatory.length && !conflicts.length && !planProblems.length;
+    return { complete: complete, readyForExport: complete,
+      needsRegeneration: cells.length > 0 && !complete,
+      cells: cells.length, missing: missing, extra: extra,
+      missingCount: missingCount, extraCount: extraCount,
+      mandatoryViolations: mandatory, conflicts: conflicts,
+      planProblems: planProblems, issues: issues };
   }
 
   /* ---------- مؤشرات جودة الجدول (timetable quality) ---------- */
@@ -4675,6 +4808,31 @@
       var subjectDayCounts = {}, classSubjectLate = {};
       var ppdArr = configOf(state).periodsPerDay;
       var totalSlotsAll = ppdArr.reduce(function (a, b) { return a + num(b); }, 0) || 36;
+      var diagnosis = null;
+      // First dead-end of this attempt, named by day/period/constraint,
+      // instead of silently returning a partial week (2026-12-23).
+      function noteDiagnosis(slot, cause) {
+        if (diagnosis) return;
+        var tally = {}, bestKey = null, bestLabel = null;
+        remaining.forEach(function (u) {
+          if (blocked(u.teacherId, u.subject, slot.day, slot.period)) return;
+          var v = hasMandatory ? mandatoryViolation(u, slot) : null;
+          if (v) {
+            tally[v.key] = (tally[v.key] || 0) + 1;
+            if (!bestKey || tally[v.key] > tally[bestKey]) {
+              bestKey = v.key; bestLabel = v.label;
+            }
+          }
+        });
+        diagnosis = { day: slot.day, dayName: CONFIG.DAYS[slot.day],
+          period: slot.period, cause: cause,
+          constraintKey: bestKey, constraintLabel: bestLabel,
+          remaining: remaining.length,
+          message: 'تعذّر إكمال التوزيع عند ' + CONFIG.DAYS[slot.day] +
+            ' الحصة ' + slot.period +
+            (bestLabel ? ' بسبب قيد إلزامي: «' + bestLabel + '»' : ' (' + cause + ')') +
+            '؛ أُكملت بقية خانات الأسبوع بما أمكن وبقيت الحصص الناقصة موسومة بسببها' };
+      }
       var teacherTotals = {};
       placeable.forEach(function (u) { teacherTotals[u.teacherId] = (teacherTotals[u.teacherId] || 0) + 1; });
       var classSubjectTotals = {};
@@ -4933,7 +5091,7 @@
             matchedTeacher[o.teacherId] = o.unit.classId;
           });
           if (forced.some(function (tid) { return !matchedTeacher[tid]; }))
-            return { cells: cells, remaining: remaining, failed: true };
+            noteDiagnosis(slot, 'معلم مجبَر على التدريس الآن لم يجد خانة');
         } else forced.forEach(function (tid) {
           if (failed) return;
           var candidates = classIds.filter(function (cid) {
@@ -4948,7 +5106,7 @@
           var opt = options[cid].filter(function (o) { return String(o.teacherId) === String(tid); })[0];
           matchedClass[cid] = opt; matchedTeacher[tid] = cid; assignment.push(opt);
         });
-        if (failed) return { cells: cells, remaining: remaining, failed: true };
+        if (failed) noteDiagnosis(slot, 'معلم مجبَر على التدريس الآن لم يجد خانة');
         // Kuhn augmenting-path matching for the remaining classes,
         // most-loaded classes first.
         var order = classIds.filter(function (cid) { return !matchedClass[cid]; })
@@ -4971,7 +5129,7 @@
         var dead = Object.keys(classRemain).some(function (cid) {
           return !matchedClass[cid] && classRemain[cid] > slotsLeftAfter;
         });
-        if (dead) return { cells: cells, remaining: remaining, failed: true };
+        if (dead) noteDiagnosis(slot, 'شعبة ستفقد خانة لا تعوَّض');
         // Commit assignment
         assignment = Object.keys(matchedClass).map(function (cid) { return matchedClass[cid]; });
         var usedUnits = new Set();
@@ -5008,9 +5166,10 @@
         });
         var infeasible = Object.keys(cr).some(function (cid) { return cr[cid] > slotsLeftAfter; }) ||
           Object.keys(tr).some(function (tid) { return tr[tid] > allowedSlotsLeft(tid, sbt[tid], si + 1); });
-        if (infeasible) return { cells: cells, remaining: remaining, failed: true };
+        if (infeasible) noteDiagnosis(slot, 'استحالة جدوى بعد الالتزام بهذه الخانة');
       }
-      return { cells: cells, remaining: remaining, failed: remaining.length > 0 };
+      return { cells: cells, remaining: remaining,
+        failed: remaining.length > 0, diagnosis: diagnosis };
     }
 
     function scoreCells(cells) {
@@ -5065,14 +5224,22 @@
 
     var maxAttempts = opts.attempts || 300;
     var minAttempts = Math.min(opts.attempts || 40, maxAttempts);
-    var best = null, attemptsUsed = 0;
+    var best = null, attemptsUsed = 0, diagnosisTally = {};
     for (var a = 0; a < maxAttempts; a++) {
       attemptsUsed++;
       var rng = mulberry32(seed + a * 7919);
       var jitter = a === 0 ? 0.01 : 0.5 + (a % 8) * 0.8;
       var res = attempt(rng, jitter);
       var score = scoreCells(res.cells);
-      var cand = { cells: res.cells, remaining: res.remaining, score: score };
+      if (res.diagnosis) {
+        var dk = res.diagnosis.day + '|' + res.diagnosis.period + '|' +
+          (res.diagnosis.constraintKey || res.diagnosis.cause);
+        if (!diagnosisTally[dk])
+          diagnosisTally[dk] = { diagnosis: res.diagnosis, attempts: 0 };
+        diagnosisTally[dk].attempts++;
+      }
+      var cand = { cells: res.cells, remaining: res.remaining, score: score,
+        diagnosis: res.diagnosis || null };
       if (!best || cand.remaining.length < best.remaining.length ||
           (cand.remaining.length === best.remaining.length && cand.score < best.score)) best = cand;
       if (best.remaining.length === 0 && attemptsUsed >= minAttempts) break;
@@ -5085,8 +5252,22 @@
     }
     unplacedSeed.forEach(function (u) { for (var i = 0; i < u.count; i++) addUnplaced(u.classId, u.subject, u.teacherId, u.reason); });
     trimmed.forEach(function (x) { addUnplaced(x.unit.classId, x.unit.subject, x.unit.teacherId, x.reason); });
+    var generationDiagnosis = null;
+    Object.keys(diagnosisTally).forEach(function (k) {
+      var entry = diagnosisTally[k];
+      if (!generationDiagnosis || entry.attempts > generationDiagnosis.attempts)
+        generationDiagnosis = { day: entry.diagnosis.day,
+          dayName: entry.diagnosis.dayName, period: entry.diagnosis.period,
+          cause: entry.diagnosis.cause,
+          constraintKey: entry.diagnosis.constraintKey,
+          constraintLabel: entry.diagnosis.constraintLabel,
+          message: entry.diagnosis.message, attempts: entry.attempts };
+    });
+    if (!best.remaining.length) generationDiagnosis = null;
     best.remaining.forEach(function (u) {
-      addUnplaced(u.classId, u.subject, u.teacherId, 'تعذر الإسناد بسبب التعارض أو شروط التفريغ أو الحد الأقصى للنصاب');
+      addUnplaced(u.classId, u.subject, u.teacherId,
+        generationDiagnosis ? generationDiagnosis.message
+          : 'تعذر الإسناد بسبب التعارض أو شروط التفريغ أو الحد الأقصى للنصاب');
     });
     var unplaced = Object.keys(unplacedMap).map(function (k) { return unplacedMap[k]; });
     var cells = best.cells.slice().sort(function (x, y) {
@@ -5107,7 +5288,9 @@
           priority: 'mandatory', count: v.count - v.capacity };
       })),
       unplaced: unplaced,
-      complete: unplaced.length === 0 && roomViolations.length === 0,
+      generationDiagnosis: generationDiagnosis,
+      complete: unplaced.length === 0 && roomViolations.length === 0 &&
+        !finalViolations.some(function (v) { return v.priority === 'mandatory'; }),
       loads: teacherLoads(loadsState),
       score: best.score,
       attemptsUsed: attemptsUsed
@@ -5571,11 +5754,25 @@
       }, 0);
     }
     var candidates = [], seenSig = {};
+    var mandatoryBefore = {};
+    constraintViolations(state, original).forEach(function (v) {
+      if (v.priority === 'mandatory') mandatoryBefore[v.key] = v.count;
+    });
+    function mandatoryWorsened(proposed) {
+      return constraintViolations(state, proposed).some(function (v) {
+        return v.priority === 'mandatory' &&
+          v.count > (mandatoryBefore[v.key] || 0);
+      });
+    }
     function addCandidate(kind, proposed, typePenalty) {
       var diff = cellChangesBetween(state, original, proposed);
       if (!diff.changes.length) return;
       if (sectionAssignmentErrors(state, original, proposed).length) return;
       if (introducedConflicts(state, original, proposed).length) return;
+      // Hard filter: a suggestion must never break/worsen a mandatory
+      // constraint (e.g. raise consecutive lessons 3 -> 4 when the
+      // mandatory limit is 3).
+      if (mandatoryWorsened(proposed)) return;
       var sig = diff.changes.map(function (ch) {
         return [ch.index, ch.toTeacherId, ch.toSubject, ch.toDay, ch.toPeriod].join('|');
       }).join(';');
@@ -5662,17 +5859,22 @@
       if (!teacherOwnsClass(state, t.id, a.classId)) return;
       var subjects = canonicalSubjects(arr(t.subjects).concat(t.dept || []));
       var sameSubject = subjects.indexOf(canonicalSubject(a.subject)) >= 0;
-      addCandidate('change-teacher', proposedWith(function (p) {
-        p[idx].teacherId = t.id;
-      }), sameSubject ? 4 : 12);
-      ppd.forEach(function (count, day) {
-        for (var period = 1; period <= num(count); period++) {
-          if (sectionBusy[day + ':' + period]) continue;
-          addCandidate('change-teacher-move', proposedWith(function (p) {
-            p[idx].teacherId = t.id; p[idx].day = day; p[idx].period = period;
-          }), sameSubject ? 5 : 13);
-        }
-      });
+      // Hard filter: the lesson itself only goes to a teacher of its
+      // subject. Giving it to another subject's teacher exists solely
+      // as the labelled convert-subject option below.
+      if (sameSubject) {
+        addCandidate('change-teacher', proposedWith(function (p) {
+          p[idx].teacherId = t.id;
+        }), 4);
+        ppd.forEach(function (count, day) {
+          for (var period = 1; period <= num(count); period++) {
+            if (sectionBusy[day + ':' + period]) continue;
+            addCandidate('change-teacher-move', proposedWith(function (p) {
+              p[idx].teacherId = t.id; p[idx].day = day; p[idx].period = period;
+            }), 5);
+          }
+        });
+      }
       var primary = subjects[0];
       if (primary && primary !== canonicalSubject(a.subject))
         addCandidate('convert-subject', proposedWith(function (p) {
@@ -5743,6 +5945,38 @@
   }
 
   /*
+   * validateLessonMoveProposal(state, proposedCells) -> {ok, errors[]}
+   * Re-checked at approval time (not only when suggestions were built):
+   * manual sections, new conflicts, mandatory constraints not worsened,
+   * and no lesson handed to a teacher who does not teach its subject
+   * (a labelled subject conversion changes the subject itself).
+   */
+  function validateLessonMoveProposal(state, proposedCells) {
+    var original = clone(cellsOf(state)), proposed = clone(arr(proposedCells));
+    var errors = sectionAssignmentErrors(state, original, proposed).slice();
+    introducedConflicts(state, original, proposed).forEach(function (c) {
+      errors.push(c.message || 'تعارض جديد');
+    });
+    var before = {};
+    constraintViolations(state, original).forEach(function (v) {
+      if (v.priority === 'mandatory') before[v.key] = v.count;
+    });
+    constraintViolations(state, proposed).forEach(function (v) {
+      if (v.priority === 'mandatory' && v.count > (before[v.key] || 0))
+        errors.push('يكسر قيداً إلزامياً: ' + v.label + ' ×' + v.count);
+    });
+    proposed.forEach(function (c, i) {
+      var o = original[i];
+      if (!o || c.formal || String(o.teacherId) === String(c.teacherId)) return;
+      var t = teacherById(state, c.teacherId);
+      if (t && !teacherHasSubject(t, c.subject))
+        errors.push('لا تُسند حصة ' + c.subject + ' شعبة ' + classLabel(c.classId) +
+          ' إلى ' + t.name + ' لأنها ليست من مواده');
+    });
+    return { ok: !errors.length, errors: errors };
+  }
+
+  /*
    * autoFixConflicts(state) — Mahmoud 2026-12-22: after a hand edit
    * leaves wrong conflicts, «تعديل تلقائي» repairs them again by
    * itself, least harm first and respecting the binding manual
@@ -5789,6 +6023,13 @@
       var best = null;
       function consider(proposed) {
         if (sectionAssignmentErrors(state, cells, proposed).length) return;
+        var mandBefore = {};
+        constraintViolations(state, cells).forEach(function (v) {
+          if (v.priority === 'mandatory') mandBefore[v.key] = v.count;
+        });
+        if (constraintViolations(state, proposed).some(function (v) {
+          return v.priority === 'mandatory' && v.count > (mandBefore[v.key] || 0);
+        })) return;
         var remaining = timetableConflicts(state, proposed).length;
         if (remaining >= conflicts.length) return;
         var diff = cellChangesBetween(state, cells, proposed);
@@ -5825,6 +6066,7 @@
         teachersOf(state).forEach(function (t) {
           if (String(t.id) === String(a.teacherId) || isGroupTeacher(t)) return;
           if (!teacherOwnsClass(state, t.id, a.classId)) return;
+          if (!teacherHasSubject(t, a.subject)) return;
           var changed = clone(cells);
           changed[i].teacherId = t.id;
           consider(changed);
@@ -6595,6 +6837,50 @@
     if (!already && limit != null && (counts[teacherId] || 0) >= limit)
       errors.push(dutyPersonName(state, teacherId) + ' بلغ حد المناوبات (' + limit + ') أو معفي منها');
     return { ok: !errors.length, errors: errors };
+  }
+  /*
+   * validateFixedDutyAssignment(state, teacherId, periodId, placeId)
+   * -> {ok, errors[], warnings[]}. Same checks as the manual path,
+   * applied to every day for a permanent fixed person: another place
+   * in the same period, a clashing lesson, limit/exempt are errors
+   * naming day and place; a day whose period has no timing (second
+   * break on Friday) is a warning — that day is simply skipped.
+   */
+  function validateFixedDutyAssignment(state, teacherId, periodId, placeId) {
+    var errors = [], warnings = [], duties = dutiesOf(state);
+    if (teacherId == null || teacherId === '') return { ok: true, errors: [], warnings: [] };
+    var per = duties.periods.filter(function (p) { return p.id === periodId; })[0];
+    var place = duties.places.filter(function (p) { return String(p.id) === String(placeId); })[0];
+    var limit = teacherDutyLimit(duties, teacherId);
+    if (limit === 0)
+      errors.push(dutyPersonName(state, teacherId) + ' معفي من المناوبة فلا يُعيَّن ثابتاً في «' +
+        (place ? place.name : placeId) + '»');
+    var validDays = 0;
+    for (var day = 0; day < CONFIG.DAYS.length; day++) {
+      if (!dutyPeriodTime(state, periodId, day)) {
+        warnings.push(CONFIG.DAYS[day] + ': فترة «' + (per ? per.name : periodId) +
+          '» لا توقيت لها هذا اليوم، فلن تظهر مناوبة «' + (place ? place.name : placeId) +
+          '» الثابتة فيه');
+        continue;
+      }
+      validDays++;
+      dutyPlacesForPeriod(duties, periodId).forEach(function (pl) {
+        if (String(pl.id) === String(placeId)) return;
+        var ids = (((duties.assignments[periodId] || {})[pl.id] || {})[day]) || [];
+        if (ids.map(String).indexOf(String(teacherId)) >= 0)
+          errors.push(CONFIG.DAYS[day] + ': ' + dutyPersonName(state, teacherId) +
+            ' معيّن أصلاً في «' + pl.name + '» في الفترة نفسها، فلا يكون ثابتاً أيضاً في «' +
+            (place ? place.name : placeId) + '»');
+      });
+      if (dutyConflict(state, teacherId, day, periodId))
+        errors.push(CONFIG.DAYS[day] + ': ' + dutyPersonName(state, teacherId) +
+          ' لديه حصة تتعارض زمنياً مع مناوبة «' + (place ? place.name : placeId) + '» الثابتة');
+    }
+    if (limit != null && limit > 0 && validDays > limit)
+      errors.push(dutyPersonName(state, teacherId) + ' حدّه ' + limit +
+        ' مناوبات أسبوعياً، والثابت في «' + (place ? place.name : placeId) +
+        '» يحتاج ' + validDays + ' أيام');
+    return { ok: !errors.length, errors: errors, warnings: warnings };
   }
   // Draft write guard: refuse to overwrite a draft newer than the one this
   // tab based its state on (another tab saved in between).
@@ -7766,6 +8052,56 @@
       teachers.push(teacher);
     });
     classes.sort();
+    // Multi-subject teacher (Mahmoud 2026-12-23): portal day columns
+    // carry class codes only, no subject. Distribute his cells per
+    // class by matching the section plan (minus other teachers' known
+    // cells of those subjects) only where the allocation is forced;
+    // anything not forced is marked «مادة غير مؤكدة» with its
+    // candidates instead of being silently attributed to subject one.
+    var planState = clone(input.planState || input.state || defaultState());
+    planState.classes = classes.slice();
+    if (!planState.config) planState.config = clone(defaultState().config);
+    teachers.forEach(function (teacher) {
+      if (!teacher.subjects || teacher.subjects.length < 2) return;
+      var mineByClass = {};
+      cells.forEach(function (c) {
+        if (String(c.teacherId) === String(teacher.id))
+          (mineByClass[String(c.classId)] = mineByClass[String(c.classId)] || []).push(c);
+      });
+      Object.keys(mineByClass).forEach(function (cid) {
+        var mine = mineByClass[cid];
+        var plan = planForClass(planState, cid);
+        var needs = teacher.subjects.map(function (subj) {
+          var known = cells.filter(function (c) {
+            return String(c.teacherId) !== String(teacher.id) &&
+              String(c.classId) === cid &&
+              canonicalSubject(c.subject) === canonicalSubject(subj) &&
+              !c.subjectUncertain;
+          }).length;
+          return Math.max(0, num(plan[subj]) - known);
+        });
+        var totalNeed = needs.reduce(function (a, x) { return a + x; }, 0);
+        var forced = teacher.subjects.map(function (subj, i) {
+          var others = totalNeed - needs[i];
+          var lo = Math.max(0, mine.length - others);
+          var hi = Math.min(mine.length, needs[i]);
+          return lo === hi ? lo : null;
+        });
+        if (forced.every(function (x) { return x != null; }) &&
+            forced.reduce(function (a, x) { return a + x; }, 0) === mine.length) {
+          var at = 0;
+          teacher.subjects.forEach(function (subj, i) {
+            for (var n = 0; n < forced[i]; n++) mine[at++].subject = subj;
+          });
+        } else {
+          mine.forEach(function (c) {
+            c.subject = 'مادة غير مؤكدة';
+            c.subjectUncertain = true;
+            c.subjectCandidates = teacher.subjects.slice();
+          });
+        }
+      });
+    });
     cells.sort(function (a, b) {
       return a.day - b.day || a.period - b.period || String(a.classId).localeCompare(String(b.classId));
     });
@@ -7846,6 +8182,8 @@
     syncPlanFromActivityThird: syncPlanFromActivityThird,
     applyPlanCellEdit: applyPlanCellEdit,
     officialPlanProblems: officialPlanProblems,
+    planTotalProblems: planTotalProblems,
+    timetableReadiness: timetableReadiness,
     defaultChosenSections: defaultChosenSections,
     dedupeWarnings: dedupeWarnings,
     planCellSectionValues: planCellSectionValues,
@@ -7983,6 +8321,8 @@
     absentIdsAtSlot: absentIdsAtSlot,
     validateApprovalEvents: validateApprovalEvents,
     validateDutyAssignment: validateDutyAssignment,
+    validateFixedDutyAssignment: validateFixedDutyAssignment,
+    validateLessonMoveProposal: validateLessonMoveProposal,
     draftWriteDecision: draftWriteDecision,
     printFitFontPx: printFitFontPx,
     proposeCovers: proposeCovers, absencePlan: absencePlan,
