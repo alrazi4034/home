@@ -774,12 +774,26 @@ table.smart-changes-table{margin-bottom:.7rem}
 /* --- 2026-12-23 UI bundle: constraints columns, stale notice,
    highlight menu, drag proposal strips, busy indicator --- */
 table.constraints-table{table-layout:fixed;width:100%}
-table.constraints-table col.constraint-priority-col{width:118px}
+table.constraints-table col.constraint-priority-col{width:150px}
 table.constraints-table col.constraint-order-col{width:86px}
 table.constraints-table .constraint-order-cell{white-space:nowrap;text-align:center}
 table.constraints-table .constraint-order-cell .btn{padding:.15rem .45rem}
 table.constraints-table .constraint-order-cell .btn:disabled{opacity:.3;cursor:not-allowed}
 .constraint-extra{margin:.3rem 0;font-weight:700}
+.constraint-inline{display:inline;font-weight:700;white-space:normal}
+.constraint-line{display:block;margin:.18rem 0}
+.constraint-inline-select,.constraint-inline-input{width:64px;max-width:64px;
+  display:inline-block;vertical-align:middle;padding:.18rem .3rem}
+.constraint-day-select{width:104px;max-width:104px}
+.constraint-wide-select{width:118px;max-width:118px}
+.constraint-subject-select{width:190px;max-width:min(190px,70vw)}
+.constraint-priority-cell{vertical-align:top}
+.constraint-priority-label{display:block;font-size:.82rem;font-weight:700;
+  margin:.16rem 0;text-align:start}
+.constraint-priority-select{display:block;width:100%;max-width:100%;
+  box-sizing:border-box;padding:.28rem .4rem;margin-top:.12rem}
+.constraint-priority-note{font-size:.82rem;font-weight:700;line-height:1.7;
+  margin-top:.35rem;text-align:start}
 .checklist li.neutral{color:var(--info,#0369a1);font-weight:700}
 .wizard-stale{color:#0369a1;font-weight:900;background:#e0f2fe;
   border:1.5px solid #38bdf8;border-radius:999px;padding:.05rem .55rem}
