@@ -155,7 +155,8 @@
     constraintViolations: 1, constraintHighlights: 1,
     generationStale: 1, timetableConflicts: 1,
     teacherQualitySummary: 1, sectionTotals: 1,
-    formalCells: 1, freeLegend: 1, constraintsOf: 1
+    formalCells: 1, freeLegend: 1, constraintsOf: 1,
+    vacancySummary: 1, teacherLoadAudit: 1, teacherLoadTotals: 1
   };
   function coreCall(name, args) {
     var TT = core();
@@ -245,7 +246,11 @@
       subjects: canonicalSubjects(t.subjects != null ? t.subjects : (t.subject || [])),
       subjectsOriginal: splitList(t.subjectsOriginal != null ? t.subjectsOriginal :
         (t.subjects != null ? t.subjects : (t.subject || []))),
-      classes: splitList(t.classes != null ? t.classes : (t.classCodes || [])).map(String),
+      classes: splitList(t.classes != null ? t.classes : (t.classCodes || []))
+        .map(function (c) {
+          var m = String(c).trim().match(/^(\d+)\s*\/\s*(\d+)$/);
+          return m ? String(Number(m[1]) * 10 + Number(m[2])) : String(c).trim();
+        }),
       maxLoad: t.maxLoad != null && t.maxLoad !== '' ? num(t.maxLoad) : null,
       role: t.role || 'معلم',
       vacancyEligible: t.vacancyEligible === true,
@@ -591,6 +596,16 @@
         total: v.total != null ? num(v.total) : base + vacancy,
         deficit: num(v.deficit), redistributedIn: num(v.redistributedIn),
         redistributedOut: num(v.redistributedOut),
+        // Assignment load (plan + manual sections) must survive the
+        // adapter: dropping it made the teachers table fall back to
+        // the generated cells' total, so اجتماعيات kept showing the
+        // stale cells' 28 after the assignment was already 29 and
+        // refresh looked useless (Mahmoud 2026-12-24).
+        assignmentTotal: v.assignmentTotal != null ? num(v.assignmentTotal) : null,
+        requiredTotal: v.requiredTotal != null ? num(v.requiredTotal) : null,
+        deficitDetails: Array.isArray(v.deficitDetails) ? v.deficitDetails : [],
+        unplacedDeficit: num(v.unplacedDeficit),
+        max: v.max != null ? num(v.max) : null,
         maxLoad: v.maxLoad != null ? num(v.maxLoad) : (v.max != null ? num(v.max) : null)
       };
     }

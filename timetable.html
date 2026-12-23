@@ -6,7 +6,7 @@
 <title>إدارة الجدول المدرسي — مدرسة الرازي</title>
 <link rel="icon" type="image/png" href="./school_logo.png?v=20261223">
 <link rel="apple-touch-icon" href="./school_logo.png?v=20261223">
-<link rel="stylesheet" href="./timetable-ui.css?v=20261224d">
+<link rel="stylesheet" href="./timetable-ui.css?v=20261224e">
 </head>
 <body>
 <header class="app-header" id="appHeader"></header>
@@ -618,10 +618,10 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="./datalink.js?v=20261224d"></script>
-<script src="./timetable-core.js?v=20261224d"></script>
-<script src="./timetable-app.js?v=20261224d"></script>
-<script src="./qrcode-lib.js?v=20261224d"></script>
+<script src="./datalink.js?v=20261224e"></script>
+<script src="./timetable-core.js?v=20261224e"></script>
+<script src="./timetable-app.js?v=20261224e"></script>
+<script src="./qrcode-lib.js?v=20261224e"></script>
 <script>
 (function () {
   'use strict';
@@ -1942,7 +1942,7 @@
           tt.expected + '</b> (' + tt.slotsPerClass + ' حصة × ' +
           tt.classCount + ' شعبة)' +
           (tt.ok ? ' — المجموع سليم، فأي نصاب ناقص عند معلم يقابله ' +
-            'نصاب زائد عند غيره (حصة منقولة سد شاغر، يسمّيها الملخص أسفل الجدول).'
+            'نصاب زائد عند غيره (حصة منقولة، يسمّيها ملخص سد الشواغر شعبة شعبة).'
             : ' — الفرق ' + (tt.diff > 0 ? tt.diff + ' حصة زائدة' :
               (-tt.diff) + ' حصة ناقصة') +
               (tt.unassigned ? '، منها ' + tt.unassigned +
@@ -2133,6 +2133,17 @@
               ? ' (كانت تُحسب ' + esc(m.toSubject) + ')' : '') +
             (m.planOverride ? ' — منقولة في خطة الشعبة نفسها، لا بسجل سد شاغر' : '') +
             '</li>';
+        }).join('') + '</ul>';
+    }
+    if ((proposal.auditMismatches || []).length) {
+      body += '<h3>اختلافات عن الخطة والشعب اليدوية سيصلحها التحديث</h3><ul>' +
+        proposal.auditMismatches.map(function (m) {
+          return '<li><b>' + esc(m.teacherName) + '</b> شعبة ' +
+            esc(App.classLabel(m.classId)) + ' ' + esc(m.subject) +
+            ': المتوقع من الخطة <b>' + m.expected + '</b> والموجود <b>' +
+            m.actual + '</b>' +
+            (m.kind === 'cells' ? ' في الجدول المولّد' : ' في الإسناد') +
+            '؛ السبب: ' + esc(m.cause) + '</li>';
         }).join('') + '</ul>';
     }
     if ((proposal.unassigned || []).length) {
@@ -2986,9 +2997,14 @@
             reducedPlan: null } };
     function summaryHTML(withCancel) {
       var html = withCancel
-        ? '<h3>🧩 ملخص سد الشواغر أسفل جدول المعلمين</h3>' : '';
-      if (!sum.moves.length && !sum.uncoveredTeachers.length &&
-          !(sum.vacancy && sum.vacancy.uncovered)) {
+        ? '<h3>🧩 ملخص سد الشواغر</h3>' : '';
+      var audit = sum.audit || { mismatches: [], perTeacher: [],
+        natural: true, fixable: false };
+      var canReturn = sum.moves.length > 0 || audit.fixable;
+      // Green «natural» only when the section-by-section audit agrees
+      // with the plan and manual sections for every teacher — never
+      // while a load differs unexplained (Mahmoud 2026-12-24).
+      if (sum.natural) {
         html += '<div class="alert ok">✅ لا سد شواغر موزَّعاً ولا عجز غير مغطى حالياً؛ التوزيع طبيعي كما هو.</div>';
       }
       if (sum.moves.length) {
@@ -3019,6 +3035,40 @@
               '</td><td><b>' + g.totalCount + '</b></td></tr>';
           }).join('') + '</tbody></table></div>';
       }
+      if ((audit.mismatches || []).length) {
+        html += '<div class="alert warn"><b>أنصبة لا تطابق خطة المواد ' +
+          'وشعب كل معلم اليدوية، شعبة شعبة:</b><ul>' +
+          audit.mismatches.map(function (m) {
+            return '<li><b>' + esc(m.teacherName) + '</b> — شعبة ' +
+              esc(App.classLabel(m.classId)) + ' ' + esc(m.subject) +
+              ': المتوقع من الخطة <b>' + m.expected + '</b> والموجود <b>' +
+              m.actual + '</b>' +
+              (m.kind === 'cells' ? ' في الجدول المولّد' : ' في الإسناد') +
+              '؛ السبب: ' + esc(m.cause) + '</li>';
+          }).join('') + '</ul></div>';
+        var badIds = {};
+        audit.mismatches.forEach(function (m) {
+          if (m.teacherId != null) badIds[String(m.teacherId)] = 1;
+        });
+        (audit.perTeacher || []).filter(function (t) {
+          return badIds[String(t.teacherId)];
+        }).forEach(function (t) {
+          html += '<details><summary>تفصيل نصاب <b>' + esc(t.name) +
+            '</b>: المتوقع من الخطة وشعبه ' + t.expectedTotal +
+            '، الإسناد الحالي ' + t.assignmentTotal +
+            (t.cellsTotal != null ? '، الجدول المولّد ' + t.cellsTotal : '') +
+            '</summary><div class="table-wrap"><table><thead><tr>' +
+            '<th class="start">الشعبة</th><th class="start">المادة</th>' +
+            '<th>المتوقع</th><th>الإسناد</th><th>الجدول</th></tr></thead>' +
+            '<tbody>' + t.rows.map(function (row) {
+              return '<tr><td class="start">' +
+                esc(App.classLabel(row.classId)) + '</td><td class="start">' +
+                esc(row.subject) + '</td><td>' + row.expected + '</td><td>' +
+                row.assignment + '</td><td>' +
+                (row.cells == null ? '—' : row.cells) + '</td></tr>';
+            }).join('') + '</tbody></table></div></details>';
+        });
+      }
       var uncovered = sum.uncoveredDetails || [];
       if (uncovered.length) {
         html += '<div class="alert warn"><b>عجز غير مغطى (' +
@@ -3031,10 +3081,10 @@
       if (withCancel) {
         html += '<div class="btn-row no-print">' +
           '<button type="button" class="btn danger" id="cancelVacancyCoverBtn"' +
-          (sum.moves.length ? '' : ' disabled') +
+          (canReturn ? '' : ' disabled') +
           ' title="إلغاء كل سد الشواغر وإرجاع التوزيع الطبيعي دون تغيير الشعب اليدوية">' +
           '↩️ إلغاء سد الشواغر وإرجاع التوزيع الطبيعي</button>' +
-          (sum.moves.length ? '' :
+          (canReturn ? '' :
             '<span class="muted">لا سد شواغر لإلغائه حالياً.</span>') +
           '</div>';
       }
@@ -3064,6 +3114,17 @@
                 (m.planOverride ? ' (منقولة في خطة الشعبة نفسها)' : '') +
                 '</li>';
             }).join('') + '</ul>' +
+            ((sum.audit && sum.audit.mismatches.length)
+              ? '<p>واختلافات النصاب عن الخطة والشعب التي سيرجعها ' +
+                'الإلغاء إلى الطبيعي:</p><ul>' +
+                sum.audit.mismatches.filter(function (m) {
+                  return m.fixable;
+                }).map(function (m) {
+                  return '<li><b>' + esc(m.teacherName) + '</b> شعبة ' +
+                    esc(App.classLabel(m.classId)) + ' ' + esc(m.subject) +
+                    ': المتوقع ' + m.expected + ' والموجود ' + m.actual +
+                    '؛ ' + esc(m.cause) + '</li>';
+                }).join('') + '</ul>' : '') +
             '<p class="muted">الجدول المولّد الحالي سيحتاج إعادة توليد ' +
             'ليعكس الرجوع.</p>',
           actions: [
