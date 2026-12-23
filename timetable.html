@@ -6,7 +6,7 @@
 <title>إدارة الجدول المدرسي — مدرسة الرازي</title>
 <link rel="icon" type="image/png" href="./school_logo.png?v=20261223">
 <link rel="apple-touch-icon" href="./school_logo.png?v=20261223">
-<link rel="stylesheet" href="./timetable-ui.css?v=20261223b">
+<link rel="stylesheet" href="./timetable-ui.css?v=20261223c">
 </head>
 <body>
 <header class="app-header" id="appHeader"></header>
@@ -276,9 +276,9 @@
         <li><button type="button" class="wizard-node" data-wizard-track="6"><span class="wizard-node-dot">6</span><span class="wizard-node-label">العرض والتعديل</span></button></li>
       </ol>
       <div class="wizard-nav no-print">
-        <button type="button" class="btn" id="wizardPrevBtn" title="الخطوة السابقة">◀ السابق</button>
+        <button type="button" class="btn" id="wizardPrevBtn" title="الخطوة السابقة">▶ السابق</button>
         <span class="wizard-nav-current" id="wizardNavCurrent" aria-live="polite"></span>
-        <button type="button" class="btn primary" id="wizardNextBtn" title="الخطوة التالية">التالي ▶</button>
+        <button type="button" class="btn primary" id="wizardNextBtn" title="الخطوة التالية">التالي ◀</button>
       </div>
     </nav>
     <div class="wizard-step" data-step="1">
@@ -618,10 +618,10 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="./datalink.js?v=20261223b"></script>
-<script src="./timetable-core.js?v=20261223b"></script>
-<script src="./timetable-app.js?v=20261223b"></script>
-<script src="./qrcode-lib.js?v=20261223b"></script>
+<script src="./datalink.js?v=20261223c"></script>
+<script src="./timetable-core.js?v=20261223c"></script>
+<script src="./timetable-app.js?v=20261223c"></script>
+<script src="./qrcode-lib.js?v=20261223c"></script>
 <script>
 (function () {
   'use strict';
@@ -685,6 +685,7 @@
      backup restore all make the current cells the new original. */
   var editUndoStack = [];
   var editLoadPopupLines = {}; // teacherId -> [{kind:'gained'|'lost', text}]
+  var editScorePopupLines = {}; // teacherId -> score reasons (hover)
   function resetEditLoadBaseline() {
     editLoadBaselineCells = App.clone((S().timetable || {}).cells || []);
     editUndoStack = [];
@@ -828,12 +829,12 @@
     row.appendChild(spacer);
     var prev = document.createElement('button');
     prev.type = 'button'; prev.className = 'btn';
-    prev.dataset.wizardPrev = stepNo; prev.textContent = '◀ السابق';
+    prev.dataset.wizardPrev = stepNo; prev.textContent = '▶ السابق';
     prev.disabled = stepNo <= 1;
     row.appendChild(prev);
     var next = document.createElement('button');
     next.type = 'button'; next.className = 'btn primary';
-    next.dataset.wizardNext = stepNo; next.textContent = 'التالي ▶';
+    next.dataset.wizardNext = stepNo; next.textContent = 'التالي ◀';
     next.disabled = stepNo >= 6;
     row.appendChild(next);
   });
@@ -3070,6 +3071,15 @@
       { ok: !wizardDirtySteps().length, label: wizardDirtySteps().length
           ? 'خطوات لم تُحفظ: ' + wizardDirtySteps().join('، ')
           : 'كل خطوات الإعدادات محفوظة' },
+      (function () {
+        var ready = timetableReadiness();
+        var conf = ready ? ready.conflicts.length : 0;
+        return { ok: !App.cells().length || !!(ready && ready.complete),
+          label: !App.cells().length ? 'الجدول لم يُولّد بعد'
+            : ready && ready.complete
+              ? 'الجدول مكتمل بلا تعارضات ومجاميع الشعب سليمة (' + App.cells().length + ' حصة)'
+              : 'الجدول غير مكتمل: ' + (ready ? ready.issues.join('؛ ') : conf + ' تعارضات') };
+      })(),
       { ok: true, label: 'التفريغ: ' + (s.freeConditions || []).length + ' شرط' },
       { ok: true, label: 'اللغة الثالثة: ' + (App.thirdLanguage(s).enabled
           ? App.thirdLanguage(s).language + ' لصفوف ' + App.thirdLanguage(s).grades.join('، ')
@@ -3372,6 +3382,41 @@
     var loadDeltas = (!loadDeltaRes.missing && !loadDeltaRes.error &&
       loadDeltaRes.value) || {};
     editLoadPopupLines = {};
+    // Teacher timetable score 0-100 before the name (Mahmoud
+    // 2026-12-23), from the existing per-teacher quality criteria;
+    // hover explains why it dropped and what conflicts to fix by hand.
+    var qualityRes = App.coreCall('teacherQualitySummary', [S(), stateCells]);
+    var qualityByTeacher = {};
+    ((!qualityRes.missing && !qualityRes.error && qualityRes.value) || [])
+      .forEach(function (r) { qualityByTeacher[String(r.teacherId)] = r; });
+    var conflictsNow = editConflicts();
+    editScorePopupLines = {};
+    function scoreCell(r) {
+      var q = qualityByTeacher[String(r.teacherId)];
+      if (!q) return '<td class="sticky-col edit-score-col" title="معلم مجموعة: جدول يدوي خارج التقييم">—</td>';
+      var mine = conflictsNow.filter(function (c) {
+        return String(c.teacherId) === String(r.teacherId) ||
+          (c.cell && String(c.cell.teacherId) === String(r.teacherId));
+      });
+      var lines = [{ kind: q.score >= 85 ? 'lost' : 'gained',
+        text: 'التقييم ' + q.score + '/100 — ' + q.evaluation }];
+      (q.notes || []).forEach(function (n) {
+        lines.push({ kind: q.score >= 85 ? 'lost' : 'gained', text: '• ' + n });
+      });
+      lines.push({ kind: 'lost', text: 'النصاب ' + q.load + ' من ' + q.maxLoad +
+        ' • الجمعة ' + q.friday + ' • أطول سلسلة ' + q.maxRun +
+        ' • فجوات ' + q.gaps });
+      mine.forEach(function (c) {
+        lines.push({ kind: 'gained', text: '⛔ ' + (c.message || c) });
+      });
+      if (!mine.length && q.score < 85)
+        lines.push({ kind: 'lost', text: 'لا تعارضات؛ النزول من التوزيع أعلاه، عدّله يدوياً بالنقر على الحصة.' });
+      editScorePopupLines[String(r.teacherId)] = lines;
+      return '<td class="sticky-col edit-score-col score-' + q.band + '" tabindex="0"' +
+        ' data-score-popup="' + esc(r.teacherId) + '" aria-label="' +
+        esc(lines.map(function (l) { return l.text; }).join('، ')) + '">' +
+        '<b>' + q.score + '</b></td>';
+    }
     function loadDeltaCell(r, load) {
       var d = loadDeltas[String(r.teacherId)] ||
         { baseline: App.num(load.total), current: App.num(load.total),
@@ -3430,6 +3475,10 @@
     // All sections above the grid as one clear table (Mahmoud
     // 2026-12-22): a column per section, its total under it.
     var sortedClasses = s.classes.slice().sort();
+    var totalsRes = App.coreCall('sectionTotals', [S(), stateCells]);
+    var totalsByClass = {};
+    ((!totalsRes.missing && !totalsRes.error && totalsRes.value) || [])
+      .forEach(function (t) { totalsByClass[t.classId] = t; });
     var stripHTML = '<div class="edit-totals-wrap">' +
       '<table class="edit-totals-table" aria-label="مجاميع الشعب">' +
       '<thead><tr><th class="edit-totals-label">مجاميع الشعب</th>' +
@@ -3440,13 +3489,21 @@
       '<th>التعارضات</th></tr></thead><tbody><tr>' +
       '<th class="edit-totals-label">الحصص</th>' +
       (sortedClasses.length ? sortedClasses.map(function (cid) {
-        var tot = classTotals[cid] || 0;
-        var dup = Object.keys(classSlotCount).some(function (k) {
-          return k.split('|')[0] === String(cid) && classSlotCount[k] > 1;
-        });
-        var bad = tot !== expectedTotal || dup;
-        return '<td class="' + (bad ? 'bad' : 'ok') + '">' +
-          (bad ? '⚠️ ' : '✅ ') + tot + '/' + expectedTotal + '</td>';
+        var t = totalsByClass[String(cid)] ||
+          { total: classTotals[cid] || 0, expected: expectedTotal, ok: false };
+        var reason = t.ok ? ''
+          : t.duplicateSlots && t.duplicateSlots.length
+            ? 'حصتان في التوقيت نفسه: ' + t.duplicateSlots.map(function (d) {
+                return App.dayName(d.day) + ' ' + d.period;
+              }).join('، ') + (t.emptySlots && t.emptySlots.length
+                ? ' • فارغة: ' + t.emptySlots.map(function (d) {
+                    return App.dayName(d.day) + ' ' + d.period;
+                  }).join('، ') : '')
+            : 'العدد لا يساوي حصص الأسبوع';
+        return '<td class="' + (t.ok ? 'ok' : 'bad') + '"' +
+          (reason ? ' title="' + esc(reason) + '"' : '') + '>' +
+          (t.ok ? '✅ ' : '⚠️ ') + t.total + '/' + t.expected +
+          (reason ? '<br><small>' + esc(reason) + '</small>' : '') + '</td>';
       }).join('') : '<td>—</td>') +
       '<td class="' + (conflictCount ? 'bad' : 'ok') + '">' +
       (conflictCount ? '⛔ ' + conflictCount + ' — لا يُقبل الحفظ'
@@ -3475,7 +3532,8 @@
     if (!rows.length) {
       $('#editGrid').innerHTML = '<div class="empty">لا معلمون بعد. أدخل المعلمين وولّد الجدول أولاً.</div>';
     } else {
-      var head1 = '<tr><th class="start sticky-col edit-teacher-col" rowspan="2">المعلم</th>' +
+      var head1 = '<tr><th class="sticky-col edit-score-col" rowspan="2" title="تقييم جدول المعلم من 100؛ مرّر السهم عليه لسبب النزول">التقييم</th>' +
+        '<th class="start sticky-col edit-teacher-col" rowspan="2">المعلم</th>' +
         '<th class="sticky-col edit-load-col" rowspan="2">النصاب</th>' +
         App.days().map(function (d) {
           return '<th class="day-group day-end" colspan="' + (periods[d.index] || 0) + '">' +
@@ -3494,7 +3552,8 @@
         var abbr = (r.subjectAbbreviations && r.subjectAbbreviations.length)
           ? r.subjectAbbreviations.join('، ')
           : App.subjectAbbreviations(r.subjects || []).join('، ');
-        var header = '<th class="start sticky-col edit-teacher-col edit-row-head' +
+        var header = scoreCell(r) +
+          '<th class="start sticky-col edit-teacher-col edit-row-head' +
           (String(editRowTeacherId) === String(r.teacherId) ? ' selected-row' : '') +
           '" data-edit-row="' + esc(r.teacherId) + '" title="' +
           esc(r.name + ' — ' + (r.subject || r.dept || r.role || '') +
@@ -3565,9 +3624,11 @@
   function wireEditDrag() {
     var grid = $('#editGrid'); if (!grid) return;
     // Clear load popup on hover/focus: sections only, white box.
-    App.$all('[data-load-popup]', grid).forEach(function (cell) {
+    App.$all('[data-load-popup],[data-score-popup]', grid).forEach(function (cell) {
       function show() {
-        var lines = editLoadPopupLines[cell.dataset.loadPopup] || [];
+        var lines = cell.dataset.scorePopup
+          ? (editScorePopupLines[cell.dataset.scorePopup] || [])
+          : (editLoadPopupLines[cell.dataset.loadPopup] || []);
         if (!lines.length) return;
         var pop = document.getElementById('editLoadPopup');
         if (!pop) {
@@ -3807,6 +3868,11 @@
     App.toast(doneMsg);
     renderEdit();
   }
+  var SMART_KIND_ICONS = {
+    'move': '↔️', 'swap-subject': '🔀', 'swap-own': '🔁', 'swap': '🔀',
+    'change-teacher': '👤', 'change-teacher-move': '👤↔️',
+    'convert-subject': '🧩', 'cycle': '♻️'
+  };
   var SMART_KIND_LABELS = {
     'move': 'نقل إلى توقيت فارغ',
     'swap-subject': 'مبادلة مع مادة أخرى',
@@ -3833,23 +3899,28 @@
     }
     var options = r.value.options;
     var selected = 0;
-    var body = '<p>الحصة الحالية: <b>' +
-      describeCell(App.normalizeCell(cell)) + '</b></p>' +
-      '<p class="muted">اقتراحات نقل ذكية مرتبة بأقل ضرر لبقية المعلمين ' +
-      'والجدول ككل، وتحترم الشعب اليدوية الملزمة. اختر الأنسب لك؛ ' +
-      'لا يتغير شيء قبل موافقتك.</p>' +
-      '<div class="smart-options" role="radiogroup" aria-label="اقتراحات نقل الحصة">' +
+    var body = '<div class="smart-current">📌 <b>' +
+      describeCell(App.normalizeCell(cell)) + '</b></div>' +
+      '<div class="table-wrap smart-options-wrap"><table class="smart-options-table">' +
+      '<thead><tr><th>#</th><th>النوع</th><th class="start">الاقتراح</th>' +
+      '<th>الجودة</th><th class="start">المعلمون</th></tr></thead><tbody>' +
       options.map(function (o, i) {
-        return '<label class="smart-option"><input type="radio" name="smartMoveOption" value="' +
-          i + '"' + (i === 0 ? ' checked' : '') + '> <b>' + o.rank + '. ' +
-          esc(SMART_KIND_LABELS[o.kind] || o.kind) + '</b> — ' +
-          esc(o.description) +
-          '<span class="muted"> (الجودة ' + o.qualityBefore + ' ← ' +
-          o.qualityAfter + '/100؛ المعلمون المتأثرون: ' +
-          esc(o.involvedTeacherIds.map(function (id) {
-            return App.teacherName(id);
-          }).join('، ')) + ')</span></label>';
-      }).join('') + '</div><div id="smartMoveDetail"></div>';
+        var dq = o.qualityAfter - o.qualityBefore;
+        return '<tr class="smart-option-row' + (i === 0 ? ' selected' : '') +
+          '" data-smart-row="' + i + '"><td><label><input type="radio" ' +
+          'name="smartMoveOption" value="' + i + '"' +
+          (i === 0 ? ' checked' : '') + '> ' + o.rank + '</label></td>' +
+          '<td title="' + esc(SMART_KIND_LABELS[o.kind] || o.kind) + '">' +
+          (SMART_KIND_ICONS[o.kind] || '•') + '<br><small>' +
+          esc(SMART_KIND_LABELS[o.kind] || o.kind) + '</small></td>' +
+          '<td class="start">' + esc(o.description) + '</td>' +
+          '<td><b>' + o.qualityAfter + '</b><br><small class="' +
+          (dq >= 0 ? 'load-down-text' : 'load-up-text') + '">' +
+          (dq > 0 ? '▲ +' + dq : dq < 0 ? '▼ ' + dq : '✓ 0') + '</small></td>' +
+          '<td class="start">' + esc(o.involvedTeacherIds.map(function (id) {
+            return App.shortTeacherName(App.teacherName(id));
+          }).join('، ')) + '</td></tr>';
+      }).join('') + '</tbody></table></div><div id="smartMoveDetail"></div>';
     App.modal({
       title: '🧠 اقتراحات نقل ذكية للحصة', bodyHTML: body, wide: true,
       actions: [
@@ -3859,11 +3930,37 @@
       onOpen: function (root) {
         function renderDetail() {
           var o = options[selected];
+          App.$all('[data-smart-row]', root).forEach(function (row) {
+            row.classList.toggle('selected',
+              Number(row.dataset.smartRow) === selected);
+          });
           root.querySelector('#smartMoveDetail').innerHTML =
-            '<div class="alert info"><b>الاقتراح ' + o.rank + ':</b> ' +
-            esc(o.description) + '</div>' +
+            '<table class="smart-changes-table"><thead><tr><th class="start">الحصة</th>' +
+            '<th>قبل</th><th></th><th>بعد</th></tr></thead><tbody>' +
+            o.changes.map(function (ch) {
+              return '<tr><td class="start"><b>' +
+                esc(App.subjectAbbreviation(ch.fromSubject)) + ' ' +
+                esc(App.classLabel(ch.fromClassId || ch.classId)) + '</b></td>' +
+                '<td>' + esc(App.dayName(ch.fromDay)) + ' ' + ch.fromPeriod + '<br><small>' +
+                esc(App.shortTeacherName(App.teacherName(ch.fromTeacherId))) + '</small></td>' +
+                '<td>◀</td><td>' + (ch.removed ? '🗑️ تُحذف الزائدة'
+                  : esc(App.dayName(ch.toDay)) + ' ' + ch.toPeriod + '<br><small>' +
+                    esc(App.shortTeacherName(App.teacherName(ch.toTeacherId))) +
+                    (ch.toSubject !== ch.fromSubject
+                      ? ' • تصبح ' + esc(App.subjectAbbreviation(ch.toSubject)) : '') +
+                    '</small>') + '</td></tr>';
+            }).join('') + '</tbody></table>' +
             involvedTeacherTablesHTML(o.cells, o.involvedTeacherIds, o.changes);
         }
+        App.$all('[data-smart-row]', root).forEach(function (row) {
+          row.addEventListener('click', function () {
+            selected = Number(row.dataset.smartRow);
+            var radio = root.querySelector(
+              'input[name=smartMoveOption][value="' + selected + '"]');
+            if (radio) radio.checked = true;
+            renderDetail();
+          });
+        });
         App.$all('input[name=smartMoveOption]', root).forEach(function (radio) {
           radio.addEventListener('change', function () {
             selected = Number(radio.value); renderDetail();

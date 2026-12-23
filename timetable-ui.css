@@ -354,7 +354,7 @@ table.visual-cover td.ineligible{opacity:.45}
 body{font-size:14.5px}
 h2{font-size:1.15rem}
 .wizard-head{font-size:.98rem;padding:.7rem .9rem}
-#panel-settings{width:80%;margin:0 auto} /* 10% margin each side */
+#panel-settings{width:100%;margin:0} /* same margins as other pages */
 @media(max-width:900px){#panel-settings{width:100%}}
 .reserve-subtabs{margin-bottom:.8rem}
 .reserve-subpanel[hidden]{display:none}
@@ -521,7 +521,7 @@ table.teacher-table td.load-cell.load-over{color:var(--err)}
 
 /* --- 2026-12-22 round 2: smaller action icons, 5% margins, class chips,
    vacancy-cover chips, summarized staffing table --- */
-#panel-settings{width:90%} /* 5% margin each side */
+#panel-settings{width:100%;margin:0} /* same margins as other pages (Mahmoud 2026-12-23) */
 .teacher-actions .icon-btn{width:1.55rem;height:1.55rem;margin:.05rem .08rem;font-size:.85rem}
 .teacher-classes{font-size:.78rem;line-height:1.9}
 .class-grade-chip{display:inline-block;border:1px solid;border-radius:999px;
@@ -737,3 +737,36 @@ table.smart-teacher-table td.smart-cell.off{background:#f3f4f6;color:#9ca3af}
   .wizard-track-fill,.wizard-node,.wizard-node-dot,.wizard-head{transition:none}
   .wizard-body-in{animation:none}}
 @media print{.wizard-track{display:none!important}}
+
+/* --- 2026-12-23 review bundle: score column, shorter edit rows,
+   simplified smart-move table --- */
+table.edit-teacher-rows .edit-score-col{width:44px;min-width:44px;max-width:44px;
+  text-align:center;font-weight:900;cursor:help}
+table.edit-teacher-rows thead .edit-score-col{z-index:5;background:var(--teal)}
+table.edit-teacher-rows td.edit-score-col.score-good{background:#dcfce7;color:#166534}
+table.edit-teacher-rows td.edit-score-col.score-mid{background:#fef3c7;color:#92400e}
+table.edit-teacher-rows td.edit-score-col.score-bad{background:#fee2e2;color:#b91c1c}
+table.edit-teacher-rows td.edit-score-col:focus{outline:2px solid var(--teal);outline-offset:-2px}
+/* Slightly shorter rows: more teachers per page, text still readable */
+table.edit-teacher-rows td.teacher-cell{height:28px;padding:.08em .05em}
+.grid-scroll table.edit-teacher-rows td.teacher-cell{height:34px}
+.grid-scroll table.edit-teacher-rows{font-size:.82rem}
+#editGrid:fullscreen table.edit-teacher-rows td.teacher-cell{height:34px}
+table.edit-teacher-rows th,table.edit-teacher-rows td{padding:.18em .3em}
+.smart-current{background:var(--teal-soft,#e6f4f1);border:1px solid #bfe3dc;
+  border-radius:10px;padding:.45rem .7rem;margin-bottom:.6rem}
+.smart-options-wrap{max-height:38vh;overflow:auto;margin-bottom:.6rem}
+table.smart-options-table,table.smart-changes-table{width:100%;border-collapse:collapse;
+  background:#fff;font-size:.86rem}
+table.smart-options-table th,table.smart-options-table td,
+table.smart-changes-table th,table.smart-changes-table td{
+  border:1px solid #d7e8e3;padding:.32rem .45rem;text-align:center;vertical-align:middle}
+table.smart-options-table thead th,table.smart-changes-table thead th{
+  background:var(--teal,#0f766e);color:#fff}
+table.smart-options-table td.start,table.smart-changes-table td.start{text-align:start}
+tr.smart-option-row{cursor:pointer}
+tr.smart-option-row:hover{background:var(--teal-soft,#e6f4f1)}
+tr.smart-option-row.selected{background:var(--teal-soft,#e6f4f1);
+  outline:2px solid var(--teal,#0f766e);outline-offset:-2px}
+table.smart-changes-table{margin-bottom:.7rem}
+@media print{table.edit-teacher-rows .edit-score-col{display:none}}

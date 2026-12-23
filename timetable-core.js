@@ -3873,12 +3873,20 @@
     return !!t && arr(t.classes).map(String).indexOf(String(classId)) >= 0;
   }
   function sectionAssignmentErrors(state, original, proposed) {
-    var errors = [], seen = {};
-    arr(proposed).forEach(function (c, i) {
+    // Multiset pairing, not index pairing: deleting one extra duplicate
+    // cell (auto-fix) shifts every later index and must not make the
+    // whole timetable look newly assigned. Only a teacher+section
+    // pairing beyond its original count is judged as new.
+    var errors = [], seen = {}, origCount = {};
+    arr(original).forEach(function (c) {
       if (!c || c.formal) return;
-      var o = arr(original)[i];
-      if (o && String(o.teacherId) === String(c.teacherId) &&
-          String(o.classId) === String(c.classId)) return;
+      var k = String(c.teacherId) + '|' + String(c.classId);
+      origCount[k] = (origCount[k] || 0) + 1;
+    });
+    arr(proposed).forEach(function (c) {
+      if (!c || c.formal) return;
+      var k = String(c.teacherId) + '|' + String(c.classId);
+      if (origCount[k] > 0) { origCount[k]--; return; }
       if (teacherOwnsClass(state, c.teacherId, c.classId)) return;
       var msg = 'لا تُعطى شعبة ' + classLabel(c.classId) + ' لـ' +
         teacherName(state, c.teacherId) +
@@ -3887,7 +3895,6 @@
     });
     return errors;
   }
-
   /*
    * Undo stack for hand edits in «العرض والتعديل» (Mahmoud
    * 2026-12-22): a snapshot of the cells before each applied edit,
@@ -4461,6 +4468,41 @@
     return { complete: issues.length === 0, issues: issues };
   }
 
+  /* sectionTotals(state, cells?) — THE one count behind the edit-grid
+     strip, readiness and checklist (Mahmoud 2026-12-23: 5/1 showed
+     37/36 in the strip while step 5 said complete). Non-formal cells
+     only, expected = weekly slots, duplicate slots named. */
+  function sectionTotals(state, cellsOpt) {
+    var cells = arr(cellsOpt || cellsOf(state)).filter(function (c) { return !c.formal; });
+    var expected = weeklySlots(state);
+    var totals = {}, slotCount = {};
+    cells.forEach(function (c) {
+      var cid = String(c.classId);
+      totals[cid] = (totals[cid] || 0) + 1;
+      var k = cid + '|' + c.day + '|' + c.period;
+      slotCount[k] = (slotCount[k] || 0) + 1;
+    });
+    return arr(state && state.classes).map(String).sort().map(function (cid) {
+      var dupSlots = Object.keys(slotCount).filter(function (k) {
+        return k.split('|')[0] === cid && slotCount[k] > 1;
+      }).map(function (k) {
+        var p = k.split('|');
+        return { day: Number(p[1]), period: Number(p[2]), count: slotCount[k] };
+      });
+      var total = totals[cid] || 0;
+      var ppd = configOf(state).periodsPerDay, emptySlots = [];
+      ppd.forEach(function (count, day) {
+        for (var p = 1; p <= num(count); p++)
+          if (!slotCount[cid + '|' + day + '|' + p])
+            emptySlots.push({ day: day, period: p });
+      });
+      return { classId: cid, label: classLabel(cid), total: total,
+        expected: expected, diff: total - expected,
+        duplicateSlots: dupSlots, emptySlots: emptySlots,
+        ok: total === expected && !dupSlots.length };
+    });
+  }
+
   /*
    * timetableReadiness(state) -> live recomputation, never the stored
    * tt.complete flag (Mahmoud 2026-12-23). Compares the cells against
@@ -4501,7 +4543,8 @@
         }) : constraintViolations(state, []).filter(function (v) {
           return v.priority === 'mandatory' && v.key === 'homeroomLessons';
         });
-    var conflicts = cells.length ? validateCells(state, cells) : [];
+    var conflicts = cells.length ? timetableConflicts(state, cells) : [];
+    var totals = sectionTotals(state, cells);
     var planProblems = planTotalProblems(state);
     var missingCount = missing.reduce(function (a, x) { return a + x.count; }, 0);
     var extraCount = extra.reduce(function (a, x) { return a + x.count; }, 0);
@@ -4512,15 +4555,30 @@
     mandatory.forEach(function (v) {
       issues.push('قيد إلزامي غير محترم: ' + v.label + ' ×' + v.count);
     });
-    if (conflicts.length) issues.push(conflicts.length + ' تعارضات في الجدول');
+    if (conflicts.length) issues.push(conflicts.length + ' تعارضات في الجدول: ' +
+      conflicts.map(function (c) { return c.message; }).join('؛ '));
+    if (cells.length) totals.filter(function (t) { return !t.ok; }).forEach(function (t) {
+      if (t.duplicateSlots.length)
+        issues.push('شعبة ' + t.label + ' مجموعها ' + t.total + ' من ' + t.expected +
+          ' لكن لديها حصتين في التوقيت نفسه: ' + t.duplicateSlots.map(function (d) {
+            return CONFIG.DAYS[d.day] + ' الحصة ' + d.period;
+          }).join('، ') + (t.emptySlots.length
+            ? '، وخانة فارغة: ' + t.emptySlots.map(function (d) {
+                return CONFIG.DAYS[d.day] + ' الحصة ' + d.period;
+              }).join('، ') : ''));
+      else
+        issues.push('شعبة ' + t.label + ' مجموعها ' + t.total + ' من ' + t.expected);
+    });
     planProblems.forEach(function (x) { issues.push(x); });
     var complete = cells.length > 0 && !missingCount && !extraCount &&
-      !mandatory.length && !conflicts.length && !planProblems.length;
+      !mandatory.length && !conflicts.length && !planProblems.length &&
+      totals.every(function (t) { return t.ok; });
     return { complete: complete, readyForExport: complete,
       needsRegeneration: cells.length > 0 && !complete,
       cells: cells.length, missing: missing, extra: extra,
       missingCount: missingCount, extraCount: extraCount,
       mandatoryViolations: mandatory, conflicts: conflicts,
+      sectionTotals: totals,
       planProblems: planProblems, issues: issues };
   }
 
@@ -5289,7 +5347,9 @@
       })),
       unplaced: unplaced,
       generationDiagnosis: generationDiagnosis,
+      conflicts: validateCells(state, cells),
       complete: unplaced.length === 0 && roomViolations.length === 0 &&
+        !validateCells(state, cells).length &&
         !finalViolations.some(function (v) { return v.priority === 'mandatory'; }),
       loads: teacherLoads(loadsState),
       score: best.score,
@@ -5676,7 +5736,17 @@
    */
   function lessonMoveDescription(state, changes) {
     return changes.map(function (ch) {
-      var what = ch.fromSubject + ' ' + classLabel(ch.classId);
+      var what = ch.fromSubject + ' ' + classLabel(ch.fromClassId || ch.classId);
+      if (ch.removed)
+        return 'تُحذف الحصة الزائدة ' + what + ' عند ' +
+          teacherName(state, ch.fromTeacherId) + ' — ' +
+          CONFIG.DAYS[ch.fromDay] + ' الحصة ' + ch.fromPeriod +
+          ' (شعبة فوق مجموعها الأسبوعي وفي التوقيت نفسه حصة أخرى)';
+      if (ch.fromClassId && String(ch.fromClassId) !== String(ch.classId))
+        return 'تنتقل حصة ' + ch.fromSubject + ' من شعبة ' +
+          classLabel(ch.fromClassId) + ' إلى شعبة ' + classLabel(ch.classId) +
+          ' عند ' + teacherName(state, ch.toTeacherId) + ' — ' +
+          CONFIG.DAYS[ch.toDay] + ' الحصة ' + ch.toPeriod;
       if (String(ch.fromTeacherId) !== String(ch.toTeacherId) &&
           ch.fromSubject !== ch.toSubject)
         return 'تصبح حصة ' + ch.toSubject + ' ' + classLabel(ch.classId) +
@@ -5695,22 +5765,59 @@
     }).join('؛ ');
   }
   function cellChangesBetween(state, original, proposed) {
-    var changes = [], involved = [];
+    // Multiset diff (deletion-safe): exact cells cancel out, the rest
+    // pair up as moves/changes, leftovers are removals/additions.
+    function keyOf(c) {
+      return [c.teacherId, c.classId, c.subject, c.day, c.period, c.formal ? 1 : 0].join('|');
+    }
+    var pool = {};
+    arr(original).forEach(function (c, i) {
+      var k = keyOf(c);
+      (pool[k] = pool[k] || []).push({ cell: c, index: i });
+    });
+    var added = [];
     arr(proposed).forEach(function (c, i) {
-      var o = arr(original)[i];
-      if (!o) return;
-      if (String(o.teacherId) === String(c.teacherId) &&
-          String(o.classId) === String(c.classId) &&
-          o.subject === c.subject && o.day === c.day && o.period === c.period)
-        return;
-      changes.push({ index: i, classId: String(c.classId),
-        fromClassId: String(o.classId),
-        fromTeacherId: String(o.teacherId), toTeacherId: String(c.teacherId),
-        fromSubject: o.subject, toSubject: c.subject,
-        fromDay: o.day, fromPeriod: o.period, toDay: c.day, toPeriod: c.period });
-      [o.teacherId, c.teacherId].forEach(function (id) {
-        if (involved.indexOf(String(id)) < 0) involved.push(String(id));
+      var k = keyOf(c);
+      if (pool[k] && pool[k].length) pool[k].shift();
+      else added.push({ cell: c, index: i });
+    });
+    var removed = [];
+    Object.keys(pool).forEach(function (k) {
+      pool[k].forEach(function (x) { removed.push(x); });
+    });
+    var changes = [], involved = [];
+    function involve(id) {
+      if (id != null && involved.indexOf(String(id)) < 0) involved.push(String(id));
+    }
+    added.forEach(function (a) {
+      var c = a.cell, bestIdx = -1, bestScore = -1;
+      removed.forEach(function (r, ri) {
+        var o = r.cell, score = 0;
+        if (String(o.classId) === String(c.classId)) score += 4;
+        if (o.subject === c.subject) score += 4;
+        if (String(o.teacherId) === String(c.teacherId)) score += 2;
+        if (o.day === c.day && o.period === c.period) score += 1;
+        if (score > bestScore) { bestScore = score; bestIdx = ri; }
       });
+      var o = bestIdx >= 0 ? removed.splice(bestIdx, 1)[0].cell : null;
+      changes.push({ index: a.index, classId: String(c.classId),
+        fromClassId: o ? String(o.classId) : String(c.classId),
+        fromTeacherId: o ? String(o.teacherId) : String(c.teacherId),
+        toTeacherId: String(c.teacherId),
+        fromSubject: o ? o.subject : c.subject, toSubject: c.subject,
+        fromDay: o ? o.day : c.day, fromPeriod: o ? o.period : c.period,
+        toDay: c.day, toPeriod: c.period, added: !o });
+      involve(o ? o.teacherId : c.teacherId); involve(c.teacherId);
+    });
+    removed.forEach(function (r) {
+      var o = r.cell;
+      changes.push({ index: r.index, classId: String(o.classId),
+        fromClassId: String(o.classId),
+        fromTeacherId: String(o.teacherId), toTeacherId: String(o.teacherId),
+        fromSubject: o.subject, toSubject: o.subject,
+        fromDay: o.day, fromPeriod: o.period, toDay: null, toPeriod: null,
+        removed: true });
+      involve(o.teacherId);
     });
     return { changes: changes, involvedTeacherIds: involved };
   }
@@ -5965,9 +6072,15 @@
       if (v.priority === 'mandatory' && v.count > (before[v.key] || 0))
         errors.push('يكسر قيداً إلزامياً: ' + v.label + ' ×' + v.count);
     });
-    proposed.forEach(function (c, i) {
-      var o = original[i];
-      if (!o || c.formal || String(o.teacherId) === String(c.teacherId)) return;
+    var exactPool = {};
+    original.forEach(function (c) {
+      var k = [c.teacherId, c.classId, c.subject, c.day, c.period].join('|');
+      exactPool[k] = (exactPool[k] || 0) + 1;
+    });
+    proposed.forEach(function (c) {
+      if (c.formal) return;
+      var k = [c.teacherId, c.classId, c.subject, c.day, c.period].join('|');
+      if (exactPool[k] > 0) { exactPool[k]--; return; }
       var t = teacherById(state, c.teacherId);
       if (t && !teacherHasSubject(t, c.subject))
         errors.push('لا تُسند حصة ' + c.subject + ' شعبة ' + classLabel(c.classId) +
@@ -6021,7 +6134,7 @@
       if (!conflicts.length) break;
       var focus = conflictCells(cells, conflicts);
       var best = null;
-      function consider(proposed) {
+      function consider(proposed, extraPenalty) {
         if (sectionAssignmentErrors(state, cells, proposed).length) return;
         var mandBefore = {};
         constraintViolations(state, cells).forEach(function (v) {
@@ -6034,7 +6147,7 @@
         if (remaining >= conflicts.length) return;
         var diff = cellChangesBetween(state, cells, proposed);
         if (!diff.changes.length) return;
-        var score = diff.involvedTeacherIds.reduce(function (sum, id) {
+        var score = -(extraPenalty || 0) + diff.involvedTeacherIds.reduce(function (sum, id) {
           var b = teacherComfortScore(state, cells, id);
           var a2 = teacherComfortScore(state, proposed, id);
           return sum + (a2.load ? a2.score : 100) - (b.load ? b.score : 100);
@@ -6071,6 +6184,30 @@
           changed[i].teacherId = t.id;
           consider(changed);
         });
+        // A section over its weekly total (37/36, two lessons in one
+        // slot) can never be fixed by moving/swapping in time — the
+        // extra lesson itself must go, or move to a section that is
+        // short and is one of the teacher's manual sections.
+        var totalsNow = sectionTotals(state, cells);
+        var myTotal = totalsNow.filter(function (t) {
+          return t.classId === String(a.classId);
+        })[0];
+        var planWant = num(planForClass(state, a.classId)[a.subject]);
+        var subjHave = cells.filter(function (c) {
+          return !c.formal && String(c.classId) === String(a.classId) &&
+            canonicalSubject(c.subject) === canonicalSubject(a.subject);
+        }).length;
+        if ((myTotal && myTotal.diff > 0) || subjHave > planWant) {
+          var removedCells = clone(cells);
+          removedCells.splice(i, 1);
+          consider(removedCells, subjHave > planWant ? 0 : 60);
+          totalsNow.filter(function (t) { return t.diff < 0; }).forEach(function (t) {
+            if (!teacherOwnsClass(state, a.teacherId, t.classId)) return;
+            var movedClass = clone(cells);
+            movedClass[i].classId = t.classId;
+            consider(movedClass);
+          });
+        }
       });
       if (!best) break;
       steps.push(lessonMoveDescription(state, best.changes));
@@ -8310,6 +8447,7 @@
     teacherOwnsClass: teacherOwnsClass,
     pushEditUndo: pushEditUndo, popEditUndo: popEditUndo,
     timetableConflicts: timetableConflicts,
+    sectionTotals: sectionTotals,
     formalCells: formalCells,
     rankSubstitutes: rankSubstitutes,
     chosenTeacherOfProposal: chosenTeacherOfProposal,
