@@ -3621,8 +3621,11 @@
     var healed = migrateRedistributedLessons(clone(state || {}));
     var cancelled = netRedistributedMoves(healed).reduce(function (x, m) {
       return x + m.count;
+    }, 0) + planOverrideMoves(healed).reduce(function (x, m) {
+      return x + m.count;
     }, 0);
     var clean = clone(healed);
+    if (clean.config) delete clean.config.planBySection;
     clean.redistributedLessons = [];
     clean.lessonAssignments = {};
     clean.planDistributionPinKeys = [];
@@ -3647,7 +3650,10 @@
     migrateRedistributedLessons(state);
     var cancelled = netRedistributedMoves(state).reduce(function (x, m) {
       return x + m.count;
+    }, 0) + planOverrideMoves(state).reduce(function (x, m) {
+      return x + m.count;
     }, 0);
+    if (state.config) delete state.config.planBySection;
     var p = (proposal && arr(proposal.assignments).length)
       ? proposal : planDistributionWithoutVacancyCover(state);
     state.redistributedLessons = [];
@@ -3665,6 +3671,32 @@
 
 
   /*
+   * teacherLoadTotals(state) -> {assigned, expected, slotsPerClass,
+   * classCount, unassigned, diff, ok}
+   * Mahmoud 2026-12-24: one line in the teachers step proving the
+   * loads add up — sum of assignment loads against weekly slots x
+   * sections (36 x 13 = 468) — so extra/missing lessons are visible
+   * at a glance. Group formal lessons are outside the 36, excluded.
+   */
+  function teacherLoadTotals(state) {
+    var loads = teacherLoads(state), assigned = 0;
+    teachersOf(state).forEach(function (t) {
+      if (isGroupTeacher(t)) return;
+      var l = loads[t.id] || {};
+      assigned += l.assignmentTotal != null ? l.assignmentTotal : (l.total || 0);
+    });
+    var classCount = arr(state && state.classes).length;
+    var slotsPerClass = weeklySlots(state);
+    var expected = slotsPerClass * classCount;
+    var unassigned = (requiredLessons(state).unassigned || [])
+      .reduce(function (a, e) { return a + Math.max(0, num(e.count)); }, 0);
+    return { assigned: assigned, expected: expected,
+      slotsPerClass: slotsPerClass, classCount: classCount,
+      unassigned: unassigned, diff: assigned - expected,
+      ok: assigned === expected };
+  }
+
+  /*
    * planTeacherLoadsRefresh(state) -> proposal, no mutation.
    * «تحديث الأنصبة» at the head of the teachers table (Mahmoud
    * 2026-12-24): recompute every load from the weekly subject plan
@@ -3678,6 +3710,28 @@
   function planTeacherLoadsRefresh(state) {
     var before = teacherLoads(state);
     var afterState = clone(state || {});
+    // The stale layer that kept اجتماعيات at 28 (Mahmoud 2026-12-24):
+    // a per-section plan override (planBySection, e.g. one section
+    // اجتماعيات 1 / إنجليزية 6 instead of the grade plan 2 / 5) sits
+    // UNDER the weekly grade plan in planForClass, so recomputing
+    // loads from plan + sections faithfully reproduced 28 and the
+    // preview said «nothing will change». Refresh means the weekly
+    // grade plan, so overrides that differ from it are named here
+    // and removed on apply — never silently.
+    var sectionOverrides = [];
+    var bySection = (afterState.config && afterState.config.planBySection) || {};
+    if (afterState.config) delete afterState.config.planBySection;
+    Object.keys(bySection).sort().forEach(function (classId) {
+      var row = bySection[classId] || {};
+      var gradePlan = planForClass(afterState, classId);
+      Object.keys(row).sort().forEach(function (subject) {
+        var subj = resolveSubject(subject, thirdLanguageOf(state));
+        var from = Math.max(0, Math.floor(num(row[subject])));
+        var to = Math.max(0, Math.floor(num(gradePlan[subj])));
+        if (from !== to) sectionOverrides.push({ classId: classId,
+          subject: subj, from: from, to: to });
+      });
+    });
     var applied = applyRedistributionWithoutVacancyCover(afterState,
       planDistributionWithoutVacancyCover(afterState));
     var after = teacherLoads(afterState);
@@ -3701,7 +3755,11 @@
       overMax: applied.overMax || [],
       unassigned: applied.unassigned || [],
       proposal: applied.proposal,
-      hasChanges: changes.length > 0 || summary.moves.length > 0
+      sectionOverrides: sectionOverrides,
+      totalsBefore: teacherLoadTotals(state),
+      totalsAfter: teacherLoadTotals(afterState),
+      hasChanges: changes.length > 0 || summary.moves.length > 0 ||
+        sectionOverrides.length > 0
     };
   }
   /*
@@ -3711,6 +3769,9 @@
    * generated timetable then needs regeneration to reflect it.
    */
   function applyTeacherLoadsRefresh(state, refreshProposal) {
+    // Remove the per-section overrides the preview named (see above);
+    // without this the refresh reproduced the stale 28 exactly.
+    if (state && state.config) delete state.config.planBySection;
     var p = refreshProposal && refreshProposal.proposal
       ? refreshProposal.proposal
       : planDistributionWithoutVacancyCover(state);
@@ -3823,6 +3884,64 @@
   }
 
   /*
+   * planOverrideMoves(state) — lessons shifted by a per-section plan
+   * override (planBySection) away from the weekly grade plan, paired
+   * per section: اجتماعيات 1 instead of 2 with إنجليزية 6 instead of
+   * 5 in 6/2 is one اجتماعيات lesson sitting with the English teacher
+   * of that section. This layer was invisible: vacancySummary read
+   * only redistributedLessons records, so the summary said «no cover»
+   * and refresh reproduced 28 (Mahmoud 2026-12-24). Naming owner and
+   * taker here makes both the summary and refresh tell the truth.
+   */
+  function planOverrideMoves(state) {
+    var bySection = (state && state.config && state.config.planBySection) || {};
+    if (!Object.keys(bySection).length) return [];
+    var clean = clone(state || {});
+    if (clean.config) delete clean.config.planBySection;
+    clean.redistributedLessons = [];
+    if (clean.vacancy) { clean.vacancy.allocations = {}; delete clean.vacancy.reducedPlan; }
+    var third = thirdLanguageOf(state);
+    function teacherFor(subject, classId) {
+      var pool = teachersOf(state).filter(function (t) {
+        return !isGroupTeacher(t) &&
+          arr(t.subjects).some(function (x) {
+            return resolveSubject(x, third) === subject;
+          }) && arr(t.classes).map(String).indexOf(String(classId)) >= 0;
+      }).sort(function (a, b) { return String(a.id).localeCompare(String(b.id)); });
+      return pool[0] || null;
+    }
+    var moves = [];
+    Object.keys(bySection).sort().forEach(function (classId) {
+      var row = bySection[classId] || {};
+      var gradePlan = planForClass(clean, classId);
+      var deficits = [], surpluses = [];
+      Object.keys(row).sort().forEach(function (name) {
+        var subj = resolveSubject(name, third);
+        var from = Math.max(0, Math.floor(num(row[name])));
+        var to = Math.max(0, Math.floor(num(gradePlan[subj])));
+        if (from < to) deficits.push({ subject: subj, count: to - from });
+        else if (from > to) surpluses.push({ subject: subj, count: from - to });
+      });
+      deficits.forEach(function (d) {
+        while (d.count > 0 && surpluses.length) {
+          var u = surpluses[0], n = Math.min(d.count, u.count);
+          var owner = teacherFor(d.subject, classId);
+          var taker = teacherFor(u.subject, classId);
+          moves.push({ fromTeacherId: owner ? owner.id : null,
+            fromName: owner ? owner.name : 'معلم ' + d.subject,
+            toTeacherId: taker ? taker.id : null,
+            toName: taker ? taker.name : 'معلم ' + u.subject,
+            classId: classId, subject: d.subject, toSubject: u.subject,
+            count: n, legacy: false, planOverride: true });
+          d.count -= n; u.count -= n;
+          if (!u.count) surpluses.shift();
+        }
+      });
+    });
+    return moves;
+  }
+
+  /*
    * vacancySummary(state) — the view-only summary in the staffing report.
    * moves: what was redistributed from teacher to teacher as vacancy
    * cover, NET of opposite moves (drag a lesson over and back = zero,
@@ -3855,6 +3974,7 @@
         toTeacherId: tid, toName: teacherName(state, tid),
         classId: '', subject: vSubject, count: n, legacy: true });
     });
+    planOverrideMoves(state).forEach(function (m) { moves.push(m); });
     var vTotal = Math.max(0, Math.floor(num(v.total)));
     var uncoveredTeachers = teachersOf(state).filter(function (t) {
       return loads[t.id] && loads[t.id].deficit > 0;
@@ -3901,7 +4021,8 @@
         groupedMoves.push(groupIndex[key]);
       }
       groupIndex[key].items.push({ classId: m.classId, subject: m.subject,
-        toSubject: m.toSubject || m.subject, count: m.count });
+        toSubject: m.toSubject || m.subject, count: m.count,
+        planOverride: !!m.planOverride });
       groupIndex[key].totalCount += m.count;
     });
     groupedMoves.forEach(function (g) {
@@ -11226,11 +11347,13 @@
     vacancyPlanNotes: vacancyPlanNotes,
     redistributedChipsForTeacher: redistributedChipsForTeacher,
     vacancySummary: vacancySummary,
+    planOverrideMoves: planOverrideMoves,
     planDistribution: planDistribution,
     applyPlanDistribution: applyPlanDistribution,
     planDistributionWithoutVacancyCover: planDistributionWithoutVacancyCover,
     applyRedistributionWithoutVacancyCover: applyRedistributionWithoutVacancyCover,
     planTeacherLoadsRefresh: planTeacherLoadsRefresh,
+    teacherLoadTotals: teacherLoadTotals,
     applyTeacherLoadsRefresh: applyTeacherLoadsRefresh,
     maxConsecutiveLimits: maxConsecutiveLimits,
     maxConsecutiveBands: maxConsecutiveBands,
