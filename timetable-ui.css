@@ -254,6 +254,11 @@ table.day-grid .sticky-col{position:sticky;right:0;z-index:3;background:#f8fafb}
 .duty-popup-table{width:100%}
 .duty-add-row{display:flex;gap:.5rem;flex-wrap:wrap;align-items:end;margin-top:.7rem}
 .duty-add-row .field{min-width:150px}
+.duty-roster-head{display:flex;gap:1rem;flex-wrap:wrap;align-items:baseline;margin-bottom:.6rem;font-size:1.05rem}
+.duty-place-chips{display:flex;gap:.45rem;flex-wrap:wrap;margin:.4rem 0}
+.duty-place-chip{display:inline-flex;gap:.3rem;align-items:center;padding:.35rem .6rem;border:1.5px solid var(--teal-dark);border-radius:999px;background:#eef7f5;font-weight:700;cursor:grab}
+.duty-place-chip:active{cursor:grabbing}
+.duty-period-block.duty-drop-over{outline:3px dashed var(--teal-dark);outline-offset:4px;border-radius:10px}
 .tt-grid td.day-end,.tt-grid th.day-end{border-inline-end:3.5px solid var(--teal-dark)!important}
 .tt-grid tr.subject-group-start td,.tt-grid tr.subject-group-start th{border-top:3.5px solid var(--teal-dark)!important}
 .tt-grid td.day-sep{border-inline-end:3.5px solid var(--teal-dark)!important}
