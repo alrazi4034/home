@@ -82,54 +82,6 @@
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
   }
-  // Format display text only. Keep identifiers, model values and file contents intact.
-  var NON_LATIN_DIGIT = /[\u0660-\u0669\u06f0-\u06f9]/;
-  function latinDigits(s) {
-    if (typeof s !== 'string' || !NON_LATIN_DIGIT.test(s)) return s;
-    return s.replace(/[\u0660-\u0669\u06f0-\u06f9]/g, function (c) {
-      var n = c.charCodeAt(0);
-      return String(n - (n < 0x06f0 ? 0x0660 : 0x06f0));
-    });
-  }
-  function watchDisplayDigits(root) {
-    var attrs = ['title', 'aria-label', 'placeholder', 'alt'];
-    var skip = 'script,style,textarea,[contenteditable]:not([contenteditable="false"])';
-    function safeAttr(el, name) {
-      var old = el.getAttribute(name);
-      var text = latinDigits(old);
-      if (old !== text) el.setAttribute(name, text);
-    }
-    function textNode(n) {
-      var old = n.nodeValue;
-      if (!NON_LATIN_DIGIT.test(old)) return;
-      var host = n.parentElement;
-      // An option's text doubles as its value when no value is specified.
-      if (host && !host.closest(skip + ',option:not([value])')) n.nodeValue = latinDigits(old);
-    }
-    function subtree(n) {
-      if (n.nodeType === 3) { textNode(n); return; }
-      if (n.nodeType !== 1 || n.closest(skip)) return;
-      var tree = document.createTreeWalker(n, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
-        acceptNode: function (child) {
-          return child.nodeType === 1 && child.matches(skip) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT;
-        }
-      });
-      for (var cur = n; cur; cur = tree.nextNode()) {
-        if (cur.nodeType === 3) textNode(cur);
-        else attrs.forEach(function (name) { safeAttr(cur, name); });
-      }
-    }
-    subtree(root);
-    if (!window.MutationObserver) return;
-    new MutationObserver(function (records) {
-      records.forEach(function (r) {
-        if (!root.contains(r.target)) return;
-        if (r.type === 'characterData') textNode(r.target);
-        else if (r.type === 'attributes') safeAttr(r.target, r.attributeName);
-        else r.addedNodes.forEach(function (n) { if (root.contains(n)) subtree(n); });
-      });
-    }).observe(root, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: attrs });
-  }
   function clone(o) { return o == null ? o : JSON.parse(JSON.stringify(o)); }
   function uid(prefix) { return (prefix || 'id') + '-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7); }
   function num(v, dflt) { var n = Number(v); return isFinite(n) ? n : (dflt || 0); }
@@ -182,7 +134,7 @@
   var stateVersion = 0;
   var pureCache = {};
   var PURE_STATE_CALLS = {
-    teacherLoads: 1, requiredLessons: 1, timetableQuality: 1, timetableReadiness: 1,
+    teacherLoads: 1, requiredLessons: 1, timetableQuality: 1,
     staffingNeeds: 1, teacherRowsView: 1, planMatrix: 1,
     overloadedTeacherLessons: 1, vacancyRedistributionTargets: 1,
     vacancyPlanAdjustments: 1, vacancyPlanNotes: 1, redistributedChipsForTeacher: 1
@@ -514,10 +466,8 @@
     return (!r.missing && !r.error && r.value) ? r.value : '';
   }
   function coverWhatsApp(phone, opts) {
-    var labels = Object.assign({}, opts);
-    Object.keys(labels).forEach(function (key) { labels[key] = latinDigits(labels[key]); });
-    var r = coreCall('coverWhatsAppLink', [phone, labels]);
-    var m = coreCall('coverWhatsAppMessage', [labels]);
+    var r = coreCall('coverWhatsAppLink', [phone, opts || {}]);
+    var m = coreCall('coverWhatsAppMessage', [opts || {}]);
     return { link: (!r.missing && !r.error) ? r.value : '',
              message: (!m.missing && !m.error) ? m.value : '' };
   }
@@ -1443,19 +1393,7 @@
     });
   }
 
-  function portalExportReady() {
-    if (App.state.meta && App.state.meta.dummy) {
-      toast('لا يُسمح بتصدير البيانات التجريبية إلى ملف البوابة.', 'err'); return false;
-    }
-    var r = coreCall('timetableReadiness', [App.state]);
-    if (r.missing || r.error || !r.value || !r.value.complete) {
-      toast('أُوقف التصدير إلى البوابة: ' + (r.value ? r.value.issues.join('؛ ') : 'تعذّر التحقق من الجدول.'), 'err');
-      return false;
-    }
-    return true;
-  }
   function exportToPortal() {
-    if (!portalExportReady()) return Promise.resolve(false);
     if (!xlsxReady()) return Promise.resolve(false);
     if (!App.portal.workbook) {
       return confirmDialog('تصدير إلى البوابة',
@@ -1511,7 +1449,6 @@
   }
 
   function writePortalWorkbook(forceDownload) {
-    if (!portalExportReady()) return Promise.resolve(false);
     try {
       var wb = App.portal.workbook;
       // Clone: ensureColumn splices headers; mutating App.portal.headers
@@ -1640,7 +1577,7 @@
     if (!list.length) { toast('لا بيانات لتصديرها إلى Excel بعد.', 'warn'); return false; }
     var wb = window.XLSX.utils.book_new();
     list.forEach(function (s) {
-      var ws = window.XLSX.utils.aoa_to_sheet(s.rows.map(function (row) { return row.map(latinDigits); }));
+      var ws = window.XLSX.utils.aoa_to_sheet(s.rows);
       ws['!views'] = [{ RTL: true }];
       if (s.merges && s.merges.length) ws['!merges'] = s.merges;
       if (s.colWidths) ws['!cols'] = s.colWidths.map(function (w) { return { wch: w }; });
@@ -1894,7 +1831,7 @@
     if (kind === 'group') pages = groupPages();
     else if (kind !== 'classes' && kind !== 'school') pages = pages.concat(groupPages());
     var pageSize = (kind === 'school' && size === 'A3') ? 'A3' : 'A4';
-    return '<!DOCTYPE html><html lang="ar-AE-u-nu-latn" dir="rtl"><head><meta charset="utf-8">' +
+    return '<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8">' +
       '<title>طباعة الجدول — مدرسة الرازي</title><style>' +
       '@page{size:' + pageSize + ' landscape;margin:8mm}' +
       '*{box-sizing:border-box}body{font-family:"Segoe UI",Tahoma,Arial,sans-serif;margin:0;color:#1f2937}' +
@@ -1921,7 +1858,7 @@
       '.legend i{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-2px;margin-inline-end:5px}' +
       '.free-tag{display:block;font-size:.75em;font-weight:700}.free-label{font-size:.85em}' +
       '@media print{body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}' +
-      '</style></head><body>' + latinDigits(pages.join('')) +
+      '</style></head><body>' + pages.join('') +
       '<scr' + 'ipt>window.onload=function(){setTimeout(function(){window.print()},250)}<\/scr' + 'ipt>' +
       '</body></html>';
   }
@@ -2021,7 +1958,7 @@
         '<div class="p-title">جدول المناوبات الأسبوعي</div></div></div>' +
         pg.join('') + '</section>';
     }).join('');
-    return '<!DOCTYPE html><html lang="ar-AE-u-nu-latn" dir="rtl"><head><meta charset="utf-8"><style>' +
+    return '<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><style>' +
       '@page{size:A4 portrait;margin:8mm}' +
       'body{font-family:"Segoe UI",Tahoma,Arial,sans-serif;margin:0;color:#1f2937}' +
       '.page{page-break-after:always}.page:last-child{page-break-after:auto}' +
@@ -2035,7 +1972,7 @@
       'th.start{text-align:right;width:22%}.meta{display:block;font-size:.8em;color:#64748b;font-weight:400}' +
       'td.safety{background:#fef3c7;font-weight:700}td.empty{color:#94a3b8}' +
       '@media print{body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}' +
-      '</style></head><body>' + latinDigits(body) + '</body></html>';
+      '</style></head><body>' + body + '</body></html>';
   }
   function printDuties() {
     var html = dutiesPrintHTML();
@@ -2071,7 +2008,7 @@
       toast('لا جدول مولّد بعد؛ ولّد الجدول أولاً ثم اطبع.', 'warn'); return;
     }
     var body = '<div class="field"><label for="printActivationDate">تاريخ التفعيل</label>' +
-      '<input type="date" lang="en-GB" dir="ltr" id="printActivationDate" value="' + todayISO() + '"></div>' +
+      '<input type="date" id="printActivationDate" value="' + todayISO() + '"></div>' +
       '<p class="muted">اختر نوع الطباعة. تُبنى صفحة طباعة مصممة مستقلة بشعار المدرسة وتاريخ التفعيل، ' +
       'وليست طباعة لصفحة الويب. جداول الصفوف والمعلمين: صفحة A4 أفقية لكل صف/معلم.</p>';
     var chosenDate = todayISO();
@@ -2480,7 +2417,6 @@
       toast('حُدّثت المسودة من تبويب آخر، فاعتمدت أحدث نسخة هنا حتى لا يضيع أي عمل.', 'warn');
     });
     if (opts.headerEl) mountHeader(opts.headerEl, opts);
-    watchDisplayDigits(document.body);
     restoreHandle().then(function () { renderStatus(); });
     if (!core()) {
       toast('تنبيه: وحدة الجدول الأساسية (timetable-core.js) غير محمّلة؛ التوليد والترشيح والتصدير لن تعمل حتى توضع بجانب الصفحات.', 'warn');
