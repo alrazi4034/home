@@ -137,18 +137,27 @@
     teacherLoads: 1, requiredLessons: 1, timetableQuality: 1,
     staffingNeeds: 1, teacherRowsView: 1, planMatrix: 1,
     overloadedTeacherLessons: 1, vacancyRedistributionTargets: 1,
-    vacancyPlanAdjustments: 1, vacancyPlanNotes: 1, redistributedChipsForTeacher: 1
+    vacancyPlanAdjustments: 1, vacancyPlanNotes: 1, redistributedChipsForTeacher: 1,
+    // 2026-12-23 UI performance: readiness / wizard status /
+    // violations / highlights were recomputed several times per
+    // render (heads + track alone asked wizardStepStatus 12 times).
+    // Cached per state version; object arguments are never cached
+    // (see coreCall guard), so cells-argument calls stay live.
+    timetableReadiness: 1, wizardStepStatus: 1,
+    constraintViolations: 1, constraintHighlights: 1,
+    generationStale: 1, timetableConflicts: 1,
+    teacherQualitySummary: 1, sectionTotals: 1,
+    formalCells: 1, freeLegend: 1, constraintsOf: 1
   };
   function coreCall(name, args) {
     var TT = core();
     if (!TT || typeof TT[name] !== 'function') return { missing: true, value: null };
     args = args || [];
     var cacheKey = null;
-    if (PURE_STATE_CALLS[name] && typeof App !== 'undefined' && App && args[0] === App.state) {
+    if (PURE_STATE_CALLS[name] && typeof App !== 'undefined' && App && args[0] === App.state &&
+        args.slice(1).every(function (a) { return !a || typeof a !== 'object'; })) {
       cacheKey = name + '|' + stateVersion + '|' +
-        JSON.stringify(args.slice(1).map(function (a) {
-          return (a && typeof a === 'object') ? '[obj]' : a;
-        }));
+        JSON.stringify(args.slice(1));
       if (pureCache[cacheKey]) return pureCache[cacheKey];
     }
     try {
@@ -2288,7 +2297,8 @@
           '<span class="section-label">' + esc(c.label) + '</span>' + extra +
           (c.free ? '<span class="cell-tag free-tag">' + esc(c.free.short) + '</span>' : '') + '</td>';
       }).join('');
-      return '<tr' + (groupStart ? ' class="subject-group-start"' : '') + '>' + header + tds + '</tr>';
+      return '<tr data-teacher-row="' + esc(r.teacherId) + '"' +
+        (groupStart ? ' class="subject-group-start"' : '') + '>' + header + tds + '</tr>';
     }).join('');
     return '<div class="table-wrap teacher-rows-wrap"><table class="tt-grid teacher-rows edit-teacher-rows">' +
       '<thead>' + head1 + head2 + '</thead><tbody>' + body + '</tbody></table></div>' + freeLegendHTML();
