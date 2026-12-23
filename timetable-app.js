@@ -15,7 +15,7 @@
   // razi-build meta in timetable.html. Drafts are stamped with it so
   // an update can clean what an older build left behind instead of
   // Mahmoud clearing the cache by hand (2026-12-24).
-  var APP_BUILD = '20261224g';
+  var APP_BUILD = '20261224h';
   // «جرّب بنقرة واحدة» (Mahmoud 2026-12-23): the page reloaded in a
   // hidden iframe with ?selftest=1 runs on school-sized dummy data
   // only. It must never read the real draft, never write localStorage
@@ -2247,7 +2247,7 @@
     s.freeConditions = [{
       id: uid('free'), scope: 'depts', targets: ['اللغة العربية', 'الدراسات الاجتماعية'],
       days: [2], periods: [4]
-    , reason: 'سبب آخر', reasonOther: 'اجتماع قسم' }];
+    , reason: 'اجتماع القسم', reasonOther: '' }];
     s.vacancy = { subject: '', total: 0, allocations: {}, reducedPlan: null };
     s.timetable = { cells: [], generatedAt: null, complete: false, unplaced: [] };
     s.absence = { records: [], cancellations: [], events: [] };

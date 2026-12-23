@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="razi-build" content="20261224g">
+<meta name="razi-build" content="20261224h">
 <script>
 /* Self-update guard (Mahmoud 2026-12-24): he must never clear the
    cache by hand to receive a new build. The HTML itself is the one
@@ -44,7 +44,7 @@
 <title>إدارة الجدول المدرسي — مدرسة الرازي</title>
 <link rel="icon" type="image/png" href="./school_logo.png?v=20261223">
 <link rel="apple-touch-icon" href="./school_logo.png?v=20261223">
-<link rel="stylesheet" href="./timetable-ui.css?v=20261224g">
+<link rel="stylesheet" href="./timetable-ui.css?v=20261224h">
 </head>
 <body>
 <header class="app-header" id="appHeader"></header>
@@ -273,7 +273,7 @@
       والمحذوفين من قائمة المناوبين وتعارض الفسحات مع الحصص.</p>
       <div class="form-grid">
         <div class="field"><label>التوزيع التلقائي</label>
-          <label class="checks"><input type="checkbox" id="dutiesFairByLoad" checked> توزيع عادل بحسب النصاب: المضغوط بالحصص مناوبات أقل، وقليل النصاب يغطي النواقص، والحد الأقصى يُحسب تلقائياً</label></div>
+          <label class="checks"><input type="checkbox" id="dutiesFairByLoad" checked> توزيع عادل بحسب كثافة الحصص على أيام الدوام لا النصاب وحده (بسبب التفريغات): الأعلى كثافة مناوبات أقل، وقليل الكثافة يغطي النواقص، والحد الأقصى يُحسب تلقائياً</label></div>
       </div>
       <div class="btn-row no-print">
         <button type="button" class="btn" id="dutiesRosterBtn">👥 المناوبون</button>
@@ -531,14 +531,18 @@
           </select></div>
         <div class="field"><label for="freeReason">سبب التفريغ</label>
           <select id="freeReason">
-            <option value="سبب آخر" selected>سبب آخر</option>
+            <option value="الانتداب">الانتداب</option>
+            <option value="اجتماع القسم">اجتماع القسم</option>
+            <option value="اجتماع المنسقين">اجتماع المنسقين</option>
+            <option value="أخرى" selected>أخرى</option>
           </select></div>
-        <div class="field" id="freeReasonOtherWrap"><label for="freeReasonOther">السبب (المكتوب يظهر على الجدول)</label>
+        <div class="field" id="freeReasonOtherWrap"><label for="freeReasonOther" id="freeReasonOtherLabel">السبب (المكتوب يظهر على الجدول)</label>
           <input type="text" id="freeReasonOther" placeholder="اختياري: اكتب السبب ليظهر على الجدول"></div>
       </div>
       <div class="field free-targets-field"><label id="freeTargetsLabel">الهدف</label><div id="freeTargets"></div></div>
-      <p class="muted">ذكر السبب اختياري: إن كتبته ظهر مكتوباً وملوّناً على الجدول مع مفتاح أسفله،
-      وإن تركته فارغاً لم يظهر شيء على الجدول وبقي التفريغ مانعاً للتوليد والاحتياط؛
+      <p class="muted">السبب المختار يظهر مكتوباً وملوّناً على الجدول مع مفتاح أسفله،
+      وأي تفصيل تكتبه يظهر بعده؛ و«أخرى» بلا كتابة لا يظهر منها شيء على الجدول
+      وبقي التفريغ مانعاً للتوليد والاحتياط؛
       وحصص المعلم خارج الخامس–الثامن تبقى تفريغاً كما هي.</p>
       <h3>الأيام</h3>
       <p class="muted">اضغط اليوم لفتح قائمة حصصه من الأولى إلى الثامنة واختر كل الحصص أو
@@ -656,10 +660,10 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="./datalink.js?v=20261224g"></script>
-<script src="./timetable-core.js?v=20261224g"></script>
-<script src="./timetable-app.js?v=20261224g"></script>
-<script src="./qrcode-lib.js?v=20261224g"></script>
+<script src="./datalink.js?v=20261224h"></script>
+<script src="./timetable-core.js?v=20261224h"></script>
+<script src="./timetable-app.js?v=20261224h"></script>
+<script src="./qrcode-lib.js?v=20261224h"></script>
 <script>
 (function () {
   'use strict';
@@ -2891,7 +2895,7 @@
             return c.scope === 'teacher' ? App.teacherName(x) : x;
           }).join('، ');
           var ri = App.coreCall('freeReasonInfo', [c]).value ||
-            { label: '', displayLabel: c.reasonOther || 'سبب آخر', visible: false,
+            { label: '', displayLabel: c.reason || 'أخرى', visible: false,
               bg: 'transparent', strong: '#cbd5e1', ink: 'inherit' };
           return '<tr><td class="start">' + esc(scopeNames[c.scope] || c.scope) + '</td><td class="start">' + esc(targets) + '</td>' +
             '<td><span class="free-reason-chip" style="background:' + ri.bg + ';border-color:' +
@@ -2907,14 +2911,23 @@
   $('#freeScope').addEventListener('change', renderFreeTargets);
   var freeEditIdx = -1;
   function updateFreeReasonOther() {
-    $('#freeReasonOtherWrap').hidden = false; // optional written reason, always shown
+    $('#freeReasonOtherWrap').hidden = false; // written detail, always shown
+    var named = $('#freeReason').value !== 'أخرى';
+    $('#freeReasonOtherLabel').textContent = named
+      ? 'تفصيل إضافي (المكتوب يظهر على الجدول)'
+      : 'السبب (المكتوب يظهر على الجدول)';
+    $('#freeReasonOther').placeholder = named
+      ? 'اختياري: تفصيل يظهر بعد السبب على الجدول'
+      : 'اختياري: اكتب السبب ليظهر على الجدول';
   }
+  $('#freeReason').addEventListener('change', updateFreeReasonOther);
   function resetFreeForm() {
     freeEditIdx = -1;
     freeDayPeriods = {};
     freeOpenDay = null;
-    $('#freeReason').value = 'سبب آخر';
+    $('#freeReason').value = 'أخرى';
     $('#freeReasonOther').value = '';
+    updateFreeReasonOther();
     $('#addFreeBtn').textContent = '➕ إضافة الشرط';
     $('#cancelFreeEditBtn').hidden = true;
   }
@@ -3007,7 +3020,12 @@
       }
       groups[key].days.push(day);
     });
-    var reason = $('#freeReason').value;
+    var nrSave = App.coreCall('normalizeFreeReason',
+      [$('#freeReason').value, $('#freeReasonOther').value.trim()]);
+    var reason = (!nrSave.missing && !nrSave.error && nrSave.value)
+      ? nrSave.value.reason : $('#freeReason').value;
+    var reasonOther = (!nrSave.missing && !nrSave.error && nrSave.value)
+      ? nrSave.value.reasonOther : $('#freeReasonOther').value.trim();
     var editing = freeEditIdx >= 0;
     var editId = editing && S().freeConditions[freeEditIdx]
       ? S().freeConditions[freeEditIdx].id : null;
@@ -3016,8 +3034,8 @@
         id: i === 0 && editId ? editId : App.uid('free'),
         scope: scope, targets: targets.slice(),
         days: groups[key].days, periods: groups[key].periods,
-        reason: 'سبب آخر',
-        reasonOther: $('#freeReasonOther').value.trim()
+        reason: reason,
+        reasonOther: reasonOther
       };
     });
     App.update(function (s) {
@@ -3057,8 +3075,9 @@
       var editDays = Object.keys(freeDayPeriods).map(Number);
       freeOpenDay = editDays.length ? Number(editDays[0]) : null;
       renderFreeDays();
-      $('#freeReason').value = 'سبب آخر';
       var nr = App.coreCall('normalizeFreeReason', [c.reason, c.reasonOther]);
+      $('#freeReason').value = (!nr.missing && !nr.error && nr.value)
+        ? nr.value.reason : 'أخرى';
       $('#freeReasonOther').value = (!nr.missing && !nr.error && nr.value)
         ? nr.value.reasonOther : (c.reasonOther || '');
       updateFreeReasonOther();
@@ -5344,7 +5363,14 @@
   function populateDutyOptions(select) {
     if (!select || select.dataset.populated) return;
     var cur = select.value;
-    select.innerHTML = '<option value="">—</option>' + dutyPeopleList().map(function (tc) {
+    // Mahmoud 2026-12-24: teachers with an explicit clash against
+    // this break are not shown in the manual picker at all.
+    var parts = String(select.dataset.dutyAssign || '').split(':');
+    var optRes = App.coreCall('dutyManualOptions',
+      [S(), Number(parts[2]), parts[0], cur]);
+    var people = (!optRes.missing && !optRes.error &&
+      Array.isArray(optRes.value)) ? optRes.value : dutyPeopleList();
+    select.innerHTML = '<option value="">—</option>' + people.map(function (tc) {
       var lim = lastDutyLimits[tc.id] || {};
       return '<option value="' + esc(tc.id) + '">' +
         esc(App.shortTeacherName(tc.name)) +
@@ -5366,9 +5392,18 @@
     });
     return counts;
   }
-  function personOptions(cur, counts, includeLater) {
+  function personOptions(cur, counts, includeLater, peopleOpt) {
+    var people = peopleOpt || dutyPeopleList();
+    if (cur && !people.some(function (tc) {
+      return String(tc.id) === String(cur);
+    })) {
+      var curPerson = dutyPeopleList().filter(function (tc) {
+        return String(tc.id) === String(cur);
+      })[0];
+      if (curPerson) people = [curPerson].concat(people);
+    }
     return (includeLater ? '<option value="">يُختار لاحقاً من المعلمين</option>'
-      : '<option value="">—</option>') + dutyPeopleList().map(function (tc) {
+      : '<option value="">—</option>') + people.map(function (tc) {
       return '<option value="' + esc(tc.id) + '"' +
         (String(tc.id) === String(cur || '') ? ' selected' : '') + '>' +
         esc(App.shortTeacherName(tc.name)) +
@@ -5395,7 +5430,7 @@
       '<input type="number" id="dutiesGeneralLimit" min="0" max="25" style="width:80px" value="' +
       (duties.maxPerTeacher == null ? '' : duties.maxPerTeacher) + '"></div>' +
       '<button type="button" class="btn small" id="applyDutySuggestedBtn" ' +
-      'title="حد فردي مقترح لكل مناوب بحسب الحاجة ونصابه">تطبيق الحدود المقترحة</button>' +
+      'title="حد فردي مقترح لكل مناوب بحسب الحاجة وكثافة حصصه على أيام دوامه">تطبيق الحدود المقترحة</button>' +
       '<label class="checks"><input type="checkbox" id="dutiesIncludeSupport"' +
       (duties.includeSupport ? ' checked' : '') + '> إدراج معلمي المجموعة في المناوبات</label>' +
       '<label class="checks"><input type="checkbox" id="dutiesIncludeReserve"' +
@@ -5446,6 +5481,9 @@
       '<button type="button" class="btn small" id="addSchoolPlaceBtn">➕ إضافة مكان</button></div>';
     html += duties.periods.map(function (per) {
       var places = App.dutyPlacesForPeriod(duties, per.id);
+      var fixedRes = App.coreCall('dutyFixedOptions', [S(), per.id, null]);
+      var fixedPeople = (!fixedRes.missing && !fixedRes.error &&
+        Array.isArray(fixedRes.value)) ? fixedRes.value : null;
       var inPeriod = {};
       places.forEach(function (pl) { inPeriod[String(pl.id)] = 1; });
       var available = duties.places.filter(function (pl) {
@@ -5465,7 +5503,7 @@
             '<td><input type="number" min="0" max="10" style="width:70px" data-period-place-required="' +
             esc(per.id) + ':' + esc(pl.id) + '" value="' + pl.required + '"></td>' +
             '<td><select data-period-place-fixed="' + esc(per.id) + ':' + esc(pl.id) + '">' +
-            personOptions(pl.fixedTeacherId, null, true) + '</select></td>' +
+            personOptions(pl.fixedTeacherId, null, true, fixedPeople) + '</select></td>' +
             '<td><button type="button" class="btn small danger" data-period-place-del="' +
             esc(per.id) + ':' + esc(pl.id) + '" title="حذف المكان من هذه الفترة">🗑️</button></td></tr>';
         }).join('') : '<tr><td colspan="4" class="muted">فترة فارغة؛ اسحب مكاناً إليها أو أضفه من أسفل هذا الجدول.</td></tr>') +
@@ -5705,7 +5743,7 @@
         });
       }, 'duties');
       App.toast('طُبقت الحدود المقترحة بحسب الحاجة (' + sug2.need +
-        ' مناوبة) ونصاب كل مناوب؛ عدّل أي حد فردي بعدها كما تشاء.');
+        ' مناوبة) وكثافة حصص كل مناوب على أيام دوامه؛ عدّل أي حد فردي بعدها كما تشاء.');
       return;
     }
     if (btn.id === 'addExtraBtn') {

@@ -11,7 +11,7 @@
  *  classes:['51',...] (51 = grade 5 / section 1),
  *  teachers:[{id,name,dept,subjects:[],classes:[],maxLoad:null|number,role:'',
  *             vacancyEligible:bool,formalLessons:[{day,period,classId,label}]}],
- *  freeConditions:[{id,scope:'dept'|'depts'|'teacher'|'subject',targets:[],days:[0-4],periods:[1-8],reason:'سبب آخر',reasonOther:''}], // written reasonOther shows; empty shows nothing but still blocks
+ *  freeConditions:[{id,scope:'dept'|'depts'|'teacher'|'subject',targets:[],days:[0-4],periods:[1-8],reason:'الانتداب'|'اجتماع القسم'|'اجتماع المنسقين'|'أخرى',reasonOther:''}], // named reason + written text show; blank أخرى shows nothing but still blocks
  *  vacancy:{subject:'',total:0,allocations:{teacherId:count},reducedPlan:null|{classId:count}},
  *  loadAdjustments:{teacherId:delta},
  *  timetable:{cells:[{day,period,classId,subject,teacherId}],generatedAt,complete,unplaced:[],seed,manuallyEdited},
@@ -1158,44 +1158,107 @@
   }
 
   /* ---------- free-condition reason (سبب التفريغ) ---------- */
+  /* Mahmoud 2026-12-24: the reasons are الانتداب / اجتماع القسم /
+     اجتماع المنسقين / أخرى — not «أخرى» alone. A named reason shows
+     on the timetable as written, with any extra written text after
+     it; «أخرى» shows its written text, and «أخرى» left blank shows
+     nothing while the condition still blocks generation and cover.
+     Legacy forms migrate without losing the condition: the 2026-12-23
+     single «سبب آخر» format kept the old reason as written text
+     (reasonOther 'انتداب' / 'اجتماع قسم' / 'لجنة'), so a written text
+     that is (or starts with) a named reason becomes that reason again;
+     the deleted hidden-other (and empty/«بدون سبب») becomes blank
+     «أخرى», so a formerly hidden note never suddenly appears. */
   var FREE_REASONS = [
-    { key: 'other', label: 'سبب آخر', short: 'سبب آخر', bg: '#fce7f3', strong: '#db2777', ink: '#831843', visible: true }
+    { key: 'delegation', label: 'الانتداب', short: 'الانتداب',
+      bg: '#fee2e2', strong: '#dc2626', ink: '#7f1d1d', visible: true,
+      aliases: ['الانتداب', 'انتداب', 'delegation'] },
+    { key: 'deptMeeting', label: 'اجتماع القسم', short: 'اجتماع القسم',
+      bg: '#dbeafe', strong: '#2563eb', ink: '#1e3a8a', visible: true,
+      aliases: ['اجتماع القسم', 'اجتماع قسم', 'deptMeeting'] },
+    { key: 'coordinatorsMeeting', label: 'اجتماع المنسقين',
+      short: 'اجتماع المنسقين', bg: '#ede9fe', strong: '#7c3aed',
+      ink: '#4c1d95', visible: true,
+      aliases: ['اجتماع المنسقين', 'اجتماع منسقين', 'coordinatorsMeeting',
+        'coordinatorMeeting'] },
+    { key: 'other', label: 'أخرى', short: 'أخرى', bg: '#fce7f3',
+      strong: '#db2777', ink: '#831843', visible: true,
+      aliases: ['أخرى', 'اخرى', 'other', 'سبب آخر'] }
   ];
-  /* Mahmoud 2026-12-23: one option only, «سبب آخر», and writing the
-     reason is optional. Written text appears on the timetable (and in
-     print/export/legend); empty text shows nothing at all, while the
-     free condition still blocks generation and cover. Legacy reasons
-     migrate without losing the condition: انتداب/اجتماع قسم become
-     the written text so they keep showing; أخرى keeps its written
-     text; the deleted hidden-other (and empty/«بدون سبب») becomes
-     empty text, so a formerly hidden note never suddenly appears. */
-  function migratedFreeReasonText(cond) {
+  function freeReasonByKey(key) {
+    return FREE_REASONS.filter(function (r) { return r.key === key; })[0] ||
+      FREE_REASONS[FREE_REASONS.length - 1];
+  }
+  // Split a named reason off the front of a text: 'انتداب' -> delegation
+  // with no extra text, 'اجتماع قسم: لجنة' -> deptMeeting + 'لجنة'.
+  function splitNamedFreeReason(text) {
+    var t = String(text == null ? '' : text).trim();
+    var named = FREE_REASONS.filter(function (r) { return r.key !== 'other'; });
+    for (var i = 0; i < named.length; i++) {
+      var aliases = named[i].aliases.slice().sort(function (a, b) {
+        return b.length - a.length;
+      });
+      for (var j = 0; j < aliases.length; j++) {
+        if (t === aliases[j]) return { key: named[i].key, text: '' };
+        if (t.indexOf(aliases[j] + ':') === 0 ||
+            t.indexOf(aliases[j] + '：') === 0)
+          return { key: named[i].key,
+            text: t.slice(aliases[j].length + 1).trim() };
+      }
+    }
+    return null;
+  }
+  function parseFreeReason(cond) {
     var raw = cond && typeof cond === 'object'
       ? String(cond.reason == null ? '' : cond.reason).trim() : '';
     var other = cond && typeof cond === 'object'
       ? String(cond.reasonOther == null ? '' : cond.reasonOther).trim() : '';
-    if (raw === 'انتداب' || raw === 'delegation')
-      return other && other !== 'انتداب' ? 'انتداب: ' + other : 'انتداب';
-    if (raw === 'اجتماع قسم' || raw === 'deptMeeting')
-      return other && other !== 'اجتماع قسم' ? 'اجتماع قسم: ' + other : 'اجتماع قسم';
-    if (raw === 'أخرى' || raw === 'other' || raw === 'سبب آخر') return other;
     if (!raw || raw === 'بدون سبب' || raw === 'none' ||
-        raw === 'أخرى لا يظهر على الجدول' || raw === 'otherHidden') return '';
-    return other && other !== raw ? raw + ': ' + other : raw;
+        raw === 'أخرى لا يظهر على الجدول' || raw === 'otherHidden')
+      return { key: 'other', text: '' };
+    var namedRaw = splitNamedFreeReason(raw);
+    if (namedRaw) {
+      var extra = other;
+      var namedExtra = splitNamedFreeReason(extra);
+      if (namedExtra && namedExtra.key === namedRaw.key)
+        extra = namedExtra.text;
+      return { key: namedRaw.key,
+        text: [namedRaw.text, extra].filter(Boolean).join(': ') };
+    }
+    var byAlias = FREE_REASONS.filter(function (r) {
+      return r.aliases.indexOf(raw) >= 0;
+    })[0];
+    if (byAlias && byAlias.key !== 'other')
+      return { key: byAlias.key, text: other };
+    if (byAlias) { // أخرى / سبب آخر: written text may be a named reason
+      var namedOther = splitNamedFreeReason(other);
+      if (namedOther) return namedOther;
+      return { key: 'other', text: other };
+    }
+    // Unknown legacy written reason: keep it as «أخرى» written text.
+    return { key: 'other',
+      text: other && other !== raw ? raw + ': ' + other : raw };
+  }
+  function migratedFreeReasonText(cond) {
+    var p = parseFreeReason(cond), info = freeReasonByKey(p.key);
+    return p.key === 'other' ? p.text
+      : info.label + (p.text ? ': ' + p.text : '');
   }
   function freeReasonInfo(cond) {
-    var info = FREE_REASONS[0];
-    var text = migratedFreeReasonText(cond);
-    var visible = !!text;
-    return { key: info.key, label: text, short: text, visible: visible,
-      displayLabel: text || 'سبب آخر',
+    var p = parseFreeReason(cond), info = freeReasonByKey(p.key);
+    var label = p.key === 'other' ? p.text
+      : info.label + (p.text ? ': ' + p.text : '');
+    var visible = !!label;
+    return { key: info.key, label: label, short: label, visible: visible,
+      displayLabel: label || info.label,
+      reason: info.label, reasonOther: p.text,
       bg: visible ? info.bg : 'transparent',
       strong: visible ? info.strong : 'transparent',
       ink: visible ? info.ink : 'inherit', hasReason: visible };
   }
   function normalizeFreeReason(reason, otherText) {
-    return { reason: 'سبب آخر',
-      reasonOther: migratedFreeReasonText({ reason: reason, reasonOther: otherText }) };
+    var p = parseFreeReason({ reason: reason, reasonOther: otherText });
+    return { reason: freeReasonByKey(p.key).label, reasonOther: p.text };
   }
 
   /* ---------- WhatsApp cover notice (إعلام واتساب) ---------- */
@@ -1804,8 +1867,11 @@
   /*
    * dutySuggestedLimits(state) -> {need, rosterCount, byId}
    * Suggested individual limit from the actual need (required places
-   * x days each period exists) shared by teaching load: a pressed
-   * teacher is suggested fewer duties, a light-load teacher more.
+   * x days each period exists) shared by lesson DENSITY, not raw
+   * load (Mahmoud 2026-12-24): because of free/delegation days a
+   * 15-lesson teacher attending three days is denser than a
+   * 20-lesson teacher over five, so density (the Friday effective
+   * load) decides who is pressed and who covers the shortages.
    * People outside auto-fill (reserve/group not included, extra not
    * marked) get null. Never below duties already assigned.
    */
@@ -1831,9 +1897,7 @@
     });
     var weights = {}, sumW = 0;
     people.forEach(function (tc) {
-      var load = tc.extra ? 12
-        : num((loads[tc.id] || {}).assignmentTotal != null
-          ? loads[tc.id].assignmentTotal : (loads[tc.id] || {}).total);
+      var load = tc.extra ? 12 : dutyDensityLoad(state, tc.id, loads);
       weights[tc.id] = Math.max(2, 28 - load);
       sumW += weights[tc.id];
     });
@@ -1878,6 +1942,49 @@
       if (c.formal || String(c.teacherId) !== String(teacherId) || Number(c.day) !== Number(day)) return false;
       var lt = periodTime(state, day, c.period, c.classId);
       return lt && intervalsOverlap(slot, lt);
+    });
+  }
+  /* dutyDensityLoad(state, teacherOrId, loads?) -> effective load:
+   * the same density as Friday fill (teacherFridayDensity): raw load
+   * scaled to a full week over the slots left after free/delegation
+   * conditions, so duties are shared by how pressed a teacher's
+   * attending days are, not by his raw نصاب. Extra people (no
+   * timetable) count as 0 here; callers give them their own weight. */
+  function dutyDensityLoad(state, teacherOrId, loadsOpt) {
+    var t = teacherOrId && typeof teacherOrId === 'object'
+      ? teacherOrId : teacherById(state, teacherOrId);
+    if (!t) return 0;
+    var loads = loadsOpt || teacherLoads(state);
+    var entry = loads[t.id] || {};
+    var load = num(entry.assignmentTotal != null
+      ? entry.assignmentTotal : entry.total);
+    return teacherFridayDensity(state, t, load).effectiveLoad;
+  }
+  /* dutyManualOptions(state, day, periodId, currentId?) -> roster
+   * people offered in the manual duty picker for one cell. Mahmoud
+   * 2026-12-24: a teacher with an explicit clash against the break
+   * (a lesson overlapping its timing that day) is not shown at all,
+   * instead of being shown and then rejected. The person already
+   * assigned in the cell stays listed so his assignment remains
+   * visible and removable. */
+  function dutyManualOptions(state, day, periodId, currentId) {
+    return dutyPeople(state).filter(function (tc) {
+      return String(tc.id) === String(currentId == null ? '' : currentId) ||
+        !dutyConflict(state, tc.id, Number(day), periodId);
+    });
+  }
+  /* Same rule for the fixed-duty (المناوب الدائم) picker: anyone
+   * clashing with the period on any day it exists is not offered;
+   * the current fixed person stays listed. */
+  function dutyFixedOptions(state, periodId, currentId) {
+    return dutyPeople(state).filter(function (tc) {
+      if (String(tc.id) === String(currentId == null ? '' : currentId))
+        return true;
+      for (var day = 0; day < CONFIG.DAYS.length; day++) {
+        if (dutyPeriodTime(state, periodId, day) &&
+            dutyConflict(state, tc.id, day, periodId)) return false;
+      }
+      return true;
     });
   }
   function dutyCounts(duties) {
@@ -1976,6 +2083,10 @@
       kindCounts[r.teacherId] = { morning: r.morning, breaks: r.breaks, prayer: r.prayer };
     });
     var loads = teacherLoads(state);
+    var densityById = {};
+    teachersOf(state).forEach(function (t) {
+      densityById[t.id] = dutyDensityLoad(state, t, loads);
+    });
     var eligible = teachersOf(state).filter(function (t) {
       var type = teacherTypeOf(t);
       if (type === 'reserve' && !duties.includeReserve) return false;
@@ -2012,12 +2123,15 @@
               var mix = kind === 'morning' ? (kc.morning - kc.breaks) * 2
                 : kind === 'prayer' ? (kc.prayer - kc.morning)
                 : (kc.breaks - kc.morning) * 2;
-              // Fair by teaching load (Mahmoud): a teacher pressed with
-              // lessons takes fewer duties; a light-load teacher covers
-              // the shortages first, always within limit/exempt/fixed.
+              // Fair by lesson DENSITY, not raw load (Mahmoud
+              // 2026-12-24): free/delegation days make a small نصاب
+              // dense, so the effective load on attending days
+              // decides; a pressed teacher takes fewer duties and a
+              // light-density teacher covers the shortages first,
+              // always within limit/exempt/fixed.
               var loadTerm = duties.fairByLoad
-                ? num((loads[t.id] || {}).total) * 1.5
-                : num((loads[t.id] || {}).total) * 0.05;
+                ? num(densityById[t.id]) * 1.5
+                : num(densityById[t.id]) * 0.05;
               return bandPenalty + (counts[t.id] || 0) * 10 + weighted * 5 + mix +
                 loadTerm;
             }
@@ -11790,6 +11904,9 @@
     dutyConflict: dutyConflict, dutyCounts: dutyCounts,
     teacherDutyLimit: teacherDutyLimit, dutyLimitAllows: dutyLimitAllows,
     dutySuggestedLimits: dutySuggestedLimits,
+    dutyDensityLoad: dutyDensityLoad,
+    dutyManualOptions: dutyManualOptions,
+    dutyFixedOptions: dutyFixedOptions,
     teacherDuties: teacherDuties,
     defaultDuties: defaultDuties, normalizeDuties: normalizeDuties,
     dutiesOf: dutiesOf, autoAssignDuties: autoAssignDuties, dutySummary: dutySummary,
