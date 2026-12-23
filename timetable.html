@@ -6,7 +6,7 @@
 <title>إدارة الجدول المدرسي — مدرسة الرازي</title>
 <link rel="icon" type="image/png" href="./school_logo.png?v=20261223">
 <link rel="apple-touch-icon" href="./school_logo.png?v=20261223">
-<link rel="stylesheet" href="./timetable-ui.css?v=20261224b">
+<link rel="stylesheet" href="./timetable-ui.css?v=20261224c">
 </head>
 <body>
 <header class="app-header" id="appHeader"></header>
@@ -432,6 +432,7 @@
       <div class="alert err" id="legacyDistributionWarning" hidden>⚠️ كان في نسخة سابقة زر يوزّع الشعب بالعدل بين معلمي المادة، وقد غيّر شعب بعض المعلمين عن بيانات البوابة. أُلغي ذلك التوزيع نهائياً: الشعب الآن يدوية ملزمة كما في البوابة أو كما عدّلتها من القلم، والبرنامج لا يغيّرها. <b>أعد الاستيراد من البوابة</b> لاسترجاع شعب كل معلم كما هي فيها، أو صحّحها يدوياً من ✏️، ثم أعد توليد الجدول، وعندها تختفي هذه الملاحظة نهائياً ولا تعود.</div>
       <p class="muted"><b>شعب كل معلم يدوية ملزمة</b> بالاتفاق مع الإدارة من بداية السنة، تؤخذ من البوابة كما هي ولا يوزّعها البرنامج بالعدل ولا يغيّرها؛ تعديلها من ✏️ فقط. الأنصبة والتوليد يلتزمان بها كما هي ولو اختلفت بين معلمي المادة الواحدة.</p>
       <div class="btn-row no-print"><button type="button" class="btn" id="refreshTeacherLoadsBtn" title="إعادة حساب الأنصبة من خطة المواد الأسبوعية والشعب اليدوية من أول وجديد، مع عرض ما سيتغير قبل التنفيذ ودون تغيير شعب أي معلم">🔄 تحديث الأنصبة</button><span class="spacer"></span><span class="muted" id="teacherCount"></span></div>
+      <div id="teacherLoadsTotal" class="alert ok" style="margin:.5rem 0"></div>
       <datalist id="subjectList"></datalist>
       <p class="muted">المعلم المضاف يدوياً يُميَّز بشارة «مضاف يدوياً»، ويُحفظ في <code>timetable.json</code>،
       ويشارك في التوليد وسد الشاغر والاحتياط كغيره، ولا يُحذف عند إعادة الاستيراد من البوابة.
@@ -617,10 +618,10 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="./datalink.js?v=20261224b"></script>
-<script src="./timetable-core.js?v=20261224b"></script>
-<script src="./timetable-app.js?v=20261224b"></script>
-<script src="./qrcode-lib.js?v=20261224b"></script>
+<script src="./datalink.js?v=20261224c"></script>
+<script src="./timetable-core.js?v=20261224c"></script>
+<script src="./timetable-app.js?v=20261224c"></script>
+<script src="./qrcode-lib.js?v=20261224c"></script>
 <script>
 (function () {
   'use strict';
@@ -970,7 +971,8 @@
         'config.planByGrade', 'config.planBySection'],
     3: ['teachers', 'lessonAssignments', 'redistributedLessons',
         'vacancy', 'planDistributionPinKeys', 'planDistributionPending',
-        'vacancyCoverResetPending', 'config.targetLoad'],
+        'vacancyCoverResetPending', 'config.targetLoad',
+        'config.planBySection'],
     4: ['freeConditions', 'config.constraints'],
     5: ['timetable'],
     6: ['timetable']
@@ -1929,6 +1931,24 @@
   function renderTeachers() {
     var s = S(), loads = App.teacherLoads(s);
     $('#teacherCount').textContent = s.teachers.length + ' معلماً';
+    var totalsEl = $('#teacherLoadsTotal');
+    if (totalsEl) {
+      var tr = App.coreCall('teacherLoadTotals', [s]);
+      var tt = (!tr.missing && !tr.error && tr.value) ? tr.value : null;
+      if (tt) {
+        totalsEl.className = 'alert ' + (tt.ok ? 'ok' : 'err');
+        totalsEl.innerHTML = (tt.ok ? '✅ ' : '⚠️ ') +
+          '<b>مجموع الأنصبة ' + tt.assigned + '</b>، ويجب أن يكون <b>' +
+          tt.expected + '</b> (' + tt.slotsPerClass + ' حصة × ' +
+          tt.classCount + ' شعبة)' +
+          (tt.ok ? ' — المجموع سليم، فأي نصاب ناقص عند معلم يقابله ' +
+            'نصاب زائد عند غيره (حصة منقولة سد شاغر، يسمّيها الملخص أسفل الجدول).'
+            : ' — الفرق ' + (tt.diff > 0 ? tt.diff + ' حصة زائدة' :
+              (-tt.diff) + ' حصة ناقصة') +
+              (tt.unassigned ? '، منها ' + tt.unassigned +
+                ' حصة بلا معلم مسند لشعبتها' : '') + '.');
+      }
+    }
     var legacyWarn = $('#legacyDistributionWarning');
     if (legacyWarn) legacyWarn.hidden = !s.legacyPlanDistributionCleared;
     var sl = $('#subjectList');
@@ -2092,6 +2112,16 @@
               c.deficitTo : '') + '</li>';
       }).join('') + '</ul>';
     }
+    if ((proposal.sectionOverrides || []).length) {
+      body += '<h3>خطة شعبة مخالفة لخطة الصف ستُلغى</h3>' +
+        '<p>هذه الطبقة الخفية هي التي أبقت النصاب خطأً رغم التحديث: ' +
+        'حصة منقولة داخل خطة شعبة بعينها، لا بسجل سد شاغر ظاهر.</p><ul>' +
+        proposal.sectionOverrides.map(function (o) {
+          return '<li>شعبة ' + esc(App.classLabel(o.classId)) + ' ' +
+            esc(o.subject) + ': من <b>' + o.from + '</b> إلى <b>' + o.to +
+            '</b> كما في خطة الصف</li>';
+        }).join('') + '</ul>';
+    }
     if ((proposal.cancelledMoves || []).length) {
       body += '<h3>سد شواغر سيُلغى ويرجع لصاحبه</h3><ul>' +
         proposal.cancelledMoves.map(function (m) {
@@ -2100,7 +2130,9 @@
             ' من <b>' + esc(m.fromName || '') + '</b> عند <b>' +
             esc(m.toName || '') + '</b> ترجع إلى صاحبها' +
             (m.toSubject && m.toSubject !== m.subject
-              ? ' (كانت تُحسب ' + esc(m.toSubject) + ')' : '') + '</li>';
+              ? ' (كانت تُحسب ' + esc(m.toSubject) + ')' : '') +
+            (m.planOverride ? ' — منقولة في خطة الشعبة نفسها، لا بسجل سد شاغر' : '') +
+            '</li>';
         }).join('') + '</ul>';
     }
     if ((proposal.unassigned || []).length) {
@@ -2978,7 +3010,8 @@
                 esc(it.subject || '') +
                 (it.toSubject && it.toSubject !== it.subject
                   ? ' صارت ' + esc(it.toSubject) : '') +
-                (it.count > 1 ? ' ×' + it.count : '');
+                (it.count > 1 ? ' ×' + it.count : '') +
+                (it.planOverride ? ' (منقولة في خطة الشعبة)' : '');
             }).join('، ');
             return '<tr><td class="start">من <b>' + esc(g.fromName) +
               '</b> ← إلى <b>' + esc(g.toName) +
@@ -3022,8 +3055,17 @@
           title: '↩️ إلغاء سد الشواغر',
           bodyHTML: '<p>سيُلغى سد الشواغر كله (' + count +
             ' حصة) ويرجع التوزيع الطبيعي كما كان قبل النقل، ' +
-            'دون تغيير شعب أي معلم اليدوية. الجدول المولّد الحالي ' +
-            'سيحتاج إعادة توليد ليعكس الرجوع.</p>',
+            'دون تغيير شعب أي معلم اليدوية:</p><ul>' +
+            sum.moves.map(function (m) {
+              return '<li>' + esc(m.count) + ' حصة ' + esc(m.subject || '') +
+                (m.classId ? ' شعبة ' + esc(App.classLabel(m.classId)) : '') +
+                ' عند <b>' + esc(m.toName || '') + '</b> ترجع إلى صاحبها <b>' +
+                esc(m.fromName || '') + '</b>' +
+                (m.planOverride ? ' (منقولة في خطة الشعبة نفسها)' : '') +
+                '</li>';
+            }).join('') + '</ul>' +
+            '<p class="muted">الجدول المولّد الحالي سيحتاج إعادة توليد ' +
+            'ليعكس الرجوع.</p>',
           actions: [
             { label: 'إلغاء سد الشواغر وإرجاع الطبيعي', kind: 'primary',
               value: true },
