@@ -2098,9 +2098,7 @@
           var out = { key: c.key, enabled: c.priority !== 'off',
             priority: c.priority, order: i };
           ['value', 'optionalValue', 'firstLimitPriority',
-           'secondLimitPriority', 'day', 'period', 'subjects',
-           'friday4Load', 'friday4Priority', 'friday3Load',
-           'friday3Priority', 'friday2Load', 'friday2Priority']
+           'secondLimitPriority', 'day', 'period', 'subjects']
             .forEach(function (f) {
               if (c[f] != null) out[f] = c[f];
             });
@@ -4737,29 +4735,158 @@
     for (var i = days.length - 1; i >= 0; i--) if (days[i] === min) return i;
     return -1;
   }
-  /* fridayFillWant(constraint, totalLoad) -> {want, priority, threshold}
-     Highest applicable ENABLED tier; an off tier falls through to the
-     lower tiers instead of blocking them. Null below every threshold. */
-  function fridayFillWant(c, totalLoad) {
-    if (!c || !c.enabled) return null;
-    var tiers = [
-      { want: 4, load: num(c.friday4Load, 23), priority: c.friday4Priority },
-      { want: 3, load: num(c.friday3Load, 20), priority: c.friday3Priority },
-      { want: 2, load: num(c.friday2Load, 16), priority: c.friday2Priority }
-    ];
-    for (var i = 0; i < tiers.length; i++) {
-      if (totalLoad < tiers[i].load) continue;
-      if (tiers[i].priority === 'off') continue;
-      return { want: Math.min(tiers[i].want, totalLoad),
-        priority: tiers[i].priority || 'optional',
-        threshold: tiers[i].load };
+  /* teacherFridayDensity(state, teacher, totalLoad, ppd?, subjects?)
+     Mahmoud 2026-12-24: Friday eligibility is load AND density on the
+     days the teacher actually attends. A teacher freed/delegated two
+     full days with 15 lessons over the remaining three days (Friday
+     included, a half day) is denser than 20 spread over five days, so
+     15 must not be judged by the raw load alone. Density is measured
+     on available lesson slots (free conditions removed): the load is
+     scaled to a full week, effectiveLoad = load x weekSlots /
+     availableSlots. Example: 15 lessons, Tue+Wed free, available
+     Mon 8 + Thu 8 + Fri 4 = 20 of 36 slots, effectiveLoad = 27, so
+     so among the staff he ranks with the highest density although
+     his raw load is only 15.
+     A slot counts available when at least one of his subjects may be
+     taught there. Friday slots he is freed from cap the want, and a
+     fully freed Friday means no Friday want at all. */
+  function teacherFridayDensity(state, teacher, totalLoad, ppdOpt, subjectsOpt) {
+    var ppd = arr(ppdOpt).length ? ppdOpt : configOf(state).periodsPerDay;
+    var totalSlots = ppd.reduce(function (a, b) { return a + num(b); }, 0);
+    var t = teacher && typeof teacher === 'object' ? teacher
+      : teacherById(state, teacher);
+    var subjects = arr(subjectsOpt).length ? canonicalSubjects(subjectsOpt)
+      : (t ? canonicalSubjects(arr(t.subjects).length ? t.subjects
+          : [t.dept]) : []);
+    var shortDay = shortDayOf(ppd);
+    var availableSlots = 0, availableDays = 0, fridayAvailable = 0;
+    ppd.forEach(function (count, day) {
+      var dayAvail = 0;
+      for (var period = 1; period <= num(count); period++) {
+        var open = !t || !subjects.length
+          ? !(t && isFreeBlocked(state, t, null, day, period))
+          : subjects.some(function (subject) {
+              return !isFreeBlocked(state, t, subject, day, period);
+            });
+        if (open) dayAvail++;
+      }
+      availableSlots += dayAvail;
+      if (dayAvail > 0) availableDays++;
+      if (day === shortDay) fridayAvailable = dayAvail;
+    });
+    var load = num(totalLoad);
+    var effectiveLoad = availableSlots > 0 && totalSlots > 0
+      ? load * totalSlots / availableSlots : load;
+    return { load: load, effectiveLoad: effectiveLoad,
+      availableSlots: availableSlots, totalSlots: totalSlots,
+      availableDays: availableDays, fridayAvailable: fridayAvailable };
+  }
+  /* fridayFillTargets(state, constraint, totals, ppd?, subjectsByTeacher?)
+     -> {teacherId: {want, priority, category, categoryLabel, rank,
+     population, load, effectiveLoad, availableSlots, totalSlots,
+     availableDays, fridayAvailable}}
+     Mahmoud 2026-12-24, clarified: NO load thresholds and no three
+     threshold categories. «أولوية تعبئة الجمعة للأعلى كثافة» is a
+     RELATIVE density classification among the active teachers:
+     highest-density third -> 4 Friday lessons, middle third -> 3,
+     lowest third -> 2 for its upper half and 1 for its lower half.
+     One priority for the whole constraint, as Mahmoud chooses:
+     mandatory / optional / off. Equal density always lands in the
+     same category (tie groups are never split). Teachers with no
+     load, group teachers, and teachers freed all Friday are outside
+     the classification and get no Friday want. Want is capped by
+     the teacher's load and his available Friday slots. */
+  function fridayFillTargets(state, c, totals, ppdOpt, subjectsByTeacher) {
+    var out = {};
+    if (!c || !c.enabled || c.priority === 'off') return out;
+    var ppd = arr(ppdOpt).length ? ppdOpt : configOf(state).periodsPerDay;
+    var shortDay = shortDayOf(ppd);
+    var rows = [];
+    teachersOf(state).forEach(function (t) {
+      var load = num(totals && totals[t.id]);
+      if (!(load > 0) || isGroupTeacher(t)) return;
+      var subjects = subjectsByTeacher && subjectsByTeacher[t.id]
+        ? Object.keys(subjectsByTeacher[t.id]) : null;
+      var d = teacherFridayDensity(state, t, load, ppd, subjects);
+      if (d.fridayAvailable <= 0) return;
+      rows.push({ teacher: t, load: load, density: d });
+    });
+    rows.sort(function (a, b) {
+      return b.density.effectiveLoad - a.density.effectiveLoad ||
+        b.load - a.load ||
+        String(a.teacher.name).localeCompare(String(b.teacher.name)) ||
+        String(a.teacher.id).localeCompare(String(b.teacher.id));
+    });
+    var n = rows.length;
+    if (!n) return out;
+    // Category by cumulative count BEFORE each equal-density tie
+    // group, so ties share a category even across a third boundary.
+    var i = 0;
+    while (i < n) {
+      var j = i;
+      while (j < n && Math.abs(rows[j].density.effectiveLoad -
+          rows[i].density.effectiveLoad) < 1e-9) j++;
+      var category = i < n / 3 ? 'high' : i < 2 * n / 3 ? 'mid' : 'low';
+      for (var k = i; k < j; k++) {
+        rows[k].category = category;
+        rows[k].rank = k + 1;
+      }
+      i = j;
+    }
+    var lowRows = rows.filter(function (r) { return r.category === 'low'; });
+    var li = 0;
+    while (li < lowRows.length) {
+      var lj = li;
+      while (lj < lowRows.length && Math.abs(
+          lowRows[lj].density.effectiveLoad -
+          lowRows[li].density.effectiveLoad) < 1e-9) lj++;
+      for (var lk = li; lk < lj; lk++)
+        lowRows[lk].lowWant = li < lowRows.length / 2 ? 2 : 1;
+      li = lj;
+    }
+    var labels = { high: 'الأعلى كثافة', mid: 'متوسط الكثافة',
+      low: 'الأقل كثافة' };
+    rows.forEach(function (r) {
+      var want = r.category === 'high' ? 4
+        : r.category === 'mid' ? 3 : (r.lowWant || 1);
+      want = Math.min(want, r.load, r.density.fridayAvailable,
+        num(ppd[shortDay]));
+      if (want <= 0) return;
+      out[r.teacher.id] = { want: want,
+        priority: c.priority || 'optional',
+        category: r.category, categoryLabel: labels[r.category],
+        rank: r.rank, population: n, load: r.load,
+        effectiveLoad: Math.round(r.density.effectiveLoad * 10) / 10,
+        availableSlots: r.density.availableSlots,
+        totalSlots: r.density.totalSlots,
+        availableDays: r.density.availableDays,
+        fridayAvailable: r.density.fridayAvailable };
+    });
+    return out;
+  }
+  /* fridayFillWant(constraint, totalLoad, ctx?) — one teacher's
+     relative-density Friday want. ctx is either {target} from
+     fridayFillTargets, or {state, teacher, totals, ppd,
+     subjectsByTeacher} to classify the whole staff first. Relative
+     classification needs the staff, so without ctx there is no want:
+     a lone load never decides by a fixed threshold again. */
+  function fridayFillWant(c, totalLoad, ctx) {
+    if (!c || !c.enabled || c.priority === 'off') return null;
+    if (ctx && ctx.target) return ctx.target;
+    if (ctx && ctx.state && ctx.totals && ctx.teacher) {
+      var targets = fridayFillTargets(ctx.state, c, ctx.totals, ctx.ppd,
+        ctx.subjectsByTeacher);
+      var tid = ctx.teacher && typeof ctx.teacher === 'object'
+        ? ctx.teacher.id : ctx.teacher;
+      return targets[tid] || null;
     }
     return null;
   }
-  // Friday target for day-balance/generation: the fridayFill want when a
-  // tier applies, else the proportional 1–2 (never forced above it).
-  function fridayTargetFor(consByKey, totalLoad, ppd) {
-    var w = fridayFillWant(consByKey && consByKey.fridayFill, totalLoad);
+  // Friday target for day-balance/generation: the relative-density
+  // want when classified, else the proportional 1–2.
+  function fridayTargetFor(consByKey, totalLoad, ppd, ctx) {
+    var w = fridayFillWant(consByKey && consByKey.fridayFill, totalLoad,
+      ctx);
     if (w) return Math.min(w.want, num(ppd[shortDayOf(ppd)]));
     return null;
   }
@@ -4832,12 +4959,9 @@
       desc: 'حدّان لأطول سلسلة متتالية: الحد الأول (3 أو 4) والحد الثاني (2 أو 3 أو 4)، ولكل حد أولويته المستقلة إلزامي أو إن أمكن أو عدم تطبيق، بلا أولوية عامة. أنت من يقرر أولوية كل حد.',
       priority: 'mandatory', value: 4, firstLimitPriority: 'mandatory',
       optionalValue: 3, secondLimitPriority: 'optional' },
-    { key: 'fridayFill', label: 'تعبئة الجمعة الأولوية لذوي الأنصبة العالية',
-      desc: 'من بلغ نصابه حد الأربع حصص جمعة أخذ 4 حصص يوم الجمعة، ومن بلغ حد الثلاث أخذ 3، ومن بلغ حد الحصتين أخذ حصتين؛ لكل درجة حد نصاب وأولوية مستقلة، وأعلى درجة منطبقة فقط. من دون الحدود لا يُفرض عليه شيء، وتعبئة جمعة عالي النصاب تريّح أيامه العادية.',
-      priority: 'optional',
-      friday4Load: 23, friday4Priority: 'optional',
-      friday3Load: 20, friday3Priority: 'optional',
-      friday2Load: 16, friday2Priority: 'optional' },
+    { key: 'fridayFill', label: 'أولوية تعبئة الجمعة للأعلى كثافة',
+      desc: 'تصنيف نسبي بالكثافة بين المعلمين، بلا حدود نصاب ثابتة: الأعلى كثافة أربع حصص جمعة، والمتوسطون ثلاث حصص، والأقل حصتان للنصف الأعلى منهم وحصة للنصف الأدنى. الكثافة تُقاس على أيام دوام المعلم في المدرسة بعد حذف حصص التفريغ والانتداب؛ النصاب الفعّال = النصاب × حصص الأسبوع كلها ÷ الحصص المتاحة له، ثم يُرتَّب المعلمون به تنازلياً: الثلث الأعلى أربع، والثلث الأوسط ثلاث، والثلث الأقل حصتان أو حصة، ومن تساوت كثافتهم في فئة واحدة. مثال: معلم مفرّغ أو منتدب يومين كاملين وعنده 15 حصة على ثلاثة أيام منها الجمعة نصف يوم، المتاح له 20 حصة من 36، فنصابه الفعّال 15 × 36 ÷ 20 = 27، فيكون بين الأعلى كثافة ويأخذ أربع حصص جمعة رغم أن نصابه الخام 15، لأن كثافته أعلى من 20 حصة موزعة على خمسة أيام. أولوية واحدة للقيد كله تحددها أنت: إلزامي أو إن أمكن أو عدم تطبيق. من كان مفرّغاً يوم الجمعة كله لا تُطلب له حصص جمعة ولا يدخل التصنيف، وتعبئة جمعة الأعلى كثافة تريّح أيامه العادية.',
+      priority: 'optional' },
     { key: 'homeroomLessons', label: 'حصة الريادة لرائد الصف في توقيت محدد',
       desc: 'في اليوم والحصة المحددين كل شعبة عند رائد فصلها بمادة الرائد الأولى، والحصة جزء من نصاب تلك المادة للشعبة في الخطة لا مادة منفصلة ولا اقتطاع من مادة أخرى. شعبة بلا رائد أو مادة الرائد ليست في خطتها تُبلَّغ مخالفة صريحة.',
       priority: 'off', day: 0, period: 1 },
@@ -4845,7 +4969,7 @@
       desc: 'النصاب الأسبوعي خمس حصص فأقل: لا تكرار في اليوم نفسه. ست أو سبع حصص كالرياضيات يجوز تكرار يوم لا مفر منه، ويفضَّل حصتين متتاليتين.',
       priority: 'mandatory' },
     { key: 'dayBalance', label: 'توزيع متناسق على الأيام',
-      desc: 'لا يوم مثقل للمعلم ويوم آخر خفيف؛ حصصه موزعة بتناسق على الأسبوع، وهدف الجمعة بحسب قيد تعبئة الجمعة لذوي الأنصبة العالية.',
+      desc: 'لا يوم مثقل للمعلم ويوم آخر خفيف؛ حصصه موزعة بتناسق على الأسبوع، وهدف الجمعة بحسب قيد أولوية تعبئة الجمعة للأعلى كثافة.',
       priority: 'optional' },
     { key: 'noHeavyConsecutive', label: 'لا مادتان ثقيلتان متتاليتان للشعبة',
       desc: 'الرياضيات والعلوم والعربية والإنجليزية لا تتلاحق للشعبة نفسها.',
@@ -4942,23 +5066,19 @@
             o.secondLimitPriority === 'optional') ? 'optional' : 'off';
         o.enabled = o.priority !== 'off';
       } else if (def.key === 'fridayFill') {
-        [4, 3, 2].forEach(function (n) {
-          var loadKey = 'friday' + n + 'Load', priKey = 'friday' + n + 'Priority';
-          o[loadKey] = c[loadKey] != null && num(c[loadKey]) >= 0
-            ? Math.min(36, Math.floor(num(c[loadKey]))) : def[loadKey];
-          // A saved overall priority with no tier priorities applies to
-          // every tier (legacy / overall toggle); tiers then rule.
-          o[priKey] = validPriority(c[priKey],
-            c.priority != null || c.enabled === false ? pri : def[priKey]);
-        });
-        // Thresholds must not invert (4-tier >= 3-tier >= 2-tier):
-        // clamp the lower tiers down to the tier above them.
-        o.friday3Load = Math.min(o.friday3Load, o.friday4Load);
-        o.friday2Load = Math.min(o.friday2Load, o.friday3Load);
-        var tierPris = [o.friday4Priority, o.friday3Priority, o.friday2Priority];
-        o.priority = tierPris.indexOf('mandatory') >= 0 ? 'mandatory'
-          : tierPris.indexOf('optional') >= 0 ? 'optional' : 'off';
-        o.enabled = o.priority !== 'off';
+        // Relative density classification, one priority for the whole
+        // constraint (Mahmoud 2026-12-24). Legacy files carry three
+        // load thresholds with per-tier priorities: the thresholds
+        // are dropped, and the strongest saved tier priority becomes
+        // the single priority when no general priority was saved.
+        if (c.priority == null && c.enabled !== false) {
+          var legacy = [c.friday4Priority, c.friday3Priority,
+            c.friday2Priority];
+          if (legacy.indexOf('mandatory') >= 0) o.priority = 'mandatory';
+          else if (legacy.indexOf('optional') >= 0) o.priority = 'optional';
+          else if (legacy.indexOf('off') >= 0) o.priority = 'off';
+          o.enabled = o.priority !== 'off';
+        }
       } else if (def.key === 'homeroomLessons') {
         // Legacy value (1/2 lessons) is ignored: one fixed slot now.
         o.day = Math.max(0, Math.min(4, Math.floor(num(c.day, def.day))));
@@ -5054,16 +5174,6 @@
             problems.push('قيد الحصص المتتالية: أولوية ' + f[1] +
               ' يجب أن تكون إلزامي أو إن أمكن أو عدم تطبيق.');
         });
-      } else if (c.key === 'fridayFill' && c.enabled) {
-        var loads = [4, 3, 2].map(function (n) {
-          return num(r['friday' + n + 'Load'], c['friday' + n + 'Load']);
-        });
-        if (loads.some(function (x) { return x < 0 || x > 36; }))
-          problems.push('قيد تعبئة الجمعة: حدود النصاب يجب أن تكون بين 0 و36.');
-        if (!(loads[0] >= loads[1] && loads[1] >= loads[2]))
-          problems.push('قيد تعبئة الجمعة: حد نصاب 4 حصص (' + loads[0] +
-            ') يجب ألا يقل عن حد 3 حصص (' + loads[1] +
-            ')، وحد 3 حصص يجب ألا يقل عن حد حصتين (' + loads[2] + ').');
       } else if (c.key === 'homeroomLessons' && c.enabled) {
         var ppd = configOf(state).periodsPerDay;
         if (c.day < 0 || c.day > 4 || c.period < 1 ||
@@ -5084,8 +5194,8 @@
     return problems;
   }
   function constraintWeight(c) {
-    // Two-band constraints (maxConsecutive limits, fridayFill
-    // tiers): the mandatory band is a hard filter / flat penalty
+    // Two-band maxConsecutive limits: the mandatory band is a hard
+    // filter / flat penalty
     // elsewhere; this weight steers only the إن أمكن band, so a
     // mandatory first limit must not inflate it (that made the
     // solver sacrifice completeness to avoid run 4).
@@ -5094,9 +5204,6 @@
       base = maxConsecutiveLimits(c).some(function (x) {
         return x.priority === 'optional';
       }) ? 40 : 10000;
-    else if (c.key === 'fridayFill')
-      base = [c.friday4Priority, c.friday3Priority, c.friday2Priority]
-        .indexOf('optional') >= 0 ? 40 : 10000;
     else base = c.priority === 'mandatory' ? 10000 : 40;
     return base * Math.max(0.25, 1 - (c.order || 0) * 0.05); // earlier weighs more
   }
@@ -5251,13 +5358,20 @@
     var loadTids = {};
     Object.keys(totals).forEach(function (tid) { loadTids[tid] = 1; });
     Object.keys(reqTotals).forEach(function (tid) { loadTids[tid] = 1; });
+    var loadByTid = {};
+    Object.keys(loadTids).forEach(function (tid) {
+      loadByTid[tid] = reqTotals[String(tid)] > 0
+        ? reqTotals[String(tid)] : (totals[tid] || 0);
+    });
+    var fridayTargetsV = byKey.fridayFill
+      ? fridayFillTargets(state, byKey.fridayFill, loadByTid, ppd) : {};
     Object.keys(loadTids).forEach(function (tid) {
       var name = teacherNames[String(tid)] || String(tid);
-      var totalLoad = reqTotals[String(tid)] > 0
-        ? reqTotals[String(tid)] : (totals[tid] || 0);
+      var totalLoad = loadByTid[tid];
       if (byKey.dayBalance && cells.length) {
         var targets = dayLoadTargets(totalLoad, ppd,
-          fridayTargetFor(byKey, totalLoad, ppd));
+          fridayTargetFor(byKey, totalLoad, ppd,
+            { target: fridayTargetsV[tid] }));
         ppd.forEach(function (x, day) {
           if (!num(x)) return;
           var load = td[tid + '|' + day] || 0;
@@ -5268,13 +5382,18 @@
         });
       }
       if (byKey.fridayFill && cells.length && shortDay >= 0) {
-        var w = fridayFillWant(byKey.fridayFill, totalLoad);
+        var w = fridayTargetsV[tid];
         if (w) {
           var want = Math.min(w.want, num(ppd[shortDay]));
           var fri = td[tid + '|' + shortDay] || 0;
           if (fri < want) add('fridayFill', want - fri,
             { teacherId: tid, name: name, load: totalLoad, friday: fri,
-              want: want, missing: want - fri, threshold: w.threshold },
+              want: want, missing: want - fri,
+              category: w.category, categoryLabel: w.categoryLabel,
+              rank: w.rank, population: w.population,
+              effectiveLoad: w.effectiveLoad,
+              availableSlots: w.availableSlots, totalSlots: w.totalSlots,
+              availableDays: w.availableDays },
             w.priority);
         }
       }
@@ -5527,8 +5646,7 @@
         var o = { key: c.key, priority: c.priority, order: i };
         ['value', 'optionalValue', 'firstLimitPriority',
          'secondLimitPriority', 'day', 'period',
-         'friday4Load', 'friday4Priority', 'friday3Load',
-         'friday3Priority', 'friday2Load', 'friday2Priority']
+         'day', 'period']
           .forEach(function (f) {
             if (c[f] != null) o[f] = c[f];
           });
@@ -5630,7 +5748,11 @@
         (d.limit != null ? ' (الحد المحدد ' + d.limit + ')' : ''));
     if (d.want != null)
       parts.push('جمعة ' + d.friday + ' من ' + d.want +
-        ' (نصابه ' + d.load + ')');
+        ' (نصابه ' + d.load +
+        (d.categoryLabel
+          ? '، ' + d.categoryLabel + '، كثافته تعادل ' +
+            d.effectiveLoad + ' على ' + d.availableDays + ' أيام دوام'
+          : '') + ')');
     if (d.count != null && d.weekly != null)
       parts.push(d.count + ' حصص في اليوم من نصاب أسبوعي ' + d.weekly);
     if (d.late != null)
@@ -6103,6 +6225,13 @@
     cells.forEach(function (c) {
       (byTeacher[c.teacherId] = byTeacher[c.teacherId] || []).push(c);
     });
+    var totalsQ = {};
+    Object.keys(byTeacher).forEach(function (tid) {
+      totalsQ[tid] = byTeacher[tid].length;
+    });
+    var fridayTargetsQ = fridayFillTargets(state,
+      constraintsOf(state).filter(function (c) {
+        return c.key === 'fridayFill'; })[0], totalsQ, ppd);
     var rows = teachersOf(state).filter(function (t) {
       return !isGroupTeacher(t);
     }).map(function (t) {
@@ -6136,13 +6265,12 @@
       if (noBreak) { score -= noBreak * 10; notes.push(noBreak + ' يوم بلا بريك'); }
       if (dev > 4) { score -= Math.min(20, (dev - 4) * 3); notes.push('أيام غير متوازنة'); }
       if (gaps >= 6) { score -= Math.min(15, gaps); notes.push('فجوات انتظار ' + gaps); }
-      var friWantInfo = fridayFillWant(
-        constraintsOf(state).filter(function (c) { return c.key === 'fridayFill'; })[0],
-        load);
+      var friWantInfo = fridayTargetsQ[t.id];
       var friWant = friWantInfo ? Math.min(friWantInfo.want, num(ppd[shortDay])) : null;
       if (friWant != null && friday < friWant) {
         score -= (friWant - friday) * 8;
-        notes.push('جمعة ' + friday + ' من ' + friWant + ' لنصابه العالي');
+        notes.push('جمعة ' + friday + ' من ' + friWant + ' (' +
+          friWantInfo.categoryLabel + ')');
       } else if (load >= 8 && friday === 0) { score -= 8; notes.push('بلا حصة جمعة'); }
       if (friWant == null && friday > 2) {
         score -= (friday - 2) * 10; notes.push('جمعة مثقلة: ' + friday + ' حصص');
@@ -6212,7 +6340,7 @@
       'الجمعة: ' + m.shortDayOnes + ' بحصة، ' + m.shortDayTwos + ' بحصتين، ' +
         m.shortDayZeros + ' بلا حصة، أقصى ' + m.shortDayMax +
         '؛ متوسط انحراف اليوم ' + m.avgDayDeviation + ' حصة عن الهدف',
-      'هدف كل يوم يقارب متوسط حصص المعلم اليومي، وهدف الجمعة بحسب حدود تعبئة الجمعة لذوي الأنصبة العالية.');
+      'هدف كل يوم يقارب متوسط حصص المعلم اليومي، وهدف الجمعة بحسب تصنيف الكثافة النسبي بين المعلمين.');
     // 4) consecutive runs / no break
     var teacherDays = Object.keys(tp).length || 1;
     add('runs', 'السلاسل المتتالية والبريك', 15,
@@ -6238,18 +6366,19 @@
       return c.key === 'fridayFill';
     })[0];
     var friShort = shortDayOf(ppd), friMissing = 0, friWantTotal = 0, friHigh = 0;
+    var fridayTargetsR = fridayFillTargets(state, friCons, totals, ppd);
     Object.keys(totals).forEach(function (tid) {
-      var w = fridayFillWant(friCons, totals[tid]);
+      var w = fridayTargetsR[tid];
       if (!w) return;
       friHigh++;
       var want = Math.min(w.want, num(ppd[friShort]));
       friWantTotal += want;
       friMissing += Math.max(0, want - (td[tid + '|' + friShort] || 0));
     });
-    add('fridayFill', 'تعبئة الجمعة لذوي الأنصبة العالية', 5,
+    add('fridayFill', 'أولوية تعبئة الجمعة للأعلى كثافة', 5,
       friWantTotal ? 100 - friMissing / friWantTotal * 160 : 100,
-      friHigh + ' معلماً فوق حدود الجمعة، ناقصهم ' + friMissing + ' حصة جمعة',
-      'عالي النصاب يأخذ حصص جمعة أكثر فيرتاح في الأيام العادية.');
+      friHigh + ' معلماً في تصنيف كثافة الجمعة، ناقصهم ' + friMissing + ' حصة جمعة',
+      'الأعلى كثافة على أيام دوامه يأخذ حصص جمعة أكثر فيرتاح في الأيام العادية، ثم المتوسطون ثم الأقل.');
     // 7) free conditions respected
     var freeViolations = cells.filter(function (c) {
       var t = teachersOf(state).filter(function (x) { return String(x.id) === String(c.teacherId); })[0];
@@ -6327,15 +6456,11 @@
       consWeights[c.key] = constraintWeight(c) / 10;
       if (c.priority === 'mandatory') hasMandatory = true;
     });
-    // maxConsecutive/fridayFill derived priority is mandatory when
-    // any limit/tier Mahmoud set is mandatory (loop above); the
-    // homeroom slot likewise.
+    // maxConsecutive derived priority is mandatory when any limit
+    // Mahmoud set is mandatory (loop above); the homeroom slot and
+    // fridayFill carry their single priority likewise.
     if (consByKey.homeroomLessons &&
         consByKey.homeroomLessons.priority === 'mandatory')
-      hasMandatory = true;
-    if (consByKey.fridayFill && [consByKey.fridayFill.friday4Priority,
-        consByKey.fridayFill.friday3Priority,
-        consByKey.fridayFill.friday2Priority].indexOf('mandatory') >= 0)
       hasMandatory = true;
     var ppdArr0 = configOf(state).periodsPerDay;
     var shortDay = shortDayOf(ppdArr0);
@@ -6461,6 +6586,9 @@
         classSubjectTotals[k] = (classSubjectTotals[k] || 0) + 1;
       });
       var teacherTargets = {};
+      var fridayWantByTeacher = fridayFillTargets(state,
+        consByKey.fridayFill, teacherTotals, ppdArr,
+        subjectsByTeacherAll);
       Object.keys(teacherTotals).forEach(function (tid) {
         var availDays = [];
         ppdArr.forEach(function (count, day) {
@@ -6473,7 +6601,9 @@
           }
         });
         teacherTargets[tid] = dayLoadTargets(teacherTotals[tid], ppdArr,
-          fridayTargetFor(consByKey, teacherTotals[tid], ppdArr),
+          fridayWantByTeacher[tid]
+            ? Math.min(fridayWantByTeacher[tid].want,
+                num(ppdArr[shortDay])) : null,
           availDays);
       });
       function commitCell(cell) {
@@ -6542,15 +6672,17 @@
         p += ((dayLoad + 1 - target) * (dayLoad + 1 - target) -
               (dayLoad - target) * (dayLoad - target)) * wDev;
         if (isShort) {
-          var fw = fridayFillWant(consByKey.fridayFill, total);
+          var fw = fridayWantByTeacher[u.teacherId];
           if (fw) {
             var want = Math.min(fw.want, num(ppdArr[slot.day]));
-            // Fill Friday for high loads first (Friday slots are
-            // processed first); above the want is penalised, never
-            // forced on teachers below the thresholds.
+            // Fill Friday for the highest density first (Friday
+            // slots are processed first, and the bonus grows with
+            // density rank); above the want is penalised.
             if (dayLoad < want)
               p -= (want - dayLoad) * (fw.priority === 'mandatory' ? 500
-                : 25 + consW('fridayFill') * 0.5);
+                : (25 + consW('fridayFill') * 0.5) *
+                  (fw.population ? 1 + (fw.population - fw.rank + 1) /
+                    fw.population : 1));
             else p += (dayLoad + 1 - want) * (dayLoad + 1 - want) * 90;
           } else {
             if (dayLoad === 0) p -= total * 0.8;
@@ -6693,7 +6825,7 @@
           }
           if (c.key === 'fridayFill') {
             if (slot.day === shortDay) {
-              var fw = fridayFillWant(c, teacherTotals[u.teacherId] || 0);
+              var fw = fridayWantByTeacher[u.teacherId];
               if (fw && fw.priority === 'mandatory' &&
                   dayLoad >= Math.min(fw.want, num(ppdArr[slot.day]))) return c;
             }
@@ -6925,18 +7057,23 @@
       Object.keys(csd).forEach(function (k) { if (csd[k] > 1) score += (csd[k] - 1) * 10; });
       var ppdArr = configOf(state).periodsPerDay;
       var totalSlotsAll = ppdArr.reduce(function (a, b) { return a + num(b); }, 0) || 36;
+      var fridayTargetsS = fridayFillTargets(state,
+        consByKey.fridayFill, totals, ppdArr);
       Object.keys(totals).forEach(function (tid) {
+        var friDensity = { target: fridayTargetsS[tid] };
         for (var day = 0; day < ppdArr.length; day++) {
           if (!num(ppdArr[day])) continue;
           var load = td[key3(tid, day, '')] || 0;
           var expected = dayLoadTargets(totals[tid], ppdArr,
-            fridayTargetFor(consByKey, totals[tid], ppdArr))[day];
+            fridayTargetFor(consByKey, totals[tid], ppdArr,
+              friDensity))[day];
           var dev = load - expected;
           var isShortDay = day === shortDay;
           var w = isShortDay ? 40 : 3;
           score += dev * dev * w;
           if (isShortDay) {
-            var fw = fridayFillWant(consByKey.fridayFill, totals[tid]);
+            var fw = fridayFillWant(consByKey.fridayFill, totals[tid],
+              friDensity);
             if (fw) {
               var want = Math.min(fw.want, num(ppdArr[day]));
               if (load < want) score += (want - load) * (want - load) *
@@ -7233,6 +7370,8 @@
         else homeInvalid++;
       });
     }
+    var fridayTargetsF = fridayFillTargets(state,
+      consByKey.fridayFill, reqTotals, ppd);
     function fastMandatoryCount(list) {
       var count = homeInvalid, csd = {}, tp = {}, totals = {}, fri = {};
       var td = {}, classSlot = {}, csCells = {}, subjectDay = {};
@@ -7303,7 +7442,7 @@
         });
       if (consByKey.fridayFill && consByKey.fridayFill.enabled)
         Object.keys(reqTotals).forEach(function (tid) {
-          var w = fridayFillWant(consByKey.fridayFill, reqTotals[tid]);
+          var w = fridayTargetsF[tid];
           if (w && w.priority === 'mandatory') {
             var want = Math.min(w.want, num(ppd[shortDay]));
             if ((fri[tid] || 0) < want) count += want - (fri[tid] || 0);
@@ -7312,7 +7451,8 @@
       if (mandatoryOn('dayBalance'))
         Object.keys(reqTotals).forEach(function (tid) {
           var targets = dayLoadTargets(reqTotals[tid], ppd,
-            fridayTargetFor(consByKey, reqTotals[tid], ppd));
+            fridayTargetFor(consByKey, reqTotals[tid], ppd,
+              { target: fridayTargetsF[tid] }));
           ppd.forEach(function (x, day) {
             if (!num(x)) return;
             var dev = Math.abs((td[tid + '|' + day] || 0) - targets[day]);
@@ -8281,6 +8421,15 @@
     var shortDay = ppd.indexOf(Math.min.apply(null, ppd.filter(function (x) { return num(x) > 0; })));
     var teacherTotals = {};
     all.forEach(function (c) { if (!c.formal) teacherTotals[c.teacherId] = (teacherTotals[c.teacherId] || 0) + 1; });
+    var friConsR = constraintsOf(state).filter(function (c) {
+      return c.key === 'fridayFill'; })[0];
+    var fridayTargetsD = fridayFillTargets(state, friConsR,
+      teacherTotals, ppd);
+    var fridayCapByTeacher = {};
+    Object.keys(teacherTotals).forEach(function (tid) {
+      var w = fridayTargetsD[tid];
+      fridayCapByTeacher[tid] = w ? Math.min(w.want, num(ppd[shortDay])) : 2;
+    });
     var seed = opts.seed != null ? num(opts.seed, 42) : 42;
 
     function solveAttempt(rng) {
@@ -8300,7 +8449,10 @@
         });
         var target = dayLoadTargets(teacherTotals[u.teacherId] || 0, ppd)[s.day];
         score += Math.abs(dayLoad + 1 - target) * (s.day === shortDay ? 14 : 3);
-        if (s.day === shortDay && dayLoad >= 2) score += 120; // Friday stays 1–2
+        if (s.day === shortDay &&
+            dayLoad >= (fridayCapByTeacher[u.teacherId] != null
+              ? fridayCapByTeacher[u.teacherId] : 2))
+          score += 120; // Friday up to his load/density tier, else 1–2
         // Same subject twice for the class that day (fixed + placed).
         var repeats = 0;
         fixed.forEach(function (c) {
@@ -8430,8 +8582,21 @@
     score -= noBreak * 10;
     if (dev > 4) score -= Math.min(20, (dev - 4) * 3);
     if (gaps >= 6) score -= Math.min(15, gaps);
-    if (load >= 8 && friday === 0) score -= 8;
-    if (friday > 2) score -= (friday - 2) * 10;
+    var totalsC = {};
+    cells.forEach(function (c) {
+      if (!c.formal) totalsC[c.teacherId] = (totalsC[c.teacherId] || 0) + 1;
+    });
+    var friWantC = fridayFillTargets(state,
+      constraintsOf(state).filter(function (c) {
+        return c.key === 'fridayFill'; })[0], totalsC, ppd)[teacherId];
+    if (friWantC) {
+      var wantC = Math.min(friWantC.want, num(ppd[shortDay]));
+      if (friday < wantC) score -= (wantC - friday) * 8;
+      else if (friday > wantC) score -= (friday - wantC) * 10;
+    } else {
+      if (load >= 8 && friday === 0) score -= 8;
+      if (friday > 2) score -= (friday - 2) * 10;
+    }
     return { score: Math.max(0, Math.min(100, Math.round(score))),
       load: load, maxLoad: max, maxRun: maxRun, gaps: gaps };
   }
@@ -11684,6 +11849,8 @@
     homeroomConstraintOf: homeroomConstraintOf,
     homeroomSubjectOf: homeroomSubjectOf,
     fridayFillWant: fridayFillWant,
+    teacherFridayDensity: teacherFridayDensity,
+    fridayFillTargets: fridayFillTargets,
     changedFromBaseCount: changedFromBaseCount,
     fallbackBeatsRepair: fallbackBeatsRepair,
     repeatExcess: repeatExcess,
