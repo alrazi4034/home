@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl">
+<html lang="ar-AE-u-nu-latn" dir="rtl">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>إدارة الجدول المدرسي — مدرسة الرازي</title>
-<link rel="stylesheet" href="./timetable-ui.css?v=20261223c">
+<link rel="stylesheet" href="./timetable-ui.css?v=20261223d">
 </head>
 <body>
 <header class="app-header" id="appHeader"></header>
@@ -76,7 +76,7 @@
     <div class="card">
       <h2>📅 يوم الاحتياط</h2>
       <div class="form-grid">
-        <div class="field"><label for="dayDate">التاريخ</label><input type="date" id="dayDate"></div>
+        <div class="field"><label for="dayDate">التاريخ</label><input type="date" lang="en-GB" dir="ltr" id="dayDate"></div>
         <div class="field"><label for="dayWeek">معرّف الأسبوع (weekId)</label>
           <input type="text" id="dayWeek" placeholder="2026-W51" title="يُحسب من التاريخ ويمكن تعديله"></div>
         <div class="field"><label>اليوم</label><div id="dayName" style="font-weight:800;padding:.45em 0"></div></div>
@@ -262,40 +262,45 @@
 
   <!-- ===== إعدادات الجدول: معالج خطوات ===== -->
   <section class="tab-panel" id="panel-settings">
-    <nav id="wizardNav" class="wizard-nav no-print" aria-label="محطات إعداد الجدول">
-      <div class="wizard-mobile-current" aria-hidden="true"><span id="wizardMobileName">الشعب والإعدادات</span><span id="wizardMobileCount">١ من ٦</span></div>
+    <nav id="wizardNav" class="wizard-nav no-print" aria-labelledby="wizardRailTitle">
+      <div class="wizard-rail-head">
+        <h2 id="wizardRailTitle">محطات إعداد الجدول</h2>
+        <span id="wizardCount" class="wizard-count"><bdi dir="ltr">1</bdi> من <bdi dir="ltr">6</bdi></span>
+      </div>
       <ol class="wizard-stations">
         <li><button type="button" class="wizard-station" data-wizard-go="1" aria-controls="wizardStep1" aria-current="step">
-          <span class="wizard-stop" aria-hidden="true">١<span class="wizard-stop-icon">○</span></span>
+          <span class="wizard-stop" aria-hidden="true"><span class="wizard-stop-number" dir="ltr">1</span><span class="wizard-stop-icon">−</span></span>
           <span class="wizard-station-label">الشعب والإعدادات</span>
         </button></li>
         <li><button type="button" class="wizard-station" data-wizard-go="2" aria-controls="wizardStep2">
-          <span class="wizard-stop" aria-hidden="true">٢<span class="wizard-stop-icon">○</span></span>
+          <span class="wizard-stop" aria-hidden="true"><span class="wizard-stop-number" dir="ltr">2</span><span class="wizard-stop-icon">−</span></span>
           <span class="wizard-station-label">خطة المواد</span>
         </button></li>
         <li><button type="button" class="wizard-station" data-wizard-go="3" aria-controls="wizardStep3">
-          <span class="wizard-stop" aria-hidden="true">٣<span class="wizard-stop-icon">○</span></span>
+          <span class="wizard-stop" aria-hidden="true"><span class="wizard-stop-number" dir="ltr">3</span><span class="wizard-stop-icon">−</span></span>
           <span class="wizard-station-label">المعلمون</span>
         </button></li>
         <li><button type="button" class="wizard-station" data-wizard-go="4" aria-controls="wizardStep4">
-          <span class="wizard-stop" aria-hidden="true">٤<span class="wizard-stop-icon">○</span></span>
+          <span class="wizard-stop" aria-hidden="true"><span class="wizard-stop-number" dir="ltr">4</span><span class="wizard-stop-icon">−</span></span>
           <span class="wizard-station-label">القيود</span>
         </button></li>
         <li><button type="button" class="wizard-station" data-wizard-go="5" aria-controls="wizardStep5">
-          <span class="wizard-stop" aria-hidden="true">٥<span class="wizard-stop-icon">○</span></span>
+          <span class="wizard-stop" aria-hidden="true"><span class="wizard-stop-number" dir="ltr">5</span><span class="wizard-stop-icon">−</span></span>
           <span class="wizard-station-label">المراجعة والتوليد</span>
         </button></li>
         <li><button type="button" class="wizard-station" data-wizard-go="6" aria-controls="wizardStep6">
-          <span class="wizard-stop" aria-hidden="true">٦<span class="wizard-stop-icon">○</span></span>
+          <span class="wizard-stop" aria-hidden="true"><span class="wizard-stop-number" dir="ltr">6</span><span class="wizard-stop-icon">−</span></span>
           <span class="wizard-station-label">العرض والتعديل</span>
         </button></li>
       </ol>
+      <div class="wizard-key" aria-label="معاني رموز المحطات">
+        <span class="wizard-key-done"><i aria-hidden="true">✓</i> مكتملة</span>
+        <span class="wizard-key-todo"><i aria-hidden="true">−</i> لم تبدأ</span>
+        <span class="wizard-key-review"><i aria-hidden="true">!</i> تحتاج مراجعة</span>
+      </div>
     </nav>
-    <div class="wizard-key no-print" aria-label="معاني رموز المحطات">
-      <span class="wizard-key-done">✓ مكتملة</span><span class="wizard-key-todo">○ لم تبدأ</span><span class="wizard-key-review">! تحتاج مراجعة</span>
-    </div>
     <section class="wizard-step" id="wizardStep1" data-step="1" aria-labelledby="wizardTitle1">
-      <h2 class="wizard-title" id="wizardTitle1" tabindex="-1"><span class="wizard-index">المحطة ١ من ٦</span>الشعب والإعدادات العامة</h2>
+      <h2 class="wizard-title" id="wizardTitle1" tabindex="-1">الشعب والإعدادات العامة</h2>
       <div class="wizard-issues" data-wizard-issues="1" hidden></div>
       <div class="wizard-body" data-wizard-body="1">
 <div class="card">
@@ -305,7 +310,7 @@
       <div class="btn-row">
         <button type="button" class="btn" id="addGradeBtn" title="إضافة مرحلة جديدة بسطر مستقل">➕ إضافة مرحلة</button>
         <span class="spacer"></span>
-        <input type="text" id="newClassCode" placeholder="رمز شعبة يدوي، مثال: 51" aria-label="رمز شعبة" style="width:170px">
+        <input type="text" id="newClassCode" placeholder="مثال: 51" aria-label="رمز شعبة" style="width:170px">
         <button type="button" class="btn small" id="addClassBtn" title="إضافة شعبة برمز يدوي">إضافة بالرمز</button>
       </div>
     </div>
@@ -328,7 +333,7 @@
       </div>
     </section>
     <section class="wizard-step" id="wizardStep2" data-step="2" aria-labelledby="wizardTitle2" hidden>
-      <h2 class="wizard-title" id="wizardTitle2" tabindex="-1"><span class="wizard-index">المحطة ٢ من ٦</span>خطة المواد الأسبوعية</h2>
+      <h2 class="wizard-title" id="wizardTitle2" tabindex="-1">خطة المواد الأسبوعية</h2>
       <div class="wizard-issues" data-wizard-issues="2" hidden></div>
       <div class="wizard-body" data-wizard-body="2">
 <div class="btn-row no-print">
@@ -426,7 +431,7 @@
       </div>
     </section>
     <section class="wizard-step" id="wizardStep3" data-step="3" aria-labelledby="wizardTitle3" hidden>
-      <h2 class="wizard-title" id="wizardTitle3" tabindex="-1"><span class="wizard-index">المحطة ٣ من ٦</span>المعلمون</h2>
+      <h2 class="wizard-title" id="wizardTitle3" tabindex="-1">المعلمون</h2>
       <div class="wizard-issues" data-wizard-issues="3" hidden></div>
       <div class="wizard-body" data-wizard-body="3">
 <div class="card">
@@ -477,7 +482,7 @@
       </div>
     </section>
     <section class="wizard-step" id="wizardStep4" data-step="4" aria-labelledby="wizardTitle4" hidden>
-      <h2 class="wizard-title" id="wizardTitle4" tabindex="-1"><span class="wizard-index">المحطة ٤ من ٦</span>قيود التوليد</h2>
+      <h2 class="wizard-title" id="wizardTitle4" tabindex="-1">قيود التوليد</h2>
       <div class="wizard-issues" data-wizard-issues="4" hidden></div>
       <div class="wizard-body" data-wizard-body="4">
 <h3>القسم الأول: التفريغ</h3>
@@ -529,7 +534,7 @@
       </div>
     </section>
     <section class="wizard-step" id="wizardStep5" data-step="5" aria-labelledby="wizardTitle5" hidden>
-      <h2 class="wizard-title" id="wizardTitle5" tabindex="-1"><span class="wizard-index">المحطة ٥ من ٦</span>المراجعة والتوليد</h2>
+      <h2 class="wizard-title" id="wizardTitle5" tabindex="-1">المراجعة والتوليد</h2>
       <div class="wizard-issues" data-wizard-issues="5" hidden></div>
       <div class="wizard-body" data-wizard-body="5">
 <div class="card"><h2>✅ قائمة التحقق قبل التوليد</h2><div id="wizardChecklist"></div></div>
@@ -557,7 +562,7 @@
       </div>
     </section>
     <section class="wizard-step" id="wizardStep6" data-step="6" aria-labelledby="wizardTitle6" hidden>
-      <h2 class="wizard-title" id="wizardTitle6" tabindex="-1"><span class="wizard-index">المحطة ٦ من ٦</span>العرض والتعديل</h2>
+      <h2 class="wizard-title" id="wizardTitle6" tabindex="-1">العرض والتعديل</h2>
       <div class="wizard-issues" data-wizard-issues="6" hidden></div>
       <div class="wizard-body" data-wizard-body="6">
     <div class="card">
@@ -625,7 +630,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="./datalink.js?v=20261223a"></script>
 <script src="./timetable-core.js?v=20261223b"></script>
-<script src="./timetable-app.js?v=20261223b"></script>
+<script src="./timetable-app.js?v=20261223d"></script>
 <script src="./qrcode-lib.js?v=20261223a"></script>
 <script>
 (function () {
@@ -679,7 +684,7 @@
   var wizardPanels = App.$all('.wizard-step[data-step]');
   var wizardStations = App.$all('.wizard-station');
   var wizardStatusLabels = { done: 'مكتملة', todo: 'لم تبدأ', review: 'تحتاج مراجعة', dirty: 'لم تُحفظ' };
-  var wizardStatusIcons = { done: '✓', todo: '○', review: '!', dirty: '!' };
+  var wizardStatusIcons = { done: '✓', todo: '−', review: '!', dirty: '!' };
   function wizardHeaderSize() {
     $('#panel-settings').style.setProperty('--wizard-header', wizardHeader.offsetHeight + 'px');
   }
@@ -774,9 +779,7 @@
       button.title = label + '، ' + wizardStatusLabels[status];
       button.querySelector('.wizard-stop-icon').textContent = wizardStatusIcons[status];
     });
-    var activeStation = wizardStations[wizardCurrent - 1];
-    $('#wizardMobileName').textContent = activeStation.querySelector('.wizard-station-label').textContent;
-    $('#wizardMobileCount').textContent = '١٢٣٤٥٦'[wizardCurrent - 1] + ' من ٦';
+    $('#wizardCount bdi').textContent = wizardCurrent;
     $('#wizardPrev').disabled = wizardCurrent === 1;
     $('#wizardNext').hidden = wizardCurrent >= 5;
     $('#generateBtn').hidden = wizardCurrent !== 5;
@@ -4182,8 +4185,8 @@
       rows.map(function (r, i) {
         var key = groupKey + ':' + which + ':' + i;
         return '<tr><th class="start">' + esc(r.label) + '</th>' +
-          '<td><input type="time" data-timing-start="' + key + '" value="' + esc(r.start) + '"></td>' +
-          '<td><input type="time" data-timing-end="' + key + '" value="' + esc(r.end) + '"></td></tr>';
+          '<td><input type="time" lang="en-GB" dir="ltr" data-timing-start="' + key + '" value="' + esc(r.start) + '"></td>' +
+          '<td><input type="time" lang="en-GB" dir="ltr" data-timing-end="' + key + '" value="' + esc(r.end) + '"></td></tr>';
       }).join('') + '</tbody></table></div></div>';
   }
   function renderTiming() {
@@ -4342,9 +4345,9 @@
       '<option value="assembly:both">فترة صباحية</option>' +
       '<option value="custom:both">فترة أخرى بتوقيت أختاره</option></select></div>' +
       '<div class="field"><label for="newPeriodStart">من</label>' +
-      '<input type="time" id="newPeriodStart"></div>' +
+      '<input type="time" lang="en-GB" dir="ltr" id="newPeriodStart"></div>' +
       '<div class="field"><label for="newPeriodEnd">إلى</label>' +
-      '<input type="time" id="newPeriodEnd"></div>' +
+      '<input type="time" lang="en-GB" dir="ltr" id="newPeriodEnd"></div>' +
       '<button type="button" class="btn small" id="addPeriodBtn">➕ إضافة فترة</button></div>';
     return html;
   }
