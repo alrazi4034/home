@@ -11398,8 +11398,18 @@
   /*
    * parsePortalData({schoolInfo, teacherRows}) -> {classes, teachers, cells, timetable}
    * schoolInfo: object with 'صفوف المدرسة' (e.g. '51-52-61-62') or a string.
-   * teacherRows: [{اسم المعلم, مادة التدريس, الصفوف:'51-52', الاثنين:'51-0-...', ...}]
-   * Existing timetable cells are reconstructed from the day columns.
+   * teacherRows: [{اسم المعلم, مادة التدريس, الصفوف:'51-52', رائد الصف, ...}]
+   *
+   * Mahmoud's binding import rule (2026-12-24): the timetable stored in
+   * بيانات المدرسة is NOT assumed correct. Import takes only the
+   * teacher's data, subject, sections (الصفوف) and homeroom; his load
+   * is computed by the program from the weekly subject plan (step 2),
+   * never from the imported timetable. The day columns are therefore
+   * ignored entirely: distributed lessons in them (e.g. two French
+   * lessons handed to other subjects as سد شاغر) must not move, must
+   * not create a vacancy cover, must not add a section to a teacher
+   * and must not change any load. Their count is reported back as
+   * ignoredTimetableCells so the import can say so out loud.
    */
   function parsePortalData(input) {
     input = input || {};
@@ -11411,7 +11421,8 @@
     function addClass(c) { c = String(c); if (c && c !== '0' && !classSet[c]) { classSet[c] = 1; classes.push(c); } }
     parseClassCodes(classesRaw).forEach(addClass);
 
-    var teachers = [], cells = [], subjectMappings = [], mappingSeen = {};
+    var teachers = [], subjectMappings = [], mappingSeen = {};
+    var ignoredTimetableCells = 0;
     arr(input.teacherRows).forEach(function (row, idx) {
       row = row || {};
       var name = row['اسم المعلم'] != null ? row['اسم المعلم'] : row.name != null ? row.name : '';
@@ -11443,81 +11454,47 @@
       };
       teacher.teacherType = teacherTypeOf(teacher);
       teacherClasses.forEach(addClass);
-      CONFIG.DAYS.forEach(function (dayName, day) {
+      // Day columns are counted only so the import can report that the
+      // stored timetable was ignored; they add no section and no cell.
+      CONFIG.DAYS.forEach(function (dayName) {
         var raw = row[dayName];
         if (raw == null) return;
-        var codes = Array.isArray(raw) ? raw.map(String) : String(raw).split('-').map(function (s) { return s.trim(); });
-        codes.forEach(function (code, i) {
-          if (!code || code === '0') return;
-          addClass(code);
-          if (teacher.classes.indexOf(code) < 0) teacher.classes.push(code);
-          cells.push({
-            day: day, period: i + 1, classId: code,
-            subject: subjects[0] || '', teacherId: id
-          });
+        var codes = Array.isArray(raw) ? raw.map(String)
+          : String(raw).split('-').map(function (x) { return x.trim(); });
+        codes.forEach(function (code) {
+          if (code && code !== '0') ignoredTimetableCells++;
         });
       });
       teachers.push(teacher);
     });
     classes.sort();
-    // Multi-subject teacher (Mahmoud 2026-12-23): portal day columns
-    // carry class codes only, no subject. Distribute his cells per
-    // class by matching the section plan (minus other teachers' known
-    // cells of those subjects) only where the allocation is forced;
-    // anything not forced is marked «مادة غير مؤكدة» with its
-    // candidates instead of being silently attributed to subject one.
-    var planState = clone(input.planState || input.state || defaultState());
-    planState.classes = classes.slice();
-    if (!planState.config) planState.config = clone(defaultState().config);
-    teachers.forEach(function (teacher) {
-      if (!teacher.subjects || teacher.subjects.length < 2) return;
-      var mineByClass = {};
-      cells.forEach(function (c) {
-        if (String(c.teacherId) === String(teacher.id))
-          (mineByClass[String(c.classId)] = mineByClass[String(c.classId)] || []).push(c);
-      });
-      Object.keys(mineByClass).forEach(function (cid) {
-        var mine = mineByClass[cid];
-        var plan = planForClass(planState, cid);
-        var needs = teacher.subjects.map(function (subj) {
-          var known = cells.filter(function (c) {
-            return String(c.teacherId) !== String(teacher.id) &&
-              String(c.classId) === cid &&
-              canonicalSubject(c.subject) === canonicalSubject(subj) &&
-              !c.subjectUncertain;
-          }).length;
-          return Math.max(0, num(plan[subj]) - known);
-        });
-        var totalNeed = needs.reduce(function (a, x) { return a + x; }, 0);
-        var forced = teacher.subjects.map(function (subj, i) {
-          var others = totalNeed - needs[i];
-          var lo = Math.max(0, mine.length - others);
-          var hi = Math.min(mine.length, needs[i]);
-          return lo === hi ? lo : null;
-        });
-        if (forced.every(function (x) { return x != null; }) &&
-            forced.reduce(function (a, x) { return a + x; }, 0) === mine.length) {
-          var at = 0;
-          teacher.subjects.forEach(function (subj, i) {
-            for (var n = 0; n < forced[i]; n++) mine[at++].subject = subj;
-          });
-        } else {
-          mine.forEach(function (c) {
-            c.subject = 'مادة غير مؤكدة';
-            c.subjectUncertain = true;
-            c.subjectCandidates = teacher.subjects.slice();
-          });
-        }
-      });
-    });
-    cells.sort(function (a, b) {
-      return a.day - b.day || a.period - b.period || String(a.classId).localeCompare(String(b.classId));
-    });
     return {
-      classes: classes, teachers: teachers, cells: cells,
+      classes: classes, teachers: teachers, cells: [],
       subjectMappings: subjectMappings,
-      timetable: { cells: cells, generatedAt: null, complete: false, unplaced: [] }
+      ignoredTimetableCells: ignoredTimetableCells,
+      timetable: { cells: [], generatedAt: null, complete: false, unplaced: [] }
     };
+  }
+
+  /*
+   * dropForeignImportedCells(state) -> count dropped.
+   * Cells that were never generated by this program (no generatedAt,
+   * no generation fingerprint) can only be the old portal timetable
+   * adopted by an earlier import, or foreign data. Under Mahmoud's
+   * import rule they must not stay trapped in the draft/file after an
+   * update and skew loads/audits: drop them on load. A timetable the
+   * program generated (generatedAt/fingerprint present), including
+   * hand edits after generation, is his work and is never touched.
+   */
+  function dropForeignImportedCells(state) {
+    var tt = state && state.timetable;
+    if (!tt || !arr(tt.cells).length) return 0;
+    if (tt.generatedAt || tt.generationFingerprint) return 0;
+    var dropped = tt.cells.length;
+    tt.cells = [];
+    tt.complete = false;
+    tt.unplaced = [];
+    return dropped;
   }
 
   // ---------- storage pure helpers (draft / linked file) ----------
@@ -11763,6 +11740,7 @@
     portalDayColumns: portalDayColumns,
     applyToTeacherRows: applyToTeacherRows,
     parsePortalData: parsePortalData,
+    dropForeignImportedCells: dropForeignImportedCells,
     makeDraft: makeDraft,
     parseDraft: parseDraft,
     externalChange: externalChange,

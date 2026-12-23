@@ -3,10 +3,48 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="razi-build" content="20261224f">
+<script>
+/* Self-update guard (Mahmoud 2026-12-24): he must never clear the
+   cache by hand to receive a new build. The HTML itself is the one
+   file GitHub Pages may serve stale (assets are ?v=-busted), so ask
+   the server for this page with no-store; if a newer build exists,
+   reload once into it. Guarded per build so it can never loop, and
+   silent offline / on file:// / in the self-test iframe. */
+(function () {
+  try {
+    if (location.protocol !== 'http:' && location.protocol !== 'https:') return;
+    if (/[?&]selftest=/.test(location.search)) return;
+    var meta = document.querySelector('meta[name="razi-build"]');
+    var cur = meta && meta.content;
+    if (!cur || !window.fetch) return;
+    // Drop any Cache Storage an older build may have left under our
+    // names; other apps on this origin keep theirs.
+    if (window.caches && caches.keys) caches.keys().then(function (names) {
+      names.forEach(function (n) {
+        if (/razi|timetable/i.test(n)) caches.delete(n);
+      });
+    }).catch(function () {});
+    fetch(location.pathname + '?fresh=' + Date.now(), { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.text() : ''; })
+      .then(function (t) {
+        var m = t.match(/name="razi-build" content="([^"]+)"/);
+        if (!m) return;
+        var latest = m[1];
+        if (latest > cur &&
+            sessionStorage.getItem('razi-build-reload') !== latest) {
+          sessionStorage.setItem('razi-build-reload', latest);
+          location.replace(location.pathname + '?v=' +
+            encodeURIComponent(latest));
+        }
+      }).catch(function () {});
+  } catch (e) { /* never block the page on the update check */ }
+})();
+</script>
 <title>إدارة الجدول المدرسي — مدرسة الرازي</title>
 <link rel="icon" type="image/png" href="./school_logo.png?v=20261223">
 <link rel="apple-touch-icon" href="./school_logo.png?v=20261223">
-<link rel="stylesheet" href="./timetable-ui.css?v=20261224e">
+<link rel="stylesheet" href="./timetable-ui.css?v=20261224f">
 </head>
 <body>
 <header class="app-header" id="appHeader"></header>
@@ -618,10 +656,10 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="./datalink.js?v=20261224e"></script>
-<script src="./timetable-core.js?v=20261224e"></script>
-<script src="./timetable-app.js?v=20261224e"></script>
-<script src="./qrcode-lib.js?v=20261224e"></script>
+<script src="./datalink.js?v=20261224f"></script>
+<script src="./timetable-core.js?v=20261224f"></script>
+<script src="./timetable-app.js?v=20261224f"></script>
+<script src="./qrcode-lib.js?v=20261224f"></script>
 <script>
 (function () {
   'use strict';
@@ -746,6 +784,58 @@
     var btn = document.getElementById('editUndoBtn');
     if (btn) btn.disabled = !editUndoStack.length;
   }
+  var WIZARD_FIELD_LABELS = {
+    'classes': 'الشعب', 'config.maxLoad': 'النصاب الأعلى',
+    'config.periodsPerDay': 'حصص الأيام', 'config.ranking': 'أولوية الاحتياط',
+    'config.mode': 'وضع رمضان/العادي', 'config.modeSnapshots': 'إعدادات الوضع',
+    'config.plan': 'خطة المواد', 'config.planByGrade': 'خطة المواد حسب الصف',
+    'config.planBySection': 'خطة شعبة بعينها',
+    'config.activitySubjects': 'مواد النشاط',
+    'config.thirdLanguage': 'اللغة الثالثة', 'timing': 'التوزيع الزمني',
+    'teachers': 'المعلمون', 'lessonAssignments': 'سد الشواغر',
+    'redistributedLessons': 'سد الشواغر', 'vacancy': 'سد الشواغر',
+    'planDistributionPinKeys': 'سد الشواغر',
+    'planDistributionPending': 'سد الشواغر',
+    'vacancyCoverResetPending': 'سد الشواغر',
+    'config.targetLoad': 'النصاب المستهدف',
+    'freeConditions': 'التفريغ', 'config.constraints': 'القيود',
+    'timetable': 'الجدول'
+  };
+  // Why a step is unsaved, by name — never a bare «لم تُحفظ» that
+  // Mahmoud cannot act on (2026-12-24).
+  function wizardDirtyReason(n) {
+    if (n === 2 && pendingOfficialPlanDraft())
+      return 'تغييرات اللغة الثالثة/مواد النشاط لم تُطبق بعد';
+    if (typeof WIZARD_STEP_FIELDS === 'undefined' || !WIZARD_STEP_FIELDS ||
+        !wizardSnap[n] || !WIZARD_STEP_FIELDS[n]) return '';
+    var seen = {}, labels = [];
+    WIZARD_STEP_FIELDS[n].forEach(function (path) {
+      if (JSON.stringify(wizardFieldGet(S(), path)) !==
+          JSON.stringify(wizardFieldGet(wizardSnap[n], path))) {
+        var label = WIZARD_FIELD_LABELS[path] || path;
+        if (!seen[label]) { seen[label] = 1; labels.push(label); }
+      }
+    });
+    return labels.join('، ');
+  }
+  // THE one unsaved-steps verdict: step heads, linear track, step-5
+  // checklist and the generate guard all read this, so a step can
+  // never read «مكتمل» above and «لم تُحفظ» in the checklist.
+  function wizardDirtyLabel() {
+    var steps = wizardDirtySteps();
+    if (!steps.length) return 'كل خطوات الإعدادات محفوظة';
+    return 'خطوات لم تُحفظ: ' + steps.map(function (n) {
+      var reason = wizardDirtyReason(n);
+      return n + (reason ? ' (' + reason + ')' : '');
+    }).join('، ') + ' — احفظها من خطواتها قبل التوليد';
+  }
+  function syncWizardChecklistDirty() {
+    var li = document.querySelector('#wizardChecklist li[data-check="dirty-steps"]');
+    if (!li) return;
+    var dirty = wizardDirtySteps().length > 0;
+    li.className = dirty ? 'bad' : 'ok';
+    li.textContent = (dirty ? '⚠️ ' : '✅ ') + wizardDirtyLabel();
+  }
   function wizardDirtySteps() {
     // Step 5 is the generation page itself: never required saved
     // before generation, never shown unsaved.
@@ -802,7 +892,10 @@
           : staleStep ? 'ℹ️ يحتاج توليد جديد'
           : complete ? '✅ مكتمل'
           : wizardOpen[step] ? 'مفتوحة' : '⚠️ يحتاج مراجعة';
-        state.title = staleStep ? (auto.notice || '')
+        state.title = wizardDirty[step]
+          ? 'لم تُحفظ: ' + (wizardDirtyReason(step) || 'تعديلات') +
+            ' — اضغط «حفظ» في هذه الخطوة'
+          : staleStep ? (auto.notice || '')
           : auto.issues && auto.issues.length ? auto.issues.join('؛ ') : '';
         state.classList.toggle('wizard-unsaved', !!wizardDirty[step]);
         state.classList.toggle('wizard-stale', !!staleStep);
@@ -841,6 +934,7 @@
     var nextBtn = document.getElementById('wizardNextBtn');
     if (prevBtn) prevBtn.disabled = wizardCurrentStep <= 1;
     if (nextBtn) nextBtn.disabled = wizardCurrentStep >= 6;
+    syncWizardChecklistDirty();
     var navCurrent = document.getElementById('wizardNavCurrent');
     if (navCurrent) navCurrent.textContent = 'الخطوة ' + wizardCurrentStep +
       ' من 6: ' + WIZARD_STEP_NAMES[wizardCurrentStep];
@@ -1009,7 +1103,9 @@
   function refreshWizardDirty(n) {
     if (n === 5) { if (wizardDirty[5]) { wizardDirty[5] = false; renderWizardHeads(); } return; }
     var changed = wizardStepChanged(n);
-    if (!!wizardDirty[n] !== changed) { wizardDirty[n] = changed; renderWizardHeads(); }
+    if (!!wizardDirty[n] !== changed || changed) {
+      wizardDirty[n] = changed; renderWizardHeads();
+    }
   }
   function markWizardDirty(e) {
     var body = e.target.closest ? e.target.closest('[data-wizard-body]') : null;
@@ -3565,9 +3661,8 @@
       { ok: !overloaded.length, label: overloaded.length
           ? 'معلمون تجاوزوا نصابهم: ' + overloaded.map(function (t) { return t.name; }).join('، ')
           : 'لا معلم تجاوز نصابه' },
-      { ok: !wizardDirtySteps().length, label: wizardDirtySteps().length
-          ? 'خطوات لم تُحفظ: ' + wizardDirtySteps().join('، ')
-          : 'كل خطوات الإعدادات محفوظة' },
+      { ok: !wizardDirtySteps().length, check: 'dirty-steps',
+        label: wizardDirtyLabel() },
       (function () {
         var ready = readyOnce;
         var conf = ready ? ready.conflicts.length : 0;
@@ -3587,7 +3682,8 @@
           : 'غير مفعّلة') }
     ];
     $('#wizardChecklist').innerHTML = '<ul class="checklist">' + checks.map(function (c) {
-      return '<li class="' + (c.neutral ? 'neutral' : c.ok ? 'ok' : 'bad') + '">' +
+      return '<li' + (c.check ? ' data-check="' + c.check + '"' : '') +
+        ' class="' + (c.neutral ? 'neutral' : c.ok ? 'ok' : 'bad') + '">' +
         (c.neutral ? 'ℹ️ ' : c.ok ? '✅ ' : '⚠️ ') + esc(c.label) + '</li>';
     }).join('') + '</ul>';
     var unplaced = S().timetable.unplaced || [];
@@ -3606,8 +3702,8 @@
     if (dirtySteps.length) {
       App.modal({
         title: '⚠️ خطوات لم تُحفظ بعد',
-        bodyHTML: '<div class="alert err">الخطوات التالية فيها تعديلات لم تُحفظ: <b>' +
-          dirtySteps.join('، ') + '</b>. التوليد الآن قد يبني الجدول على إعدادات لا تعكس تعديلاتك الأخيرة.</div>' +
+        bodyHTML: '<div class="alert err">' + esc(wizardDirtyLabel()) +
+          '. التوليد الآن قد يبني الجدول على إعدادات لا تعكس تعديلاتك الأخيرة.</div>' +
           '<p>الأفضل الرجوع وحفظها بزر «حفظ» في كل خطوة، أو توليد رغم ذلك إن كنت متأكداً.</p>',
         actions: [
           { label: 'إلغاء والعودة للحفظ', kind: 'primary', value: false },
