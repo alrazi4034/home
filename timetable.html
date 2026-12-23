@@ -6,7 +6,7 @@
 <title>إدارة الجدول المدرسي — مدرسة الرازي</title>
 <link rel="icon" type="image/png" href="./school_logo.png?v=20261223">
 <link rel="apple-touch-icon" href="./school_logo.png?v=20261223">
-<link rel="stylesheet" href="./timetable-ui.css?v=20261223e">
+<link rel="stylesheet" href="./timetable-ui.css?v=20261223f">
 </head>
 <body>
 <header class="app-header" id="appHeader"></header>
@@ -616,10 +616,10 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="./datalink.js?v=20261223e"></script>
-<script src="./timetable-core.js?v=20261223e"></script>
-<script src="./timetable-app.js?v=20261223e"></script>
-<script src="./qrcode-lib.js?v=20261223e"></script>
+<script src="./datalink.js?v=20261223f"></script>
+<script src="./timetable-core.js?v=20261223f"></script>
+<script src="./timetable-app.js?v=20261223f"></script>
+<script src="./qrcode-lib.js?v=20261223f"></script>
 <script>
 (function () {
   'use strict';
@@ -710,6 +710,27 @@
     editUndoStack = [];
     editRenderEpoch++;
     if (typeof updateEditUndoButton === 'function') updateEditUndoButton();
+  }
+  // Generation/restore mutate step-3 fields (syncRedistributed-
+  // CellMoved) and step-1 fields (mode switch): refresh snapshots of
+  // steps with no unsaved edits of their own, or they phantom-dirty.
+  function refreshNonDirtyWizardSnapshots() {
+    Object.keys(wizardSnap).forEach(function (n) {
+      if (!wizardDirty[n]) wizardSnapshot(Number(n));
+    });
+  }
+  function clearEditMoveSelection() {
+    editMoveArmed = false; editMoveCellIndex = null;
+  }
+  // Whole-state replacement (load/upload/dummy/portal import/external
+  // draft): wizard dirty/snapshots, undo stack and click-move
+  // selection belong to the OLD state and must not leak into the new.
+  function resetWizardForReplacedState() {
+    wizardDirty = {}; wizardSnap = {}; wizardDone = {};
+    wizardSnapshot(wizardCurrentStep);
+    clearEditMoveSelection();
+    editRowTeacherId = null;
+    resetEditLoadBaseline();
   }
   function pushEditUndo() {
     var r = App.coreCall('pushEditUndo',
@@ -829,6 +850,7 @@
     Object.keys(wizardOpen).forEach(function (k) { wizardOpen[k] = false; });
     wizardOpen[n] = true;
     if (!wizardSnap[n]) wizardSnapshot(n);
+    if (n === 6 && typeof renderEdit === 'function') renderEdit();
     renderWizardHeads();
     var body = document.querySelector('[data-wizard-body="' + n + '"]');
     if (body) {
@@ -1013,7 +1035,7 @@
         Object.keys(wizardSnap).forEach(function (n) {
           if (!wizardDirty[n]) wizardSnapshot(Number(n));
         });
-        if (sn === 6) resetEditLoadBaseline(); // الحفظ يجعل المعدَّل هو الأصل: تعود ألوان النصاب لطبيعتها
+        if (sn === 6) { resetEditLoadBaseline(); renderEdit(); } // الحفظ يجعل المعدَّل هو الأصل: تعود ألوان النصاب لطبيعتها
         wizardOpen[sn] = false; // حفظ يطوي الخطوة المفتوحة تلقائياً
         renderWizardHeads();
         App.toast('✅ حُفظت تعديلات الخطوة ' + sn + '.' +
@@ -1076,7 +1098,7 @@
             App.replaceState(snap, 'wizard-cancel');
           }
           thirdDraft = null; activityDraft = null;
-          if (cn === 6) resetEditLoadBaseline(); // إلغاء التعديل يعيد النصاب وألوانه للأصل
+          if (cn === 6) { resetEditLoadBaseline(); renderEdit(); } // إلغاء التعديل يعيد النصاب وألوانه للأصل
           wizardDirty[cn] = false;
           renderWizardHeads();
           App.toast('↩️ أُلغيت تعديلات الخطوة ' + cn + ' ورجعت لآخر نسخة محفوظة.');
@@ -2972,8 +2994,10 @@
     App.$all('[data-constraint-priority]', box).forEach(function (el) {
       el.addEventListener('change', function () {
         saveCons(function (list) {
+          var target = null;
           list.forEach(function (c) {
             if (c.key === el.dataset.constraintPriority) {
+              target = c;
               c.priority = el.value; c.enabled = el.value !== 'off';
               if (c.key === 'fridayFill') {
                 c.friday4Priority = el.value;
@@ -2982,6 +3006,23 @@
               }
             }
           });
+          if (!target) return;
+          // Changing priority lands at the END of the new group,
+          // never jumps to its front.
+          list.splice(list.indexOf(target), 1);
+          var rank = { mandatory: 0, optional: 1, off: 2 };
+          var insertAt = list.length;
+          for (var i = list.length - 1; i >= 0; i--) {
+            if (list[i].priority === el.value) { insertAt = i + 1; break; }
+          }
+          if (insertAt === list.length &&
+              list.some(function (x) { return x.priority !== el.value; })) {
+            insertAt = list.findIndex(function (x) {
+              return rank[x.priority] > rank[el.value];
+            });
+            if (insertAt < 0) insertAt = list.length;
+          }
+          list.splice(insertAt, 0, target);
         });
       });
     });
@@ -3268,6 +3309,7 @@
     if (r.missing) { App.toast('وحدة الجدول الأساسية (timetable-core.js) غير محمّلة.', 'err'); return; }
     if (r.error) { App.toast('فشل التوليد: ' + r.error.message, 'err'); return; }
     var res = r.value || {};
+    var createdDraftRef = null, createdDraftName = '';
     App.update(function (s) {
       s.timetable.previousQuality = s.timetable.quality || null;
       s.timetable.cells = App.normalizeCells(res.cells || []);
@@ -3295,6 +3337,13 @@
         s.timetableBackups.push(draftRes.value.backup);
         s.timetable.draftRef = draftRes.value.backup.ref;
         s.timetable.draftName = draftRes.value.backup.name;
+        createdDraftRef = draftRes.value.backup.ref;
+        createdDraftName = draftRes.value.backup.name;
+      } else {
+        // No draft created (empty generation): never keep pointing
+        // at the previous draft or patch its fingerprint.
+        delete s.timetable.draftRef;
+        delete s.timetable.draftName;
       }
       // Fingerprint of the generation inputs, computed last (after
       // every generation mutation): later edits in earlier steps
@@ -3303,14 +3352,16 @@
       var fp = App.coreCall('generationFingerprint', [s]);
       s.timetable.generationFingerprint =
         (!fp.missing && !fp.error && fp.value) ? fp.value : null;
-      if (s.timetableBackups && s.timetableBackups.length)
-        s.timetableBackups[s.timetableBackups.length - 1]
-          .generationFingerprint = s.timetable.generationFingerprint;
+      if (createdDraftRef) (s.timetableBackups || []).forEach(function (b) {
+        if (String(b.ref) === String(createdDraftRef))
+          b.generationFingerprint = s.timetable.generationFingerprint;
+      });
     }, 'generate');
     // The generated timetable is saved already: generation never
     // marks step 6 «لم تُحفظ» and no «خطوات لم تُحفظ: 6» appears.
     wizardDirty[6] = false;
     wizardSnapshot(6);
+    refreshNonDirtyWizardSnapshots();
     renderWizardHeads();
     resetEditLoadBaseline();
     var mand = res.mandatoryUnmet || [];
@@ -3318,7 +3369,7 @@
     App.toast((res.complete
       ? '✅ وُلّد جدول مكتمل: ' + App.cells().length + ' حصة دون متبقٍّ. راجعه ثم احفظ في الملف.'
       : '⚠️ وُلّد جدول غير مكتمل؛ راجع الحصص بلا توزيع وأسبابها. لم يُوسم كمكتمل.') +
-      (S().timetable.draftName ? ' حُفظت مسودة: ' + S().timetable.draftName + '.' : '') +
+      (createdDraftName ? ' حُفظت مسودة: ' + createdDraftName + '.' : '') +
       (res.generationDiagnosis
         ? ' ⚠️ ' + res.generationDiagnosis.message +
           (res.generationDiagnosis.constraintLabel
@@ -3326,7 +3377,9 @@
         : '') +
       (res.changedFromBase != null && res.baseCells
         ? ' تغيّرت ' + res.changedFromBase + ' خلية من ' + res.baseCells +
-          ' عن الجدول السابق (إصلاح بأقل ضرر).'
+          ' عن الجدول السابق (' +
+          (res.repair && res.repair.fellBackToFresh
+            ? 'توليد جديد لأنه أقل ضرراً من الإصلاح' : 'إصلاح بأقل ضرر') + ').'
         : '') +
       (mand.length
         ? ' ⛔ قيود إلزامية تعذّر احترامها: ' + mand.map(function (v) {
@@ -3389,7 +3442,9 @@
       cellHTML: function (cell, d, p, row) {
         if (!cell) {
           var free = row && row.teacherId ? App.freeInfoAt(row.teacherId, d.index, p) : null;
-          return App.emptyFreeCellHTML(free);
+          return App.emptyFreeCellHTML(free, highlightAttrs(
+            (row && row.teacherId) || '', (row && row.classId) || '',
+            d.index, p));
         }
         return App.defaultCellHTML(cell, { who: whoFn(cell),
           attrs: highlightAttrs(cell.teacherId, cell.classId, cell.day, cell.period) });
@@ -3508,7 +3563,7 @@
       });
     } else if (mode === 'master') {
       $('#viewGrid').innerHTML = gridFor(s.classes.map(function (c) {
-        return { label: 'شعبة ' + App.classLabel(c), lookup: App.cellLookup(cells, function (x) { return String(x.classId) === String(c); }) };
+        return { label: 'شعبة ' + App.classLabel(c), classId: c, lookup: App.cellLookup(cells, function (x) { return String(x.classId) === String(c); }) };
       }), function (cell) { return App.teacherName(cell.teacherId); });
     } else if (mode === 'day') {
       var dayIdx = Number(entitySel.value || 0);
@@ -3524,7 +3579,8 @@
               var cell = dayCells.filter(function (c) {
                 return String(c.classId) === String(cid) && Number(c.period) === i + 1;
               })[0];
-              if (!cell) return '<td class="cell empty-cell">—</td>';
+              if (!cell) return '<td class="cell empty-cell" ' +
+                highlightAttrs('', cid, dayIdx, i + 1) + '>—</td>';
               return App.defaultCellHTML(cell, { who: App.teacherName(cell.teacherId),
                 attrs: highlightAttrs(cell.teacherId, cell.classId, cell.day, cell.period) });
             }).join('') + '</tr>';
@@ -3538,7 +3594,7 @@
     } else {
       var cid = entitySel.value;
       $('#viewGrid').innerHTML = gridFor([{
-        label: 'شعبة ' + App.classLabel(cid),
+        label: 'شعبة ' + App.classLabel(cid), classId: cid,
         lookup: App.cellLookup(cells, function (x) { return String(x.classId) === String(cid); })
       }], function (cell) { return App.teacherName(cell.teacherId); });
     }
@@ -3593,9 +3649,17 @@
           cells: editUndoStack.length ? editUndoStack[editUndoStack.length - 1] : null };
     if (!popped.cells) { App.toast('لا تعديل للتراجع عنه.', 'warn'); return; }
     editUndoStack = popped.stack;
+    clearEditMoveSelection();
+    var snapTt = wizardSnap[6] && wizardSnap[6].timetable;
+    var backToBaseline = !!snapTt &&
+      JSON.stringify(App.normalizeCells(App.clone(popped.cells))) ===
+        JSON.stringify(App.normalizeCells(snapTt.cells || [])) &&
+      JSON.stringify(S().timetable.unplaced || []) ===
+        JSON.stringify(snapTt.unplaced || []);
     App.update(function (st) {
       st.timetable.cells = App.normalizeCells(App.clone(popped.cells));
-      st.timetable.manuallyEdited = true;
+      st.timetable.manuallyEdited = backToBaseline
+        ? !!snapTt.manuallyEdited : true;
     }, 'manual-edit');
     updateEditUndoButton();
     refreshWizardDirty(6);
@@ -3841,7 +3905,7 @@
           var last = r.cells[run.start + run.span - 1];
           var dayEnd = last.period === periods[last.day] ? ' day-end' : '';
           var dropAttrs = ' data-drop-slot="' + c.day + ':' + c.period + ':' +
-            esc(r.teacherId) + '"';
+            esc(r.teacherId) + '" data-drop-span="' + run.span + '"';
           if (run.free) return '<td class="cell teacher-cell free-cell edit-slot' + dayEnd +
             '" colspan="' + run.span + '"' + App.freeCellStyle(run.free) + dropAttrs +
             ' title="تفريغ: ' + esc(run.free.label) + '">' +
@@ -3960,12 +4024,31 @@
         }
       });
     });
+    // A merged free run spans several periods: the drop target is
+    // the period actually dropped on, by horizontal position inside
+    // the merged cell (RTL: period 1 is rightmost).
+    function slotFromEvent(slot, e) {
+      var parts = slot.dataset.dropSlot.split(':');
+      var span = Number(slot.dataset.dropSpan || 1);
+      var per = Number(parts[1]);
+      if (span > 1 && e && e.clientX != null) {
+        var rect = slot.getBoundingClientRect();
+        if (rect.width > 0) {
+          var ratio = (e.clientX - rect.left) / rect.width;
+          var rtl = getComputedStyle(slot).direction === 'rtl';
+          var off = Math.floor((rtl ? 1 - ratio : ratio) * span);
+          per += Math.max(0, Math.min(span - 1, off));
+        }
+      }
+      return { day: Number(parts[0]), period: per,
+        teacherId: parts.slice(2).join(':') };
+    }
     App.$all('[data-drop-slot]', grid).forEach(function (slot) {
-      slot.addEventListener('click', function () {
+      slot.addEventListener('click', function (e) {
         if (!editMoveArmed) return;
-        var parts = slot.dataset.dropSlot.split(':');
-        var day = Number(parts[0]), per = Number(parts[1]);
-        var targetTeacherId = parts.slice(2).join(':');
+        var target = slotFromEvent(slot, e);
+        var day = target.day, per = target.period;
+        var targetTeacherId = target.teacherId;
         var cells = S().timetable.cells || [];
         var occupant = -1;
         cells.forEach(function (c, idx) {
@@ -4002,10 +4085,11 @@
       slot.addEventListener('drop', function (e) {
         e.preventDefault();
         slot.classList.remove('drag-over');
+        clearEditMoveSelection();
         var data = payload(e); if (!data) return;
-        var parts = slot.dataset.dropSlot.split(':');
-        var day = Number(parts[0]), per = Number(parts[1]);
-        var targetTeacherId = parts.slice(2).join(':');
+        var target = slotFromEvent(slot, e);
+        var day = target.day, per = target.period;
+        var targetTeacherId = target.teacherId;
         var cells = S().timetable.cells || [];
         var occupant = -1;
         cells.forEach(function (c, idx) {
@@ -4081,6 +4165,7 @@
     }).join('');
   }
   function applyProposalCells(cells, doneMsg) {
+    clearEditMoveSelection();
     pushEditUndo();
     App.update(function (st) {
       st.timetable.cells = App.normalizeCells(App.clone(cells));
@@ -4183,7 +4268,24 @@
      a hard conflict) / تراجع (nothing changes). A section is never
      given to a teacher who does not teach it. */
   function openDragProposalModal(cellIndex, day, period, targetTeacherId) {
+    // Capture the state identity at open: if another tab (or any
+    // edit) replaces the timetable while this modal is open, the
+    // stale proposal cells must never overwrite the newer timetable.
+    var openVersion = App.stateVersion ? App.stateVersion() : 0;
+    var openCellsKey = JSON.stringify(S().timetable.cells || []);
+    function stateChangedSinceOpen() {
+      return (App.stateVersion && App.stateVersion() !== openVersion) ||
+        JSON.stringify(S().timetable.cells || []) !== openCellsKey;
+    }
+    function abortStaleModal() {
+      clearEditMoveSelection();
+      App.toast('⛔ تغيّرت البيانات (ربما من تبويب آخر) أثناء فتح الاقتراح؛ ' +
+        'أُلغي التطبيق حتى لا يُستبدل الجدول الأحدث. أعد السحب من الجدول الحالي.',
+        'err');
+      renderEdit();
+    }
     runWithBusy('جارٍ حساب أفضل تبديل…', function () {
+      if (stateChangedSinceOpen()) { abortStaleModal(); return; }
       var r = App.coreCall('proposeDragMove', [S(), {
         cellIndex: cellIndex, toDay: day, toPeriod: period,
         toTeacherId: targetTeacherId }]);
@@ -4275,6 +4377,8 @@
           renderDetail();
         }
       }).then(function (choice) {
+        if ((choice === 'approve' || choice === 'manual') &&
+            stateChangedSinceOpen()) { abortStaleModal(); return; }
         if (choice === 'approve' && proposals.length) {
           var chosen = proposals[selected];
           var check = App.coreCall('validateLessonMoveProposal',
@@ -4290,9 +4394,21 @@
             '✅ طُبّق اقتراح التبديل ' + chosen.rank +
             '. اضغط «حفظ» في هذه الخطوة، أو «تراجع» للرجوع عنه.');
         } else if (choice === 'manual' && manual) {
+          var mCheck = App.coreCall('validateLessonMoveProposal',
+            [S(), manual.cells]);
+          if (mCheck.missing || mCheck.error || !mCheck.value ||
+              !mCheck.value.ok) {
+            App.toast('⛔ رُفض التعديل اليدوي عند التطبيق: ' +
+              (((mCheck.value || {}).errors || []).join('؛ ') ||
+               'تعذّر التحقق منه') + '. لم يتغير شيء.', 'err');
+            clearEditMoveSelection();
+            renderEdit();
+            return;
+          }
           applyProposalCells(manual.cells,
             '✋ نُفّذ التعديل اليدوي كما سحبت. اضغط «حفظ» في هذه الخطوة، أو «تراجع».');
         } else {
+          clearEditMoveSelection();
           App.toast('↩️ تراجع: لم يتغير شيء.');
           renderEdit();
         }
@@ -4329,7 +4445,9 @@
         { label: 'رفض دون تغيير', value: null }
       ]
     }).then(function (choice) {
-      if (choice !== 'approve') return;
+      if (choice !== 'approve') {
+        clearEditMoveSelection(); renderEdit(); return;
+      }
       var check = App.coreCall('validateLessonMoveProposal', [S(), fix.cells]);
       if (check.missing || check.error || !check.value || !check.value.ok) {
         App.toast('⛔ رُفض الإصلاح عند التطبيق: ' +
@@ -4503,12 +4621,22 @@
             if (restored.periodsPerDay)
               st.config.periodsPerDay = restored.periodsPerDay.slice();
             App.coreCall('syncRedistributedCellMoved', [st]);
+            // Explicit restore = accept this timetable on the
+            // CURRENT inputs: recompute the fingerprint so the edit
+            // grid is not hidden as stale. The backup's own stored
+            // fingerprint is untouched.
+            var fpNow = App.coreCall('generationFingerprint', [st]);
+            st.timetable.generationFingerprint =
+              (!fpNow.missing && !fpNow.error && fpNow.value)
+                ? fpNow.value : null;
           }, 'backup-restore');
           wizardDirty[6] = false;
           wizardSnapshot(6);
+          refreshNonDirtyWizardSnapshots();
           renderWizardHeads();
           resetEditLoadBaseline();
-          App.toast('↩️ استُعيدت النسخة الاحتياطية ' + ref + '. احفظ في الملف عند الجاهزية.');
+          App.toast('↩️ استُعيدت النسخة الاحتياطية ' + ref +
+            ' واعتُمدت على الشروط الحالية. احفظ في الملف عند الجاهزية.');
         });
     }
   });
@@ -4629,10 +4757,14 @@
         st.timetable.quality = (!qRes.missing && !qRes.error && qRes.value)
           ? { overall: qRes.value.overall, criteria: qRes.value.criteria } : st.timetable.quality;
       }, 'redistribute');
-      App.toast('✅ اعتُمدت إعادة توزيع المختار (' + p.changeCount + ' خلية معدّلة). احفظ في الملف عند الجاهزية.');
+      wizardDirty[6] = true; renderWizardHeads();
+      clearEditMoveSelection();
+      App.toast('✅ اعتُمدت إعادة توزيع المختار (' + p.changeCount +
+        ' خلية معدّلة). اضغط «حفظ» في هذه الخطوة، ثم احفظ في الملف عند الجاهزية.');
     });
     $('#redistCancelBtn').addEventListener('click', function () {
       redistProposal = null;
+      clearEditMoveSelection();
       renderRedistPreview();
       App.toast('أُلغيت إعادة التوزيع؛ لم يتغير الجدول.');
     });
@@ -5200,19 +5332,19 @@
     // reserve renders itself from its own script when its tab opens
   }
   var LABEL_RENDER = {
-    teachers: { settings: [renderTeachers, renderStaffing, renderVacancy, renderGenerate],
+    teachers: { settings: [renderTeachers, renderStaffing, renderVacancy, renderGenerate, renderEdit],
       view: VIEW_RENDERERS, duties: [renderDuties] },
-    vacancy: { settings: [renderVacancy, renderStaffing, renderTeachers, renderGenerate],
+    vacancy: { settings: [renderVacancy, renderStaffing, renderTeachers, renderGenerate, renderEdit],
       view: VIEW_RENDERERS },
     staffing: { settings: [renderStaffing, renderVacancy, renderGenerate] },
-    classes: { settings: [renderClasses, renderSettings, renderTeachers, renderStaffing, renderGenerate],
+    classes: { settings: [renderClasses, renderSettings, renderTeachers, renderStaffing, renderGenerate, renderEdit],
       view: VIEW_RENDERERS, duties: [renderDuties] },
     settings: { settings: SETTINGS_RENDERERS, view: VIEW_RENDERERS, duties: [renderDuties] },
-    free: { settings: [renderFree, renderGenerate], view: VIEW_RENDERERS },
-    formal: { settings: [renderTeachers, renderGenerate], view: VIEW_RENDERERS },
+    free: { settings: [renderFree, renderGenerate, renderEdit], view: VIEW_RENDERERS },
+    formal: { settings: [renderTeachers, renderGenerate, renderEdit], view: VIEW_RENDERERS },
     duties: { duties: [renderDuties] },
     timing: { timing: [renderTiming], duties: [renderDuties] },
-    generate: { settings: [renderGenerate, renderTeachers, renderBackups], view: VIEW_RENDERERS },
+    generate: { settings: [renderGenerate, renderTeachers, renderBackups, renderEdit], view: VIEW_RENDERERS },
     'manual-edit': { settings: [renderGenerate, renderTeachers, renderEdit], view: VIEW_RENDERERS },
     backup: { settings: [renderBackups], view: [renderView] },
     'backup-restore': { settings: SETTINGS_RENDERERS, view: VIEW_RENDERERS, duties: [renderDuties], timing: [renderTiming] },
@@ -5222,6 +5354,9 @@
   function renderAll(state, label) {
     if (['load-file', 'upload-json', 'dummy', 'replace', 'portal-import', 'external-draft', 'wizard-cancel']
         .indexOf(label) >= 0) { thirdDraft = null; activityDraft = null; }
+    if (['load-file', 'upload-json', 'dummy', 'replace', 'portal-import',
+         'external-draft'].indexOf(label) >= 0)
+      resetWizardForReplacedState();
     var plan = label ? LABEL_RENDER[label] : null;
     if (!plan) {
       // Full refresh: visible panel now, the rest when opened.
