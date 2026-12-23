@@ -729,6 +729,11 @@
     },
     // Mutate state, autosave draft (localStorage), notify pages.
     update: function (mutator, label) {
+      // Invalidate the pure cache BEFORE mutating too: a pure read
+      // inside the mutator (e.g. timetableQuality after generation
+      // replaced the cells) must not serve the pre-edit value. The
+      // end bump below clears mid-mutation entries before render.
+      bumpStateVersion();
       if (typeof mutator === 'function') mutator(App.state);
       App.state.updatedAt = new Date().toISOString();
       bumpStateVersion();
@@ -1699,7 +1704,7 @@
           if (p > periods[di]) { dayCells.push({ empty: true, off: true }); continue; }
           var cell = map[di + ':' + p];
           var free = freeMap ? freeMap[di + ':' + p] : (cell ? freeInfoAt(cell.teacherId, di, p, cell.subject) : null);
-          dayCells.push({ empty: !cell, cell: cell, free: free, period: p });
+          dayCells.push({ empty: !cell, cell: cell, free: free, period: p, day: di });
         }
         mergeFreeRuns(dayCells).forEach(function (run) {
           var c = dayCells[run.start];
@@ -2280,10 +2285,15 @@
         var c = r.cells[run.start];
         var last = r.cells[run.start + run.span - 1];
         var dayEnd = last.period === periods[last.day] ? ' day-end' : '';
+        var emptyAttrs = cellAttrsFn
+          ? (cellAttrsFn({ classId: '', day: c.day, period: c.period }, r) || '')
+          : '';
         if (run.free && run.free.label) return '<td class="cell teacher-cell free-cell' + dayEnd + '" colspan="' + run.span + '"' +
-          freeCellStyle(run.free) + ' title="تفريغ: ' + esc(run.free.label) + '">' +
+          freeCellStyle(run.free) + (emptyAttrs ? ' ' + emptyAttrs : '') +
+          ' title="تفريغ: ' + esc(run.free.label) + '">' +
           '<span class="free-label">' + esc(run.free.label) + '</span></td>';
-        if (c.empty) return '<td class="cell empty-cell teacher-cell' + dayEnd + '">—</td>';
+        if (c.empty) return '<td class="cell empty-cell teacher-cell' + dayEnd + '"' +
+          (emptyAttrs ? ' ' + emptyAttrs : '') + '>—</td>';
         var cls = 'cell teacher-cell' + (c.free ? ' free-cell' : gradeClass(c.classId)) + dayEnd +
           (c.formal ? ' formal' : '') + (c.vacancy ? ' vacancy' : '');
         var attrs = cellAttrsFn ? (cellAttrsFn(c, r) || '') : '';
@@ -2396,10 +2406,12 @@
     cells.forEach(function (c) { if (matchFn(c)) map[c.day + ':' + c.period] = c; });
     return function (day, period) { return map[day + ':' + period] || null; };
   }
-  function emptyFreeCellHTML(free) {
+  function emptyFreeCellHTML(free, attrs) {
+    var a = attrs ? ' ' + attrs : '';
     if (!free || free.visible === false || !free.label)
-      return '<td class="cell empty-cell">فارغة</td>';
-    return '<td class="cell free-cell"' + freeCellStyle(free) + ' title="تفريغ: ' + esc(free.label) + '">' +
+      return '<td class="cell empty-cell"' + a + '>فارغة</td>';
+    return '<td class="cell free-cell"' + freeCellStyle(free) + a +
+      ' title="تفريغ: ' + esc(free.label) + '">' +
       '<span class="free-label">' + esc(free.fullDay ? free.label : free.short) + '</span></td>';
   }
   function defaultCellHTML(cell, opts) {
