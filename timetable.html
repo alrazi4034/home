@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>إدارة الجدول المدرسي — مدرسة الرازي</title>
-<link rel="stylesheet" href="./timetable-ui.css?v=20261223a">
+<link rel="stylesheet" href="./timetable-ui.css?v=20261223b">
 </head>
 <body>
 <header class="app-header" id="appHeader"></header>
@@ -262,7 +262,23 @@
 
   <!-- ===== إعدادات الجدول: معالج خطوات ===== -->
   <section class="tab-panel" id="panel-settings">
-    <p class="muted">ست خطوات مرتبة بترتيب العمل ليسهل إيجاد أي تعديل: اضغط عنوان أي خطوة لفتحها أو طيّها، وزرا «حفظ» و«إلغاء الحفظ» أسفل كل خطوة، وعلامة «لم يُحفظ» تنبّهك لأي تعديل لم تحفظه.</p>
+    <p class="muted">ست خطوات مرتبة بترتيب العمل: تنقّل بالمسار الخطي في الأعلى أو بزرّي «السابق» و«التالي»، واضغط عنوان أي خطوة لفتحها أو طيّها. علامة ✓ الخضراء تعني خطوة مكتملة، و⚠️ تعني تعديلاً لم يُحفظ أو يحتاج مراجعة. زرا «حفظ» و«إلغاء الحفظ» أسفل كل خطوة.</p>
+    <nav class="wizard-track" id="wizardTrack" aria-label="مسار خطوات الإعدادات">
+      <div class="wizard-track-line" aria-hidden="true"><span class="wizard-track-fill" id="wizardTrackFill"></span></div>
+      <ol class="wizard-track-steps">
+        <li><button type="button" class="wizard-node" data-wizard-track="1"><span class="wizard-node-dot">1</span><span class="wizard-node-label">إعدادات عامة</span></button></li>
+        <li><button type="button" class="wizard-node" data-wizard-track="2"><span class="wizard-node-dot">2</span><span class="wizard-node-label">خطة المواد</span></button></li>
+        <li><button type="button" class="wizard-node" data-wizard-track="3"><span class="wizard-node-dot">3</span><span class="wizard-node-label">المعلمون</span></button></li>
+        <li><button type="button" class="wizard-node" data-wizard-track="4"><span class="wizard-node-dot">4</span><span class="wizard-node-label">قيود التوليد</span></button></li>
+        <li><button type="button" class="wizard-node" data-wizard-track="5"><span class="wizard-node-dot">5</span><span class="wizard-node-label">المراجعة والتوليد</span></button></li>
+        <li><button type="button" class="wizard-node" data-wizard-track="6"><span class="wizard-node-dot">6</span><span class="wizard-node-label">العرض والتعديل</span></button></li>
+      </ol>
+      <div class="wizard-nav no-print">
+        <button type="button" class="btn" id="wizardPrevBtn" title="الخطوة السابقة">◀ السابق</button>
+        <span class="wizard-nav-current" id="wizardNavCurrent" aria-live="polite"></span>
+        <button type="button" class="btn primary" id="wizardNextBtn" title="الخطوة التالية">التالي ▶</button>
+      </div>
+    </nav>
     <div class="wizard-step" data-step="1">
       <button type="button" class="wizard-head" data-wizard-head="1" aria-expanded="true">
         <span>الخطوة 1: إعدادات عامة</span><span class="wizard-state" data-wizard-state="1">مفتوحة</span>
@@ -600,10 +616,10 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="./datalink.js?v=20261223a"></script>
-<script src="./timetable-core.js?v=20261223a"></script>
-<script src="./timetable-app.js?v=20261223a"></script>
-<script src="./qrcode-lib.js?v=20261223a"></script>
+<script src="./datalink.js?v=20261223b"></script>
+<script src="./timetable-core.js?v=20261223b"></script>
+<script src="./timetable-app.js?v=20261223b"></script>
+<script src="./qrcode-lib.js?v=20261223b"></script>
 <script>
 (function () {
   'use strict';
@@ -649,6 +665,9 @@
   /* ---------- wizard accordion: طي/فتح حر، حفظ/إلغاء، علامة لم يُحفظ ---------- */
   var wizardDone = {};
   var wizardOpen = { 1: true };
+  var wizardCurrentStep = 1;
+  var WIZARD_STEP_NAMES = { 1: 'إعدادات عامة', 2: 'خطة المواد الأسبوعية حسب الصف',
+    3: 'المعلمون', 4: 'قيود التوليد', 5: 'المراجعة والتوليد', 6: 'العرض والتعديل' };
   var wizardDirty = {};
   var wizardSnap = {};
   function wizardSnapshot(n) { wizardSnap[n] = App.clone(S()); }
@@ -726,20 +745,67 @@
       var edit = head.querySelector('.wizard-edit');
       if (edit) edit.textContent = wizardOpen[step] ? 'طيّ ▲' : 'فتح ▼';
     });
+    // Linear track at the top: ✓ green when complete, ⚠️ when unsaved
+    // or needing review, current step highlighted, fill follows it.
+    App.$all('[data-wizard-track]').forEach(function (node) {
+      var step = Number(node.dataset.wizardTrack);
+      var auto = wizardAutoStatus(step);
+      var complete = !wizardDirty[step] && auto.complete;
+      node.classList.toggle('done', complete);
+      node.classList.toggle('dirty', !!wizardDirty[step]);
+      node.classList.toggle('review', !complete && !wizardDirty[step]);
+      node.classList.toggle('current', step === wizardCurrentStep);
+      node.setAttribute('aria-current', step === wizardCurrentStep ? 'step' : 'false');
+      var dot = node.querySelector('.wizard-node-dot');
+      if (dot) dot.textContent = complete ? '✓' : (wizardDirty[step] ? '⚠' : String(step));
+      node.title = 'الخطوة ' + step + ': ' + WIZARD_STEP_NAMES[step] +
+        (wizardDirty[step] ? ' — لم يُحفظ' : complete ? ' — مكتملة' : ' — تحتاج مراجعة') +
+        (auto.issues && auto.issues.length ? ' (' + auto.issues.join('؛ ') + ')' : '');
+    });
+    var fill = document.getElementById('wizardTrackFill');
+    if (fill) fill.style.width = ((wizardCurrentStep - 1) / 5 * 100) + '%';
+    var prevBtn = document.getElementById('wizardPrevBtn');
+    var nextBtn = document.getElementById('wizardNextBtn');
+    if (prevBtn) prevBtn.disabled = wizardCurrentStep <= 1;
+    if (nextBtn) nextBtn.disabled = wizardCurrentStep >= 6;
+    var navCurrent = document.getElementById('wizardNavCurrent');
+    if (navCurrent) navCurrent.textContent = 'الخطوة ' + wizardCurrentStep +
+      ' من 6: ' + WIZARD_STEP_NAMES[wizardCurrentStep];
   }
   function openWizardStep(n, scroll) {
+    n = Math.max(1, Math.min(6, Number(n) || 1));
+    wizardCurrentStep = n;
+    // Linear path: one step open at a time, the rest fold smoothly.
+    Object.keys(wizardOpen).forEach(function (k) { wizardOpen[k] = false; });
     wizardOpen[n] = true;
     if (!wizardSnap[n]) wizardSnapshot(n);
     renderWizardHeads();
+    var body = document.querySelector('[data-wizard-body="' + n + '"]');
+    if (body) {
+      body.classList.remove('wizard-body-in');
+      void body.offsetWidth; // restart the slide/fade animation
+      body.classList.add('wizard-body-in');
+    }
     if (scroll !== false) {
       var el = document.querySelector('[data-step="' + n + '"]');
       if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   }
   function toggleWizardStep(n) {
-    if (wizardOpen[n]) { wizardOpen[n] = false; renderWizardHeads(); }
+    if (wizardOpen[n]) { wizardOpen[n] = false; wizardCurrentStep = n; renderWizardHeads(); }
     else openWizardStep(n, false);
   }
+  function wizardGo(delta) { openWizardStep(wizardCurrentStep + delta); }
+  document.addEventListener('click', function (e) {
+    var node = e.target.closest ? e.target.closest('[data-wizard-track]') : null;
+    if (node) { openWizardStep(Number(node.dataset.wizardTrack)); return; }
+    if (e.target.closest && e.target.closest('#wizardPrevBtn')) wizardGo(-1);
+    else if (e.target.closest && e.target.closest('#wizardNextBtn')) wizardGo(1);
+    else if (e.target.closest && e.target.closest('[data-wizard-prev]'))
+      openWizardStep(Number(e.target.closest('[data-wizard-prev]').dataset.wizardPrev) - 1);
+    else if (e.target.closest && e.target.closest('[data-wizard-next]'))
+      openWizardStep(Number(e.target.closest('[data-wizard-next]').dataset.wizardNext) + 1);
+  });
   // Each step has exactly two buttons: «حفظ» and «إلغاء الحفظ».
   // Folding/navigation is by pressing the step head; nothing auto-opens.
   App.$all('[data-wizard-actions]').forEach(function (row) {
@@ -755,6 +821,19 @@
     cancel.textContent = '↩️ إلغاء الحفظ';
     cancel.title = 'الرجوع بهذه الخطوة إلى آخر نسخة محفوظة';
     row.appendChild(cancel);
+    var stepNo = Number(row.dataset.wizardActions);
+    var spacer = document.createElement('span'); spacer.className = 'spacer';
+    row.appendChild(spacer);
+    var prev = document.createElement('button');
+    prev.type = 'button'; prev.className = 'btn';
+    prev.dataset.wizardPrev = stepNo; prev.textContent = '◀ السابق';
+    prev.disabled = stepNo <= 1;
+    row.appendChild(prev);
+    var next = document.createElement('button');
+    next.type = 'button'; next.className = 'btn primary';
+    next.dataset.wizardNext = stepNo; next.textContent = 'التالي ▶';
+    next.disabled = stepNo >= 6;
+    row.appendChild(next);
   });
   wizardSnapshot(1);
   renderWizardHeads();
@@ -762,6 +841,14 @@
   /* Activity / third-language / staffing-report cards live in hidden
      hosts inside their step and move into a popup on open, then return
      to the host on close — same nodes, same wiring, same sync. */
+  /* Staged third-language/activity edits live only in thirdDraft /
+     activityDraft until «تطبيق الخطة الرسمية» is confirmed; they are
+     not in the saved state, so a state-only comparison cannot see
+     them. thirdDraftDiffers/activityDraftDiffers are declared below
+     in this same script (function declarations, hoisted). */
+  function pendingOfficialPlanDraft() {
+    return thirdDraftDiffers() || activityDraftDiffers();
+  }
   function openCardModal(cardIds, title, ownerStep, readOnly) {
     var host = document.getElementById(cardIds[0]).parentNode;
     var cards = cardIds.map(function (id) { return document.getElementById(id); });
@@ -779,6 +866,13 @@
       cards.forEach(function (c) { host.appendChild(c); delete c.dataset.wizardStepOwner; });
       if (readOnly && targetLoad) targetLoad.disabled = false;
       refreshWizardDirty(ownerStep);
+      // Closing without «تطبيق الخطة الرسمية» must not pass silently:
+      // the staged edits are still pending (step 2 shows «لم يُحفظ»)
+      // and would be lost on reload.
+      if (ownerStep === 2 && pendingOfficialPlanDraft()) {
+        App.toast('⚠️ أُغلقت النافذة وتوجد تغييرات في اللغة الثالثة/مواد النشاط لم تُطبق بعد. ' +
+          'افتحها واضغط «تطبيق الخطة الرسمية»، أو «إلغاء الحفظ» في الخطوة 2 لإلغائها.', 'warn');
+      }
     });
   }
   /* One merged button: third language + activity subjects together in a
@@ -826,7 +920,12 @@
     else target[last] = value;
   }
   function wizardStepChanged(n) {
-    if (n === 5 || !wizardSnap[n]) return false;
+    if (n === 5) return false;
+    // Step 2 also holds the staged third-language/activity drafts:
+    // a pending draft is an unsaved change even though the saved
+    // state fields still match the snapshot.
+    if (n === 2 && pendingOfficialPlanDraft()) return true;
+    if (!wizardSnap[n]) return false;
     var fields = WIZARD_STEP_FIELDS[n];
     if (!fields) return !!wizardDirty[n];
     var snap = wizardSnap[n], cur = S();
@@ -873,6 +972,32 @@
         App.toast('✅ حُفظت تعديلات الخطوة ' + sn + '.' +
           (sn === 6 ? ' وحُفظ الجدول في عرض الجدول.' : ''));
       };
+      // Step 2: a pending third-language/activity draft is not saved
+      // by «حفظ» — refuse the silent success/fold and point to the
+      // two real exits: apply the official plan, or cancel the step
+      // (which zeroes the drafts). The step stays open and unsaved.
+      if (sn === 2 && pendingOfficialPlanDraft()) {
+        wizardDirty[sn] = true;
+        renderWizardHeads();
+        App.toast('⚠️ لم تُحفظ الخطوة 2: توجد تغييرات في اللغة الثالثة/مواد النشاط لم تُطبق بعد. ' +
+          'افتح «اللغة الثالثة ومواد النشاط» واضغط «تطبيق الخطة الرسمية» ثم احفظ، ' +
+          'أو اضغط «إلغاء الحفظ» لإلغاء هذه التغييرات.', 'err');
+        return;
+      }
+      // Step 2: a plan whose section total != weekly slots (e.g. 38 in
+      // a 36 week) is refused at save, naming section and difference.
+      if (sn === 2) {
+        var planProblems = App.coreCall('planTotalProblems', [S()]);
+        var problems = (!planProblems.missing && !planProblems.error &&
+          Array.isArray(planProblems.value)) ? planProblems.value : [];
+        if (problems.length) {
+          wizardDirty[sn] = true;
+          renderWizardHeads();
+          App.toast('⛔ لم تُحفظ الخطوة 2: ' + problems.join('؛ ') +
+            '. صحّح الخطة حتى يساوي مجموع كل شعبة حصص الأسبوع ثم احفظ.', 'err');
+          return;
+        }
+      }
       // «العرض والتعديل»: saving is refused while wrong conflicts remain.
       if (sn === 6 && typeof editConflicts === 'function' && editConflicts().length) {
         App.toast('⛔ لا يُقبل الحفظ: في الجدول ' + editConflicts().length +
@@ -885,19 +1010,22 @@
     var cancelBtn = e.target.closest('[data-wizard-cancel]');
     if (cancelBtn) {
       var cn = Number(cancelBtn.dataset.wizardCancel);
-      if (!wizardDirty[cn] || !wizardSnap[cn]) { App.toast('لا تعديلات غير محفوظة في هذه الخطوة.'); return; }
+      // A pending step-2 draft alone is cancellable even if the dirty
+      // flag/snapshot has not caught up: cancelling zeroes the drafts.
+      var pendingDraft = cn === 2 && pendingOfficialPlanDraft();
+      if (!pendingDraft && (!wizardDirty[cn] || !wizardSnap[cn])) { App.toast('لا تعديلات غير محفوظة في هذه الخطوة.'); return; }
       App.confirm('إلغاء الحفظ', '<p>الرجوع بالخطوة ' + cn + ' إلى آخر نسخة محفوظة وإلغاء تعديلاتها غير المحفوظة؟</p>', 'إلغاء الحفظ')
         .then(function (ok) {
           if (!ok) return;
-          var snap = App.clone(wizardSnap[cn]);
+          var snap = wizardSnap[cn] ? App.clone(wizardSnap[cn]) : null;
           var fields = WIZARD_STEP_FIELDS[cn];
-          if (fields) {
+          if (fields && snap) {
             App.update(function (s) {
               fields.forEach(function (path) {
                 wizardFieldSet(s, path, App.clone(wizardFieldGet(snap, path)));
               });
             }, 'wizard-cancel');
-          } else {
+          } else if (!fields && snap) {
             App.replaceState(snap, 'wizard-cancel');
           }
           thirdDraft = null; activityDraft = null;
@@ -974,15 +1102,23 @@
           secs.map(renderLabel).join('') + '</span></td></tr>';
       }).join('') + '</tbody></table></div>';
   }
+  function timetableReadiness() {
+    var r = App.coreCall('timetableReadiness', [S()]);
+    return (!r.missing && !r.error && r.value) ? r.value : null;
+  }
   function statusBanner() {
     var tt = S().timetable, cells = App.cells().length;
     if (!cells) return '<div class="alert info">لا يوجد جدول مولّد بعد. أكمل الشعب والمعلمين ثم «توليد الجدول».</div>';
-    if (tt.complete && !(tt.unplaced || []).length)
+    // Live readiness against the current plan/constraints — never the
+    // stored complete flag, which goes stale when the plan changes.
+    var ready = timetableReadiness();
+    if (ready && ready.complete)
       return '<div class="alert ok">✅ جدول مكتمل: ' + cells + ' حصة موزعة دون حصص متبقية' +
         (tt.generatedAt ? ' (وُلّد ' + esc(App.fmtTime(tt.generatedAt)) + ')' : '') + '.</div>';
-    return '<div class="alert warn">⚠️ جدول غير مكتمل: ' + cells + ' حصة موزعة و' +
-      (tt.unplaced || []).reduce(function (a, u) { return a + App.num(u.count, 1); }, 0) +
-      ' حصة بلا توزيع. لا يُصدَّر على أنه جدول مكتمل.</div>';
+    return '<div class="alert warn">⚠️ جدول غير مكتمل — يحتاج إعادة توليد: ' + cells +
+      ' حصة موزعة' +
+      (ready && ready.issues.length ? '؛ ' + esc(ready.issues.join('؛ ')) : '') +
+      '. لا يُصدَّر على أنه جدول مكتمل.</div>';
   }
 
   /* ---------- الإعدادات ---------- */
@@ -1248,35 +1384,37 @@
     var proposedSynced = App.syncPlanFromActivityThird(proposed);
     proposed.config.planByGrade = proposedSynced.config.planByGrade;
     proposed.config.plan = proposedSynced.config.plan;
+    var totalProblems = App.coreCall('planTotalProblems', [proposed]);
+    var badTotals = (!totalProblems.missing && !totalProblems.error &&
+      Array.isArray(totalProblems.value)) ? totalProblems.value : [];
+    if (badTotals.length) {
+      App.toast('⛔ لا تُطبق الخطة: ' + badTotals.join('؛ ') +
+        '. عدّل حصص اللغة الثالثة/مواد النشاط حتى يساوي مجموع كل شعبة حصص الأسبوع.', 'err');
+      return;
+    }
     var sectionDiff = App.officialPlanSectionDiff(S(), proposed);
     var diffTable;
-    if (sectionDiff.hasDifferences) {
-      diffTable = '<div class="alert err">⚠️ تنبيه تأكيد: توجد شعب مختلفة عن شعب في الخطة المقترحة (' +
+    // One diff, current vs final proposed, per section — always. The
+    // old grade table showed only the activity step diff, so enabling
+    // French previewed «دون تغيير» while applying changed the plan.
+    diffTable = (sectionDiff.hasDifferences
+      ? '<div class="alert err">⚠️ تنبيه تأكيد: توجد شعب مختلفة عن شعب في الخطة المقترحة (' +
         sectionDiff.differingClasses.map(function (c) {
           return esc(App.classLabel(c));
         }).join('، ') +
-        ')؛ راجع الشعب التفصيلية أدناه ثم أكّد التطبيق أو ألغِ.</div>' +
-        '<div class="table-wrap"><table><thead><tr><th>الشعبة</th><th class="start">التغييرات</th><th>المجموع</th></tr></thead><tbody>' +
-        sectionDiff.rows.map(function (r) {
-          return '<tr><td>' + esc(App.classLabel(r.classId)) +
-            (r.differsFromSiblings ? ' ⚠' : '') + '</td><td class="start">' +
-            (r.changes.length
-              ? r.changes.map(function (c) {
-                  return esc(c.abbreviation) + ' ' + c.from + ' ← ' + c.to;
-                }).join('، ')
-              : 'دون تغيير') +
-            '</td><td>' + r.totalBefore + ' ← <b>' + r.totalAfter + '</b></td></tr>';
-        }).join('') + '</tbody></table></div>';
-    } else {
-      diffTable = '<div class="table-wrap"><table><thead><tr><th>الصف</th><th class="start">التغييرات</th><th>المجموع</th></tr></thead><tbody>' +
-        pAct.diff.map(function (r) {
-          return '<tr><td>الصف ' + r.grade + '</td><td class="start">' +
-            (r.changes.length
-              ? r.changes.map(function (c) { return esc(c.abbreviation) + ' ' + c.from + ' ← ' + c.to; }).join('، ')
-              : 'دون تغيير') +
-            '</td><td>' + r.totalBefore + ' ← <b>' + r.totalAfter + '</b></td></tr>';
-        }).join('') + '</tbody></table></div>';
-    }
+        ')؛ راجع الشعب التفصيلية أدناه ثم أكّد التطبيق أو ألغِ.</div>'
+      : '') +
+      '<div class="table-wrap"><table><thead><tr><th>الشعبة</th><th class="start">التغييرات</th><th>المجموع</th></tr></thead><tbody>' +
+      sectionDiff.rows.map(function (r) {
+        return '<tr><td>' + esc(App.classLabel(r.classId)) +
+          (r.differsFromSiblings ? ' ⚠' : '') + '</td><td class="start">' +
+          (r.changes.length
+            ? r.changes.map(function (c) {
+                return esc(c.abbreviation) + ' ' + c.from + ' ← ' + c.to;
+              }).join('، ')
+            : 'دون تغيير') +
+          '</td><td>' + r.totalBefore + ' ← <b>' + r.totalAfter + '</b></td></tr>';
+      }).join('') + '</tbody></table></div>';
     var body = '<p>مواد النشاط: <b>' + (act.enabled ? esc(distText) + ' لكل شعبة معنية' : 'غير مفعّلة، ستُصفَّر حصصها') + '</b>. ' +
       'اللغة الثالثة: <b>' + (third.enabled ? esc(third.language) + ' لصفوف ' + third.grades.join('، ') : 'غير مفعّلة') + '</b>. ' +
       'حصص مادة النشاط تُحسب في خطة شعبها المختارة فقط، ومجموع كل شعبة يبقى 36 بضبط الإنجليزية. ' +
@@ -3000,6 +3138,7 @@
       s.timetable.cells = App.normalizeCells(res.cells || []);
       s.timetable.unplaced = res.unplaced || [];
       s.timetable.complete = !!res.complete && !(res.unplaced || []).length;
+      s.timetable.generationDiagnosis = res.generationDiagnosis || null;
       s.timetable.generatedAt = new Date().toISOString();
       s.timetable.seed = seed;
       s.timetable.manuallyEdited = false;
@@ -3030,6 +3169,11 @@
       ? '✅ وُلّد جدول مكتمل: ' + App.cells().length + ' حصة دون متبقٍّ. راجعه ثم احفظ في الملف.'
       : '⚠️ وُلّد جدول غير مكتمل؛ راجع الحصص بلا توزيع وأسبابها. لم يُوسم كمكتمل.') +
       (S().timetable.draftName ? ' حُفظت مسودة: ' + S().timetable.draftName + '.' : '') +
+      (res.generationDiagnosis
+        ? ' ⚠️ ' + res.generationDiagnosis.message +
+          (res.generationDiagnosis.constraintLabel
+            ? ' جرّب تخفيف هذا القيد إلى «إن أمكن».' : '') + '.'
+        : '') +
       (mand.length
         ? ' ⛔ قيود إلزامية تعذّر احترامها: ' + mand.map(function (v) {
             return v.label + ' ×' + v.count;
@@ -3727,6 +3871,14 @@
       }
     }).then(function (choice) {
       if (choice !== 'approve') return;
+      var check = App.coreCall('validateLessonMoveProposal',
+        [S(), options[selected].cells]);
+      if (check.missing || check.error || !check.value || !check.value.ok) {
+        App.toast('⛔ رُفض الاقتراح عند التطبيق: ' +
+          (((check.value || {}).errors || []).join('؛ ') ||
+           'تعذّر التحقق منه') + '. لم يتغير شيء.', 'err');
+        return;
+      }
       applyProposalCells(options[selected].cells,
         '✅ طُبّق اقتراح النقل ' + options[selected].rank +
         '. اضغط «حفظ» في هذه الخطوة، أو «تراجع» للرجوع عنه.');
@@ -3763,6 +3915,13 @@
       ]
     }).then(function (choice) {
       if (choice !== 'approve') return;
+      var check = App.coreCall('validateLessonMoveProposal', [S(), fix.cells]);
+      if (check.missing || check.error || !check.value || !check.value.ok) {
+        App.toast('⛔ رُفض الإصلاح عند التطبيق: ' +
+          (((check.value || {}).errors || []).join('؛ ') ||
+           'تعذّر التحقق منه') + '. لم يتغير شيء.', 'err');
+        return;
+      }
       applyProposalCells(fix.cells,
         '✅ طُبّق التعديل التلقائي: التعارضات ' + fix.conflictsBefore +
         ' ← ' + fix.conflictsAfter + '. اضغط «حفظ» في هذه الخطوة، أو «تراجع».');
@@ -4106,9 +4265,12 @@
         'متابعة إلى المعاينة رغمها').then(function (ok) { if (ok) App.exportToPortal(); });
       return;
     }
-    if (!S().timetable.complete) {
-      App.confirm('جدول غير مكتمل',
-        '<div class="alert warn">الجدول الحالي غير مكتمل وفيه حصص بلا توزيع. التصدير سيكتب ما هو موزع فقط ولن يجعله مكتملاً. هل تتابع إلى المعاينة؟</div>',
+    var ready = timetableReadiness();
+    if (!ready || !ready.complete) {
+      App.confirm('جدول غير مكتمل — يحتاج إعادة توليد',
+        '<div class="alert warn">الجدول الحالي غير مكتمل مقابل الخطة والقيود الحالية' +
+        (ready && ready.issues.length ? ': ' + esc(ready.issues.join('؛ ')) : '') +
+        '. التصدير سيكتب ما هو موزع فقط ولن يجعله مكتملاً. هل تتابع إلى المعاينة؟</div>',
         'متابعة إلى المعاينة').then(function (ok) { if (ok) App.exportToPortal(); });
       return;
     }
@@ -4423,6 +4585,20 @@
         });
       }, 'duties');
       return;
+    }
+    if (ds.periodPlaceFixed && e.target.value) {
+      var fkey = ds.periodPlaceFixed.split(':');
+      var fv = App.coreCall('validateFixedDutyAssignment',
+        [S(), e.target.value, fkey[0], fkey[1]]);
+      if (!fv.missing && !fv.error && fv.value && !fv.value.ok) {
+        App.toast('⛔ رُفض التعيين الثابت: ' + fv.value.errors.join('؛ '), 'err');
+        renderDuties();
+        return;
+      }
+      if (!fv.missing && !fv.error && fv.value && fv.value.warnings.length)
+        setTimeout(function () {
+          App.toast('⚠️ ' + fv.value.warnings.join('؛ '), 'warn');
+        }, 0);
     }
     if (ds.periodPlaceRequired || ds.periodPlaceFixed || ds.placeSafety) {
       App.update(function (s) {

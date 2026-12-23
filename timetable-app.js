@@ -1163,6 +1163,9 @@
   }
 
   function mergePortalData(data, replaceManualSections) {
+    // Current plan travels with the import so a multi-subject teacher's
+    // cells can be matched to the section plan (or marked uncertain).
+    data = Object.assign({}, data, { planState: App.state });
     var r = coreCall('parsePortalData', [data]);
     if (r.missing) { toast('وحدة الجدول الأساسية (timetable-core.js) غير محمّلة؛ تعذّر تفسير بيانات البوابة.', 'err'); return false; }
     if (r.error) { toast('تعذّر تفسير بيانات البوابة: ' + r.error.message, 'err'); return false; }
@@ -1290,7 +1293,11 @@
     var sug = coreCall('thirdLanguageSuggestion', [App.state]);
     var sugNote = (!sug.missing && !sug.error && sug.value)
       ? ' تنبيه: ' + sug.value.message : '';
-    toast('استُوردت بيانات البوابة: ' + classes.length + ' شعبة و' + teachers.length + ' معلماً. إعدادات الجدول الحالية محفوظة.' +
+    var uncertain = asArray(parsed.cells).filter(function (c) { return c.subjectUncertain; }).length;
+    var uncertainNote = uncertain
+      ? ' تنبيه: ' + uncertain + ' حصة لمعلم بمادتين وُسمت «مادة غير مؤكدة» لأن ملف البوابة لا يحمل المادة ولم تحسمها خطة الشعبة؛ راجعها قبل الاعتماد.'
+      : '';
+    toast('استُوردت بيانات البوابة: ' + classes.length + ' شعبة و' + teachers.length + ' معلماً. إعدادات الجدول الحالية محفوظة.' + uncertainNote +
       (keptManual.length
         ? ' بقيت الشعب اليدوية كما هي لـ: ' + keptManual.join('، ') + '.'
         : ' شعب كل معلم كما هي في البوابة.') + mappingNote + sugNote);
