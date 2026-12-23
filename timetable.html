@@ -6,7 +6,7 @@
 <title>إدارة الجدول المدرسي — مدرسة الرازي</title>
 <link rel="icon" type="image/png" href="./school_logo.png?v=20261223">
 <link rel="apple-touch-icon" href="./school_logo.png?v=20261223">
-<link rel="stylesheet" href="./timetable-ui.css?v=20261224a">
+<link rel="stylesheet" href="./timetable-ui.css?v=20261224b">
 </head>
 <body>
 <header class="app-header" id="appHeader"></header>
@@ -431,7 +431,7 @@
       حصصه يدوية بجدول مستقل خارج الـ36 وتُدار من زر 👥 في الإجراءات.</p>
       <div class="alert err" id="legacyDistributionWarning" hidden>⚠️ كان في نسخة سابقة زر يوزّع الشعب بالعدل بين معلمي المادة، وقد غيّر شعب بعض المعلمين عن بيانات البوابة. أُلغي ذلك التوزيع نهائياً: الشعب الآن يدوية ملزمة كما في البوابة أو كما عدّلتها من القلم، والبرنامج لا يغيّرها. <b>أعد الاستيراد من البوابة</b> لاسترجاع شعب كل معلم كما هي فيها، أو صحّحها يدوياً من ✏️، ثم أعد توليد الجدول، وعندها تختفي هذه الملاحظة نهائياً ولا تعود.</div>
       <p class="muted"><b>شعب كل معلم يدوية ملزمة</b> بالاتفاق مع الإدارة من بداية السنة، تؤخذ من البوابة كما هي ولا يوزّعها البرنامج بالعدل ولا يغيّرها؛ تعديلها من ✏️ فقط. الأنصبة والتوليد يلتزمان بها كما هي ولو اختلفت بين معلمي المادة الواحدة.</p>
-      <div class="btn-row no-print"><span class="spacer"></span><span class="muted" id="teacherCount"></span></div>
+      <div class="btn-row no-print"><button type="button" class="btn" id="refreshTeacherLoadsBtn" title="إعادة حساب الأنصبة من خطة المواد الأسبوعية والشعب اليدوية من أول وجديد، مع عرض ما سيتغير قبل التنفيذ ودون تغيير شعب أي معلم">🔄 تحديث الأنصبة</button><span class="spacer"></span><span class="muted" id="teacherCount"></span></div>
       <datalist id="subjectList"></datalist>
       <p class="muted">المعلم المضاف يدوياً يُميَّز بشارة «مضاف يدوياً»، ويُحفظ في <code>timetable.json</code>،
       ويشارك في التوليد وسد الشاغر والاحتياط كغيره، ولا يُحذف عند إعادة الاستيراد من البوابة.
@@ -617,10 +617,10 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="./datalink.js?v=20261224a"></script>
-<script src="./timetable-core.js?v=20261224a"></script>
-<script src="./timetable-app.js?v=20261224a"></script>
-<script src="./qrcode-lib.js?v=20261224a"></script>
+<script src="./datalink.js?v=20261224b"></script>
+<script src="./timetable-core.js?v=20261224b"></script>
+<script src="./timetable-app.js?v=20261224b"></script>
+<script src="./qrcode-lib.js?v=20261224b"></script>
 <script>
 (function () {
   'use strict';
@@ -2058,6 +2058,84 @@
   /* Mahmoud 2026-12-24 superseded the 2026-12-23 deletion in a new
      place/form: vacancy summary + cancel button BELOW the teachers
      table (renderVacancySummaryView), never above it. */
+  /* «تحديث الأنصبة» at the head of the teachers table (Mahmoud
+     2026-12-24): recompute loads from the weekly plan + manual
+     sections from scratch. The preview modal names every load that
+     will change and every سد شاغر move that will be cancelled
+     BEFORE applying — never a silent change, sections untouched. */
+  $('#refreshTeacherLoadsBtn').addEventListener('click', function () {
+    var r = App.coreCall('planTeacherLoadsRefresh', [S()]);
+    var proposal = (!r.missing && !r.error) ? r.value : null;
+    if (!proposal) {
+      App.toast('تعذّر حساب معاينة تحديث الأنصبة.', 'err');
+      return;
+    }
+    if (!proposal.hasChanges) {
+      App.modal({
+        title: '🔄 تحديث الأنصبة',
+        bodyHTML: '<p>الأنصبة الحالية مطابقة أصلاً لخطة المواد الأسبوعية ' +
+          'والشعب اليدوية، فلا شيء سيتغير.</p>',
+        actions: [{ label: 'حسناً', kind: 'primary', value: false }]
+      });
+      return;
+    }
+    var body = '<p>سيُعاد حساب الأنصبة من <b>خطة المواد الأسبوعية</b> و' +
+      '<b>شعب كل معلم اليدوية</b> من أول وجديد، <b>دون تغيير شعب أي ' +
+      'معلم</b>. هذا ما سيتغير قبل أن توافق:</p>';
+    if (proposal.changes.length) {
+      body += '<h3>أنصبة ستتغير</h3><ul>' + proposal.changes.map(function (c) {
+        return '<li><b>' + esc(c.name) + '</b>' +
+          (c.subject ? ' (' + esc(c.subject) + ')' : '') + ': من <b>' +
+          c.from + '</b> إلى <b>' + c.to + '</b> من ' + c.max +
+          (c.deficitFrom !== c.deficitTo
+            ? '؛ العجز غير المغطى من ' + c.deficitFrom + ' إلى ' +
+              c.deficitTo : '') + '</li>';
+      }).join('') + '</ul>';
+    }
+    if ((proposal.cancelledMoves || []).length) {
+      body += '<h3>سد شواغر سيُلغى ويرجع لصاحبه</h3><ul>' +
+        proposal.cancelledMoves.map(function (m) {
+          return '<li>' + esc(m.count) + ' حصة ' + esc(m.subject || '') +
+            (m.classId ? ' شعبة ' + esc(App.classLabel(m.classId)) : '') +
+            ' من <b>' + esc(m.fromName || '') + '</b> عند <b>' +
+            esc(m.toName || '') + '</b> ترجع إلى صاحبها' +
+            (m.toSubject && m.toSubject !== m.subject
+              ? ' (كانت تُحسب ' + esc(m.toSubject) + ')' : '') + '</li>';
+        }).join('') + '</ul>';
+    }
+    if ((proposal.unassigned || []).length) {
+      body += '<div class="alert err">⚠️ بعد التحديث تبقى حصص بلا معلم ' +
+        'مسند لشعبتها: ' + proposal.unassigned.map(function (u) {
+          return esc(App.classLabel(u.classId)) + ' ' + esc(u.subject) +
+            ' ×' + u.count;
+        }).join('، ') + '. البرنامج لن يسندها لغير صاحب الشعبة.</div>';
+    }
+    if ((proposal.overMax || []).length) {
+      body += '<div class="alert err">⚠️ بعد التحديث يتجاوز أعلى نصابه: ' +
+        proposal.overMax.map(function (o) {
+          return esc(o.name) + ' (' + o.total + ' من ' + o.max + ')';
+        }).join('، ') + '.</div>';
+    }
+    body += '<p class="muted">الجدول المولّد الحالي سيحتاج إعادة توليد ' +
+      'ليعكس الأنصبة المحدّثة.</p>';
+    App.modal({
+      title: '🔄 تحديث الأنصبة — معاينة قبل التنفيذ',
+      bodyHTML: body, wide: true,
+      actions: [
+        { label: 'تنفيذ التحديث كما في المعاينة', kind: 'primary',
+          value: true },
+        { label: 'تراجع دون تغيير', value: false }
+      ]
+    }).then(function (ok) {
+      if (!ok) return;
+      App.update(function (s) {
+        App.coreCall('applyTeacherLoadsRefresh', [s, proposal]);
+      }, 'teachers');
+      setTimeout(function () { refreshWizardDirty(3); }, 0);
+      App.toast('🔄 حُدّثت الأنصبة من الخطة والشعب اليدوية كما في ' +
+        'المعاينة؛ الشعب لم تتغير. أعد توليد الجدول ليعكس التحديث.');
+    });
+  });
   $('#addTeacherBtn').addEventListener('click', function () {
     var classes = S().classes.slice();
     var body = '<div class="form-grid">' +
@@ -2988,81 +3066,77 @@
             (Number(value) === v ? ' selected' : '') + '>' + v + '</option>';
         }).join('') + '</select>';
     }
-    function constraintExtraHTML(c) {
-      // Parameter dropdowns are small and BESIDE the sentence, never
-      // underneath it (Mahmoud 2026-12-24). Priority dropdowns are
-      // not here at all: they live in the priority column.
+    function generalPriSelect(c) {
+      return '<select class="constraint-priority-select" ' +
+        'data-constraint-priority="' + esc(c.key) + '" title="أولوية القيد">' +
+        pri.map(function (x) {
+          return '<option value="' + x[0] + '"' +
+            (c.priority === x[0] ? ' selected' : '') + '>' + x[1] +
+            '</option>';
+        }).join('') + '</select>';
+    }
+    // One simplified line per constraint box (Mahmoud 2026-12-24):
+    // short sentence, small parameter dropdowns beside the words,
+    // and every priority selector on that same line. No general
+    // priority for maxConsecutive/fridayFill — each limit/tier his.
+    // Full explanation lives behind the show/hide button only.
+    function constraintLineHTML(c) {
       if (c.key === 'maxConsecutive')
-        return ' <span class="constraint-inline">الحد الأول' +
-          numSelect('value', c.value, [3, 4], 'الحد الأول لأطول سلسلة متتالية') +
-          ' حصص، والحد الثاني' +
+        return '<b>سلاسل متتالية:</b> الأول' +
+          numSelect('value', c.value, [3, 4], 'الحد الأول لأطول سلسلة') +
+          priSelect('firstLimitPriority', c.firstLimitPriority,
+            'أولوية الحد الأول') + '، الثاني' +
           numSelect('optionalValue', c.optionalValue, [2, 3, 4],
-            'الحد الثاني لأطول سلسلة') + ' حصص</span>';
+            'الحد الثاني لأطول سلسلة') +
+          priSelect('secondLimitPriority', c.secondLimitPriority,
+            'أولوية الحد الثاني');
       if (c.key === 'fridayFill')
-        return [4, 3, 2].map(function (n) {
-          return '<span class="constraint-inline constraint-line">' + n +
-            ' حصص جمعة لمن نصابه ≥' +
-            ' <input type="number" min="0" max="36" ' +
+        return '<b>تعبئة الجمعة:</b> ' + [4, 3, 2].map(function (n) {
+          return n + ' حصص لمن نصابه ≥' +
+            '<input type="number" min="0" max="36" ' +
             'class="num-input constraint-inline-input" ' +
             'data-constraint-field="friday' + n + 'Load" value="' +
             c['friday' + n + 'Load'] + '" aria-label="حد نصاب ' + n +
-            ' حصص جمعة"></span>';
-        }).join('');
+            ' حصص جمعة">' +
+            priSelect('friday' + n + 'Priority',
+              c['friday' + n + 'Priority'], 'أولوية ' + n + ' حصص جمعة');
+        }).join(' · ');
       if (c.key === 'homeroomLessons')
-        return ' <span class="constraint-inline">اليوم' +
+        return '<b>حصة الريادة:</b>' +
           ' <select class="constraint-inline-select constraint-day-select" data-constraint-field="day" title="يوم حصة الريادة">' +
           ['الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة'].map(function (d, i) {
             return '<option value="' + i + '"' +
               (Number(c.day) === i ? ' selected' : '') + '>' + d + '</option>';
           }).join('') + '</select> الحصة' +
           numSelect('period', c.period, [1, 2, 3, 4, 5, 6, 7, 8],
-            'حصة الريادة') + '</span>';
+            'حصة الريادة') + generalPriSelect(c);
       if (c.key === 'sportLate')
-        return ' <span class="constraint-inline">تجنّب الرياضة في' +
+        return '<b>رياضة بعيدة عن</b>' +
           ' <select class="constraint-inline-select constraint-wide-select" data-constraint-field="value" title="رياضة آخر حصة أو آخر حصتين">' +
           '<option value="1"' + (Number(c.value) === 1 ? ' selected' : '') +
           '>آخر حصة</option>' +
           '<option value="2"' + (Number(c.value) === 2 ? ' selected' : '') +
-          '>آخر حصتين</option></select> من اليوم</span>';
+          '>آخر حصتين</option></select>' + generalPriSelect(c);
       if (c.key === 'doubleLesson')
-        return [0, 1].map(function (i) {
+        return '<b>حصتان متتاليتان:</b> ' + [0, 1].map(function (i) {
           var cur = (c.subjects || [])[i] || '';
-          return '<span class="constraint-inline constraint-line">مادة الحصة المزدوجة ' +
-            (i + 1) +
-            ' <select class="constraint-inline-select constraint-subject-select" data-constraint-subject="' + i + '" title="مادة الحصة المزدوجة">' +
-            '<option value="">— لم تُختر —</option>' +
+          return '<select class="constraint-inline-select constraint-subject-select" data-constraint-subject="' + i + '" title="مادة الحصة المزدوجة ' + (i + 1) + '">' +
+            '<option value="">— مادة ' + (i + 1) + ' —</option>' +
             App.PORTAL_SUBJECTS.map(function (x) {
               return '<option value="' + esc(x) + '"' +
                 (cur === x ? ' selected' : '') + '>' + esc(x) + '</option>';
-            }).join('') + '</select></span>';
-        }).join('');
-      return '';
-    }
-    function constraintPriorityHTML(c) {
-      // Every mandatory/optional/off selector for this constraint is
-      // in the priority column, full column width — including all
-      // Friday tiers when there is more than one (Mahmoud 2026-12-24).
-      var html = '<label class="constraint-priority-label">' +
-        (c.key === 'fridayFill' ? 'الكل' : 'الأولوية') +
-        '<select class="constraint-priority-select" data-constraint-priority="' +
-        esc(c.key) + '">' +
-        pri.map(function (x) {
-          return '<option value="' + x[0] + '"' +
-            (c.priority === x[0] ? ' selected' : '') + '>' + x[1] + '</option>';
-        }).join('') + '</select></label>';
-      if (c.key === 'fridayFill') {
-        html += [4, 3, 2].map(function (n) {
-          return '<label class="constraint-priority-label">' + n + ' حصص' +
-            priSelect('friday' + n + 'Priority',
-              c['friday' + n + 'Priority'], 'أولوية ' + n + ' حصص جمعة') +
-            '</label>';
-        }).join('');
-      }
-      if (c.key === 'maxConsecutive') {
-        html += '<div class="constraint-priority-note">الحد الأول إلزامي<br>' +
-          'الحد الثاني إن أمكن</div>';
-      }
-      return html;
+            }).join('') + '</select>';
+        }).join(' ') + generalPriSelect(c);
+      var shortLabels = {
+        noRepeatSubjectDay: 'لا تكرار مادة للشعبة في اليوم',
+        dayBalance: 'توزيع متناسق على الأيام',
+        noHeavyConsecutive: 'لا مادتان ثقيلتان متتاليتان',
+        subjectSpread: 'انتشار المادة على أيام الأسبوع',
+        twoLessonSpread: 'تباعد أيام مواد الحصتين بين الشعب',
+        subjectTimeFairness: 'عدالة أوقات المادة بين الشعب'
+      };
+      return '<b>' + esc(shortLabels[c.key] || c.label) + '</b>' +
+        generalPriSelect(c);
     }
     var problemsRes = App.coreCall('constraintProblems', [S()]);
     var constraintProblems = (!problemsRes.missing && !problemsRes.error &&
@@ -3073,33 +3147,27 @@
           return '<li>' + esc(x) + '</li>';
         }).join('') + '</ul>صحّحها أو اضغط «إلغاء الحفظ» للتراجع عنها.</div>'
       : '') +
-      '<div class="table-wrap"><table class="constraints-table">' +
-      '<colgroup><col><col class="constraint-priority-col">' +
-      '<col class="constraint-order-col"></colgroup><thead><tr>' +
-      '<th class="start">القيد</th><th>الأولوية</th><th>الترتيب</th>' +
-      '</tr></thead><tbody>' +
+      '<div class="constraint-boxes">' +
       cons.map(function (c, i) {
-        return '<tr' + (c.enabled ? '' : ' class="constraint-off"') + '>' +
-          '<td class="start"><b>' + esc(c.label) + '</b>' +
-          constraintExtraHTML(c) +
-          '<div class="muted">' + esc(c.desc) + '</div></td>' +
-          '<td class="constraint-priority-cell">' +
-          constraintPriorityHTML(c) + '</td>' +
-          // Arrows only reorder inside the same priority group:
-          // mandatory / optional / off grouping is fixed, so at a
-          // group boundary the arrow is disabled (it would be
-          // undone by the fixed ordering anyway).
-          '<td class="constraint-order-cell"><button type="button" class="btn small" data-constraint-up="' + i +
-          '" title="رفع الأولوية في الترتيب داخل مجموعة الأولوية نفسها"' +
-          (i === 0 || cons[i - 1].priority !== c.priority ? ' disabled' : '') +
-          '>▲</button> ' +
-          '<button type="button" class="btn small" data-constraint-down="' + i +
-          '" title="خفض الأولوية في الترتيب داخل مجموعة الأولوية نفسها"' +
-          (i === cons.length - 1 || cons[i + 1].priority !== c.priority
-            ? ' disabled' : '') + '>▼</button></td></tr>';
-      }).join('') + '</tbody></table></div>' +
-       '<p class="muted">لكل قيد: <b>إلزامي</b> يُنفَّذ في التوليد أو يُبلَّغ تعذّره بوضوح، ' +
-      'أو <b>إن أمكن</b> يُرجَّح بحسب ترتيبه، أو <b>عدم تطبيق</b> يلغيه. رتّب الأولويات بالأسهم.</p>';
+        return '<div class="constraint-box' +
+          (c.enabled ? '' : ' constraint-off') +
+          '" data-constraint-row="' + esc(c.key) +
+          '" data-constraint-index="' + i + '">' +
+          '<span class="constraint-drag-handle" data-constraint-drag="' + i +
+          '" title="اسحب لإعادة ترتيب الأولويات داخل مجموعة الأولوية نفسها" ' +
+          'aria-label="اسحب لإعادة الترتيب">⠿</span>' +
+          '<span class="constraint-line-text">' +
+          constraintLineHTML(c) + '</span>' +
+          '<button type="button" class="btn small constraint-desc-btn" ' +
+          'data-constraint-desc="' + esc(c.key) + '" aria-expanded="false" ' +
+          'title="إظهار شرح القيد وتفاصيله أو طيّه">ⓘ الشرح</button>' +
+          '<div class="constraint-desc muted" hidden>' + esc(c.desc) +
+          '</div></div>';
+      }).join('') + '</div>' +
+      '<p class="muted">اسحب المربع من ⠿ لإعادة ترتيب الأولويات داخل ' +
+      'مجموعة الأولوية نفسها (إلزامي ثم إن أمكن ثم عدم تطبيق). ' +
+      '<b>إلزامي</b> يُنفَّذ في التوليد أو يُبلَّغ تعذّره، ' +
+      '<b>إن أمكن</b> يُرجَّح بحسب ترتيبه، <b>عدم تطبيق</b> يلغيه.</p>';
     function saveCons(mutator) {
       // Validate the RAW proposed values first: normalizeConstraints
       // clamps silently, and a silently clamped entry is exactly the
@@ -3121,9 +3189,25 @@
       App.update(function (s) {
         s.config = s.config || {};
         s.config.constraints = proposed.map(function (c, i) {
-          var out = { key: c.key, enabled: c.priority !== 'off',
-            priority: c.priority, order: i };
-          ['value', 'optionalValue', 'day', 'period', 'subjects',
+          // No general priority for maxConsecutive/fridayFill: the
+          // saved overall value is derived from his per-limit /
+          // per-tier choices, for ordering only.
+          var derived = c.priority;
+          if (c.key === 'maxConsecutive')
+            derived = [c.firstLimitPriority, c.secondLimitPriority]
+              .indexOf('mandatory') >= 0 ? 'mandatory'
+              : [c.firstLimitPriority, c.secondLimitPriority]
+                .indexOf('optional') >= 0 ? 'optional' : 'off';
+          if (c.key === 'fridayFill')
+            derived = [c.friday4Priority, c.friday3Priority,
+              c.friday2Priority].indexOf('mandatory') >= 0 ? 'mandatory'
+              : [c.friday4Priority, c.friday3Priority,
+                c.friday2Priority].indexOf('optional') >= 0
+                ? 'optional' : 'off';
+          var out = { key: c.key, enabled: derived !== 'off',
+            priority: derived, order: i };
+          ['value', 'optionalValue', 'firstLimitPriority',
+           'secondLimitPriority', 'day', 'period', 'subjects',
            'friday4Load', 'friday4Priority', 'friday3Load', 'friday3Priority',
            'friday2Load', 'friday2Priority'].forEach(function (f) {
             if (c[f] != null) out[f] = c[f];
@@ -3141,11 +3225,6 @@
             if (c.key === el.dataset.constraintPriority) {
               target = c;
               c.priority = el.value; c.enabled = el.value !== 'off';
-              if (c.key === 'fridayFill') {
-                c.friday4Priority = el.value;
-                c.friday3Priority = el.value;
-                c.friday2Priority = el.value;
-              }
             }
           });
           if (!target) return;
@@ -3170,9 +3249,8 @@
     });
     App.$all('[data-constraint-field]', box).forEach(function (el) {
       el.addEventListener('change', function () {
-        var row = el.closest('tr');
-        var keyEl = row ? row.querySelector('[data-constraint-priority]') : null;
-        var key = keyEl ? keyEl.dataset.constraintPriority : '';
+        var row = el.closest('[data-constraint-row]');
+        var key = row ? (row.dataset.constraintRow || '') : '';
         var field = el.dataset.constraintField;
         saveCons(function (list) {
           list.forEach(function (c) {
@@ -3194,16 +3272,56 @@
         });
       });
     });
-    App.$all('[data-constraint-up],[data-constraint-down]', box).forEach(function (btn) {
+    App.$all('[data-constraint-desc]', box).forEach(function (btn) {
       btn.addEventListener('click', function () {
-        var i = Number(btn.dataset.constraintUp != null
-          ? btn.dataset.constraintUp : btn.dataset.constraintDown);
-        var j = btn.dataset.constraintUp != null ? i - 1 : i + 1;
-        saveCons(function (list) {
-          if (j < 0 || j >= list.length) return;
-          if (list[i].priority !== list[j].priority) return;
-          var tmp = list[i]; list[i] = list[j]; list[j] = tmp;
-        });
+        var row = btn.closest('[data-constraint-row]');
+        var desc = row ? row.querySelector('.constraint-desc') : null;
+        if (!desc) return;
+        desc.hidden = !desc.hidden;
+        btn.setAttribute('aria-expanded', String(!desc.hidden));
+        btn.textContent = desc.hidden ? 'ⓘ الشرح' : 'ⓘ طيّ الشرح';
+      });
+    });
+    // Drag-and-drop reorder by the ⠿ handle (pointer events, mouse
+    // and touch), inside the same priority group only: mandatory /
+    // optional / off grouping is fixed, so a drop across groups is
+    // refused with a named reason instead of silently undone.
+    App.$all('[data-constraint-drag]', box).forEach(function (handle) {
+      handle.addEventListener('pointerdown', function (ev) {
+        ev.preventDefault();
+        var from = Number(handle.dataset.constraintDrag);
+        var sourceBox = handle.closest('[data-constraint-row]');
+        if (sourceBox) sourceBox.classList.add('constraint-dragging');
+        var targetBox = null;
+        function move(e2) {
+          var el = document.elementFromPoint(e2.clientX, e2.clientY);
+          var over = el && el.closest
+            ? el.closest('[data-constraint-row]') : null;
+          if (targetBox && targetBox !== over)
+            targetBox.classList.remove('constraint-drop-target');
+          targetBox = over && over !== sourceBox ? over : null;
+          if (targetBox) targetBox.classList.add('constraint-drop-target');
+        }
+        function up() {
+          document.removeEventListener('pointermove', move);
+          document.removeEventListener('pointerup', up);
+          if (sourceBox) sourceBox.classList.remove('constraint-dragging');
+          if (!targetBox) return;
+          targetBox.classList.remove('constraint-drop-target');
+          var to = Number(targetBox.dataset.constraintIndex);
+          if (to === from) return;
+          if (cons[from].priority !== cons[to].priority) {
+            App.toast('الترتيب بالسحب داخل مجموعة الأولوية نفسها فقط؛ ' +
+              'غيّر أولوية القيد أولاً إن أردته في مجموعة أخرى.', 'err');
+            return;
+          }
+          saveCons(function (list) {
+            var moved = list.splice(from, 1)[0];
+            list.splice(to, 0, moved);
+          });
+        }
+        document.addEventListener('pointermove', move);
+        document.addEventListener('pointerup', up);
       });
     });
   }

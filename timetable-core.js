@@ -1995,7 +1995,8 @@
         .map(function (c, i) {
           var out = { key: c.key, enabled: c.priority !== 'off',
             priority: c.priority, order: i };
-          ['value', 'optionalValue', 'day', 'period', 'subjects',
+          ['value', 'optionalValue', 'firstLimitPriority',
+           'secondLimitPriority', 'day', 'period', 'subjects',
            'friday4Load', 'friday4Priority', 'friday3Load',
            'friday3Priority', 'friday2Load', 'friday2Priority']
             .forEach(function (f) {
@@ -3664,6 +3665,62 @@
 
 
   /*
+   * planTeacherLoadsRefresh(state) -> proposal, no mutation.
+   * «تحديث الأنصبة» at the head of the teachers table (Mahmoud
+   * 2026-12-24): recompute every load from the weekly subject plan
+   * and the MANUAL sections from scratch — stale pins and recorded
+   * سد شاغر moves that no longer match the plan/sections above are
+   * what kept اجتماعيات at 28 instead of 29. The proposal names
+   * every load that will change and every cover move that will be
+   * cancelled BEFORE anything is applied, so no silent change can
+   * surprise him. Manual sections are never touched.
+   */
+  function planTeacherLoadsRefresh(state) {
+    var before = teacherLoads(state);
+    var afterState = clone(state || {});
+    var applied = applyRedistributionWithoutVacancyCover(afterState,
+      planDistributionWithoutVacancyCover(afterState));
+    var after = teacherLoads(afterState);
+    var changes = [];
+    teachersOf(state).forEach(function (t) {
+      var b = before[t.id] || {}, a = after[t.id] || {};
+      var from = b.assignmentTotal != null ? b.assignmentTotal : (b.total || 0);
+      var to = a.assignmentTotal != null ? a.assignmentTotal : (a.total || 0);
+      if (from !== to || (b.deficit || 0) !== (a.deficit || 0))
+        changes.push({ teacherId: t.id, name: t.name,
+          subject: arr(t.subjects)[0] || t.dept || '',
+          from: from, to: to, max: a.max != null ? a.max : b.max,
+          deficitFrom: b.deficit || 0, deficitTo: a.deficit || 0 });
+    });
+    var summary = vacancySummary(state);
+    return {
+      changes: changes,
+      cancelledMoves: summary.moves,
+      cancelledVacancyLessons: applied.cancelledVacancyLessons,
+      stalePinCount: Object.keys(lessonAssignmentsOf(state)).length,
+      overMax: applied.overMax || [],
+      unassigned: applied.unassigned || [],
+      proposal: applied.proposal,
+      hasChanges: changes.length > 0 || summary.moves.length > 0
+    };
+  }
+  /*
+   * applyTeacherLoadsRefresh(state, refreshProposal) — apply the
+   * previewed refresh: loads re-derive from plan + manual sections,
+   * recorded cover moves/pins cleared, sections untouched. The
+   * generated timetable then needs regeneration to reflect it.
+   */
+  function applyTeacherLoadsRefresh(state, refreshProposal) {
+    var p = refreshProposal && refreshProposal.proposal
+      ? refreshProposal.proposal
+      : planDistributionWithoutVacancyCover(state);
+    var res = applyRedistributionWithoutVacancyCover(state, p);
+    return { cancelledVacancyLessons: res.cancelledVacancyLessons,
+      overMax: res.overMax, unassigned: res.unassigned,
+      loads: teacherLoads(state) };
+  }
+
+  /*
    * remapTeacherIds(state, idMap) — portal re-import regenerates teacher
    * ids from Excel row order ('t'+(idx+1)), and a manually added teacher
    * matched by name is replaced by the portal row. Without remapping,
@@ -4314,8 +4371,9 @@
      Stored in config.constraints — optional, old files get defaults. */
   var CONSTRAINT_DEFS = [
     { key: 'maxConsecutive', label: 'حد أقصى للحصص المتتالية للمعلم',
-      desc: 'حدّان: إلزامي لا تُتجاوز سلسلة المعلم المتتالية (3 أو 4)، وإن أمكن حد أدنى منه (2 أو 3 أو 4) يُرجَّح عدم تجاوزه. الأولوية هنا لترتيب القيد فقط؛ تجاوز الحد الإلزامي مخالفة إلزامية دائماً ما دام القيد مفعّلاً.',
-      priority: 'optional', value: 4, optionalValue: 3 },
+      desc: 'حدّان لأطول سلسلة متتالية: الحد الأول (3 أو 4) والحد الثاني (2 أو 3 أو 4)، ولكل حد أولويته المستقلة إلزامي أو إن أمكن أو عدم تطبيق، بلا أولوية عامة. أنت من يقرر أولوية كل حد.',
+      priority: 'mandatory', value: 4, firstLimitPriority: 'mandatory',
+      optionalValue: 3, secondLimitPriority: 'optional' },
     { key: 'fridayFill', label: 'تعبئة الجمعة الأولوية لذوي الأنصبة العالية',
       desc: 'من بلغ نصابه حد الأربع حصص جمعة أخذ 4 حصص يوم الجمعة، ومن بلغ حد الثلاث أخذ 3، ومن بلغ حد الحصتين أخذ حصتين؛ لكل درجة حد نصاب وأولوية مستقلة، وأعلى درجة منطبقة فقط. من دون الحدود لا يُفرض عليه شيء، وتعبئة جمعة عالي النصاب تريّح أيامه العادية.',
       priority: 'optional',
@@ -4385,9 +4443,13 @@
       var o = { key: def.key, label: def.label, desc: def.desc,
         enabled: pri !== 'off', priority: pri, order: 0 };
       if (def.key === 'maxConsecutive') {
-        // value = mandatory limit, optionalValue = إن أمكن limit.
-        // Legacy value alone: mandatory/off keeps it as both limits;
-        // optional keeps it as the optional limit under a 4 cap.
+        // Two limits, EACH with its own priority (Mahmoud
+        // 2026-12-24: no general priority, he decides each limit).
+        // value/firstLimitPriority = الحد الأول, optionalValue/
+        // secondLimitPriority = الحد الثاني. Legacy files carry no
+        // per-limit priorities: their meaning was first limit
+        // mandatory, second إن أمكن, overall off disabling both —
+        // migrate exactly that, never silently change a saved file.
         var v = [3, 4].indexOf(num(c.value)) >= 0 ? num(c.value) : def.value;
         var ov = [2, 3, 4].indexOf(num(c.optionalValue)) >= 0
           ? num(c.optionalValue) : null;
@@ -4396,7 +4458,31 @@
           else ov = v;
         }
         o.value = v;
-        o.optionalValue = Math.min(ov == null ? def.optionalValue : ov, v);
+        o.optionalValue = ov == null ? def.optionalValue : ov;
+        var hasPerLimit = c.firstLimitPriority != null ||
+          c.secondLimitPriority != null;
+        if (hasPerLimit) {
+          // Per-limit choices rule, even over a stale overall
+          // priority saved beside them (re-enabling one limit from
+          // both-off must work).
+          o.firstLimitPriority = validPriority(c.firstLimitPriority,
+            def.firstLimitPriority);
+          o.secondLimitPriority = validPriority(c.secondLimitPriority,
+            def.secondLimitPriority);
+        } else if (pri === 'off') {
+          o.firstLimitPriority = 'off';
+          o.secondLimitPriority = 'off';
+        } else {
+          o.firstLimitPriority = 'mandatory';
+          o.secondLimitPriority = 'optional';
+        }
+        // Derived only, for ordering/grouping; never shown as a
+        // general priority Mahmoud must set.
+        o.priority = (o.firstLimitPriority === 'mandatory' ||
+            o.secondLimitPriority === 'mandatory') ? 'mandatory'
+          : (o.firstLimitPriority === 'optional' ||
+            o.secondLimitPriority === 'optional') ? 'optional' : 'off';
+        o.enabled = o.priority !== 'off';
       } else if (def.key === 'fridayFill') {
         [4, 3, 2].forEach(function (n) {
           var loadKey = 'friday' + n + 'Load', priKey = 'friday' + n + 'Priority';
@@ -4440,6 +4526,51 @@
   function constraintsOf(state) {
     return normalizeConstraints(state && state.config && state.config.constraints);
   }
+  /* Active consecutive limits of a normalized maxConsecutive
+     constraint: [{limit, priority, label}] — each limit stands on
+     its own priority; off limits do not exist for violations. */
+  function maxConsecutiveLimits(c) {
+    if (!c) return [];
+    return [
+      { limit: num(c.value, 4), priority: c.firstLimitPriority,
+        label: 'الحد الأول' },
+      { limit: num(c.optionalValue, 3), priority: c.secondLimitPriority,
+        label: 'الحد الثاني' }
+    ].filter(function (x) {
+      return x.priority === 'mandatory' || x.priority === 'optional';
+    });
+  }
+  /* maxConsecutiveBands(c, run) -> [{priority, count, limit}]
+     Excess of a run over the active limits, banded without double
+     counting: the segment above a limit carries the strongest
+     priority among the limits it crosses (mandatory beats إن أمكن).
+     First 4 mandatory + second 3 optional, run 8: mandatory 4,
+     optional 1. First 4 optional + second 3 mandatory, run 8:
+     mandatory 5 only. */
+  function maxConsecutiveBands(c, run) {
+    var limits = maxConsecutiveLimits(c).slice()
+      .sort(function (a, b) { return a.limit - b.limit; });
+    var bands = [], strongest = null;
+    limits.forEach(function (x, i) {
+      if (x.priority === 'mandatory') strongest = 'mandatory';
+      else if (!strongest) strongest = 'optional';
+      var upper = i + 1 < limits.length ? limits[i + 1].limit : run;
+      var count = Math.min(run, upper) - x.limit;
+      if (count > 0) {
+        var last = bands[bands.length - 1];
+        if (last && last.priority === strongest) last.count += count;
+        else bands.push({ priority: strongest, count: count,
+          limit: x.limit });
+      }
+    });
+    return bands;
+  }
+  function mandatoryRunLimit(c) {
+    var mand = maxConsecutiveLimits(c)
+      .filter(function (x) { return x.priority === 'mandatory'; })
+      .map(function (x) { return x.limit; });
+    return mand.length ? Math.min.apply(null, mand) : null;
+  }
   /* constraintProblems(state) -> [Arabic strings]
      Only malformed constraint SETTINGS belong here. A current
      timetable violating a newly chosen constraint is not a save
@@ -4455,12 +4586,16 @@
       var r = byKey[c.key] || {};
       if (c.key === 'maxConsecutive' && c.enabled) {
         if ([3, 4].indexOf(num(r.value, c.value)) < 0)
-          problems.push('قيد الحصص المتتالية: الحد الإلزامي يجب أن يكون 3 أو 4 حصص.');
-        if (num(r.optionalValue, c.optionalValue) > num(r.value, c.value))
-          problems.push('قيد الحصص المتتالية: حد «إن أمكن» (' +
-            num(r.optionalValue, c.optionalValue) +
-            ') أكبر من الحد الإلزامي (' + num(r.value, c.value) +
-            ')؛ اجعل حد «إن أمكن» مساوياً له أو أقل منه.');
+          problems.push('قيد الحصص المتتالية: الحد الأول يجب أن يكون 3 أو 4 حصص.');
+        if ([2, 3, 4].indexOf(num(r.optionalValue, c.optionalValue)) < 0)
+          problems.push('قيد الحصص المتتالية: الحد الثاني يجب أن يكون 2 أو 3 أو 4 حصص.');
+        [['firstLimitPriority', 'الحد الأول'],
+         ['secondLimitPriority', 'الحد الثاني']].forEach(function (f) {
+          if (r[f[0]] != null &&
+              ['mandatory', 'optional', 'off'].indexOf(r[f[0]]) < 0)
+            problems.push('قيد الحصص المتتالية: أولوية ' + f[1] +
+              ' يجب أن تكون إلزامي أو إن أمكن أو عدم تطبيق.');
+        });
       } else if (c.key === 'fridayFill' && c.enabled) {
         var loads = [4, 3, 2].map(function (n) {
           return num(r['friday' + n + 'Load'], c['friday' + n + 'Load']);
@@ -4491,7 +4626,20 @@
     return problems;
   }
   function constraintWeight(c) {
-    var base = c.priority === 'mandatory' ? 10000 : 40;
+    // Two-band constraints (maxConsecutive limits, fridayFill
+    // tiers): the mandatory band is a hard filter / flat penalty
+    // elsewhere; this weight steers only the إن أمكن band, so a
+    // mandatory first limit must not inflate it (that made the
+    // solver sacrifice completeness to avoid run 4).
+    var base;
+    if (c.key === 'maxConsecutive')
+      base = maxConsecutiveLimits(c).some(function (x) {
+        return x.priority === 'optional';
+      }) ? 40 : 10000;
+    else if (c.key === 'fridayFill')
+      base = [c.friday4Priority, c.friday3Priority, c.friday2Priority]
+        .indexOf('optional') >= 0 ? 40 : 10000;
+    else base = c.priority === 'mandatory' ? 10000 : 40;
     return base * Math.max(0.25, 1 - (c.order || 0) * 0.05); // earlier weighs more
   }
   function hasAdjacentPair(periods) {
@@ -4608,8 +4756,8 @@
       subjectDay[sdk] = (subjectDay[sdk] || 0) + 1;
       classSlot[c.classId + '|' + c.day + '|' + c.period] = canon;
     });
-    // maxConsecutive: above value = mandatory, above optionalValue only
-    // = optional. Details name teacher, longest run and day.
+    // maxConsecutive: each limit on its own priority; bands carry
+    // the strongest priority crossed. Details name teacher, run, day.
     if (byKey.maxConsecutive) {
       var mc = byKey.maxConsecutive;
       Object.keys(tp).forEach(function (k) {
@@ -4619,16 +4767,14 @@
         var run = 1;
         for (var i = 1; i <= ps.length; i++) {
           if (i < ps.length && ps[i] === ps[i - 1] + 1) { run++; continue; }
-          if (run > mc.optionalValue) {
-            var detail = { teacherId: tid, name: teacherNames[String(tid)] || String(tid),
-              day: day, dayName: CONFIG.DAYS[day], run: run,
-              limit: mc.value, optionalLimit: mc.optionalValue };
-            if (run > mc.value) {
-              add('maxConsecutive', run - mc.value, detail, 'mandatory');
-              if (mc.value > mc.optionalValue)
-                add('maxConsecutive', mc.value - mc.optionalValue, detail, 'optional');
-            } else add('maxConsecutive', run - mc.optionalValue, detail, 'optional');
-          }
+          maxConsecutiveBands(mc, run).forEach(function (band) {
+            add('maxConsecutive', band.count,
+              { teacherId: tid, name: teacherNames[String(tid)] || String(tid),
+                day: day, dayName: CONFIG.DAYS[day], run: run,
+                limit: band.limit, optionalLimit: mc.optionalValue,
+                firstLimit: mc.value, secondLimit: mc.optionalValue },
+              band.priority);
+          });
           run = 1;
         }
       });
@@ -4921,7 +5067,8 @@
       effectivePlan: effectivePlan,
       constraints: enabledCons.map(function (c, i) {
         var o = { key: c.key, priority: c.priority, order: i };
-        ['value', 'optionalValue', 'day', 'period',
+        ['value', 'optionalValue', 'firstLimitPriority',
+         'secondLimitPriority', 'day', 'period',
          'friday4Load', 'friday4Priority', 'friday3Load',
          'friday3Priority', 'friday2Load', 'friday2Priority']
           .forEach(function (f) {
@@ -5022,7 +5169,7 @@
     if (d.period != null) parts.push('الحصة ' + d.period);
     if (d.run != null)
       parts.push('أطول سلسلة ' + d.run + ' حصص متتالية' +
-        (d.limit != null ? ' (الحد الإلزامي ' + d.limit + ')' : ''));
+        (d.limit != null ? ' (الحد المحدد ' + d.limit + ')' : ''));
     if (d.want != null)
       parts.push('جمعة ' + d.friday + ' من ' + d.want +
         ' (نصابه ' + d.load + ')');
@@ -5085,18 +5232,23 @@
       }
     }
     // Long consecutive chains, split by the band actually crossed
-    // (mirroring violations): above value = mandatory band, above
-    // optionalValue only = optional band. Off = no group at all.
+    // (mirroring violations, each limit on its own priority).
+    // A priority no active limit carries gets no group; both limits
+    // off = no group at all.
     var mc = byKey.maxConsecutive;
-    var gRunM = null, gRunO = null;
+    var gRunByPri = {};
     if (mc && mc.enabled) {
-      gRunM = newGroup('maxConsecutive',
-        'سلاسل متتالية طويلة (إلزامي)', 'mandatory');
-      gRunM.constraintKey = 'maxConsecutive';
-      if (mc.value > mc.optionalValue) {
-        gRunO = newGroup('maxConsecutive|optional',
+      var mcPris = {};
+      maxConsecutiveLimits(mc).forEach(function (x) { mcPris[x.priority] = 1; });
+      if (mcPris.mandatory) {
+        gRunByPri.mandatory = newGroup('maxConsecutive',
+          'سلاسل متتالية طويلة (إلزامي)', 'mandatory');
+        gRunByPri.mandatory.constraintKey = 'maxConsecutive';
+      }
+      if (mcPris.optional) {
+        gRunByPri.optional = newGroup('maxConsecutive|optional',
           'سلاسل متتالية طويلة (إن أمكن)', 'optional');
-        gRunO.constraintKey = 'maxConsecutive';
+        gRunByPri.optional.constraintKey = 'maxConsecutive';
       }
     }
     var tp = {};
@@ -5104,31 +5256,26 @@
       var k = c.teacherId + '|' + c.day;
       (tp[k] = tp[k] || []).push(c.period);
     });
-    if (gRunM) Object.keys(tp).forEach(function (k) {
+    if (mc && mc.enabled) Object.keys(tp).forEach(function (k) {
       var parts = k.split('|'), tid = parts.slice(0, -1).join('|');
       var day = Number(parts[parts.length - 1]);
       var ps = tp[k].slice().sort(function (a, b) { return a - b; });
       var start = ps[0], run = 1;
       for (var i = 1; i <= ps.length; i++) {
         if (i < ps.length && ps[i] === ps[i - 1] + 1) { run++; continue; }
-        if (run > mc.optionalValue) {
-          var detail = { teacherId: tid,
+        maxConsecutiveBands(mc, run).forEach(function (band) {
+          var g = gRunByPri[band.priority];
+          if (!g) return;
+          g.count += band.count;
+          g.details.push({ teacherId: tid,
             name: teacherNames[String(tid)] || String(tid),
             day: day, dayName: CONFIG.DAYS[day], run: run,
-            limit: mc.value, optionalLimit: mc.optionalValue,
-            startPeriod: start };
-          var bands = [];
-          if (run > mc.value) {
-            bands.push([gRunM, run - mc.value]);
-            if (gRunO) bands.push([gRunO, mc.value - mc.optionalValue]);
-          } else if (gRunO) bands.push([gRunO, run - mc.optionalValue]);
-          bands.forEach(function (band) {
-            band[0].count += band[1];
-            band[0].details.push(detail);
-            for (var p = start; p < start + run; p++)
-              addCell(band[0], tid, day, p);
-          });
-        }
+            limit: band.limit, optionalLimit: mc.optionalValue,
+            firstLimit: mc.value, secondLimit: mc.optionalValue,
+            startPeriod: start });
+          for (var p = start; p < start + run; p++)
+            addCell(g, tid, day, p);
+        });
         start = ps[i]; run = 1;
       }
     });
@@ -5722,11 +5869,11 @@
       consWeights[c.key] = constraintWeight(c) / 10;
       if (c.priority === 'mandatory') hasMandatory = true;
     });
-    // Two-band constraints carry a mandatory tier even when their
-    // ordering priority is optional.
-    if (consByKey.maxConsecutive ||
-        (consByKey.homeroomLessons &&
-         consByKey.homeroomLessons.priority === 'mandatory'))
+    // maxConsecutive/fridayFill derived priority is mandatory when
+    // any limit/tier Mahmoud set is mandatory (loop above); the
+    // homeroom slot likewise.
+    if (consByKey.homeroomLessons &&
+        consByKey.homeroomLessons.priority === 'mandatory')
       hasMandatory = true;
     if (consByKey.fridayFill && [consByKey.fridayFill.friday4Priority,
         consByKey.fridayFill.friday3Priority,
@@ -5964,10 +6111,16 @@
         if (Object.keys(periods).length && !periods[slot.period - 1] && !periods[slot.period + 1]) p += 1.0;
         var mc = consByKey.maxConsecutive;
         if (mc) {
-          if (run > mc.value) p += (run - mc.value) * 10000;
-          else if (run > mc.optionalValue)
-            p += (run - mc.optionalValue) * (30 + consW('maxConsecutive'));
-          else if (run === mc.optionalValue) p += consW('maxConsecutive') * 0.2;
+          // Each limit penalised on its own priority.
+          maxConsecutiveBands(mc, run).forEach(function (band) {
+            p += band.count * (band.priority === 'mandatory' ? 10000
+              : 30 + consW('maxConsecutive'));
+          });
+          var optLimits = maxConsecutiveLimits(mc)
+            .filter(function (x) { return x.priority === 'optional'; });
+          if (optLimits.length && run === Math.min.apply(null,
+              optLimits.map(function (x) { return x.limit; })))
+            p += consW('maxConsecutive') * 0.2;
         }
         p += Math.max(0, Math.abs(dayLoad + 1 - target) - 1) * consW('dayBalance') * 0.5;
         var csPeriods = classSubjectDayPeriods[key3(u.classId, u.subject, slot.day)] || [];
@@ -6072,12 +6225,12 @@
         for (var ci = 0; ci < consList.length; ci++) {
           var c = consList[ci];
           if (c.key === 'maxConsecutive') {
-            // Mandatory band applies whenever enabled, whatever the
-            // ordering priority says.
+            // Only a limit Mahmoud set mandatory is a hard filter.
             var run = 1, q;
             for (q = slot.period - 1; periods[q]; q--) run++;
             for (q = slot.period + 1; periods[q]; q++) run++;
-            if (run > c.value) return c;
+            var mandLimit = mandatoryRunLimit(c);
+            if (mandLimit != null && run > mandLimit) return c;
             continue;
           }
           if (c.key === 'fridayFill') {
@@ -6679,13 +6832,14 @@
         });
       }
       var mc = consByKey.maxConsecutive;
-      if (mc && mc.enabled)
+      var mcMandLimit = mc && mc.enabled ? mandatoryRunLimit(mc) : null;
+      if (mcMandLimit != null)
         Object.keys(tp).forEach(function (k) {
           var ps = tp[k].slice().sort(function (a, b) { return a - b; });
           var run = 1;
           for (var i = 1; i <= ps.length; i++) {
             if (i < ps.length && ps[i] === ps[i - 1] + 1) { run++; continue; }
-            if (run > mc.value) count += run - mc.value;
+            if (run > mcMandLimit) count += run - mcMandLimit;
             run = 1;
           }
         });
@@ -8435,14 +8589,15 @@
           penalty - (mandatoryBefore.noRepeatSubjectDay || 0));
       }
       var mc = consByKey.maxConsecutive;
-      if (mc && mc.enabled) {
+      var mcMandLimit2 = mc && mc.enabled ? mandatoryRunLimit(mc) : null;
+      if (mcMandLimit2 != null) {
         var runExcess = 0;
         Object.keys(tp).forEach(function (k) {
           var ps = tp[k].slice().sort(function (x, y) { return x - y; });
           var run = 1;
           for (var i = 1; i <= ps.length; i++) {
             if (i < ps.length && ps[i] === ps[i - 1] + 1) { run++; continue; }
-            if (run > mc.value) runExcess += run - mc.value;
+            if (run > mcMandLimit2) runExcess += run - mcMandLimit2;
             run = 1;
           }
         });
@@ -11075,6 +11230,10 @@
     applyPlanDistribution: applyPlanDistribution,
     planDistributionWithoutVacancyCover: planDistributionWithoutVacancyCover,
     applyRedistributionWithoutVacancyCover: applyRedistributionWithoutVacancyCover,
+    planTeacherLoadsRefresh: planTeacherLoadsRefresh,
+    applyTeacherLoadsRefresh: applyTeacherLoadsRefresh,
+    maxConsecutiveLimits: maxConsecutiveLimits,
+    maxConsecutiveBands: maxConsecutiveBands,
     remapTeacherIds: remapTeacherIds,
     migrateRedistributedLessons: migrateRedistributedLessons,
     syncRedistributedCellMoved: syncRedistributedCellMoved,
