@@ -6,7 +6,7 @@
 <title>إدارة الجدول المدرسي — مدرسة الرازي</title>
 <link rel="icon" type="image/png" href="./school_logo.png?v=20261223">
 <link rel="apple-touch-icon" href="./school_logo.png?v=20261223">
-<link rel="stylesheet" href="./timetable-ui.css?v=20261224c">
+<link rel="stylesheet" href="./timetable-ui.css?v=20261224d">
 </head>
 <body>
 <header class="app-header" id="appHeader"></header>
@@ -231,14 +231,14 @@
       <h2>📌 المناوبات</h2>
       <p class="muted">جدول لكل فترة: الصفوف الأماكن والأعمدة الأيام. عدّل المناوبين
       والأماكن والفترات من الزرين في الأعلى، ثم «ملء بالمعلمين» يملأ الشواغر فقط
-      دون تغيير الثابتين أو التعيين اليدوي، مراعياً الحد والمعفيين وتعارض الفسحات
-      مع الحصص بحسب مرحلتي خامس وسادس وسابع وثامن.</p>
+      دون تغيير المناوبين الدائمين أو التعيين اليدوي، مراعياً الحد العام والفردي
+      والمحذوفين من قائمة المناوبين وتعارض الفسحات مع الحصص.</p>
       <div class="form-grid">
         <div class="field"><label>التوزيع التلقائي</label>
           <label class="checks"><input type="checkbox" id="dutiesFairByLoad" checked> توزيع عادل بحسب النصاب: المضغوط بالحصص مناوبات أقل، وقليل النصاب يغطي النواقص، والحد الأقصى يُحسب تلقائياً</label></div>
       </div>
       <div class="btn-row no-print">
-        <button type="button" class="btn" id="dutiesRosterBtn">👥 جدول المناوبين</button>
+        <button type="button" class="btn" id="dutiesRosterBtn">👥 المناوبون</button>
         <button type="button" class="btn" id="dutiesPlacesBtn">📍 جدول الأماكن والفترات</button>
         <button type="button" class="btn primary" id="dutiesAutoBtn">👥 ملء بالمعلمين (الشواغر فقط)</button>
         <button type="button" class="btn" id="dutiesClearBtn">مسح التعيينات</button>
@@ -618,10 +618,10 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="./datalink.js?v=20261224c"></script>
-<script src="./timetable-core.js?v=20261224c"></script>
-<script src="./timetable-app.js?v=20261224c"></script>
-<script src="./qrcode-lib.js?v=20261224c"></script>
+<script src="./datalink.js?v=20261224d"></script>
+<script src="./timetable-core.js?v=20261224d"></script>
+<script src="./timetable-app.js?v=20261224d"></script>
+<script src="./qrcode-lib.js?v=20261224d"></script>
 <script>
 (function () {
   'use strict';
@@ -5204,8 +5204,8 @@
     select.innerHTML = '<option value="">—</option>' + dutyPeopleList().map(function (tc) {
       var lim = lastDutyLimits[tc.id] || {};
       return '<option value="' + esc(tc.id) + '">' +
-        esc(App.shortTeacherName(tc.name)) + (tc.extra ? ' (' + esc(tc.role) + ')' : '') +
-        (lim.exempt ? ' (معفي)' : '') + ' [' + (lastDutyCounts[tc.id] || 0) + ']</option>';
+        esc(App.shortTeacherName(tc.name)) +
+        ' [' + (lastDutyCounts[tc.id] || 0) + ']</option>';
     }).join('');
     select.value = cur;
     select.dataset.populated = '1';
@@ -5228,87 +5228,119 @@
       : '<option value="">—</option>') + dutyPeopleList().map(function (tc) {
       return '<option value="' + esc(tc.id) + '"' +
         (String(tc.id) === String(cur || '') ? ' selected' : '') + '>' +
-        esc(App.shortTeacherName(tc.name)) + (tc.extra ? ' (' + esc(tc.role) + ')' : '') +
+        esc(App.shortTeacherName(tc.name)) +
         (counts ? ' [' + (counts[tc.id] || 0) + ']' : '') + '</option>';
     }).join('');
   }
   function rosterHTML(duties, counts) {
     var people = dutyPeopleList();
-    return '<div class="duty-add-row" style="margin:0 0 .7rem">' +
+    var sugRes = App.coreCall('dutySuggestedLimits', [S()]);
+    var sug = (!sugRes.missing && !sugRes.error && sugRes.value)
+      ? sugRes.value : { need: 0, byId: {} };
+    var removedNames = (duties.rosterRemovedIds || []).map(function (id) {
+      var t = S().teachers.filter(function (x) {
+        return String(x.id) === String(id);
+      })[0];
+      return t ? t.name : null;
+    }).filter(Boolean);
+    return '<div class="duty-roster-head"><b>عدد المناوبين: ' +
+      people.length + '</b>' +
+      '<span class="muted">الحاجة الأسبوعية: ' + sug.need + ' مناوبة. ' +
+      'الإعفاء يكون بحذف المناوب من القائمة.</span></div>' +
+      '<div class="duty-add-row" style="margin:0 0 .7rem">' +
+      '<div class="field"><label for="dutiesGeneralLimit">الحد العام للمناوبين</label>' +
+      '<input type="number" id="dutiesGeneralLimit" min="0" max="25" style="width:80px" value="' +
+      (duties.maxPerTeacher == null ? '' : duties.maxPerTeacher) + '"></div>' +
+      '<button type="button" class="btn small" id="applyDutySuggestedBtn" ' +
+      'title="حد فردي مقترح لكل مناوب بحسب الحاجة ونصابه">تطبيق الحدود المقترحة</button>' +
       '<label class="checks"><input type="checkbox" id="dutiesIncludeSupport"' +
       (duties.includeSupport ? ' checked' : '') + '> إدراج معلمي المجموعة في المناوبات</label>' +
       '<label class="checks"><input type="checkbox" id="dutiesIncludeReserve"' +
       (duties.includeReserve ? ' checked' : '') + '> إدراج معلمي الاحتياط في المناوبات</label></div>' +
       '<div class="table-wrap"><table class="duties-grid duty-popup-table"><thead><tr>' +
       '<th class="start">المناوب</th><th>المناوبات الحالية</th>' +
-      '<th>حد فردي (فارغ = العام)</th><th>معفي من المناوبة</th><th></th></tr></thead><tbody>' +
+      '<th>حد فردي (فارغ = العام)</th><th>حد مقترح</th><th></th></tr></thead><tbody>' +
       people.map(function (tc) {
         var lim = duties.teacherLimits[tc.id] || {};
+        var suggested = sug.byId[tc.id];
         return '<tr><th class="start" title="' + esc(tc.name) + '">' +
-          esc(App.shortTeacherName(tc.name)) +
-          '<span class="teacher-meta">' + esc(tc.role) + '</span></th>' +
+          esc(App.shortTeacherName(tc.name)) + '</th>' +
           '<td>' + (counts[tc.id] || 0) + '</td>' +
           '<td><input type="number" min="0" max="25" style="width:80px" data-duty-limit="' +
           esc(tc.id) + '" value="' + (lim.max == null ? '' : lim.max) + '"></td>' +
-          '<td><input type="checkbox" data-duty-exempt="' + esc(tc.id) + '"' +
-          (lim.exempt ? ' checked' : '') + ' aria-label="معفي من المناوبة"></td>' +
+          '<td>' + (suggested == null ? '—' : suggested) + '</td>' +
           '<td>' + (tc.extra
             ? '<label class="checks"><input type="checkbox" data-extra-auto="' + esc(tc.id) + '"' +
-              (tc.autoEligible ? ' checked' : '') + '> يدخل التوزيع التلقائي</label> ' +
-              '<button type="button" class="btn small danger" data-extra-del="' + esc(tc.id) +
-              '" title="حذف">🗑️</button>'
-            : '') + '</td></tr>';
+              (tc.autoEligible ? ' checked' : '') + '> يدخل التوزيع التلقائي</label> '
+            : '') +
+          '<button type="button" class="btn small danger" data-duty-remove="' +
+          esc(tc.id) + '" title="حذف من قائمة المناوبين (إعفاء)">🗑️ حذف</button>' +
+          '</td></tr>';
       }).join('') + '</tbody></table></div>' +
       '<div class="duty-add-row">' +
-      '<div class="field"><label for="newExtraName">إضافة آخر (ضابط سلامة / إداري)</label>' +
-      '<input type="text" id="newExtraName" placeholder="الاسم"></div>' +
-      '<div class="field"><label for="newExtraRole">الصفة</label><select id="newExtraRole">' +
-      '<option>ضابط سلامة</option><option>إداري</option><option>أخرى</option></select></div>' +
+      '<div class="field"><label for="newExtraName">إضافة مناوب</label>' +
+      '<input type="text" id="newExtraName" list="removedDutyNames" ' +
+      'placeholder="أي اسم: إدارة، ضابط سلامة، معلم آخر…">' +
+      '<datalist id="removedDutyNames">' + removedNames.map(function (n) {
+        return '<option value="' + esc(n) + '"></option>';
+      }).join('') + '</datalist></div>' +
       '<button type="button" class="btn small" id="addExtraBtn">➕ إضافة مناوب</button></div>';
   }
   function placesHTML(duties) {
-    var catalog = ['الحافلات', 'صف 6', 'صف 8', 'الملعب', 'المسرح', 'السيارات الخاصة',
-      'المدخل', 'كانتين 5+6', 'كانتين 7+8', '5/1', '6/4', '8/1', '7/4', 'مشرفون', 'بدلاء الاحتياط'];
-    var html = duties.periods.map(function (per) {
+    var html = '<h3>أماكن المدرسة</h3>' +
+      '<p class="muted">سجّل كل أماكن المدرسة هنا، ثم اسحب كل مكان وأفلته ' +
+      'في الفترة التي تريده فيها فقط، مثل الحافلات للفترة الصباحية وحدها. ' +
+      'الفترات فارغة حتى تسحب إليها.</p>' +
+      '<div class="duty-place-chips">' + duties.places.map(function (pl) {
+        return '<span class="duty-place-chip" draggable="true" data-place-chip="' +
+          esc(pl.id) + '" title="اسحب إلى فترة">' + esc(pl.name) +
+          ' <button type="button" class="btn small" data-place-rename="' +
+          esc(pl.id) + '" title="تعديل اسم المكان">✏️</button></span>';
+      }).join('') + '</div>' +
+      '<div class="duty-add-row">' +
+      '<div class="field"><label for="newSchoolPlaceName">مكان مدرسة جديد</label>' +
+      '<input type="text" id="newSchoolPlaceName" placeholder="اسم المكان"></div>' +
+      '<button type="button" class="btn small" id="addSchoolPlaceBtn">➕ إضافة مكان</button></div>';
+    html += duties.periods.map(function (per) {
       var places = App.dutyPlacesForPeriod(duties, per.id);
-      return '<div class="duty-period-block"><h3>' + esc(per.name) +
+      var inPeriod = {};
+      places.forEach(function (pl) { inPeriod[String(pl.id)] = 1; });
+      var available = duties.places.filter(function (pl) {
+        return !inPeriod[String(pl.id)];
+      });
+      return '<div class="duty-period-block" data-duty-drop-period="' +
+        esc(per.id) + '"><h3>' + esc(per.name) +
         ' <button type="button" class="btn small danger" data-period-del="' + esc(per.id) +
         '" title="حذف الفترة">🗑️ حذف الفترة</button></h3>' +
         '<div class="table-wrap"><table class="duties-grid duty-popup-table"><thead><tr>' +
-        '<th class="start">المكان</th><th>العدد المطلوب</th><th>المناوب</th>' +
-        '<th>ضباط سلامة</th><th></th></tr></thead><tbody>' +
+        '<th class="start">المكان</th><th>العدد المطلوب</th><th>المناوب الدائم</th>' +
+        '<th></th></tr></thead><tbody>' +
         (places.length ? places.map(function (pl) {
-          return '<tr><td class="start">' + esc(pl.name) + '</td>' +
+          return '<tr><td class="start"><input type="text" data-place-name="' +
+            esc(pl.id) + '" value="' + esc(pl.name) +
+            '" aria-label="اسم المكان" style="min-width:140px"></td>' +
             '<td><input type="number" min="0" max="10" style="width:70px" data-period-place-required="' +
             esc(per.id) + ':' + esc(pl.id) + '" value="' + pl.required + '"></td>' +
             '<td><select data-period-place-fixed="' + esc(per.id) + ':' + esc(pl.id) + '">' +
             personOptions(pl.fixedTeacherId, null, true) + '</select></td>' +
-            '<td><input type="checkbox" data-place-safety="' + esc(pl.id) + '"' +
-            (pl.safety ? ' checked' : '') + ' aria-label="ضباط سلامة"></td>' +
             '<td><button type="button" class="btn small danger" data-period-place-del="' +
             esc(per.id) + ':' + esc(pl.id) + '" title="حذف المكان من هذه الفترة">🗑️</button></td></tr>';
-        }).join('') : '<tr><td colspan="5" class="muted">لا أماكن لهذه الفترة بعد؛ أضف من أسفل الجدول.</td></tr>') +
-        '</tbody></table></div></div>';
-    }).join('');
-    var knownNames = duties.places.map(function (pl) { return pl.name; });
-    var options = catalog.concat(knownNames.filter(function (n) {
-      return catalog.indexOf(n) < 0;
-    })).map(function (n) {
-      return '<option value="' + esc(n) + '">' + esc(n) + '</option>';
+        }).join('') : '<tr><td colspan="4" class="muted">فترة فارغة؛ اسحب مكاناً إليها أو أضفه من أسفل هذا الجدول.</td></tr>') +
+        '</tbody></table></div>' +
+        '<div class="duty-add-row">' +
+        '<div class="field"><label>إضافة مكان إلى «' + esc(per.name) + '»</label>' +
+        '<select data-add-place-select="' + esc(per.id) + '">' +
+        (available.length ? available.map(function (pl) {
+          return '<option value="' + esc(pl.id) + '">' + esc(pl.name) + '</option>';
+        }).join('') : '<option value="">كل الأماكن موجودة هنا</option>') +
+        '</select></div>' +
+        '<div class="field"><label>العدد المطلوب</label>' +
+        '<input type="number" min="0" max="10" value="1" style="width:70px" ' +
+        'data-add-place-required="' + esc(per.id) + '"></div>' +
+        '<button type="button" class="btn small" data-add-place-period="' +
+        esc(per.id) + '">➕ إضافة مكان</button></div></div>';
     }).join('');
     html += '<div class="duty-add-row">' +
-      '<div class="field"><label for="newPlacePeriod">مكان مناوبة جديد — الفترة</label>' +
-      '<select id="newPlacePeriod">' + duties.periods.map(function (per) {
-        return '<option value="' + esc(per.id) + '">' + esc(per.name) + '</option>';
-      }).join('') + '</select></div>' +
-      '<div class="field"><label for="newPlaceSelect">المكان</label>' +
-      '<select id="newPlaceSelect">' + options + '<option value="__new__">مكان آخر جديد…</option></select></div>' +
-      '<div class="field"><label for="newPlaceName">اسم المكان الآخر</label>' +
-      '<input type="text" id="newPlaceName" placeholder="مثال: البوابة الرئيسية"></div>' +
-      '<div class="field"><label for="newPlaceRequired">العدد المطلوب</label>' +
-      '<input type="number" id="newPlaceRequired" min="0" max="10" value="1" style="width:70px"></div>' +
-      '<button type="button" class="btn small" id="addPlaceBtn">➕ إضافة مكان</button></div>' +
-      '<div class="duty-add-row">' +
       '<div class="field"><label for="newPeriodName">فترة مناوبة جديدة</label>' +
       '<input type="text" id="newPeriodName" placeholder="مثال: الفسحة الثانية خامس وسادس"></div>' +
       '<div class="field"><label for="newPeriodKind">نوعها</label><select id="newPeriodKind">' +
@@ -5345,10 +5377,8 @@
       var places = App.dutyPlacesForPeriod(duties, per.id);
       var rows = places.map(function (pl) {
         return '<tr><th class="start">' + esc(pl.name) +
-          (pl.safety ? ' <span class="safety-badge">ضباط سلامة</span>' : '') +
-          (pl.fixedTeacherId ? ' <span class="safety-badge">ثابت</span>' : '') + '</th>' +
+          (pl.fixedTeacherId ? ' <span class="safety-badge">مناوب دائم</span>' : '') + '</th>' +
           App.days().map(function (d) {
-            if (pl.safety) return '<td><span class="safety-badge">ضباط سلامة</span></td>';
             var cur = ((duties.assignments[per.id] || {})[pl.id] || {})[d.index] || [];
             var selects = '';
             for (var k = 0; k < Math.max(1, pl.required); k++) {
@@ -5373,14 +5403,13 @@
     $('#dutiesCounts').innerHTML = '<h3>ملخص مناوبات كل معلم</h3>' +
       '<div class="table-wrap"><table class="duties-grid"><thead><tr>' +
       '<th class="start">المناوب</th><th>صباح</th><th>فسحات</th><th>فسحة ثانية</th>' +
-      '<th>المجموع</th><th>الحالة</th></tr></thead><tbody>' +
+      '<th>المجموع</th><th>الحد</th></tr></thead><tbody>' +
       summary.map(function (r) {
         return '<tr><th class="start" title="' + esc(r.name) + '">' +
           esc(App.shortTeacherName(r.name)) +
-          (r.extra ? '<span class="teacher-meta">' + esc(r.role) + '</span>' : '') +
           '</th><td>' + r.morning + '</td><td>' + r.breaks + '</td><td>' + r.prayer +
-          '</td><td><b>' + r.total + '</b></td><td>' + (r.exempt ? 'معفي' : '—') +
-          '</td></tr>';
+          '</td><td><b>' + r.total + '</b></td><td>' +
+          (r.limit == null ? '—' : r.limit) + '</td></tr>';
       }).join('') + '</tbody></table></div>';
     if (dutyPopup && dutyPopup.root && dutyPopup.root.isConnected) {
       dutyPopup.root.innerHTML = dutyPopup.kind === 'roster'
@@ -5391,7 +5420,7 @@
     var duties = App.dutiesOf(S());
     var counts = dutyCountsOf(duties);
     App.modal({
-      title: kind === 'roster' ? '👥 جدول المناوبين' : '📍 جدول الأماكن والفترات',
+      title: kind === 'roster' ? '👥 المناوبون' : '📍 جدول الأماكن والفترات',
       bodyHTML: '<div id="dutyPopupBody"></div>', wide: true,
       actions: [{ label: 'إغلاق', kind: 'primary', value: 'close' }],
       onOpen: function (root) {
@@ -5430,14 +5459,32 @@
       }, 'duties');
       return;
     }
-    if (ds.dutyLimit || ds.dutyExempt) {
-      var id = ds.dutyLimit || ds.dutyExempt;
+    if (ds.dutyLimit) {
+      var id = ds.dutyLimit;
       App.update(function (s) {
         s.duties = App.dutiesOf(s);
         var cur = s.duties.teacherLimits[id] || { max: null, exempt: false };
-        if (ds.dutyLimit) cur.max = e.target.value === '' ? null : Math.max(0, App.num(e.target.value));
-        if (ds.dutyExempt) cur.exempt = e.target.checked;
+        cur.max = e.target.value === '' ? null : Math.max(0, App.num(e.target.value));
         s.duties.teacherLimits[id] = cur;
+      }, 'duties');
+      return;
+    }
+    if (e.target.id === 'dutiesGeneralLimit') {
+      App.update(function (s) {
+        s.duties = App.dutiesOf(s);
+        s.duties.maxPerTeacher = e.target.value === '' ? null
+          : Math.max(0, App.num(e.target.value));
+      }, 'duties');
+      return;
+    }
+    if (ds.placeName) {
+      var newPlaceName = e.target.value.trim();
+      if (!newPlaceName) { renderDuties(); return; }
+      App.update(function (s) {
+        s.duties = App.dutiesOf(s);
+        s.duties.places.forEach(function (pl) {
+          if (String(pl.id) === ds.placeName) pl.name = newPlaceName;
+        });
       }, 'duties');
       return;
     }
@@ -5472,15 +5519,9 @@
           App.toast('⚠️ ' + fv.value.warnings.join('؛ '), 'warn');
         }, 0);
     }
-    if (ds.periodPlaceRequired || ds.periodPlaceFixed || ds.placeSafety) {
+    if (ds.periodPlaceRequired || ds.periodPlaceFixed) {
       App.update(function (s) {
         s.duties = App.dutiesOf(s);
-        if (ds.placeSafety) {
-          s.duties.places.forEach(function (pl) {
-            if (String(pl.id) === ds.placeSafety) pl.safety = e.target.checked;
-          });
-          return;
-        }
         var key = (ds.periodPlaceRequired || ds.periodPlaceFixed).split(':');
         var entry = (s.duties.periodPlaces[key[0]] || []).filter(function (x) {
           return String(x.placeId) === key[1];
@@ -5506,40 +5547,141 @@
   document.addEventListener('click', function (e) {
     var btn = e.target.closest ? e.target.closest('button') : null;
     if (!btn) return;
+    if (btn.id === 'applyDutySuggestedBtn') {
+      var sugRes2 = App.coreCall('dutySuggestedLimits', [S()]);
+      var sug2 = (!sugRes2.missing && !sugRes2.error && sugRes2.value)
+        ? sugRes2.value : null;
+      if (!sug2) { App.toast('تعذّر حساب الحدود المقترحة.', 'err'); return; }
+      App.update(function (s) {
+        s.duties = App.dutiesOf(s);
+        Object.keys(sug2.byId).forEach(function (id) {
+          if (sug2.byId[id] == null) return;
+          var cur = s.duties.teacherLimits[id] || { max: null, exempt: false };
+          cur.max = sug2.byId[id];
+          s.duties.teacherLimits[id] = cur;
+        });
+      }, 'duties');
+      App.toast('طُبقت الحدود المقترحة بحسب الحاجة (' + sug2.need +
+        ' مناوبة) ونصاب كل مناوب؛ عدّل أي حد فردي بعدها كما تشاء.');
+      return;
+    }
     if (btn.id === 'addExtraBtn') {
       var nameEl = document.getElementById('newExtraName');
       var name = nameEl ? nameEl.value.trim() : '';
       if (!name) { App.toast('أدخل اسم المناوب أولاً.', 'warn'); return; }
-      var role = document.getElementById('newExtraRole').value;
+      var dutiesNow = App.dutiesOf(S());
+      var removedTeacher = S().teachers.filter(function (t) {
+        return t.name === name && (dutiesNow.rosterRemovedIds || [])
+          .map(String).indexOf(String(t.id)) >= 0;
+      })[0];
+      if (removedTeacher) {
+        App.update(function (s) {
+          s.duties = App.dutiesOf(s);
+          s.duties.rosterRemovedIds = (s.duties.rosterRemovedIds || [])
+            .filter(function (id) {
+              return String(id) !== String(removedTeacher.id);
+            });
+          if (s.duties.teacherLimits[removedTeacher.id])
+            s.duties.teacherLimits[removedTeacher.id].exempt = false;
+        }, 'duties');
+        App.toast('أُعيد ' + name + ' إلى قائمة المناوبين.');
+        return;
+      }
+      if (dutyPeopleList().some(function (tc) { return tc.name === name; })) {
+        App.toast(name + ' موجود أصلاً في قائمة المناوبين.', 'warn');
+        return;
+      }
       App.update(function (s) {
         s.duties = App.dutiesOf(s);
-        s.duties.extraPeople.push({ id: App.uid('extra'), name: name, role: role, autoEligible: false });
+        s.duties.extraPeople.push({ id: App.uid('extra'), name: name,
+          role: '', autoEligible: true });
       }, 'duties');
       return;
     }
-    if (btn.id === 'addPlaceBtn') {
-      var periodId = document.getElementById('newPlacePeriod').value;
-      var sel = document.getElementById('newPlaceSelect').value;
-      var placeName = sel === '__new__'
-        ? document.getElementById('newPlaceName').value.trim() : sel;
-      if (!placeName) { App.toast('أدخل اسم المكان أولاً.', 'warn'); return; }
-      var required = Math.max(0, App.num(document.getElementById('newPlaceRequired').value, 1));
-      var added = true;
+    if (btn.id === 'addSchoolPlaceBtn') {
+      var schoolPlaceName = document.getElementById('newSchoolPlaceName')
+        .value.trim();
+      if (!schoolPlaceName) { App.toast('أدخل اسم المكان أولاً.', 'warn'); return; }
+      if (App.dutiesOf(S()).places.some(function (pl) {
+        return pl.name === schoolPlaceName;
+      })) { App.toast('هذا المكان مسجل أصلاً في أماكن المدرسة.', 'warn'); return; }
       App.update(function (s) {
         s.duties = App.dutiesOf(s);
-        var place = s.duties.places.filter(function (pl) { return pl.name === placeName; })[0];
-        if (!place) {
-          place = { id: App.uid('place'), name: placeName, required: required, safety: false };
-          s.duties.places.push(place);
-        }
-        s.duties.periodPlaces[periodId] = s.duties.periodPlaces[periodId] || [];
-        if (s.duties.periodPlaces[periodId].some(function (x) {
-          return String(x.placeId) === String(place.id);
-        })) { added = false; return; }
-        s.duties.periodPlaces[periodId].push(
-          { placeId: place.id, required: required, fixedTeacherId: null });
+        s.duties.places.push({ id: App.uid('place'), name: schoolPlaceName,
+          required: 1, safety: false });
       }, 'duties');
-      if (!added) App.toast('هذا المكان موجود أصلاً في هذه الفترة.', 'warn');
+      return;
+    }
+    var ds0 = btn.dataset || {};
+    if (ds0.addPlacePeriod) {
+      var selEl = document.querySelector(
+        '[data-add-place-select="' + ds0.addPlacePeriod + '"]');
+      var reqEl = document.querySelector(
+        '[data-add-place-required="' + ds0.addPlacePeriod + '"]');
+      if (!selEl || !selEl.value) {
+        App.toast('لا مكان متاحاً لإضافته إلى هذه الفترة.', 'warn'); return;
+      }
+      addDutyPlaceToPeriod(ds0.addPlacePeriod, selEl.value,
+        Math.max(0, App.num(reqEl && reqEl.value, 1)));
+      return;
+    }
+    if (ds0.placeRename) {
+      var placeNow = App.dutiesOf(S()).places.filter(function (pl) {
+        return String(pl.id) === ds0.placeRename;
+      })[0];
+      if (!placeNow) return;
+      var renameRoot = null;
+      App.modal({
+        title: '✏️ تعديل اسم المكان',
+        bodyHTML: '<div class="field"><label>اسم المكان</label>' +
+          '<input type="text" id="renameDutyPlace" value="' +
+          esc(placeNow.name) + '"></div>',
+        actions: [{ label: 'حفظ الاسم', kind: 'primary', value: true },
+          { label: 'إلغاء', value: false }],
+        onOpen: function (root) { renameRoot = root; }
+      }).then(function (ok) {
+        if (!ok || !renameRoot) return;
+        var renamed = renameRoot.querySelector('#renameDutyPlace')
+          .value.trim();
+        if (!renamed) return;
+        App.update(function (s) {
+          s.duties = App.dutiesOf(s);
+          s.duties.places.forEach(function (pl) {
+            if (String(pl.id) === ds0.placeRename) pl.name = renamed;
+          });
+        }, 'duties');
+      });
+      return;
+    }
+    if (ds0.dutyRemove) {
+      var removeId = ds0.dutyRemove;
+      App.update(function (s) {
+        s.duties = App.dutiesOf(s);
+        // Deletion from the roster is the exemption: assignments and
+        // permanent posts of the deleted person are cleared with him.
+        s.duties.extraPeople = s.duties.extraPeople.filter(function (x) {
+          return String(x.id) !== removeId;
+        });
+        s.duties.rosterRemovedIds = s.duties.rosterRemovedIds || [];
+        if (s.duties.rosterRemovedIds.map(String).indexOf(removeId) < 0)
+          s.duties.rosterRemovedIds.push(removeId);
+        Object.keys(s.duties.periodPlaces).forEach(function (per) {
+          s.duties.periodPlaces[per].forEach(function (entry) {
+            if (String(entry.fixedTeacherId) === removeId)
+              entry.fixedTeacherId = null;
+          });
+        });
+        Object.keys(s.duties.assignments).forEach(function (per) {
+          Object.keys(s.duties.assignments[per]).forEach(function (pl) {
+            Object.keys(s.duties.assignments[per][pl]).forEach(function (day) {
+              s.duties.assignments[per][pl][day] =
+                s.duties.assignments[per][pl][day].filter(function (x) {
+                  return String(x) !== removeId;
+                });
+            });
+          });
+        });
+      }, 'duties');
       return;
     }
     if (btn.id === 'addPeriodBtn') {
@@ -5562,30 +5704,6 @@
       return;
     }
     var ds = btn.dataset || {};
-    if (ds.extraDel) {
-      App.update(function (s) {
-        s.duties = App.dutiesOf(s);
-        s.duties.extraPeople = s.duties.extraPeople.filter(function (x) {
-          return String(x.id) !== ds.extraDel;
-        });
-        Object.keys(s.duties.periodPlaces).forEach(function (per) {
-          s.duties.periodPlaces[per].forEach(function (entry) {
-            if (String(entry.fixedTeacherId) === ds.extraDel) entry.fixedTeacherId = null;
-          });
-        });
-        Object.keys(s.duties.assignments).forEach(function (per) {
-          Object.keys(s.duties.assignments[per]).forEach(function (pl) {
-            Object.keys(s.duties.assignments[per][pl]).forEach(function (day) {
-              s.duties.assignments[per][pl][day] =
-                s.duties.assignments[per][pl][day].filter(function (x) {
-                  return String(x) !== ds.extraDel;
-                });
-            });
-          });
-        });
-      }, 'duties');
-      return;
-    }
     if (ds.periodPlaceDel) {
       var pk = ds.periodPlaceDel.split(':');
       App.update(function (s) {
@@ -5607,6 +5725,53 @@
       }, 'duties');
     }
   });
+  function addDutyPlaceToPeriod(periodId, placeId, required) {
+    var added = true;
+    App.update(function (s) {
+      s.duties = App.dutiesOf(s);
+      s.duties.periodPlaces[periodId] = s.duties.periodPlaces[periodId] || [];
+      if (s.duties.periodPlaces[periodId].some(function (x) {
+        return String(x.placeId) === String(placeId);
+      })) { added = false; return; }
+      s.duties.periodPlaces[periodId].push({ placeId: placeId,
+        required: required == null ? 1 : required, fixedTeacherId: null });
+    }, 'duties');
+    if (!added) App.toast('هذا المكان موجود أصلاً في هذه الفترة.', 'warn');
+    return added;
+  }
+  var draggedDutyPlaceId = null;
+  document.addEventListener('dragstart', function (e) {
+    var chip = e.target.closest ? e.target.closest('[data-place-chip]') : null;
+    if (!chip) return;
+    draggedDutyPlaceId = chip.dataset.placeChip;
+    if (e.dataTransfer) {
+      e.dataTransfer.setData('text/plain', draggedDutyPlaceId);
+      e.dataTransfer.effectAllowed = 'copy';
+    }
+  });
+  document.addEventListener('dragover', function (e) {
+    var zone = e.target.closest
+      ? e.target.closest('[data-duty-drop-period]') : null;
+    if (!zone || !draggedDutyPlaceId) return;
+    e.preventDefault();
+    zone.classList.add('duty-drop-over');
+  });
+  document.addEventListener('dragleave', function (e) {
+    var zone = e.target.closest
+      ? e.target.closest('[data-duty-drop-period]') : null;
+    if (zone) zone.classList.remove('duty-drop-over');
+  });
+  document.addEventListener('drop', function (e) {
+    var zone = e.target.closest
+      ? e.target.closest('[data-duty-drop-period]') : null;
+    if (!zone) return;
+    e.preventDefault();
+    zone.classList.remove('duty-drop-over');
+    var placeId = draggedDutyPlaceId ||
+      (e.dataTransfer && e.dataTransfer.getData('text/plain'));
+    draggedDutyPlaceId = null;
+    if (placeId) addDutyPlaceToPeriod(zone.dataset.dutyDropPeriod, placeId, 1);
+  });
   $('#dutiesFairByLoad').addEventListener('change', function () {
     App.update(function (s) {
       s.duties = App.dutiesOf(s);
@@ -5621,8 +5786,8 @@
       s.duties = App.dutiesOf(s);
       s.duties.assignments = res.assignments;
     }, 'duties');
-    App.toast('👥 مُلئت شواغر المناوبات دون تغيير الثابتين أو التعيين اليدوي' +
-      (res.unfilled ? '؛ بقي ' + res.unfilled + ' موضعاً بلا مناوب مؤهل (حد/تعارض/إعفاء).' : '.'));
+    App.toast('👥 مُلئت شواغر المناوبات دون تغيير المناوبين الدائمين أو التعيين اليدوي' +
+      (res.unfilled ? '؛ بقي ' + res.unfilled + ' موضعاً بلا مناوب مؤهل (حد/تعارض/ليس في القائمة).' : '.'));
   });
   $('#dutiesClearBtn').addEventListener('click', function () {
     App.update(function (s) {

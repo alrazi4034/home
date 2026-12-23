@@ -1970,10 +1970,8 @@
     var blocks = duties.periods.map(function (per) {
       var places = dutyPlacesForPeriod(duties, per.id);
       var rows = places.map(function (pl) {
-        return '<tr><th class="start">' + esc(pl.name) +
-          (pl.safety ? '<span class="meta">ضباط سلامة</span>' : '') + '</th>' +
+        return '<tr><th class="start">' + esc(pl.name) + '</th>' +
           DAY_DEFS.map(function (d, di) {
-            if (pl.safety) return '<td class="safety">ضباط سلامة</td>';
             var ids = (((duties.assignments[per.id] || {})[pl.id] || {})[di]) || [];
             return '<td>' + esc(ids.map(function (id) {
               return shortTeacherName(dutyPersonName(id));
