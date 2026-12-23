@@ -11,6 +11,14 @@
   'use strict';
 
   var DRAFT_KEY = 'raziTimetableDraft';
+  // «جرّب بنقرة واحدة» (Mahmoud 2026-12-23): the page reloaded in a
+  // hidden iframe with ?selftest=1 runs on school-sized dummy data
+  // only. It must never read the real draft, never write localStorage
+  // and never restore the linked file handle, so the real timetable
+  // and saved draft are untouched whatever the simulated clicks do.
+  var SELFTEST = false;
+  try { SELFTEST = /[?&]selftest=1(?:&|$)/.test(window.location.search || ''); }
+  catch (e) { SELFTEST = false; }
   var IDB_NAME = 'razi-timetable-link';
   var IDB_STORE = 'handles';
   var IDB_KEY = 'timetableJson';
@@ -771,6 +779,7 @@
     } catch (e) { return null; }
   }
   function saveDraft(force) {
+    if (SELFTEST) return false;
     try {
       if (!force) {
         var existing = existingDraftSavedAt();
@@ -812,6 +821,7 @@
   // and the pending write is flushed before the page goes away.
   var draftTimer = null, draftPending = false;
   function scheduleSaveDraft() {
+    if (SELFTEST) return;
     draftPending = true;
     if (draftTimer) clearTimeout(draftTimer);
     draftTimer = setTimeout(function () {
@@ -2108,6 +2118,7 @@
               '<button type="button" class="hdr-menu-item" id="hdrUploadJson" title="رفع ملف timetable.json يدوياً">⬆️ رفع JSON</button>' +
               '<input type="file" id="hdrUploadInput" accept=".json,application/json" hidden>' +
               '<button type="button" class="hdr-menu-item" id="hdrDummy" title="تعبئة بيانات وهمية للتجربة فقط">🧪 بيانات وهمية</button>' +
+              '<button type="button" class="hdr-menu-item" id="hdrSelfTest" title="محاكاة نقر آلية على بيانات وهمية بحجم المدرسة دون لمس بياناتك">🧪 جرّب بنقرة واحدة</button>' +
             '</div>' +
           '</div>' +
           '<button type="button" class="btn small primary" id="hdrSaveJson" title="الكتابة إلى timetable.json — يحدث فقط عند الضغط على هذا الزر">💾 حفظ في الملف</button>' +
@@ -2125,6 +2136,7 @@
     $('#hdrUploadJson', el).addEventListener('click', function () { up.click(); });
     up.addEventListener('change', function () { if (up.files[0]) uploadJson(up.files[0]); up.value = ''; });
     $('#hdrDummy', el).addEventListener('click', loadDummyData);
+    $('#hdrSelfTest', el).addEventListener('click', function () { runSelfTest(); });
     $('#hdrFullscreen', el).addEventListener('click', function () { toggleFullscreen(); });
     var filesBtn = $('#hdrFilesBtn', el), filesMenu = $('#hdrFilesMenu', el);
     function closeFilesMenu() { filesMenu.hidden = true; filesBtn.setAttribute('aria-expanded', 'false'); }
@@ -2211,6 +2223,251 @@
     s.absence = { records: [], cancellations: [], events: [] };
     s.meta = { dummy: true };
     return ensureShape(s);
+  }
+
+  /* ---------------- «جرّب بنقرة واحدة» self-test ----------------
+     A small, unobtrusive item inside «📁 ملفات وربط» reloads this
+     page in a hidden iframe (?selftest=1, dummy data only, draft
+     read/write disabled above) and clicks through it like the
+     operator: every tab, wizard next/prev through all six steps,
+     generate, validate, highlight menu, duties auto-fill. After
+     each click it reconciles what the screen shows (KPI counters,
+     section totals, grid rows) against the underlying state, which
+     is exactly the class unit tests missed: dead buttons, stale
+     counters, grids that do not redraw. The real state, draft and
+     timetable.json are never touched; the parent verifies the
+     stored draft is byte-identical before and after. */
+  function selfTestState() {
+    var s = defaultState();
+    // School-sized dummy data: 13 sections (5/1–5/3, 6/1–6/3,
+    // 7/1–7/4, 8/1–8/3), 27 teachers, 468 weekly lessons.
+    var classCodes = ['51', '52', '53', '61', '62', '63',
+      '71', '72', '73', '74', '81', '82', '83'];
+    s.classes = classCodes.slice();
+    // [subject, teacher count] sized to the default 36-lesson plan;
+    // sections are split contiguously as manual assignments.
+    var staffing = [
+      ['التربية الاسلامية', 2], ['اللغة العربية', 4],
+      ['الدراسات الاجتماعية', 2], ['اللغة الانجليزية', 4],
+      ['الرياضيات', 5], ['العلوم', 4],
+      ['الذكاء الاصطناعي والتكنولوجيا', 2], ['التربية الرياضية', 2],
+      ['الفنون السمعية', 2]
+    ];
+    var n = 0;
+    s.teachers = [];
+    staffing.forEach(function (pair) {
+      var subject = pair[0], count = pair[1];
+      for (var i = 0; i < count; i++) {
+        n++;
+        var mine = classCodes.filter(function (_, idx) {
+          return Math.floor(idx * count / classCodes.length) === i;
+        });
+        s.teachers.push({
+          id: 'selftest-' + n,
+          name: 'معلم تجربة ' + n + ' (وهمي)',
+          dept: subject, subjects: [subject], classes: mine,
+          maxLoad: null,
+          role: 'معلم', vacancyEligible: false, formalLessons: [],
+          homeroom: n <= classCodes.length
+            ? classLabel(classCodes[n - 1]) : ''
+        });
+      }
+    });
+    s.freeConditions = [];
+    s.vacancy = { subject: '', total: 0, allocations: {}, reducedPlan: null };
+    s.timetable = { cells: [], generatedAt: null, complete: false, unplaced: [] };
+    s.absence = { records: [], cancellations: [], events: [] };
+    s.meta = { dummy: true, selftest: true };
+    return ensureShape(s);
+  }
+
+  function runSelfTest() {
+    if (SELFTEST) return Promise.resolve(false);
+    var draftBefore = null;
+    try { draftBefore = localStorage.getItem(DRAFT_KEY); } catch (e) { /* ignore */ }
+    var checks = [];
+    function check(name, ok, detail) {
+      checks.push({ name: name, ok: !!ok, detail: detail || '' });
+      return !!ok;
+    }
+    function wait(ms) {
+      return new Promise(function (res) { setTimeout(res, ms); });
+    }
+    function waitFor(fn, timeoutMs) {
+      var started = Date.now();
+      return new Promise(function (resolve) {
+        (function poll() {
+          var v = false;
+          try { v = fn(); } catch (e) { v = false; }
+          if (v) return resolve(true);
+          if (Date.now() - started > timeoutMs) return resolve(false);
+          setTimeout(poll, 150);
+        })();
+      });
+    }
+    var frame = document.createElement('iframe');
+    frame.setAttribute('aria-hidden', 'true');
+    frame.style.cssText = 'position:fixed;width:1280px;height:900px;' +
+      'left:-10000px;top:0;visibility:hidden;border:0';
+    frame.src = './timetable.html?selftest=1';
+    document.body.appendChild(frame);
+    toast('جارٍ التجربة بنقرة واحدة على بيانات وهمية… قد تستغرق ثوانٍ.', 'warn');
+
+    function finish() {
+      var draftAfter = null;
+      try { draftAfter = localStorage.getItem(DRAFT_KEY); } catch (e) { /* ignore */ }
+      check('المسودة الحقيقية لم تُمس', draftBefore === draftAfter);
+      if (frame.parentNode) frame.parentNode.removeChild(frame);
+      var failed = checks.filter(function (c) { return !c.ok; });
+      var body = '<div class="alert ' + (failed.length ? 'err' : 'ok') + '">' +
+        (failed.length
+          ? '❌ فشلت ' + failed.length + ' من ' + checks.length + ' فحوص: ' +
+            esc(failed.map(function (c) { return c.name; }).join('، '))
+          : '✅ ناجحة كلها: ' + checks.length + ' فحوص على بيانات وهمية ' +
+            'بحجم المدرسة (13 شعبة، 27 معلماً)، دون لمس بياناتك.') +
+        '</div><ul class="checklist">' + checks.map(function (c) {
+          return '<li class="' + (c.ok ? 'ok' : 'bad') + '">' +
+            (c.ok ? '✅ ' : '⚠️ ') + esc(c.name) +
+            (c.detail ? ' — ' + esc(c.detail) : '') + '</li>';
+        }).join('') + '</ul>' +
+        '<p class="muted">محاكاة نقر آلية داخل نسخة مخفية من الصفحة؛ ' +
+        'لا تُغني عن تجربتك على بياناتك الحقيقية.</p>';
+      return modal({
+        title: '🧪 جرّب بنقرة واحدة', bodyHTML: body, wide: true,
+        actions: [{ label: 'إغلاق', kind: 'primary', value: true }]
+      }).then(function () { return !failed.length; });
+    }
+
+    return waitFor(function () {
+      var w = frame.contentWindow, d = frame.contentDocument;
+      return w && d && w.RaziTTApp && w.RaziTTApp.state &&
+        d.getElementById('generateBtn');
+    }, 30000).then(function (loaded) {
+      if (!check('تحميل نسخة التجربة المخفية', loaded)) return finish();
+      var w = frame.contentWindow, d = frame.contentDocument;
+      var A = w.RaziTTApp;
+      function q(sel) { return d.querySelector(sel); }
+      function qa(sel) {
+        return Array.prototype.slice.call(d.querySelectorAll(sel));
+      }
+      function click(el) { if (el) el.click(); return !!el; }
+      check('بيانات وهمية بحجم المدرسة',
+        A.state.classes.length === 13 && A.state.teachers.length === 27,
+        A.state.classes.length + ' شعبة، ' + A.state.teachers.length + ' معلماً');
+
+      // Every main tab opens, activates its panel and shows content.
+      ['view', 'reserve', 'duties', 'timing', 'settings'].forEach(function (tab) {
+        var btn = q('#mainTabs .tab-btn[data-tab="' + tab + '"]');
+        var panel = q('#panel-' + tab);
+        click(btn);
+        check('تبويب «' + (btn ? btn.textContent.trim() : tab) + '» يفتح',
+          btn && btn.classList.contains('active') && panel &&
+          panel.classList.contains('active') &&
+          panel.textContent.trim().length > 20);
+      });
+
+      // Wizard: next through all six steps, one body open at a time,
+      // nav label and prev/next disabled states follow.
+      var navOk = true, navDetail = '';
+      for (var step = 1; step <= 6; step++) {
+        var label = q('#wizardNavCurrent');
+        var openBodies = qa('[data-wizard-body]').filter(function (b) {
+          return !b.hidden;
+        });
+        if (!label || label.textContent.indexOf('الخطوة ' + step + ' ') < 0 ||
+            openBodies.length !== 1 ||
+            Number(openBodies[0].dataset.wizardBody) !== step) {
+          navOk = false; navDetail = 'عند الخطوة ' + step; break;
+        }
+        if (step < 6) click(q('#wizardNextBtn'));
+      }
+      check('التنقل بالتالي عبر الخطوات الست', navOk, navDetail);
+      check('زر التالي معطّل في الخطوة الأخيرة',
+        q('#wizardNextBtn') && q('#wizardNextBtn').disabled);
+      click(q('#wizardPrevBtn'));
+      check('زر السابق يرجع خطوة',
+        (q('#wizardNavCurrent') || {}).textContent &&
+        q('#wizardNavCurrent').textContent.indexOf('الخطوة 5 ') >= 0);
+
+      // Step-5 counters before generation match the dummy state.
+      var kpis = qa('#genReadiness .kpi .num').map(function (e) {
+        return Number(e.textContent);
+      });
+      check('عدّادات خطوة التوليد قبل التوليد',
+        kpis[0] === 13 && kpis[1] === 27 && kpis[2] === A.cells().length,
+        kpis.join('، '));
+
+      // Generate for real (dummy data), then reconcile screen vs state.
+      click(q('#generateBtn'));
+      return waitFor(function () {
+        var busy = q('#busyIndicator');
+        return A.cells().length > 0 && (!busy || busy.hidden);
+      }, 90000).then(function (generated) {
+        check('زر توليد الجدول يعمل', generated,
+          A.cells().length + ' حصة مولّدة');
+        var kpisAfter = qa('#genReadiness .kpi .num').map(function (e) {
+          return Number(e.textContent);
+        });
+        check('عدّاد الحصص بعد التوليد ليس قديماً',
+          kpisAfter[2] === A.cells().length,
+          'المعروض ' + kpisAfter[2] + ' والحقيقي ' + A.cells().length);
+        check('قائمة تحقق التوليد ظاهرة',
+          qa('#wizardChecklist li').length >= 5);
+
+        click(q('#validateBtn'));
+        check('زر فحص التعارضات يعمل', !!q('#genResult') &&
+          q('#genResult').textContent.trim().length > 0);
+
+        // Step 6 grid redraws after generation: one row per teacher
+        // and section totals summing to the generated cells.
+        click(q('#wizardNextBtn'));
+        var editRows = qa('#editGrid tbody tr').length;
+        function displayedTotalsSum() {
+          return qa('#editGrid .edit-totals-table tbody td').reduce(
+            function (sum, td) {
+              var m = /(\d+)\/(\d+)/.exec(td.textContent || '');
+              return sum + (m ? Number(m[1]) : 0);
+            }, 0);
+        }
+        check('شبكة العرض والتعديل رُسمت بعد التوليد',
+          editRows >= 27 && displayedTotalsSum() === A.cells().length,
+          editRows + ' صفاً، مجموع الشعب المعروض ' + displayedTotalsSum());
+        // A state edit must redraw the grid (stale-grid catch): drop
+        // one cell through the app API and watch the totals follow.
+        var before = A.cells().length;
+        A.update(function (s) { s.timetable.cells = s.timetable.cells.slice(1); },
+          'manual-edit');
+        check('الشبكة تُرسم من جديد بعد تعديل',
+          A.cells().length === before - 1 &&
+          displayedTotalsSum() === before - 1,
+          'مجموع الشعب المعروض ' + displayedTotalsSum());
+
+        // View tab grid + highlight menu toggle.
+        click(q('#mainTabs .tab-btn[data-tab="view"]'));
+        check('شبكة عرض الجدول رُسمت',
+          qa('#panel-view tbody tr').length >= 27);
+        var hlBtn = q('#highlightMenuBtn');
+        click(hlBtn);
+        var hlOpen = hlBtn && hlBtn.getAttribute('aria-expanded') === 'true';
+        click(hlBtn);
+        check('قائمة تظليل الأخطاء تفتح وتغلق', hlOpen &&
+          hlBtn.getAttribute('aria-expanded') === 'false');
+
+        // Duties auto-fill button responds and fills something.
+        click(q('#mainTabs .tab-btn[data-tab="duties"]'));
+        click(q('#dutiesAutoBtn'));
+        return wait(300).then(function () {
+          var dutiesText = (q('#panel-duties') || { textContent: '' }).textContent;
+          check('زر ملء المناوبات بالمعلمين يعمل',
+            dutiesText.trim().length > 20 &&
+            qa('#panel-duties table').length > 0);
+          return finish();
+        });
+      });
+    }).catch(function (e) {
+      check('اكتمال التجربة دون استثناء', false, e && e.message);
+      return finish();
+    });
   }
 
   /* ---------------- grid renderer (shared) ----------------
@@ -2434,17 +2691,18 @@
   /* ---------------- init ---------------- */
   function init(opts) {
     opts = opts || {};
-    var draft = loadDraft();
+    var draft = SELFTEST ? null : loadDraft();
+    if (SELFTEST) App.state = selfTestState();
     if (draft) {
       App.state = draft.state;
       App.meta.draftSavedAt = draft.savedAt;
       App.meta.draftBaseSavedAt = draft.savedAt;
       App.meta.fileMeta = draft.fileMeta;
       App.meta.fileName = draft.fileName;
-    } else {
+    } else if (!SELFTEST) {
       App.state = defaultState();
     }
-    if (window.addEventListener) window.addEventListener('storage', function (e) {
+    if (!SELFTEST && window.addEventListener) window.addEventListener('storage', function (e) {
       if (e.key !== DRAFT_KEY || !e.newValue) return;
       var d = loadDraft();
       if (!d || (App.meta.draftBaseSavedAt && d.savedAt &&
@@ -2461,7 +2719,7 @@
       toast('حُدّثت المسودة من تبويب آخر، فاعتمدت أحدث نسخة هنا حتى لا يضيع أي عمل.', 'warn');
     });
     if (opts.headerEl) mountHeader(opts.headerEl, opts);
-    restoreHandle().then(function () { renderStatus(); });
+    if (!SELFTEST) restoreHandle().then(function () { renderStatus(); });
     if (!core()) {
       toast('تنبيه: وحدة الجدول الأساسية (timetable-core.js) غير محمّلة؛ التوليد والترشيح والتصدير لن تعمل حتى توضع بجانب الصفحات.', 'warn');
     }
@@ -2553,6 +2811,8 @@
   App.normalizePhone = normalizePhone; App.coverWhatsApp = coverWhatsApp; App.qrSVG = qrSVG;
   App.downloadBlob = downloadBlob;
   App.loadDummyData = loadDummyData; App.dummyState = dummyState; App.saveToJsonFile = saveToJsonFile;
+  App.runSelfTest = runSelfTest; App.selfTestState = selfTestState;
+  App.isSelfTest = function () { return SELFTEST; };
   App.linkJsonFile = linkJsonFile; App.loadFromJsonFile = loadFromJsonFile;
   App.teacherRowsData = teacherRowsData; App.teacherRowsHTML = teacherRowsHTML;
   App.mergeFreeRuns = mergeFreeRuns; App.freeCellStyle = freeCellStyle;
