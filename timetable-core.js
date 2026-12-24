@@ -1645,6 +1645,59 @@
     'مدخل السابع والثامن', 'السيارات الخاصة', 'الساحة', 'ممر المسرح',
     'ممر الخامس', 'ممر السادس', 'ممر السابع', 'ممر الثامن', 'المقصف'];
   var DEFAULT_DUTY_PLACES = DUTY_PLACE_CATALOG.slice();
+  /* Bus duties (Mahmoud 2026-12-24): he sets the bus count first
+   * (17 at his school), supervisors are one or more general
+   * supervisors each with a «كل الأيام» box plus five day boxes, and
+   * bus monitors are chosen manually from the duty roster first;
+   * the auto option then distributes the rest among roster teachers
+   * who teach the last period that day. manual marks the cells he
+   * set himself, which auto distribution never overwrites. */
+  function defaultBuses() {
+    return { count: 17, supervisors: [], assignments: {}, manual: {} };
+  }
+  function normalizeBuses(raw, removedIds) {
+    var out = defaultBuses(), r = (raw && typeof raw === 'object') ? raw : {};
+    var removed = {};
+    arr(removedIds).forEach(function (id) { removed[String(id)] = 1; });
+    function personId(v) {
+      return v == null || v === '' || removed[String(v)] ? null : String(v);
+    }
+    if (r.count != null && r.count !== '')
+      out.count = Math.max(0, Math.min(200, Math.floor(num(r.count, 17))));
+    out.supervisors = arr(r.supervisors).map(function (row) {
+      row = (row && typeof row === 'object') ? row : {};
+      var days = {};
+      for (var day = 0; day < CONFIG.DAYS.length; day++)
+        days[day] = personId(row.days && row.days[day]);
+      return { all: personId(row.all), days: days };
+    });
+    // Empty supervisor rows are kept: «إضافة مشرف عام» opens a blank
+    // row for him to fill; print and Excel skip blank rows.
+    var assignments = {}, manual = {};
+    if (r.assignments && typeof r.assignments === 'object') {
+      Object.keys(r.assignments).forEach(function (busKey) {
+        var bus = Math.floor(num(busKey));
+        if (bus < 1 || bus > out.count) return;
+        var byDay = r.assignments[busKey];
+        if (!byDay || typeof byDay !== 'object') return;
+        Object.keys(byDay).forEach(function (dayKey) {
+          var day = Math.floor(num(dayKey));
+          if (day < 0 || day >= CONFIG.DAYS.length) return;
+          var id = personId(byDay[dayKey]);
+          if (!id) return;
+          assignments[bus] = assignments[bus] || {};
+          assignments[bus][day] = id;
+          if (r.manual && r.manual[busKey] && r.manual[busKey][dayKey]) {
+            manual[bus] = manual[bus] || {};
+            manual[bus][day] = true;
+          }
+        });
+      });
+    }
+    out.assignments = assignments;
+    out.manual = manual;
+    return out;
+  }
   function defaultDuties() {
     var periodPlaces = {};
     DUTY_PERIODS.forEach(function (per) { periodPlaces[per.id] = []; });
@@ -1657,6 +1710,12 @@
       extraPeople: [], // [{id,name,role,autoEligible}]
       rosterRemovedIds: [], // deleted from «المناوبون» = exempt (Mahmoud)
       assignments: {}, // {periodId:{placeId:{day:[personId,...]}}}
+      // Mahmoud 2026-12-24: general instructions printed with the
+      // duties, and the separate bus-duty table. Both live inside
+      // duties, so the Ramadan snapshot and the comprehensive
+      // backup carry them with no extra plumbing.
+      printNotes: '',
+      buses: defaultBuses(),
       maxPerTeacher: 3,
       teacherLimits: {}, // {personId:{max:Number|null, exempt:bool}}
       includeSupport: true, includeReserve: false, fairByLoad: true
@@ -1844,6 +1903,8 @@
     return { periods: periods, places: places, periodPlaces: periodPlaces,
       extraPeople: extraPeople, rosterRemovedIds: rosterRemovedIds,
       assignments: assignments,
+      printNotes: typeof r.printNotes === 'string' ? r.printNotes : '',
+      buses: normalizeBuses(r.buses, rosterRemovedIds),
       maxPerTeacher: r.maxPerTeacher == null || r.maxPerTeacher === '' ? d.maxPerTeacher : Math.max(0, Math.floor(num(r.maxPerTeacher, d.maxPerTeacher))),
       teacherLimits: limits,
       includeSupport: r.includeSupport !== false,
@@ -2000,6 +2061,222 @@
       }
       return true;
     });
+  }
+  /* ---------- مناوبات الحافلات (bus duties) ----------
+   * Mahmoud 2026-12-24, after discussion: eligible monitors are
+   * everyone in the duty roster (females are excluded from all
+   * duties already, so no gender flag); the auto option distributes
+   * the buses he did not set manually, and the general supervisor,
+   * among roster teachers teaching the LAST period that day —
+   * period 8 Mon-Thu, period 4 Friday (periodsPerDay, so Ramadan
+   * 7/3 follows automatically). A teacher taking more than one bus
+   * takes consecutive buses (7 and 8), block sizes follow how many
+   * are eligible against how many buses remain, and stability wins:
+   * a teacher with last-period lessons on three days keeps the same
+   * buses on those days as far as possible. */
+  function lastPeriodOfDay(state, day) {
+    return num(configOf(state).periodsPerDay[day]);
+  }
+  function busEligibleTeachers(state, day) {
+    var last = lastPeriodOfDay(state, day), has = {};
+    cellsOf(state).forEach(function (c) {
+      if (!c.formal && Number(c.day) === Number(day) &&
+          Number(c.period) === last) has[String(c.teacherId)] = 1;
+    });
+    return dutyPeople(state).filter(function (tc) {
+      return !!has[String(tc.id)];
+    });
+  }
+  function busSupervisorsOnDay(duties, day) {
+    return arr(duties.buses.supervisors).map(function (row) {
+      return row.days[day] || null;
+    }).filter(Boolean);
+  }
+  function busDutyView(state) {
+    var duties = dutiesOf(state), buses = duties.buses;
+    var rows = [];
+    for (var bus = 1; bus <= buses.count; bus++) {
+      var days = [], manualDays = [];
+      for (var day = 0; day < CONFIG.DAYS.length; day++) {
+        days.push((buses.assignments[bus] || {})[day] || null);
+        manualDays.push(!!((buses.manual[bus] || {})[day]));
+      }
+      rows.push({ bus: bus, days: days, manualDays: manualDays });
+    }
+    return { count: buses.count, supervisors: buses.supervisors,
+      rows: rows, printNotes: duties.printNotes };
+  }
+  function autoAssignBuses(state) {
+    var duties = dutiesOf(state), buses = duties.buses;
+    var assignments = {}, manual = {};
+    // Manual cells are his: kept exactly, and their buses are out
+    // of the auto pool that day. Previous auto cells are recomputed.
+    Object.keys(buses.assignments).forEach(function (bus) {
+      Object.keys(buses.assignments[bus]).forEach(function (day) {
+        if (buses.manual[bus] && buses.manual[bus][day]) {
+          assignments[bus] = assignments[bus] || {};
+          assignments[bus][day] = buses.assignments[bus][day];
+          manual[bus] = manual[bus] || {};
+          manual[bus][day] = true;
+        }
+      });
+    });
+    // Established buses per teacher from his manual cells (most
+    // frequent set), then updated day by day from auto results, so
+    // the same teacher keeps the same buses across his days.
+    var established = {}, busDays = {};
+    var manualSets = {};
+    Object.keys(assignments).forEach(function (bus) {
+      Object.keys(assignments[bus]).forEach(function (day) {
+        var id = assignments[bus][day];
+        manualSets[id] = manualSets[id] || {};
+        manualSets[id][day] = (manualSets[id][day] || []).concat(Number(bus));
+        busDays[id] = busDays[id] || {};
+        busDays[id][day] = 1;
+      });
+    });
+    Object.keys(manualSets).forEach(function (id) {
+      var best = null, bestScore = -1;
+      Object.keys(manualSets[id]).forEach(function (day) {
+        var set = manualSets[id][day].slice().sort(function (a, b) {
+          return a - b;
+        });
+        var score = Object.keys(manualSets[id]).filter(function (d2) {
+          return manualSets[id][d2].join(',') === set.join(',');
+        }).length;
+        if (score > bestScore) { bestScore = score; best = set; }
+      });
+      established[id] = best || [];
+    });
+    var unfilled = [], eligibleByDay = [];
+    for (var day = 0; day < CONFIG.DAYS.length; day++) {
+      var supervisors = {};
+      busSupervisorsOnDay(duties, day).forEach(function (id) {
+        supervisors[String(id)] = 1;
+      });
+      var manualToday = {}, taken = {};
+      Object.keys(assignments).forEach(function (bus) {
+        if (assignments[bus][day]) {
+          taken[bus] = 1;
+          manualToday[String(assignments[bus][day])] = 1;
+        }
+      });
+      var remaining = [];
+      for (var b = 1; b <= buses.count; b++)
+        if (!taken[b]) remaining.push(b);
+      var eligible = busEligibleTeachers(state, day).filter(function (tc) {
+        return !supervisors[String(tc.id)] && !manualToday[String(tc.id)];
+      });
+      eligibleByDay.push(eligible.length);
+      if (!remaining.length) continue;
+      if (!eligible.length) {
+        remaining.forEach(function (bus) {
+          unfilled.push({ day: day, bus: bus });
+        });
+        continue;
+      }
+      // Order: teachers with established buses first, by their first
+      // bus, so segments land where they were; then the rest by
+      // fewest bus days so far (fairness), then roster order.
+      var rosterOrder = {};
+      dutyPeople(state).forEach(function (tc, i) {
+        rosterOrder[String(tc.id)] = i;
+      });
+      eligible.sort(function (x, y) {
+        var ex = established[x.id], ey = established[y.id];
+        if (!!ex !== !!ey) return ex ? -1 : 1;
+        if (ex && ey && ex[0] !== ey[0]) return ex[0] - ey[0];
+        var dx = Object.keys(busDays[x.id] || {}).length;
+        var dy = Object.keys(busDays[y.id] || {}).length;
+        if (dx !== dy) return dx - dy;
+        return rosterOrder[String(x.id)] - rosterOrder[String(y.id)];
+      });
+      var R = remaining.length, E = eligible.length;
+      var avg = R / E, cap = Math.max(1, Math.ceil(avg));
+      // Partition the remaining buses into consecutive segments, one
+      // per teacher (skipping allowed), by dynamic programming.
+      // Cost: uncovered bus >> instability > imbalance > unfairness.
+      var memo = {};
+      function solve(i, j) {
+        if (i >= R) return { cost: (E - j) * avg * avg * 10, picks: [] };
+        if (j >= E) return { cost: (R - i) * 1000, picks: [] };
+        var key = i + ':' + j;
+        if (memo[key]) return memo[key];
+        var tc = eligible[j];
+        var skip = solve(i, j + 1);
+        // Skipping is a zero-size segment in the balance cost, so
+        // 16 buses over 10 eligible teachers gives six teachers two
+        // buses and four teachers one, never eight teachers two
+        // buses with two teachers idle.
+        var best = { cost: skip.cost + avg * avg * 10, picks: skip.picks };
+        var est = established[tc.id] || [];
+        var fair = Object.keys(busDays[tc.id] || {}).length * 1.5;
+        for (var size = 1; size <= cap && i + size <= R; size++) {
+          var seg = remaining.slice(i, i + size);
+          // Consecutive bus numbers only (7 and 8, never 6 and 8).
+          if (seg[size - 1] - seg[0] !== size - 1) break;
+          var unstable = seg.filter(function (bus) {
+            return est.indexOf(bus) < 0;
+          }).length;
+          var exact = est.length === size && unstable === 0;
+          var cost = Math.pow(size - avg, 2) * 10 +
+            unstable * (est.length ? 3 : 0) + fair - (exact ? 5 : 0);
+          var rest = solve(i + size, j + 1);
+          if (cost + rest.cost < best.cost)
+            best = { cost: cost + rest.cost,
+              picks: [{ id: tc.id, buses: seg }].concat(rest.picks) };
+        }
+        memo[key] = best;
+        return best;
+      }
+      var result = solve(0, 0), covered = {};
+      result.picks.forEach(function (pick) {
+        pick.buses.forEach(function (bus) {
+          assignments[bus] = assignments[bus] || {};
+          assignments[bus][day] = pick.id;
+          covered[bus] = 1;
+        });
+        established[pick.id] = pick.buses.slice();
+        busDays[pick.id] = busDays[pick.id] || {};
+        busDays[pick.id][day] = 1;
+      });
+      remaining.forEach(function (bus) {
+        if (!covered[bus]) unfilled.push({ day: day, bus: bus });
+      });
+    }
+    return { assignments: assignments, manual: manual,
+      unfilled: unfilled, eligibleByDay: eligibleByDay };
+  }
+  /* One-page duties print fit (Mahmoud 2026-12-24): every period
+   * table plus the bus table and the general instructions on one
+   * A4 portrait page, font and row height computed from the row
+   * count so the page count is one by construction. */
+  function dutiesPrintFit(state) {
+    var duties = dutiesOf(state);
+    var rows = 0, blocks = 0;
+    duties.periods.forEach(function (per) {
+      var places = dutyPlacesForPeriod(duties, per.id);
+      rows += Math.max(1, places.length) + 1; // header row
+      blocks++;
+    });
+    var supRows = Math.max(1, duties.buses.supervisors.filter(function (row) {
+      return row.all || Object.keys(row.days).some(function (day) {
+        return row.days[day];
+      });
+    }).length);
+    rows += duties.buses.count + supRows + 1; // bus header row
+    blocks++;
+    var notesLines = duties.printNotes.trim()
+      ? duties.printNotes.trim().split(/\n+/).length : 0;
+    // Usable A4 portrait height after 8mm margins, page header and
+    // the instructions box; block titles take their own slice.
+    var usableMm = 252 - 20 - (notesLines ? 8 + notesLines * 5 : 0) -
+      blocks * 7;
+    var rowMm = Math.max(3.2, usableMm / Math.max(1, rows));
+    var fontPx = Math.max(6.5, Math.min(12, rowMm * 2.1));
+    return { rows: rows, blocks: blocks, notesLines: notesLines,
+      rowMm: Math.round(rowMm * 10) / 10,
+      fontPx: Math.round(fontPx * 10) / 10, pages: 1 };
   }
   function dutyCounts(duties) {
     var counts = {};
@@ -4087,6 +4364,22 @@
           if (e && e.fixedTeacherId) e.fixedTeacherId = mapId(e.fixedTeacherId);
         });
       });
+      var busData = state.duties.buses || {};
+      arr(busData.supervisors).forEach(function (row) {
+        if (!row) return;
+        if (row.all) row.all = mapId(row.all);
+        Object.keys(row.days || {}).forEach(function (day) {
+          if (row.days[day]) row.days[day] = mapId(row.days[day]);
+        });
+      });
+      Object.keys(busData.assignments || {}).forEach(function (bus) {
+        Object.keys(busData.assignments[bus] || {}).forEach(function (day) {
+          busData.assignments[bus][day] =
+            mapId(busData.assignments[bus][day]);
+        });
+      });
+      state.duties.rosterRemovedIds =
+        arr(state.duties.rosterRemovedIds).map(mapId);
     }
     var abs = state.absence || {};
     arr(abs.records).forEach(function (r) {
@@ -11844,6 +12137,26 @@
           })));
       });
     });
+    if (duties.printNotes.trim())
+      dutiesRows.push(['تعليمات عامة', duties.printNotes.trim()]);
+    var busView = busDutyView(state);
+    var busRows = [['الحافلة'].concat(CONFIG.DAYS)];
+    busView.supervisors.filter(function (row) {
+      return row.all || Object.keys(row.days).some(function (day) {
+        return row.days[day];
+      });
+    }).forEach(function (row, i, rows) {
+      busRows.push(['المشرف العام' + (rows.length > 1
+        ? ' ' + (i + 1) : '')].concat(CONFIG.DAYS.map(function (_, day) {
+        return row.days[day]
+          ? shortTeacherName(dutyPersonName(state, row.days[day])) : '';
+      })));
+    });
+    busView.rows.forEach(function (r) {
+      busRows.push(['حافلة ' + r.bus].concat(r.days.map(function (id) {
+        return id ? shortTeacherName(dutyPersonName(state, id)) : '';
+      })));
+    });
     var timingRows = [['الفئة', 'اليوم', 'البند', 'من', 'إلى']];
     ['g56', 'g78'].forEach(function (g) {
       [['الاثنين–الخميس', scheduleFor(state, g, 0)], ['الجمعة', scheduleFor(state, g, 4)]]
@@ -11867,6 +12180,9 @@
       'المناوبات': { rows: dutiesRows, freeze: { x: 3, y: 1 },
         colWidths: [24, 22, 12].concat(CONFIG.DAYS.map(function () { return 24; })),
         fit: { orientation: 'landscape', paper: 'A4' } },
+      'مناوبات الحافلات': { rows: busRows, freeze: { x: 1, y: 1 },
+        colWidths: [18].concat(CONFIG.DAYS.map(function () { return 24; })),
+        fit: { orientation: 'portrait', paper: 'A4' } },
       'التوزيع الزمني': timingRows,
       'الاحتياط والتبديل': eventLogRows(state, {})
     };
@@ -12167,6 +12483,12 @@
     teacherDuties: teacherDuties,
     defaultDuties: defaultDuties, normalizeDuties: normalizeDuties,
     dutiesOf: dutiesOf, autoAssignDuties: autoAssignDuties, dutySummary: dutySummary,
+    defaultBuses: defaultBuses, normalizeBuses: normalizeBuses,
+    lastPeriodOfDay: lastPeriodOfDay,
+    busEligibleTeachers: busEligibleTeachers,
+    busSupervisorsOnDay: busSupervisorsOnDay,
+    busDutyView: busDutyView, autoAssignBuses: autoAssignBuses,
+    dutiesPrintFit: dutiesPrintFit,
     generationMetrics: generationMetrics, timetableQuality: timetableQuality,
     teacherQualitySummary: teacherQualitySummary,
     CONSTRAINT_DEFS: CONSTRAINT_DEFS, CONSTRAINT_PRIORITIES: CONSTRAINT_PRIORITIES,

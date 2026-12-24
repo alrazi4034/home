@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="razi-build" content="20261224i">
+<meta name="razi-build" content="20261224j">
 <script>
 /* Self-update guard (Mahmoud 2026-12-24): he must never clear the
    cache by hand to receive a new build. The HTML itself is the one
@@ -44,7 +44,7 @@
 <title>إدارة الجدول المدرسي — مدرسة الرازي</title>
 <link rel="icon" type="image/png" href="./school_logo.png?v=20261223">
 <link rel="apple-touch-icon" href="./school_logo.png?v=20261223">
-<link rel="stylesheet" href="./timetable-ui.css?v=20261224i">
+<link rel="stylesheet" href="./timetable-ui.css?v=20261224j">
 </head>
 <body>
 <header class="app-header" id="appHeader"></header>
@@ -267,6 +267,11 @@
       والأماكن والفترات من الزرين في الأعلى، ثم «ملء بالمعلمين» يملأ الشواغر فقط
       دون تغيير المناوبين الدائمين أو التعيين اليدوي، مراعياً الحد العام والفردي
       والمحذوفين من قائمة المناوبين وتعارض الفسحات مع الحصص.</p>
+      <nav class="tabs no-print duties-subtabs" aria-label="أقسام المناوبات">
+        <button type="button" class="tab-btn active" data-duties-tab="main">📌 مناوبات الفترات</button>
+        <button type="button" class="tab-btn" data-duties-tab="buses">🚌 مناوبات الحافلات</button>
+      </nav>
+      <div class="duties-subpanel active" id="subpanel-duties-main">
       <div class="form-grid">
         <div class="field"><label>التوزيع التلقائي</label>
           <label class="checks"><input type="checkbox" id="dutiesFairByLoad" checked> توزيع عادل بحسب كثافة الحصص على أيام الدوام لا النصاب وحده (بسبب التفريغات): الأعلى كثافة مناوبات أقل، وقليل الكثافة يغطي النواقص، والحد الأقصى يُحسب تلقائياً</label></div>
@@ -278,9 +283,36 @@
         <button type="button" class="btn" id="dutiesClearBtn">مسح التعيينات</button>
         <span class="spacer"></span>
         <button type="button" class="btn" id="dutiesPrintBtn">🖨️ طباعة المناوبات A4 بالطول</button>
+        <button type="button" class="btn primary" id="dutiesPrintOnePageBtn">🖨️ طباعة الكل في صفحة واحدة</button>
+      </div>
+      <div class="field no-print">
+        <label for="dutiesPrintNotes">تعليمات عامة تظهر في الطباعة</label>
+        <textarea id="dutiesPrintNotes" rows="2" style="width:100%"
+          placeholder="مثال: الفسحة الثانية جميع من لديهم الحصة السادسة سيخرجونها"></textarea>
       </div>
       <div id="dutiesTable"></div>
       <div id="dutiesCounts"></div>
+      </div>
+      <div class="duties-subpanel" id="subpanel-duties-buses" hidden>
+        <p class="muted">حدّد عدد الحافلات أولاً، واختر المشرف العام والمناوبين
+        يدوياً من قائمة المناوبين، ثم «توزيع آلي» يوزع بقية الحافلات على
+        المعلمين المؤهلين للمناوبة ممن لديهم الحصة الأخيرة ذلك اليوم
+        (الثامنة الاثنين–الخميس والرابعة الجمعة): كل معلم حافلة أو حافلتين
+        متتاليتين أو أكثر بحسب عدد المؤهلين وعدد الحافلات، مع تثبيت المعلم
+        على حافلاته نفسها في أيامه قدر الإمكان. التعيين اليدوي والمشرف
+        العام لا يمسهما التوزيع الآلي.</p>
+        <div class="btn-row no-print">
+          <div class="field"><label for="busCount">عدد الحافلات</label>
+            <input type="number" id="busCount" min="0" max="200" style="width:90px"></div>
+          <button type="button" class="btn primary" id="busAutoBtn">🚌 توزيع آلي على أصحاب الحصة الأخيرة</button>
+          <button type="button" class="btn" id="busClearAutoBtn">مسح التوزيع الآلي (يبقى اليدوي)</button>
+          <button type="button" class="btn" id="addBusSupervisorBtn">➕ إضافة مشرف عام</button>
+          <span class="spacer"></span>
+          <button type="button" class="btn" id="dutiesPrintOnePageBtn2">🖨️ طباعة الكل في صفحة واحدة</button>
+        </div>
+        <div id="busSupervisors"></div>
+        <div id="busTable"></div>
+      </div>
     </div>
   </section>
 
@@ -667,10 +699,10 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="./datalink.js?v=20261224i"></script>
-<script src="./timetable-core.js?v=20261224i"></script>
-<script src="./timetable-app.js?v=20261224i"></script>
-<script src="./qrcode-lib.js?v=20261224i"></script>
+<script src="./datalink.js?v=20261224j"></script>
+<script src="./timetable-core.js?v=20261224j"></script>
+<script src="./timetable-app.js?v=20261224j"></script>
+<script src="./qrcode-lib.js?v=20261224j"></script>
 <script>
 (function () {
   'use strict';
@@ -5608,10 +5640,86 @@
       '<button type="button" class="btn small" id="addPeriodBtn">➕ إضافة فترة</button></div>';
     return html;
   }
+  function populateBusOptions(select) {
+    if (!select || select.dataset.populated) return;
+    var cur = select.value;
+    select.innerHTML = personOptions(cur, lastDutyCounts, false);
+    select.value = cur;
+    select.dataset.populated = '1';
+  }
+  function renderBusDuties(duties) {
+    var countEl = $('#busCount');
+    if (countEl && document.activeElement !== countEl)
+      countEl.value = duties.buses.count;
+    var people = dutyPeopleList();
+    function nameOf(id) {
+      var p = people.filter(function (tc) {
+        return String(tc.id) === String(id);
+      })[0];
+      return p ? p.name : '';
+    }
+    var supRows = duties.buses.supervisors.map(function (row, ri) {
+      return '<tr><th class="start">المشرف العام' +
+        (duties.buses.supervisors.length > 1 ? ' ' + (ri + 1) : '') +
+        '</th><td><select data-bus-supervisor="' + ri + ':all" ' +
+        'aria-label="المشرف العام كل الأيام">' +
+        personOptions(row.all, null, false) + '</select></td>' +
+        App.days().map(function (d) {
+          return '<td><select data-bus-supervisor="' + ri + ':' + d.index +
+            '" aria-label="المشرف العام ' + esc(d.name) + '">' +
+            personOptions(row.days[d.index], null, false) +
+            '</select></td>';
+        }).join('') +
+        '<td><button type="button" class="btn small danger" ' +
+        'data-bus-supervisor-del="' + ri +
+        '" title="حذف هذا المشرف العام">🗑️</button></td></tr>';
+    }).join('');
+    $('#busSupervisors').innerHTML =
+      '<div class="table-wrap"><table class="duties-grid"><thead><tr>' +
+      '<th class="start"></th><th>كل الأيام</th>' +
+      App.days().map(function (d) {
+        return '<th>' + esc(d.name) + '</th>';
+      }).join('') + '<th></th></tr></thead><tbody>' +
+      (supRows || '<tr><td colspan="8" class="muted">لا مشرف عام بعد؛ ' +
+        'أضفه من «إضافة مشرف عام». تعبئة «كل الأيام» تعمم على الأيام ' +
+        'كلها، وإن اختلفوا عبّئ كل يوم يدوياً.</td></tr>') +
+      '</tbody></table></div>';
+    var viewRes = App.coreCall('busDutyView', [S()]);
+    var view = (!viewRes.missing && !viewRes.error && viewRes.value)
+      ? viewRes.value : { count: duties.buses.count, rows: [] };
+    $('#busTable').innerHTML =
+      '<div class="table-wrap"><table class="duties-grid"><thead><tr>' +
+      '<th class="start">الحافلة</th>' +
+      App.days().map(function (d) {
+        return '<th>' + esc(d.name) + '</th>';
+      }).join('') + '</tr></thead><tbody>' +
+      (view.rows.length ? view.rows.map(function (r) {
+        return '<tr><th class="start">حافلة ' + r.bus + '</th>' +
+          r.days.map(function (id, day) {
+            return '<td><select data-bus-assign="' + r.bus + ':' + day +
+              '"' + (r.manualDays[day]
+                ? ' class="bus-manual" title="تعيين يدوي لا يمسه التوزيع الآلي"'
+                : '') + ' aria-label="حافلة ' + r.bus + ' ' +
+              esc(App.days()[day].name) + '">' +
+              '<option value="">—</option>' + (id
+                ? '<option value="' + esc(id) + '" selected>' +
+                  esc(App.shortTeacherName(nameOf(id))) + '</option>'
+                : '') + '</select></td>';
+          }).join('') + '</tr>';
+      }).join('')
+        : '<tr><td colspan="6" class="muted">حدّد عدد الحافلات أولاً.</td></tr>') +
+      '</tbody></table></div>' +
+      '<p class="muted">الخانة المؤطرة تعيين يدوي منك، والتوزيع الآلي ' +
+      'يوزع البقية فقط.</p>';
+  }
   function renderDuties() {
     var duties = App.dutiesOf(S());
     var fairEl = $('#dutiesFairByLoad');
     if (fairEl) fairEl.checked = duties.fairByLoad !== false;
+    var notesEl = $('#dutiesPrintNotes');
+    if (notesEl && document.activeElement !== notesEl)
+      notesEl.value = duties.printNotes || '';
+    renderBusDuties(duties);
     var counts = dutyCountsOf(duties);
     lastDutyCounts = counts;
     lastDutyLimits = duties.teacherLimits;
@@ -5684,10 +5792,68 @@
   $('#dutiesRosterBtn').addEventListener('click', function () { openDutyPopup('roster'); });
   $('#dutiesPlacesBtn').addEventListener('click', function () { openDutyPopup('places'); });
   document.addEventListener('focusin', function (e) {
+    if (e.target.dataset && e.target.dataset.busAssign) populateBusOptions(e.target);
     if (e.target.dataset && e.target.dataset.dutyAssign) populateDutyOptions(e.target);
   });
   document.addEventListener('change', function (e) {
     var ds = e.target.dataset || {};
+    if (ds.busAssign) {
+      var bp = ds.busAssign.split(':');
+      App.update(function (s) {
+        s.duties = App.dutiesOf(s);
+        var bus = bp[0], day = bp[1];
+        if (e.target.value) {
+          s.duties.buses.assignments[bus] =
+            s.duties.buses.assignments[bus] || {};
+          s.duties.buses.assignments[bus][day] = e.target.value;
+          s.duties.buses.manual[bus] = s.duties.buses.manual[bus] || {};
+          s.duties.buses.manual[bus][day] = true;
+        } else {
+          if (s.duties.buses.assignments[bus])
+            delete s.duties.buses.assignments[bus][day];
+          if (s.duties.buses.manual[bus])
+            delete s.duties.buses.manual[bus][day];
+        }
+      }, 'duties');
+      return;
+    }
+    if (ds.busSupervisor) {
+      var sp = ds.busSupervisor.split(':');
+      App.update(function (s) {
+        s.duties = App.dutiesOf(s);
+        var row = s.duties.buses.supervisors[Number(sp[0])];
+        if (!row) return;
+        if (sp[1] === 'all') {
+          // «كل الأيام» generalises to every day (Mahmoud).
+          row.all = e.target.value || null;
+          for (var day = 0; day < 5; day++) row.days[day] = row.all;
+        } else {
+          row.days[Number(sp[1])] = e.target.value || null;
+          var first = row.days[0], same = true;
+          for (var d2 = 1; d2 < 5; d2++)
+            if (String(row.days[d2] || '') !== String(first || ''))
+              same = false;
+          row.all = same ? first : null;
+        }
+      }, 'duties');
+      return;
+    }
+    if (e.target.id === 'busCount') {
+      App.update(function (s) {
+        s.duties = App.dutiesOf(s);
+        s.duties.buses.count = Math.max(0,
+          Math.min(200, Math.floor(App.num(e.target.value, 17))));
+        s.duties = App.dutiesOf(s); // prune buses above the count
+      }, 'duties');
+      return;
+    }
+    if (e.target.id === 'dutiesPrintNotes') {
+      App.update(function (s) {
+        s.duties = App.dutiesOf(s);
+        s.duties.printNotes = e.target.value;
+      }, 'duties');
+      return;
+    }
     if (ds.dutyAssign) {
       var parts = ds.dutyAssign.split(':');
       if (e.target.value) {
@@ -5798,6 +5964,23 @@
   document.addEventListener('click', function (e) {
     var btn = e.target.closest ? e.target.closest('button') : null;
     if (!btn) return;
+    if (btn.id === 'addBusSupervisorBtn') {
+      App.update(function (s) {
+        s.duties = App.dutiesOf(s);
+        s.duties.buses.supervisors.push({ all: null,
+          days: { 0: null, 1: null, 2: null, 3: null, 4: null } });
+      }, 'duties');
+      return;
+    }
+    if (btn.dataset && btn.dataset.busSupervisorDel != null &&
+        btn.dataset.busSupervisorDel !== '') {
+      var supRow = Number(btn.dataset.busSupervisorDel);
+      App.update(function (s) {
+        s.duties = App.dutiesOf(s);
+        s.duties.buses.supervisors.splice(supRow, 1);
+      }, 'duties');
+      return;
+    }
     if (btn.id === 'applyDutySuggestedBtn') {
       var sugRes2 = App.coreCall('dutySuggestedLimits', [S()]);
       var sug2 = (!sugRes2.missing && !sugRes2.error && sugRes2.value)
@@ -5932,6 +6115,23 @@
             });
           });
         });
+        // Bus duties too: deletion from the roster is exemption
+        // from every duty, buses and general supervisor included.
+        s.duties.buses.supervisors.forEach(function (row) {
+          if (String(row.all) === removeId) row.all = null;
+          Object.keys(row.days).forEach(function (day) {
+            if (String(row.days[day]) === removeId) row.days[day] = null;
+          });
+        });
+        Object.keys(s.duties.buses.assignments).forEach(function (bus) {
+          Object.keys(s.duties.buses.assignments[bus]).forEach(function (day) {
+            if (String(s.duties.buses.assignments[bus][day]) === removeId) {
+              delete s.duties.buses.assignments[bus][day];
+              if (s.duties.buses.manual[bus])
+                delete s.duties.buses.manual[bus][day];
+            }
+          });
+        });
       }, 'duties');
       return;
     }
@@ -6048,6 +6248,51 @@
     }, 'duties');
   });
   $('#dutiesPrintBtn').addEventListener('click', function () { App.printDuties(); });
+  function printDutiesOnePage() { App.printDuties({ onePage: true }); }
+  $('#dutiesPrintOnePageBtn').addEventListener('click', printDutiesOnePage);
+  $('#dutiesPrintOnePageBtn2').addEventListener('click', printDutiesOnePage);
+  $('#busAutoBtn').addEventListener('click', function () {
+    var res = App.coreCall('autoAssignBuses', [S()]);
+    if (res.missing || res.error || !res.value) {
+      App.toast('تعذّر توزيع الحافلات؛ وحدة الجدول الأساسية غير محمّلة.', 'err');
+      return;
+    }
+    App.update(function (s) {
+      s.duties = App.dutiesOf(s);
+      s.duties.buses.assignments = res.value.assignments;
+      s.duties.buses.manual = res.value.manual;
+    }, 'duties');
+    App.toast('🚌 وُزعت الحافلات على أصحاب الحصة الأخيرة دون مس ' +
+      'التعيين اليدوي أو المشرف العام' +
+      (res.value.unfilled.length
+        ? '؛ بقي ' + res.value.unfilled.length +
+          ' موضع حافلة بلا مناوب مؤهل بحصة أخيرة ذلك اليوم.'
+        : '.'));
+  });
+  $('#busClearAutoBtn').addEventListener('click', function () {
+    App.update(function (s) {
+      s.duties = App.dutiesOf(s);
+      Object.keys(s.duties.buses.assignments).forEach(function (bus) {
+        Object.keys(s.duties.buses.assignments[bus]).forEach(function (day) {
+          if (!(s.duties.buses.manual[bus] &&
+                s.duties.buses.manual[bus][day]))
+            delete s.duties.buses.assignments[bus][day];
+        });
+      });
+    }, 'duties');
+  });
+  App.$all('[data-duties-tab]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      App.$all('[data-duties-tab]').forEach(function (b) {
+        b.classList.toggle('active', b === btn);
+      });
+      App.$all('.duties-subpanel').forEach(function (p) {
+        var on = p.id === 'subpanel-duties-' + btn.dataset.dutiesTab;
+        p.classList.toggle('active', on); p.hidden = !on;
+      });
+      if (window.RaziScrollPageToTop) window.RaziScrollPageToTop();
+    });
+  });
 
 
   /* ---------- selective rendering ----------
