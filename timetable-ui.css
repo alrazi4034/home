@@ -363,6 +363,8 @@ h2{font-size:1.15rem}
 @media(max-width:900px){#panel-settings{width:100%}}
 .reserve-subtabs{margin-bottom:.8rem}
 .reserve-subpanel[hidden]{display:none}
+.duties-subtabs{margin-bottom:.8rem}
+.duties-subpanel[hidden]{display:none}
 /* Wide tables fit the page: compact fixed columns, no horizontal slider */
 #panel-settings .table-wrap,#panel-reserve .table-wrap,#panel-duties .table-wrap{overflow-x:hidden}
 #panel-settings table,#panel-duties table.duties-grid,table.staffing-table{table-layout:fixed;width:100%}
@@ -411,6 +413,10 @@ tr.needs-decision td{background:#fee2e2;color:#991b1b;font-weight:700}
 .reserve-subtabs{border-bottom:2.5px solid var(--teal-soft);margin-top:.2rem}
 .reserve-subtabs .tab-btn{font-size:.92rem;padding:.4em 1em;background:#eef3f6}
 .reserve-subtabs .tab-btn.active{background:#fff;border-color:var(--teal)}
+.duties-subtabs{border-bottom:2.5px solid var(--teal-soft);margin-top:.2rem}
+.duties-subtabs .tab-btn{font-size:.92rem;padding:.4em 1em;background:#eef3f6}
+.duties-subtabs .tab-btn.active{background:#fff;border-color:var(--teal)}
+#panel-duties .bus-manual{outline:2px solid var(--teal-soft);outline-offset:-2px}
 /* Round info icon pinned to the left of the card/step heading row */
 .card.has-info,.wizard-step.has-info{position:relative}
 .info-btn-corner{position:absolute;top:.65rem;left:.65rem;z-index:5;margin:0}

@@ -15,7 +15,7 @@
   // razi-build meta in timetable.html. Drafts are stamped with it so
   // an update can clean what an older build left behind instead of
   // Mahmoud clearing the cache by hand (2026-12-24).
-  var APP_BUILD = '20261224i';
+  var APP_BUILD = '20261224j';
   // «جرّب بنقرة واحدة» (Mahmoud 2026-12-23): the page reloaded in a
   // hidden iframe with ?selftest=1 runs on school-sized dummy data
   // only. It must never read the real draft, never write localStorage
@@ -1988,12 +1988,26 @@
     var usable = size === 'A3' ? 980 : 600;
     return Math.max(4.5, Math.min(11, Math.floor((usable / Math.max(1, rows + 1)) * 0.52 * 10) / 10));
   }
-  // Duties print: one table per period (places rows x days columns),
-  // A4 PORTRAIT, blocks packed 2-3 per page and never split across
-  // pages (Mahmoud 2026-12-22; he also reported the button seemed dead,
-  // so this builds the print root directly and always calls print).
-  function dutiesPrintHTML() {
+  // Duties print: one table per period (places rows x days columns)
+  // plus the bus-duty table, A4 PORTRAIT, blocks packed per page and
+  // never split (Mahmoud 2026-12-22). «طباعة الكل في صفحة واحدة»
+  // (2026-12-24) puts every table, buses and the general
+  // instructions on ONE page with font/row height computed from
+  // the row count (core dutiesPrintFit), so it is one page by
+  // construction. The instructions box prints in both modes.
+  function dutiesPrintHTML(opts) {
+    opts = opts || {};
     var s = App.state, duties = dutiesOf(s);
+    var notes = String(duties.printNotes || '').trim();
+    var notesHTML = notes
+      ? '<div class="duty-notes"><b>تعليمات عامة:</b> ' +
+        esc(notes).replace(/\n+/g, '<br>') + '</div>'
+      : '';
+    function dayHead() {
+      return DAY_DEFS.map(function (d) {
+        return '<th>' + esc(d.name) + '</th>';
+      }).join('');
+    }
     var blocks = duties.periods.map(function (per) {
       var places = dutyPlacesForPeriod(duties, per.id);
       var rows = places.map(function (pl) {
@@ -2006,35 +2020,84 @@
           }).join('') + '</tr>';
       }).join('');
       if (!places.length) rows = '<tr><td colspan="6" class="empty">لا أماكن محددة لهذه الفترة بعد</td></tr>';
-      // Estimated block height in mm: title + header + rows.
       var estMm = 14 + (Math.max(1, places.length) + 1) * 8.5;
       return { estMm: estMm, html: '<div class="duty-block">' +
         '<div class="duty-title">' + esc(per.name) + '</div>' +
-        '<table><thead><tr><th class="start">المكان</th>' +
-        DAY_DEFS.map(function (d) { return '<th>' + esc(d.name) + '</th>'; }).join('') +
+        '<table><thead><tr><th class="start">المكان</th>' + dayHead() +
         '</tr></thead><tbody>' + rows + '</tbody></table></div>' };
     });
-    // Pack blocks into A4 portrait pages (usable ~252mm after header):
-    // a block that does not fit moves whole to the next page.
-    var pages = [], cur = [], curMm = 22; // page header allowance
-    blocks.forEach(function (b) {
-      if (cur.length && curMm + b.estMm > 252) { pages.push(cur); cur = []; curMm = 22; }
-      cur.push(b.html); curMm += b.estMm;
+    // Bus duties block: general supervisor(s) first, then buses.
+    var busRes = coreCall('busDutyView', [s]);
+    var busView = (!busRes.missing && !busRes.error && busRes.value)
+      ? busRes.value : { count: 0, supervisors: [], rows: [] };
+    var supRows = (busView.supervisors || []).filter(function (row) {
+      return row.all || Object.keys(row.days || {}).some(function (day) {
+        return row.days[day];
+      });
     });
-    if (cur.length || !pages.length) pages.push(cur);
-    var body = pages.map(function (pg) {
-      return '<section class="page">' +
-        '<div class="p-head"><img src="./school_logo.png" alt="" onerror="this.style.display=\'none\'">' +
-        '<div><div style="color:#0b5a54;font-weight:700">مدرسة الرازي</div>' +
-        '<div class="p-title">جدول المناوبات الأسبوعي</div></div></div>' +
-        pg.join('') + '</section>';
+    var busRows = supRows.map(function (row, i) {
+      return '<tr><th class="start">المشرف العام' +
+        (supRows.length > 1 ? ' ' + (i + 1) : '') + '</th>' +
+        DAY_DEFS.map(function (d, di) {
+          var id = row.days[di];
+          return '<td>' + esc(id
+            ? shortTeacherName(dutyPersonName(id)) : '—') + '</td>';
+        }).join('') + '</tr>';
+    }).join('') + busView.rows.map(function (r) {
+      return '<tr><th class="start">حافلة ' + r.bus + '</th>' +
+        r.days.map(function (id) {
+          return '<td>' + esc(id
+            ? shortTeacherName(dutyPersonName(id)) : '—') + '</td>';
+        }).join('') + '</tr>';
     }).join('');
+    if (!busRows) busRows = '<tr><td colspan="6" class="empty">لا حافلات محددة بعد</td></tr>';
+    blocks.push({ estMm: 14 + (supRows.length + busView.rows.length + 1) * 8.5,
+      html: '<div class="duty-block">' +
+        '<div class="duty-title">مناوبات الحافلات</div>' +
+        '<table><thead><tr><th class="start">الحافلة</th>' + dayHead() +
+        '</tr></thead><tbody>' + busRows + '</tbody></table></div>' });
+    var head = '<div class="p-head"><img src="./school_logo.png" alt="" onerror="this.style.display=\'none\'">' +
+      '<div><div style="color:#0b5a54;font-weight:700">مدرسة الرازي</div>' +
+      '<div class="p-title">جدول المناوبات الأسبوعي</div></div></div>';
+    var body, fitCss = '';
+    if (opts.onePage) {
+      var fitRes = coreCall('dutiesPrintFit', [s]);
+      var fit = (!fitRes.missing && !fitRes.error && fitRes.value)
+        ? fitRes.value : { fontPx: 9, rowMm: 4.5 };
+      fitCss = '.one-page table{font-size:' + fit.fontPx + 'px}' +
+        '.one-page th,.one-page td{height:' + fit.rowMm + 'mm;' +
+        'padding:0 3px;line-height:1.05}' +
+        '.one-page .duty-block{margin-bottom:6px}' +
+        '.one-page .duty-title{font-size:12px;margin-bottom:2px}' +
+        '.one-page .p-head{padding-bottom:3px;margin-bottom:5px}' +
+        '.one-page .p-head img{width:30px;height:30px}' +
+        '.one-page .p-title{font-size:15px}';
+      body = '<section class="page one-page">' + head + notesHTML +
+        blocks.map(function (b) { return b.html; }).join('') + '</section>';
+    } else {
+      // Pack blocks into A4 portrait pages (usable ~252mm after
+      // header): a block that does not fit moves whole to the next.
+      var notesMm = notes ? 10 + notes.split(/\n+/).length * 6 : 0;
+      var pages = [], cur = [], curMm = 22 + notesMm;
+      blocks.forEach(function (b) {
+        if (cur.length && curMm + b.estMm > 252) {
+          pages.push(cur); cur = []; curMm = 22;
+        }
+        cur.push(b.html); curMm += b.estMm;
+      });
+      if (cur.length || !pages.length) pages.push(cur);
+      body = pages.map(function (pg, pi) {
+        return '<section class="page">' + head +
+          (pi === 0 ? notesHTML : '') + pg.join('') + '</section>';
+      }).join('');
+    }
     return '<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><style>' +
       '@page{size:A4 portrait;margin:8mm}' +
       'body{font-family:"Segoe UI",Tahoma,Arial,sans-serif;margin:0;color:#1f2937}' +
       '.page{page-break-after:always}.page:last-child{page-break-after:auto}' +
       '.p-head{display:flex;align-items:center;gap:12px;border-bottom:3px solid #0b5a54;padding-bottom:6px;margin-bottom:10px}' +
       '.p-head img{width:44px;height:44px;object-fit:contain}.p-title{font-size:19px;font-weight:800}' +
+      '.duty-notes{border:1.5px solid #0b5a54;background:#f0fdf9;border-radius:6px;padding:6px 10px;margin-bottom:10px;font-size:13px;line-height:1.5}' +
       '.duty-block{page-break-inside:avoid;break-inside:avoid;margin-bottom:14px}' +
       '.duty-title{font-size:15px;font-weight:800;color:#0b5a54;margin-bottom:4px}' +
       'table{border-collapse:collapse;width:100%;table-layout:fixed;font-size:12px}' +
@@ -2042,11 +2105,12 @@
       'thead th{background:#0f766e;color:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
       'th.start{text-align:right;width:22%}.meta{display:block;font-size:.8em;color:#64748b;font-weight:400}' +
       'td.safety{background:#fef3c7;font-weight:700}td.empty{color:#94a3b8}' +
+      fitCss +
       '@media print{body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}' +
       '</style></head><body>' + body + '</body></html>';
   }
-  function printDuties() {
-    var html = dutiesPrintHTML();
+  function printDuties(opts) {
+    var html = dutiesPrintHTML(opts);
     var root = document.getElementById('designedPrintRoot');
     if (!root) { root = document.createElement('div'); root.id = 'designedPrintRoot'; document.body.appendChild(root); }
     var bodyMatch = /<body>([\s\S]*)<\/body>/.exec(html);
