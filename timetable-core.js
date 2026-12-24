@@ -883,6 +883,126 @@
   }
 
   /*
+   * redistributeActivitySubjects(settings) -> settings with the activity
+   * total split as evenly as possible over the chosen subjects
+   * (Mahmoud 2026-12-24): checking a second subject re-splits at once,
+   * 2 periods over two subjects = 1+1, instead of leaving the first
+   * subject at 2 and the newly checked one at 0 until edited by hand.
+   */
+  function redistributeActivitySubjects(settings) {
+    var act = normalizeActivitySubjects(settings, null);
+    var total = act.total > 0 ? act.total : 2;
+    act.periods = distributeActivityPeriods(total, act.subjects);
+    act.total = act.subjects.reduce(function (a, x) {
+      return a + Math.max(0, Math.floor(num(act.periods[x])));
+    }, 0);
+    return act;
+  }
+  /*
+   * previewOfficialPlan(state, activity, third) -> {state, diff,
+   * warnings, distribution, activity, third}
+   * «تطبيق الخطة الوزارية» (Mahmoud 2026-12-24) applies the ministry
+   * plan 2026/2027 to EVERY subject exactly as in the official table,
+   * not only social/English/third/activity, and keeps no manual drift
+   * in the other subjects: a drifted English 6 beside French 2 becomes
+   * English 5 (his phone showed 6 with and without the third language
+   * because the old apply preserved the drift). Grades 5-8, general
+   * track: without a third language Islamic 3, Arabic 5, social 3,
+   * English 6, maths 7, science 6, AI 2, PE 2, arts 2 = 36; with one,
+   * social 2, English 5, third language 2, the rest unchanged = 36.
+   * Grade 5 stays exempt by default (third.grades [6,7,8]); checking
+   * it matches the official table. The two arts periods are split
+   * 1+1 over two of the three activity subjects. In Ramadan mode the
+   * ministry row is then reduced to 31 by the Ramadan rule.
+   */
+  function previewOfficialPlan(state, activity, thirdSettings) {
+    var next = clone(state || {});
+    if (!next.config || typeof next.config !== 'object') next.config = {};
+    var third = normalizeThirdLanguage(thirdSettings);
+    if (third.enabled) {
+      Object.keys(third.periods).forEach(function (g) { third.periods[g] = 2; });
+      Object.keys(third.sectionPeriods).forEach(function (c) {
+        third.sectionPeriods[c] = 2;
+      });
+    }
+    var act = normalizeActivitySubjects(activity, null);
+    if (act.enabled) {
+      // Arts: two periods over two of the three activity subjects.
+      if (act.subjects.length < 2) {
+        ACTIVITY_SUBJECTS.forEach(function (x) {
+          if (act.subjects.length < 2 && act.subjects.indexOf(x) < 0)
+            act.subjects.push(x);
+        });
+      }
+      act.periods = distributeActivityPeriods(2, act.subjects);
+      act.total = 2;
+      act.sections = {};
+      act.sectionPeriods = {};
+    }
+    var dist = {};
+    ACTIVITY_SUBJECTS.forEach(function (x) {
+      dist[x] = act.enabled && act.subjects.indexOf(x) >= 0
+        ? Math.max(0, Math.floor(num(act.periods[x]))) : 0;
+    });
+    var matrix = planByGradeOf(next);
+    var grades = Object.keys(matrix).map(Number).sort(function (a, b) { return a - b; });
+    third.grades.forEach(function (g) {
+      if (!matrix[g]) { matrix[g] = planForGrade(next, g); grades.push(g); }
+    });
+    grades.sort(function (a, b) { return a - b; });
+    var classesAll = arr(next.classes).map(String);
+    var ramadan = next.config.mode === 'ramadan';
+    var diff = [];
+    grades.forEach(function (g) {
+      var before = clone(matrix[g]);
+      var inGrade = classesAll.filter(function (c) { return gradeOfClass(c) === g; });
+      var applies = third.enabled && (Array.isArray(third.sections)
+        ? inGrade.some(function (c) { return thirdAppliesToClass(third, c); })
+        : third.grades.indexOf(g) >= 0);
+      var row = canonicalPlan({}, third);
+      row['التربية الاسلامية'] = 3;
+      row['اللغة العربية'] = 5;
+      row['الدراسات الاجتماعية'] = applies ? 2 : 3;
+      row['اللغة الانجليزية'] = applies ? 5 : 6;
+      row['الرياضيات'] = 7;
+      row['العلوم'] = 6;
+      row['الذكاء الاصطناعي والتكنولوجيا'] = 2;
+      row['التربية الرياضية'] = 2;
+      ACTIVITY_SUBJECTS.forEach(function (x) { row[x] = dist[x]; });
+      if (!act.enabled) row['اللغة الانجليزية'] += 2;
+      if (applies) row[third.language] = 2;
+      if (ramadan) row = reducePlanForRamadan(row, applies);
+      matrix[g] = row;
+      var changes = [];
+      var names = {};
+      Object.keys(before).concat(Object.keys(row)).forEach(function (n) { names[n] = 1; });
+      Object.keys(names).forEach(function (name) {
+        if (num(before[name]) !== num(row[name]))
+          changes.push({ subject: name, abbreviation: subjectAbbreviation(name),
+            from: num(before[name]), to: num(row[name]) });
+      });
+      diff.push({ grade: g, applies: applies, changes: changes,
+        totalBefore: Object.keys(before).reduce(function (a, x) { return a + num(before[x]); }, 0),
+        totalAfter: Object.keys(row).reduce(function (a, x) { return a + num(row[x]); }, 0) });
+    });
+    next.config.thirdLanguage = third;
+    next.config.activitySubjects = act;
+    next.config.planByGrade = matrix;
+    next.config.plan = clone(matrix[grades[0]] || CONFIG.defaultPlan);
+    var warnings = [];
+    if (arr(next.timetable && next.timetable.cells).length)
+      warnings.push('يوجد جدول مولّد حالياً؛ لن يُحذف، لكن يُنصح بإعادة توليده بعد تطبيق الخطة الوزارية حتى يعكس التوزيع الجديد.');
+    if (third.enabled && !third.grades.length && !Array.isArray(third.sections))
+      warnings.push('لم تُختر أي صفوف للغة الثالثة؛ لن تُضاف حصصها لأي صف.');
+    if (next.config.planBySection && Object.keys(next.config.planBySection).length) {
+      warnings.push('توجد تفاصيل خطة خاصة بشعب معينة؛ ستُلغى عند تطبيق الخطة الوزارية لتعكس التوزيع الجديد.');
+      delete next.config.planBySection;
+    }
+    return { state: next, diff: diff, warnings: warnings,
+      distribution: dist, activity: act, third: third };
+  }
+
+  /*
    * Single source of truth between the weekly plan, activity subjects and
    * the third language. syncPlanFromActivityThird(state) rewrites the
    * activity/third rows of planByGrade from their settings (English absorbs
@@ -2619,7 +2739,8 @@
       ranking: 'fairest', // legacy leastCovers/leastTotal migrate to الأعدل إجمالاً
       targetLoad: c.targetLoad != null && num(c.targetLoad) > 0 ? num(c.targetLoad) : CONFIG.defaultTargetLoad,
       constraints: normalizeConstraints(c.constraints),
-      mode: c.mode === 'ramadan' ? 'ramadan' : 'normal'
+      mode: c.mode === 'ramadan' ? 'ramadan' : 'normal',
+      generationMode: c.generationMode === 'fresh' ? 'fresh' : 'update'
     };
   }
   function effectiveMax(state, teacher) {
@@ -2633,6 +2754,13 @@
     return base + adj;
   }
   function cellsOf(state) { return arr(state && state.timetable && state.timetable.cells); }
+  // «بداية جدول جديد أو تحديث الحالي» (Mahmoud 2026-12-24): chosen at
+  // the start of the settings; generation obeys it. Old files without
+  // the choice keep the least-harm update behaviour.
+  function generationModeOf(state) {
+    return state && state.config && state.config.generationMode === 'fresh'
+      ? 'fresh' : 'update';
+  }
   function absenceOf(state) {
     var a = (state && state.absence) || {};
     return { records: arr(a.records), cancellations: arr(a.cancellations), events: arr(a.events) };
@@ -2653,7 +2781,7 @@
         periodsPerDay: CONFIG.periodsPerDay.slice(),
         ranking: CONFIG.defaultRanking,
         constraints: normalizeConstraints(null),
-        mode: 'normal', modeSnapshots: {}
+        mode: 'normal', modeSnapshots: {}, generationMode: 'update'
       },
       classes: [],
       teachers: [],
@@ -3052,8 +3180,15 @@
       var desired = thirdPeriodsForClass(third, classId);
       var current = num(plan[third.language]);
       if (desired !== current) {
+        // A section the third language does not apply to, inside a
+        // grade row built for applying sections, returns to the
+        // no-third-language ministry row (social 3, English 6), and
+        // vice versa; English absorbs the arithmetic either way.
+        var socialTarget = desired > 0 ? 2 : 3;
+        plan['اللغة الانجليزية'] = Math.max(0, num(plan['اللغة الانجليزية']) +
+          current - desired + num(plan['الدراسات الاجتماعية']) - socialTarget);
+        plan['الدراسات الاجتماعية'] = socialTarget;
         plan[third.language] = desired;
-        plan['اللغة الانجليزية'] = Math.max(0, num(plan['اللغة الانجليزية']) + current - desired);
       }
     }
     var act = activitySubjectsOf(state);
@@ -8548,7 +8683,11 @@
     opts = opts || {};
     var baseCells = opts.baseCells || cellsOf(state);
     var hasBase = arr(baseCells).some(function (c) { return c && !c.formal; });
-    if (hasBase && !opts.fresh && opts.useBase !== false) {
+    var freshByChoice = !opts.repairOnly && opts.useBase !== true &&
+      (opts.generationMode === 'fresh' ||
+        (opts.generationMode == null && !opts.fresh &&
+          generationModeOf(state) === 'fresh'));
+    if (hasBase && !opts.fresh && !freshByChoice && opts.useBase !== false) {
       var repaired = repairFromBase(state, baseCells, opts);
       if (repaired) {
         var obj = repaired._repairObjective;
@@ -8590,7 +8729,11 @@
       result.baseCells = arr(baseCells).filter(function (c) {
         return !c.formal;
       }).length;
-      result.repair = { used: false, fellBackToFresh: true };
+      result.repair = freshByChoice
+        ? { used: false, freshByChoice: true }
+        : { used: false, fellBackToFresh: true };
+    } else if (freshByChoice) {
+      result.repair = { used: false, freshByChoice: true };
     }
     return result;
   }
@@ -8629,7 +8772,8 @@
       conflicts: arr(result && result.conflicts).length,
       quality: quality.overall,
       effectiveQuality: Math.round((quality.overall -
-        Math.min(10, changed * 0.02)) * 100) / 100,
+        (generationModeOf(state) === 'fresh' ? 0
+          : Math.min(10, changed * 0.02))) * 100) / 100,
       worstTeacherScore: scores.length ? Math.min.apply(null, scores) : 100,
       averageTeacherScore: scores.length ? Math.round(
         scores.reduce(function (a, b) { return a + b; }, 0) /
@@ -8670,14 +8814,16 @@
       delete candOpts.candidates; delete candOpts.candidateDeadlineMs;
       candOpts.seed = baseSeed + i * 1013;
       candOpts.baseCells = baseCells;
+      if (generationModeOf(state) === 'fresh' && !opts.repairOnly)
+        candOpts.generationMode = 'fresh';
       if (i > 0 && hasBase && !opts.repairOnly) candOpts.fresh = true;
       if (candOpts.attempts == null && lessonCount > 360)
         candOpts.attempts = 40;
       var result = generate(state, candOpts);
       var summary = generationCandidateSummary(state, result, baseCells);
       summary.candidate = i + 1;
-      summary.kind = i === 0 && hasBase && !opts.fresh ? 'repair-or-best'
-        : 'fresh';
+      summary.kind = generationModeOf(state) === 'fresh' ? 'fresh'
+        : i === 0 && hasBase && !opts.fresh ? 'repair-or-best' : 'fresh';
       results.push(result); summaries.push(summary);
       // A perfect mandatory result with excellent quality need not
       // burn the remaining copies on a school-sized timetable.
@@ -12526,6 +12672,9 @@
     activitySubjectsOf: activitySubjectsOf,
     distributeActivityPeriods: distributeActivityPeriods,
     previewActivitySubjects: previewActivitySubjects,
+    previewOfficialPlan: previewOfficialPlan,
+    redistributeActivitySubjects: redistributeActivitySubjects,
+    generationModeOf: generationModeOf,
     planRowVisible: planRowVisible,
     GRADE_COLORS: GRADE_COLORS,
     gradeColor: gradeColor,
