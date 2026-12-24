@@ -6450,22 +6450,34 @@
     } else if (step === 3) {
       if (!teachers.length) issues.push('لا معلمون');
       var loads = teacherLoads(state);
+      var overIssues = [], deficitIssues = [], deficitTotal = 0;
       teachers.forEach(function (t) {
         var l = loads[t.id] || {};
         // Assignment status only: generated cells/unplaced lessons
         // never flip this step or invent a deficit (2026-12-24).
         if ((l.requiredTotal || 0) > l.max)
-          issues.push(t.name + ' فوق نصابه في الإسناد اليدوي (' +
+          overIssues.push(t.name + ' فوق نصابه في الإسناد اليدوي (' +
             l.requiredTotal + ' من ' + l.max + ')');
         if (l.deficit > 0) {
+          deficitTotal += l.deficit;
           var detail = arr(l.deficitDetails).map(function (d) {
             return 'شعبة ' + classLabel(d.classId) + ' ' + d.subject +
               ' ×' + d.count + ' — ' + d.reason;
           }).join('؛ ');
-          issues.push(t.name + ' عنده عجز إسناد غير مغطى ×' + l.deficit +
+          deficitIssues.push(t.name + ' عنده عجز إسناد غير مغطى ×' + l.deficit +
             (detail ? ': ' + detail : ''));
         }
       });
+      if (overIssues.length > ALERT_DETAIL_LIMIT)
+        issues.push(alertSummaryLine('معلمون فوق نصابهم في الإسناد اليدوي',
+          overIssues.length + ' معلماً', overIssues.length,
+          'شعبهم اليدوية أو حد نصابهم؛ عدّل الشعب بالاتفاق مع الإدارة أو ارفع حد النصاب'));
+      else issues = issues.concat(overIssues);
+      if (deficitIssues.length > ALERT_DETAIL_LIMIT)
+        issues.push(alertSummaryLine('عجز إسناد غير مغطى',
+          deficitTotal + ' حصة', deficitIssues.length,
+          'حصص بلا معلم مسند أو فوق حد النصاب؛ أسندها أو فعّل سد الشواغر من خطوة المعلمين'));
+      else issues = issues.concat(deficitIssues);
     } else if (step === 4) {
       // Saving constraints is judged only by whether the settings
       // themselves are coherent. The existing timetable is expected
@@ -6529,6 +6541,33 @@
     });
   }
 
+  /* Mahmoud 2026-12-24: a large error alert must not list every
+     lesson. One or two items keep their detail; more than two
+     collapse to ONE line: count + type + the constraint/thing that
+     caused it, so he changes the cause instead of reading lessons. */
+  var ALERT_DETAIL_LIMIT = 2;
+  function alertSummaryLine(typeLabel, total, entries, cause) {
+    return typeLabel + ': ' + total + ' في ' + entries +
+      ' موضعاً — السبب: ' + cause;
+  }
+  var CONFLICT_TYPE_LABELS = {
+    'unknown-teacher': 'معلم غير معروف', 'unknown-class': 'شعبة غير معروفة',
+    'invalid-slot': 'توقيت خارج الجدول', 'free-condition': 'مخالفة شرط تفريغ',
+    'teacher-double': 'معلم في حصتين بالتوقيت نفسه',
+    'class-double': 'شعبة بحصتين بالتوقيت نفسه',
+    'max-load': 'تجاوز الحد الأقصى للنصاب'
+  };
+  function conflictCause(conflicts) {
+    var by = {};
+    arr(conflicts).forEach(function (c) {
+      var k = CONFLICT_TYPE_LABELS[c.type] || c.type || 'تعارض';
+      by[k] = (by[k] || 0) + 1;
+    });
+    return Object.keys(by).map(function (k) {
+      return k + ' ×' + by[k];
+    }).join('، ') + '؛ صحّحها من العرض والتعديل أو بالتعديل التلقائي';
+  }
+
   /*
    * timetableReadiness(state) -> live recomputation, never the stored
    * tt.complete flag (Mahmoud 2026-12-23). Compares the cells against
@@ -6576,13 +6615,24 @@
     var extraCount = extra.reduce(function (a, x) { return a + x.count; }, 0);
     var issues = [];
     if (!cells.length) issues.push('لم يُولّد الجدول بعد');
-    missing.forEach(function (x) {
+    var planCause = mandatory.length
+      ? 'القيود الإلزامية غير المنفذة أدناه منعت مطابقة الخطة؛ غيّر القيد المسبب إلى «إن أمكن» أو عدّل البيانات/القيود ثم أعد التوليد'
+      : conflicts.length
+        ? 'تعارضات الجدول أدناه؛ صحّحها ثم أعد التوليد'
+        : 'الجدول المعروض لا يطابق الخطة الحالية؛ أعد التوليد على الخطة الحالية أو عدّل خطة المواد في الخطوة 2';
+    if (missing.length > ALERT_DETAIL_LIMIT)
+      issues.push(alertSummaryLine('ناقص عن الخطة الحالية',
+        missingCount + ' حصة', missing.length, planCause));
+    else missing.forEach(function (x) {
       issues.push('ناقص عن الخطة الحالية: شعبة ' + classLabel(x.classId) +
         ' مادة ' + x.subject + ' ينقصها ' + x.count +
         (x.count === 1 ? ' حصة واحدة' : ' حصص') +
         ' في الجدول المعروض');
     });
-    extra.forEach(function (x) {
+    if (extra.length > ALERT_DETAIL_LIMIT)
+      issues.push(alertSummaryLine('زائد عن الخطة الحالية',
+        extraCount + ' حصة', extra.length, planCause));
+    else extra.forEach(function (x) {
       issues.push('زائد عن الخطة الحالية: شعبة ' + classLabel(x.classId) +
         ' مادة ' + x.subject + ' فيها ' + x.count +
         (x.count === 1 ? ' حصة زائدة واحدة' : ' حصص زائدة') +
@@ -6591,12 +6641,29 @@
     mandatory.forEach(function (v) {
       var details = arr(v.details).map(formatViolationDetail)
         .filter(Boolean);
-      issues.push('قيد إلزامي غير منفذ: ' + v.label + ' ×' + v.count +
-        (details.length ? ' — ' + details.join('؛ ') : ''));
+      if (details.length > ALERT_DETAIL_LIMIT)
+        issues.push(alertSummaryLine('قيد إلزامي غير منفذ: ' + v.label,
+          '×' + v.count, details.length,
+          'هذا القيد نفسه بالبيانات والقيود الحالية؛ غيّره إلى «إن أمكن» أو عدّل البيانات/القيود المتعارضة معه ثم أعد التوليد'));
+      else
+        issues.push('قيد إلزامي غير منفذ: ' + v.label + ' ×' + v.count +
+          (details.length ? ' — ' + details.join('؛ ') : ''));
     });
-    if (conflicts.length) issues.push(conflicts.length + ' تعارضات في الجدول: ' +
+    if (conflicts.length > ALERT_DETAIL_LIMIT)
+      issues.push(alertSummaryLine('تعارضات في الجدول',
+        conflicts.length + ' تعارضاً', conflicts.length,
+        conflictCause(conflicts)));
+    else if (conflicts.length) issues.push(conflicts.length + ' تعارضات في الجدول: ' +
       conflicts.map(function (c) { return c.message; }).join('؛ '));
-    if (cells.length) totals.filter(function (t) { return !t.ok; }).forEach(function (t) {
+    var badTotals = cells.length ? totals.filter(function (t) { return !t.ok; }) : [];
+    if (badTotals.length > ALERT_DETAIL_LIMIT)
+      issues.push(alertSummaryLine('مجاميع شعب غير سليمة',
+        badTotals.length + ' شعبة', badTotals.length,
+        (badTotals.some(function (t) { return t.duplicateSlots.length; })
+          ? 'حصتان في التوقيت نفسه وخانات فارغة في الجدول المعروض'
+          : 'مجموع حصص الشعبة لا يساوي حصص الأسبوع') +
+        '؛ أعد التوليد أو صحّح بالتعديل التلقائي'));
+    else badTotals.forEach(function (t) {
       if (t.duplicateSlots.length)
         issues.push('شعبة ' + t.label + ' مجموعها ' + t.total + ' من ' + t.expected +
           ' لكن لديها حصتين في التوقيت نفسه: ' + t.duplicateSlots.map(function (d) {
@@ -6608,7 +6675,11 @@
       else
         issues.push('شعبة ' + t.label + ' مجموعها ' + t.total + ' من ' + t.expected);
     });
-    planProblems.forEach(function (x) { issues.push(x); });
+    if (planProblems.length > ALERT_DETAIL_LIMIT)
+      issues.push(alertSummaryLine('مجموع خطة لا يساوي حصص الأسبوع',
+        planProblems.length + ' شعبة', planProblems.length,
+        'خطة المواد في الخطوة 2؛ عدّلها حتى يساوي مجموع كل شعبة حصص الأسبوع'));
+    else planProblems.forEach(function (x) { issues.push(x); });
     var complete = cells.length > 0 && !missingCount && !extraCount &&
       !mandatory.length && !conflicts.length && !planProblems.length &&
       totals.every(function (t) { return t.ok; });
@@ -12499,6 +12570,8 @@
     generationStale: generationStale, STALE_NOTICE: STALE_NOTICE,
     constraintHighlights: constraintHighlights,
     formatViolationDetail: formatViolationDetail,
+    alertSummaryLine: alertSummaryLine, conflictCause: conflictCause,
+    ALERT_DETAIL_LIMIT: ALERT_DETAIL_LIMIT,
     addGroupLesson: addGroupLesson,
     dayLoadTargets: dayLoadTargets,
     thirdLanguageSuggestion: thirdLanguageSuggestion,
