@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="razi-build" content="20261224m">
+<meta name="razi-build" content="20261224n">
 <script>
 /* Self-update guard (Mahmoud 2026-12-24): he must never clear the
    cache by hand to receive a new build. The HTML itself is the one
@@ -44,7 +44,7 @@
 <title>إدارة الجدول المدرسي — مدرسة الرازي</title>
 <link rel="icon" type="image/png" href="./school_logo.png?v=20261223">
 <link rel="apple-touch-icon" href="./school_logo.png?v=20261223">
-<link rel="stylesheet" href="./timetable-ui.css?v=20261224m">
+<link rel="stylesheet" href="./timetable-ui.css?v=20261224n">
 </head>
 <body>
 <header class="app-header" id="appHeader"></header>
@@ -706,10 +706,10 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="./datalink.js?v=20261224m"></script>
-<script src="./timetable-core.js?v=20261224m"></script>
-<script src="./timetable-app.js?v=20261224m"></script>
-<script src="./qrcode-lib.js?v=20261224m"></script>
+<script src="./datalink.js?v=20261224n"></script>
+<script src="./timetable-core.js?v=20261224n"></script>
+<script src="./timetable-app.js?v=20261224n"></script>
+<script src="./qrcode-lib.js?v=20261224n"></script>
 <script>
 (function () {
   'use strict';
@@ -3240,16 +3240,34 @@
           }).join('') + '</tbody></table></div>';
       }
       if ((audit.mismatches || []).length) {
-        html += '<div class="alert warn"><b>أنصبة لا تطابق خطة المواد ' +
-          'وشعب كل معلم اليدوية، شعبة شعبة:</b><ul>' +
-          audit.mismatches.map(function (m) {
-            return '<li><b>' + esc(m.teacherName) + '</b> — شعبة ' +
-              esc(App.classLabel(m.classId)) + ' ' + esc(m.subject) +
-              ': المتوقع من الخطة <b>' + m.expected + '</b> والموجود <b>' +
-              m.actual + '</b>' +
-              (m.kind === 'cells' ? ' في الجدول المولّد' : ' في الإسناد') +
-              '؛ السبب: ' + esc(m.cause) + '</li>';
-          }).join('') + '</ul></div>';
+        // Mahmoud's large-alert rule (2026-12-24): more than two
+        // mismatches collapse to one line — count, type and the
+        // cause to fix — never a per-section list. The folded
+        // per-teacher detail below stays available on tap.
+        if (audit.mismatches.length > 2) {
+          var causeCounts = {}, topCause = '', topCount = 0;
+          audit.mismatches.forEach(function (m) {
+            causeCounts[m.cause] = (causeCounts[m.cause] || 0) + 1;
+            if (causeCounts[m.cause] > topCount) {
+              topCount = causeCounts[m.cause]; topCause = m.cause;
+            }
+          });
+          html += '<div class="alert warn"><b>أنصبة لا تطابق خطة المواد ' +
+            'وشعب كل معلم اليدوية: ' + audit.mismatches.length +
+            ' اختلافاً في ' + audit.mismatches.length + ' موضعاً — ' +
+            'السبب: ' + esc(topCause) + '</b></div>';
+        } else {
+          html += '<div class="alert warn"><b>أنصبة لا تطابق خطة المواد ' +
+            'وشعب كل معلم اليدوية، شعبة شعبة:</b><ul>' +
+            audit.mismatches.map(function (m) {
+              return '<li><b>' + esc(m.teacherName) + '</b> — شعبة ' +
+                esc(App.classLabel(m.classId)) + ' ' + esc(m.subject) +
+                ': المتوقع من الخطة <b>' + m.expected + '</b> والموجود <b>' +
+                m.actual + '</b>' +
+                (m.kind === 'cells' ? ' في الجدول المولّد' : ' في الإسناد') +
+                '؛ السبب: ' + esc(m.cause) + '</li>';
+            }).join('') + '</ul></div>';
+        }
         var badIds = {};
         audit.mismatches.forEach(function (m) {
           if (m.teacherId != null) badIds[String(m.teacherId)] = 1;
@@ -3274,7 +3292,12 @@
         });
       }
       var uncovered = sum.uncoveredDetails || [];
-      if (uncovered.length) {
+      if (uncovered.length > 2) {
+        html += '<div class="alert warn"><b>عجز غير مغطى: ' +
+          sum.uncoveredTotal + ' حصة في ' + uncovered.length +
+          ' موضعاً — السبب: حصص بلا معلم مسند أو فوق الحد الأقصى؛ ' +
+          'راجع إسناد الشعب في خطوة المعلمين.</b></div>';
+      } else if (uncovered.length) {
         html += '<div class="alert warn"><b>عجز غير مغطى (' +
           sum.uncoveredTotal + '):</b><ul>' + uncovered.map(function (d) {
             return '<li>' + esc(d.teacherName || 'لا معلم مسند') + ' — شعبة ' +

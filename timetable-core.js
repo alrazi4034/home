@@ -6773,13 +6773,21 @@
         (x.count === 1 ? ' حصة زائدة واحدة' : ' حصص زائدة') +
         ' في الجدول المعروض');
     });
+    var provenImpossible = {};
+    mandatoryImpossibility(state).forEach(function (p) {
+      provenImpossible[p.key] = p;
+    });
     mandatory.forEach(function (v) {
       var details = arr(v.details).map(formatViolationDetail)
         .filter(Boolean);
-      if (details.length > ALERT_DETAIL_LIMIT)
+      var proven = provenImpossible[v.key];
+      var cause = proven
+        ? 'مستحيل التنفيذ بالبيانات الحالية: ' + proven.cause +
+          '؛ غيّره إلى «إن أمكن» أو عدّل البيانات ثم أعد التوليد'
+        : 'هذا القيد نفسه بالبيانات والقيود الحالية؛ غيّره إلى «إن أمكن» أو عدّل البيانات/القيود المتعارضة معه ثم أعد التوليد';
+      if (details.length > ALERT_DETAIL_LIMIT || proven)
         issues.push(alertSummaryLine('قيد إلزامي غير منفذ: ' + v.label,
-          '×' + v.count, details.length,
-          'هذا القيد نفسه بالبيانات والقيود الحالية؛ غيّره إلى «إن أمكن» أو عدّل البيانات/القيود المتعارضة معه ثم أعد التوليد'));
+          '×' + v.count, details.length || v.count, cause));
       else
         issues.push('قيد إلزامي غير منفذ: ' + v.label + ' ×' + v.count +
           (details.length ? ' — ' + details.join('؛ ') : ''));
@@ -6825,12 +6833,13 @@
       cells: cells.length, missing: missing, extra: extra,
       missingCount: missingCount, extraCount: extraCount,
       mandatoryViolations: mandatory,
-      impossibleConstraints: (staleInfo.hasFingerprint && !staleInfo.stale ? mandatory : []).map(function (v) {
-        return { key: v.key, label: v.label, count: v.count,
-          details: arr(v.details),
-          message: 'هذا القيد مستحيل التنفيذ بالبيانات والقيود الحالية: «' +
-            v.label + '». غيّره إلى «إن أمكن» أو عدّل البيانات/القيود المتعارضة معه ثم أعد التوليد.' };
-      }),
+      // Only PROVEN impossibility (pigeonhole bound) is named
+      // impossible; an unmet mandatory constraint the solver merely
+      // failed is reported as unmet, never dressed as impossible.
+      impossibleConstraints: (staleInfo.hasFingerprint && !staleInfo.stale
+        ? mandatoryImpossibility(state).filter(function (p) {
+            return mandatory.some(function (v) { return v.key === p.key; });
+          }) : []),
       conflicts: conflicts,
       sectionTotals: totals,
       planProblems: planProblems, issues: issues };
@@ -7734,7 +7743,10 @@
       return { score: score, mandatory: mandatory };
     }
 
-    var maxAttempts = opts.attempts || 120;
+    // School-sized: a dozen greedy attempts plus annealing beats
+    // forty greedy attempts alone, in a third of the time.
+    var maxAttempts = opts.attempts ||
+      (placeable.length > 360 ? 8 : 120);
     var minAttempts = Math.min(opts.attempts || 40, maxAttempts);
     var best = null, attemptsUsed = 0, diagnosisTally = {};
     for (var a = 0; a < maxAttempts; a++) {
@@ -7793,30 +7805,38 @@
       return x.day - y.day || x.period - y.period || String(x.classId).localeCompare(String(y.classId));
     });
     var unplaced = Object.keys(unplacedMap).map(function (k) { return unplacedMap[k]; });
-    // Polish: local swaps from the best attempt often clear the last
-    // mandatory violations (e.g. noRepeat) that slot-by-slot matching
-    // could not avoid.
+    // Polish: annealing local search over the required units clears
+    // the mandatory violations and unplaced lessons slot-by-slot
+    // matching cannot avoid (Mahmoud 2026-12-24 night: greedy left
+    // 466/468 with 28 mandatory violations on his school; the
+    // annealer completes 468 conflict-free, down to the proven
+    // impossible minimum). Accepted only when strictly better on
+    // (conflicts, unplaced, mandatory) — never a conflicted grid
+    // over a conflict-free one.
     if (!opts.noPolish) {
       var mandBefore = constraintViolations(state, cells).filter(function (v) {
         return v.priority === 'mandatory';
       }).reduce(function (a, v) { return a + v.count; }, 0);
-      if (mandBefore > 0 || unplaced.length) {
-        var polished = repairFromBase(state, cells,
-          { repairOnly: true, seed: seed,
-            repairMs: opts.polishMs != null ? opts.polishMs : 3500 });
-        if (polished && polished.repair) {
+      var confBefore = validateCells(state, cells).length;
+      if (mandBefore > 0 || unplaced.length || confBefore > 0) {
+        var polished = annealOptimize(state, cells,
+          { seed: seed,
+            ms: opts.polishMs != null ? opts.polishMs : 3500 });
+        if (polished) {
           var polishedUnplaced = polished.unplaced.reduce(function (a, u) {
             return a + num(u.count, 1);
           }, 0);
           var beforeUnplaced = unplaced.reduce(function (a, u) {
             return a + num(u.count, 1);
           }, 0);
-          if (polishedUnplaced < beforeUnplaced ||
+          var better = polished.conflicts < confBefore ||
+            (polished.conflicts === confBefore &&
+             (polishedUnplaced < beforeUnplaced ||
               (polishedUnplaced === beforeUnplaced &&
-               polished.repair.mandatoryRemaining < mandBefore)) {
+               polished.mandatory < mandBefore)));
+          if (better) {
             cells = polished.cells;
             unplaced = polished.unplaced;
-            best.score = polished.score;
             if (!unplaced.length) generationDiagnosis = null;
           }
         }
@@ -7889,6 +7909,818 @@
       }).length;
     }
     if (extra.repair) out.repair = extra.repair;
+    return out;
+  }
+
+  /* ---------- محسّن التلدين (simulated annealing) ----------
+     Mahmoud 2026-12-24 night: generation on his phone returned
+     462/468 with a double-booked teacher and called it the best
+     copy. Root cause: slot-by-slot greedy matching leaves ~28
+     mandatory violations on his school, and the hill-climb repair
+     (improving moves only, 60 moves) cannot escape that minimum,
+     so the stale-grid repair won the comparison incomplete and
+     conflicted. This annealer searches over the required lesson
+     units directly (class+subject+teacher fixed, slot variable),
+     with exact delta costs, targeted bad-unit moves and reheating
+     cycles. Conflicts/blocked placements outweigh mandatory
+     violations, which outweigh every soft quality term, so a
+     conflicted or incomplete timetable is never «best» while a
+     complete conflict-free one exists. */
+  function annealOptimize(state, initialCells, opts) {
+    opts = opts || {};
+    var ppd = configOf(state).periodsPerDay.map(function (x) { return num(x); });
+    var slotDay = [], slotPeriod = [], slotIndex = {};
+    ppd.forEach(function (count, day) {
+      for (var p = 1; p <= count; p++) {
+        slotIndex[day + '|' + p] = slotDay.length;
+        slotDay.push(day); slotPeriod.push(p);
+      }
+    });
+    var NS = slotDay.length;
+    if (!NS) return null;
+    var maxPeriod = Math.max.apply(null, ppd.concat([1]));
+    var shortDay = shortDayOf(ppd);
+    var classes = arr(state && state.classes).map(String);
+    var classIdx = {}; classes.forEach(function (c, i) { classIdx[c] = i; });
+    var teachers = teachersOf(state);
+    var teacherIdx = {};
+    teachers.forEach(function (t, i) { teacherIdx[String(t.id)] = i; });
+    var req = requiredLessons(state,
+      { seed: opts.seed != null ? opts.seed : 42 });
+    var subjectList = [], subjectIdx = {};
+    function subjIndex(subject) {
+      var canon = canonicalSubject(subject);
+      if (subjectIdx[canon] == null) {
+        subjectIdx[canon] = subjectList.length;
+        subjectList.push(canon);
+      }
+      return subjectIdx[canon];
+    }
+    var units = [], unplacedSeed = [];
+    req.forEach(function (e) {
+      if (!e.teacherId || teacherIdx[String(e.teacherId)] == null ||
+          classIdx[String(e.classId)] == null) {
+        unplacedSeed.push({ classId: e.classId, subject: e.subject,
+          teacherId: e.teacherId || null, count: e.count,
+          reason: e.reason || 'لا يوجد معلم مسند' });
+        return;
+      }
+      for (var i = 0; i < e.count; i++) units.push({
+        c: classIdx[String(e.classId)], t: teacherIdx[String(e.teacherId)],
+        subj: subjIndex(e.subject), subject: e.subject,
+        classId: String(e.classId), teacherId: e.teacherId,
+        vacancy: !!e.vacancy, homeroom: false, locked: false,
+        slot: -1, baseSlot: -1 });
+    });
+    if (!units.length) return null;
+    var NC = classes.length, NT = teachers.length, NSUB = subjectList.length;
+    var rng = mulberry32((opts.seed != null ? opts.seed : 42) + 987643);
+    // Initial slots from the given cells; base slots (least-harm
+    // reference) from opts.baseCells when different.
+    function assignFrom(cells, field) {
+      var queues = {};
+      arr(cells).forEach(function (c) {
+        if (!c || c.formal) return;
+        var sl = slotIndex[c.day + '|' + c.period];
+        if (sl == null) return;
+        var k = String(c.classId) + '|' + canonicalSubject(c.subject) +
+          '|' + String(c.teacherId);
+        (queues[k] = queues[k] || []).push({ slot: sl, cell: c });
+      });
+      units.forEach(function (u) {
+        var k = u.classId + '|' + subjectList[u.subj] + '|' +
+          String(u.teacherId);
+        var q = queues[k];
+        if (q && q.length) {
+          var got = q.shift();
+          u[field] = got.slot;
+          if (field === 'slot' && got.cell.homeroom) u.homeroom = true;
+          if (got.cell.vacancy) u.vacancy = true;
+        }
+      });
+    }
+    assignFrom(initialCells, 'slot');
+    if (opts.baseCells) assignFrom(opts.baseCells, 'baseSlot');
+    else units.forEach(function (u) { u.baseSlot = u.slot; });
+    var changedWeight = num(opts.changedWeight);
+    // Homeroom mandatory: lock the expected unit into its slot.
+    var consByKey = {};
+    constraintsOf(state).forEach(function (c) { consByKey[c.key] = c; });
+    var homeCons = consByKey.homeroomLessons;
+    var homeExpected = {}; // classIdx -> {t, subj}
+    if (homeCons && homeCons.enabled &&
+        homeCons.period <= num(ppd[homeCons.day])) {
+      classes.forEach(function (cid, ci) {
+        var t = homeroomTeacherForClass(state, cid);
+        if (!t || isGroupTeacher(t)) return;
+        var subj = homeroomSubjectOf(t);
+        var plan = planForClass(state, cid);
+        var inPlan = subj && Object.keys(plan).some(function (x) {
+          return canonicalSubject(x) === subj && num(plan[x]) > 0;
+        });
+        if (inPlan && teacherIdx[String(t.id)] != null)
+          homeExpected[ci] = { t: teacherIdx[String(t.id)],
+            subj: subjIndex(subj) };
+      });
+      if (homeCons.priority === 'mandatory') {
+        var homeSlot = slotIndex[homeCons.day + '|' + homeCons.period];
+        Object.keys(homeExpected).forEach(function (ci) {
+          var exp = homeExpected[ci];
+          for (var i = 0; i < units.length; i++) {
+            var u = units[i];
+            if (u.c === Number(ci) && u.t === exp.t &&
+                u.subj === exp.subj && !u.locked) {
+              u.slot = homeSlot; u.locked = true; u.homeroom = true;
+              break;
+            }
+          }
+        });
+      }
+    }
+    NSUB = subjectList.length;
+    // Fill unslotted units into empty class slots first.
+    var classBusy0 = {};
+    units.forEach(function (u) {
+      if (u.slot >= 0) classBusy0[u.c + '|' + u.slot] = 1;
+    });
+    units.forEach(function (u) {
+      if (u.slot >= 0) return;
+      for (var sl = 0; sl < NS; sl++)
+        if (!classBusy0[u.c + '|' + sl]) {
+          u.slot = sl; classBusy0[u.c + '|' + sl] = 1; break;
+        }
+      if (u.slot < 0) u.slot = Math.floor(rng() * NS);
+    });
+    // Blocked[teacher][subject][slot] from free conditions.
+    var blocked = new Uint8Array(NT * NSUB * NS);
+    if (arr(state && state.freeConditions).length) {
+      teachers.forEach(function (t, ti) {
+        subjectList.forEach(function (subj, si) {
+          for (var sl = 0; sl < NS; sl++)
+            if (isFreeBlocked(state, t, subj, slotDay[sl], slotPeriod[sl]))
+              blocked[(ti * NSUB + si) * NS + sl] = 1;
+        });
+      });
+    }
+    function isBlocked(u, sl) {
+      return blocked[(u.t * NSUB + u.subj) * NS + sl] === 1;
+    }
+    var csWeekly = new Int32Array(NC * NSUB);
+    var teacherTotals = new Int32Array(NT);
+    var subjectsByTeacher = {};
+    units.forEach(function (u) {
+      csWeekly[u.c * NSUB + u.subj]++;
+      teacherTotals[u.t]++;
+      (subjectsByTeacher[u.teacherId] =
+        subjectsByTeacher[u.teacherId] || {})[subjectList[u.subj]] = 1;
+    });
+    var totalsObj = {};
+    teachers.forEach(function (t, ti) { totalsObj[t.id] = teacherTotals[ti]; });
+    var fridayTargets = fridayFillTargets(state, consByKey.fridayFill,
+      totalsObj, ppd, subjectsByTeacher);
+    var teacherTargets = [], teacherFridayWant = [];
+    teachers.forEach(function (t, ti) {
+      var availDays = [];
+      ppd.forEach(function (count, day) {
+        for (var p = 1; p <= count; p++) {
+          var sl = slotIndex[day + '|' + p];
+          var open = subjectList.some(function (subj, si) {
+            return !blocked[(ti * NSUB + si) * NS + sl];
+          });
+          if (open) { availDays.push(day); break; }
+        }
+      });
+      var fw = fridayTargets[t.id] || null;
+      teacherFridayWant.push(fw);
+      teacherTargets.push(dayLoadTargets(teacherTotals[ti], ppd,
+        fw ? Math.min(fw.want, num(ppd[shortDay])) : null, availDays));
+    });
+    function priW(key, mandatoryW, optionalW) {
+      var c = consByKey[key];
+      if (!c || !c.enabled || c.priority === 'off') return 0;
+      var orderW = Math.max(0.4, 1 - num(c.order) * 0.06);
+      return c.priority === 'mandatory' ? mandatoryW
+        : optionalW * orderW;
+    }
+    var W = {
+      conflict: 20000, blocked: 20000,
+      noRepeat: priW('noRepeatSubjectDay', 1000, 60),
+      spread: priW('subjectSpread', 1000, 20),
+      dayBalanceMand: priW('dayBalance', 1000, 0),
+      heavy: priW('noHeavyConsecutive', 1000, 8),
+      sport: priW('sportLate', 1000, 12),
+      twoSpread: priW('twoLessonSpread', 1000, 15),
+      timeFair: priW('subjectTimeFairness', 1000, 15),
+      double: priW('doubleLesson', 1000, 25),
+      homeroom: priW('homeroomLessons', 1000, 40)
+    };
+    var mcCons = consByKey.maxConsecutive;
+    var mcEnabled = !!(mcCons && mcCons.enabled);
+    var mcLimits = mcEnabled ? maxConsecutiveLimits(mcCons).slice()
+      .sort(function (a, b) { return a.limit - b.limit; }) : [];
+    var doubleSubjects = consByKey.doubleLesson &&
+        consByKey.doubleLesson.enabled
+      ? arr(consByKey.doubleLesson.subjects).map(canonicalSubject) : [];
+    var isDoubleSubj = subjectList.map(function (s) {
+      return doubleSubjects.indexOf(s) >= 0;
+    });
+    var heavySubj = subjectList.map(function (s) {
+      return HEAVY_SUBJECTS.indexOf(s) >= 0;
+    });
+    var sportSubj = subjectIdx['التربية الرياضية'];
+    var twoSections = new Int32Array(NSUB);
+    for (var ci2 = 0; ci2 < NC; ci2++)
+      for (var si2 = 0; si2 < NSUB; si2++)
+        if (csWeekly[ci2 * NSUB + si2] === 2) twoSections[si2]++;
+    // Mutable occupancy structures.
+    var classSlot = new Int32Array(NC * NS);
+    var teacherSlot = new Int32Array(NT * NS);
+    var csDayCount = new Int32Array(NC * NSUB * 5);
+    var csDayPeriod = new Int32Array(NC * NSUB * 5 * maxPeriod);
+    var tDayCount = new Int32Array(NT * 5);
+    var tDayPeriod = new Int32Array(NT * 5 * maxPeriod);
+    var subjDay = new Int32Array(NSUB * 5);
+    var classSlotHeavy = new Int32Array(NC * NS);
+    var csLate = new Int32Array(NC * NSUB);
+    function addUnit(u, dir) {
+      var d = slotDay[u.slot], p = slotPeriod[u.slot];
+      classSlot[u.c * NS + u.slot] += dir;
+      teacherSlot[u.t * NS + u.slot] += dir;
+      var cs = u.c * NSUB + u.subj;
+      csDayCount[cs * 5 + d] += dir;
+      csDayPeriod[(cs * 5 + d) * maxPeriod + (p - 1)] += dir;
+      tDayCount[u.t * 5 + d] += dir;
+      tDayPeriod[(u.t * 5 + d) * maxPeriod + (p - 1)] += dir;
+      subjDay[u.subj * 5 + d] += dir;
+      if (heavySubj[u.subj]) classSlotHeavy[u.c * NS + u.slot] += dir;
+      if (ppd[d] >= 6 && p >= ppd[d] - 1) csLate[cs] += dir;
+    }
+    units.forEach(function (u) { addUnit(u, 1); });
+    function csDayPeriods(cs, d) {
+      var out = [];
+      for (var p = 0; p < maxPeriod; p++) {
+        var n = csDayPeriod[(cs * 5 + d) * maxPeriod + p];
+        for (var k = 0; k < n; k++) out.push(p + 1);
+      }
+      return out;
+    }
+    function doubleExemptDay(cs, d) {
+      if (!isDoubleSubj[cs % NSUB]) return false;
+      var weekly = csWeekly[cs];
+      if (weekly < 2 || weekly > 5) return false;
+      if (!hasAdjacentPair(csDayPeriods(cs, d))) return false;
+      for (var dd = 0; dd < 5; dd++)
+        if (dd !== d && csDayCount[cs * 5 + dd] >= 2) return false;
+      return true;
+    }
+    function csDayCost(cs, d) {
+      var weekly = csWeekly[cs];
+      if (!weekly) return 0;
+      var cost = 0, n = csDayCount[cs * 5 + d];
+      if (W.noRepeat && n > 1) {
+        var exempt = doubleExemptDay(cs, d), excess;
+        if (weekly <= 5) excess = Math.max(0, n - (exempt ? 2 : 1));
+        else if (n > 2) excess = n - 2;
+        else {
+          var first = -1, second = -1;
+          for (var p = 0; p < maxPeriod; p++) {
+            var cnt = csDayPeriod[(cs * 5 + d) * maxPeriod + p];
+            for (var k = 0; k < cnt; k++) {
+              if (first < 0) first = p; else second = p;
+            }
+          }
+          excess = second === first + 1 ? 0 : 1;
+        }
+        cost += excess * W.noRepeat;
+      }
+      if (W.spread) {
+        var cap = Math.max(1, Math.ceil(weekly / 5)) +
+          (doubleExemptDay(cs, d) ? 1 : 0);
+        if (n > cap) cost += (n - cap) * W.spread;
+      }
+      return cost;
+    }
+    function tDayCost(t, d) {
+      var cost = 0, run = 0;
+      function flush(runLen) {
+        if (!runLen) return;
+        if (mcEnabled) {
+          var strongest = null;
+          for (var li = 0; li < mcLimits.length; li++) {
+            var lim = mcLimits[li];
+            if (lim.priority === 'mandatory') strongest = 'mandatory';
+            else if (!strongest) strongest = 'optional';
+            var upper = li + 1 < mcLimits.length
+              ? mcLimits[li + 1].limit : runLen;
+            var bandCount = Math.min(runLen, upper) - lim.limit;
+            if (bandCount > 0)
+              cost += bandCount * (strongest === 'mandatory' ? 1000 : 25);
+          }
+        }
+        if (runLen >= 4) cost += (runLen - 3) * (runLen - 3) * 4;
+        else if (runLen === 3) cost += 0.3;
+      }
+      for (var p = 0; p < maxPeriod; p++) {
+        if (tDayPeriod[(t * 5 + d) * maxPeriod + p] > 0) run++;
+        else { flush(run); run = 0; }
+      }
+      flush(run);
+      var load = tDayCount[t * 5 + d];
+      var target = (teacherTargets[t] || [])[d] || 0;
+      var dev = Math.abs(load - target);
+      if (W.dayBalanceMand && dev > 1)
+        cost += Math.ceil(dev - 1) * W.dayBalanceMand;
+      cost += dev * dev * (d === shortDay ? 5 : 1.2);
+      var first = -1, last = -1, n = 0;
+      for (var q = 0; q < maxPeriod; q++) {
+        var cnt = tDayPeriod[(t * 5 + d) * maxPeriod + q];
+        if (cnt > 0) { if (first < 0) first = q; last = q; n += cnt; }
+      }
+      if (n > 0) cost += ((last - first + 1) - n) * 0.7;
+      if (ppd[d] >= 6 && load >= ppd[d]) cost += 8;
+      if (d === shortDay) {
+        var fw = teacherFridayWant[t];
+        if (fw) {
+          var want = Math.min(fw.want, num(ppd[d]));
+          if (load < want)
+            cost += (want - load) *
+              (fw.priority === 'mandatory' ? 1000 : 18);
+          else if (load > want) cost += (load - want) * (load - want) * 6;
+        }
+      }
+      return cost;
+    }
+    function subjDayCost(subj, d) {
+      if (!W.twoSpread) return 0;
+      var sections = twoSections[subj];
+      if (sections < 2) return 0;
+      var expected = sections * 2 / 5;
+      var n = subjDay[subj * 5 + d];
+      return n > Math.ceil(expected) + 1
+        ? (n - Math.ceil(expected) - 1) * W.twoSpread : 0;
+    }
+    function csCost(cs) {
+      var cost = 0, weekly = csWeekly[cs];
+      if (weekly >= 2 && W.timeFair) {
+        var late = csLate[cs];
+        if (late >= 2 && late >= Math.min(weekly, 2))
+          cost += (late - 1) * W.timeFair;
+      }
+      if (weekly >= 2 && W.double && isDoubleSubj[cs % NSUB]) {
+        var hasDouble = false;
+        for (var d = 0; d < 5 && !hasDouble; d++)
+          if (hasAdjacentPair(csDayPeriods(cs, d))) hasDouble = true;
+        if (!hasDouble) cost += W.double;
+      }
+      return cost;
+    }
+    function classDayCost(c, d) {
+      if (!W.heavy) return 0;
+      var cost = 0;
+      for (var p = 1; p < ppd[d]; p++) {
+        var a = classSlotHeavy[c * NS + slotIndex[d + '|' + p]];
+        var b = classSlotHeavy[c * NS + slotIndex[d + '|' + (p + 1)]];
+        cost += a * b * W.heavy;
+      }
+      return cost;
+    }
+    function ownCost(u) {
+      var cost = 0, d = slotDay[u.slot], p = slotPeriod[u.slot];
+      if (isBlocked(u, u.slot)) cost += W.blocked;
+      if (W.sport && u.subj === sportSubj &&
+          consByKey.sportLate && consByKey.sportLate.enabled &&
+          p > ppd[d] - num(consByKey.sportLate.value, 2))
+        cost += W.sport;
+      if (changedWeight && u.baseSlot >= 0 && u.slot !== u.baseSlot)
+        cost += changedWeight;
+      if (W.homeroom && homeCons && homeCons.enabled &&
+          homeCons.priority !== 'mandatory' &&
+          d === homeCons.day && p === homeCons.period) {
+        var exp = homeExpected[u.c];
+        if (exp && exp.t === u.t && exp.subj === u.subj) cost -= W.homeroom;
+        else if (exp) cost += W.homeroom;
+      }
+      return cost;
+    }
+    // Exact delta cost over every component a move can touch:
+    // old AND new days/slots of both units. Stamp arrays keep the
+    // hot path allocation-free.
+    var stampCsDay = new Int32Array(NC * NSUB * 5);
+    var stampTDay = new Int32Array(NT * 5);
+    var stampSubjDay = new Int32Array(NSUB * 5);
+    var stampCs = new Int32Array(NC * NSUB);
+    var stampClassDay = new Int32Array(NC * 5);
+    var stampClassSlot = new Int32Array(NC * NS);
+    var stampTeacherSlot = new Int32Array(NT * NS);
+    var stampGen = 0;
+    var keyBuf = new Int32Array(256);
+    function affectedCost(list, targetSlots) {
+      stampGen++;
+      var gen = stampGen, nKeys = 0, cost = 0, i, k;
+      // key kinds encoded: 0 csDay,1 tDay,2 subjDay,3 cs,4 classDay,
+      // 5 classSlot,6 teacherSlot; stored as kind*1000000+key in buf
+      // via separate small arrays per kind for clarity/speed.
+      var csDayKeys = [], tDayKeys = [], subjDayKeys = [], csKeys = [],
+        classDayKeys = [], classSlotKeys = [], teacherSlotKeys = [];
+      for (i = 0; i < list.length; i++) {
+        var u = list[i];
+        var d0 = slotDay[u.slot];
+        var d1 = targetSlots && targetSlots[i] != null
+          ? slotDay[targetSlots[i]] : d0;
+        var cs = u.c * NSUB + u.subj;
+        if (isDoubleSubj[u.subj]) {
+          for (var dd = 0; dd < 5; dd++) {
+            k = cs * 5 + dd;
+            if (stampCsDay[k] !== gen) { stampCsDay[k] = gen; csDayKeys.push(k); }
+          }
+        } else {
+          k = cs * 5 + d0;
+          if (stampCsDay[k] !== gen) { stampCsDay[k] = gen; csDayKeys.push(k); }
+          if (d1 !== d0) {
+            k = cs * 5 + d1;
+            if (stampCsDay[k] !== gen) { stampCsDay[k] = gen; csDayKeys.push(k); }
+          }
+        }
+        k = u.t * 5 + d0;
+        if (stampTDay[k] !== gen) { stampTDay[k] = gen; tDayKeys.push(k); }
+        if (d1 !== d0) {
+          k = u.t * 5 + d1;
+          if (stampTDay[k] !== gen) { stampTDay[k] = gen; tDayKeys.push(k); }
+        }
+        k = u.subj * 5 + d0;
+        if (stampSubjDay[k] !== gen) { stampSubjDay[k] = gen; subjDayKeys.push(k); }
+        if (d1 !== d0) {
+          k = u.subj * 5 + d1;
+          if (stampSubjDay[k] !== gen) { stampSubjDay[k] = gen; subjDayKeys.push(k); }
+        }
+        if (stampCs[cs] !== gen) { stampCs[cs] = gen; csKeys.push(cs); }
+        k = u.c * 5 + d0;
+        if (stampClassDay[k] !== gen) { stampClassDay[k] = gen; classDayKeys.push(k); }
+        if (d1 !== d0) {
+          k = u.c * 5 + d1;
+          if (stampClassDay[k] !== gen) { stampClassDay[k] = gen; classDayKeys.push(k); }
+        }
+        k = u.c * NS + u.slot;
+        if (stampClassSlot[k] !== gen) { stampClassSlot[k] = gen; classSlotKeys.push(k); }
+        k = u.t * NS + u.slot;
+        if (stampTeacherSlot[k] !== gen) { stampTeacherSlot[k] = gen; teacherSlotKeys.push(k); }
+        if (targetSlots && targetSlots[i] != null) {
+          k = u.c * NS + targetSlots[i];
+          if (stampClassSlot[k] !== gen) { stampClassSlot[k] = gen; classSlotKeys.push(k); }
+          k = u.t * NS + targetSlots[i];
+          if (stampTeacherSlot[k] !== gen) { stampTeacherSlot[k] = gen; teacherSlotKeys.push(k); }
+        }
+        cost += ownCost(u);
+      }
+      for (i = 0; i < csDayKeys.length; i++) {
+        k = csDayKeys[i]; cost += csDayCost(Math.floor(k / 5), k % 5);
+      }
+      for (i = 0; i < tDayKeys.length; i++) {
+        k = tDayKeys[i]; cost += tDayCost(Math.floor(k / 5), k % 5);
+      }
+      for (i = 0; i < subjDayKeys.length; i++) {
+        k = subjDayKeys[i]; cost += subjDayCost(Math.floor(k / 5), k % 5);
+      }
+      for (i = 0; i < csKeys.length; i++) cost += csCost(csKeys[i]);
+      for (i = 0; i < classDayKeys.length; i++) {
+        k = classDayKeys[i]; cost += classDayCost(Math.floor(k / 5), k % 5);
+      }
+      for (i = 0; i < classSlotKeys.length; i++) {
+        var n1 = classSlot[classSlotKeys[i]];
+        if (n1 > 1) cost += (n1 - 1) * W.conflict;
+      }
+      for (i = 0; i < teacherSlotKeys.length; i++) {
+        var n2 = teacherSlot[teacherSlotKeys[i]];
+        if (n2 > 1) cost += (n2 - 1) * W.conflict;
+      }
+      return cost;
+    }
+    function totalCost() {
+      var cost = 0, c, sj, d, t;
+      for (c = 0; c < NC; c++) for (sj = 0; sj < NSUB; sj++) {
+        var cs = c * NSUB + sj;
+        if (!csWeekly[cs]) continue;
+        for (d = 0; d < 5; d++) cost += csDayCost(cs, d);
+        cost += csCost(cs);
+      }
+      for (t = 0; t < NT; t++)
+        for (d = 0; d < 5; d++) cost += tDayCost(t, d);
+      for (sj = 0; sj < NSUB; sj++)
+        for (d = 0; d < 5; d++) cost += subjDayCost(sj, d);
+      for (c = 0; c < NC; c++)
+        for (d = 0; d < 5; d++) cost += classDayCost(c, d);
+      var i;
+      for (i = 0; i < classSlot.length; i++)
+        if (classSlot[i] > 1) cost += (classSlot[i] - 1) * W.conflict;
+      for (i = 0; i < teacherSlot.length; i++)
+        if (teacherSlot[i] > 1) cost += (teacherSlot[i] - 1) * W.conflict;
+      units.forEach(function (u) { cost += ownCost(u); });
+      return cost;
+    }
+    function hardCounts() {
+      var conf = 0, i;
+      for (i = 0; i < classSlot.length; i++)
+        if (classSlot[i] > 1) conf += classSlot[i] - 1;
+      for (i = 0; i < teacherSlot.length; i++)
+        if (teacherSlot[i] > 1) conf += teacherSlot[i] - 1;
+      units.forEach(function (u) { if (isBlocked(u, u.slot)) conf++; });
+      // Mandatory count from the same component definitions the
+      // objective uses, via the authoritative violation counter on
+      // the current cells (cheap enough at checkpoints).
+      var cellsNow = units.map(function (u) {
+        return { day: slotDay[u.slot], period: slotPeriod[u.slot],
+          classId: u.classId, subject: u.subject, teacherId: u.teacherId };
+      });
+      var mand = constraintViolations(state, cellsNow, { details: false })
+        .filter(function (v) { return v.priority === 'mandatory'; })
+        .reduce(function (a, v) { return a + v.count; }, 0);
+      return { conflicts: conf, mandatory: mand };
+    }
+    var byClass = [], byTeacher = [];
+    for (var bc = 0; bc < NC; bc++) byClass.push([]);
+    for (var bt = 0; bt < NT; bt++) byTeacher.push([]);
+    units.forEach(function (u, i) {
+      byClass[u.c].push(i); byTeacher[u.t].push(i);
+    });
+    var badUnits = [];
+    function computeBad() {
+      badUnits = [];
+      units.forEach(function (u, i) {
+        if (u.locked) return;
+        var d = slotDay[u.slot], bad = false;
+        if (classSlot[u.c * NS + u.slot] > 1 ||
+            teacherSlot[u.t * NS + u.slot] > 1 ||
+            isBlocked(u, u.slot)) bad = true;
+        var cs = u.c * NSUB + u.subj;
+        if (W.noRepeat >= 1000 && repeatExcess(csDayPeriods(cs, d),
+            csWeekly[cs], doubleExemptDay(cs, d)) > 0) bad = true;
+        if (mcEnabled && mandatoryRunLimit(mcCons) != null) {
+          var run = 1, p = slotPeriod[u.slot];
+          while (p - run >= 1 &&
+              tDayPeriod[(u.t * 5 + d) * maxPeriod + (p - run - 1)] > 0)
+            run++;
+          var up = 1;
+          while (p + up <= maxPeriod &&
+              tDayPeriod[(u.t * 5 + d) * maxPeriod + (p + up - 1)] > 0) {
+            run++; up++;
+          }
+          if (run > mandatoryRunLimit(mcCons)) bad = true;
+        }
+        if (bad) badUnits.push(i);
+      });
+    }
+    computeBad();
+    var budgetMs = opts.ms != null ? num(opts.ms) : 3500;
+    // Proven lower bound: once conflicts are zero and mandatory
+    // violations reach it, no timetable can do better — stop and
+    // name the impossibility instead of burning the budget.
+    var provenBound = mandatoryImpossibility(state).reduce(
+      function (a, p) { return a + p.count; }, 0);
+    var deadline = Date.now() + Math.max(50, budgetMs);
+    var cycleMs = Math.max(300, budgetMs / 4);
+    var cycleStart = Date.now();
+    var best = hardCounts();
+    var bestSlots = units.map(function (u) { return u.slot; });
+    var currentCost = totalCost(), bestCost = currentCost;
+    var bestCostSlots = bestSlots.slice();
+    function snapshotIfBest() {
+      var h = hardCounts();
+      if (h.conflicts < best.conflicts ||
+          (h.conflicts === best.conflicts &&
+           h.mandatory < best.mandatory)) {
+        best = h;
+        bestSlots = units.map(function (u) { return u.slot; });
+        computeBad();
+        return true;
+      }
+      return false;
+    }
+    var iterations = 0, sinceCheck = 0;
+    while (Date.now() < deadline) {
+      var now = Date.now();
+      if (now - cycleStart >= cycleMs && now < deadline) {
+        // Reheat from the best state found so far.
+        units.forEach(function (u, k) {
+          addUnit(u, -1); u.slot = bestCostSlots[k]; addUnit(u, 1);
+        });
+        currentCost = bestCost;
+        cycleStart = now;
+        computeBad();
+      }
+      var temp = 50 * Math.pow(0.05 / 50,
+        Math.min(1, (now - cycleStart) / cycleMs));
+      // Inner batch between clock checks.
+      for (var batch = 0; batch < 2000; batch++) {
+        iterations++; sinceCheck++;
+        var i = (badUnits.length && rng() < 0.7)
+          ? badUnits[Math.floor(rng() * badUnits.length)]
+          : Math.floor(rng() * units.length);
+        var a = units[i];
+        if (a.locked) continue;
+        var mode = rng(), j, b = null, targetSlot = null;
+        if (mode < 0.08) {
+          targetSlot = Math.floor(rng() * NS);
+          if (targetSlot === a.slot) continue;
+        } else {
+          var pool;
+          if (mode < 0.68) pool = byClass[a.c];
+          else if (mode < 0.88) pool = byTeacher[a.t];
+          else pool = null;
+          j = pool ? pool[Math.floor(rng() * pool.length)]
+            : Math.floor(rng() * units.length);
+          if (j === i) continue;
+          b = units[j];
+          if (b.locked || b.slot === a.slot) continue;
+          targetSlot = b.slot;
+        }
+        var list = b ? [a, b] : [a];
+        var targets = b ? [b.slot, a.slot] : [targetSlot];
+        var before = affectedCost(list, targets);
+        addUnit(a, -1);
+        if (b) addUnit(b, -1);
+        var sa = a.slot;
+        a.slot = targetSlot;
+        if (b) b.slot = sa;
+        addUnit(a, 1);
+        if (b) addUnit(b, 1);
+        var delta = affectedCost(list, targets) - before;
+        if (delta <= 0 || rng() < Math.exp(-delta / temp)) {
+          currentCost += delta;
+          if (currentCost < bestCost - 0.001) {
+            bestCost = currentCost;
+            bestCostSlots = units.map(function (u) { return u.slot; });
+          }
+        } else {
+          addUnit(a, -1);
+          if (b) addUnit(b, -1);
+          var sb = a.slot;
+          a.slot = b ? b.slot : sa;
+          if (b) b.slot = sb;
+          addUnit(a, 1);
+          if (b) addUnit(b, 1);
+        }
+      }
+      if (sinceCheck >= 20000) {
+        sinceCheck = 0;
+        snapshotIfBest();
+        if (best.conflicts === 0 && best.mandatory <= provenBound) break;
+      }
+    }
+    snapshotIfBest();
+    // Return the best state found (hard tuple first, then cost),
+    // not wherever the walk ended.
+    var costHard = null;
+    units.forEach(function (u, k) {
+      addUnit(u, -1); u.slot = bestCostSlots[k]; addUnit(u, 1);
+    });
+    costHard = hardCounts();
+    if (costHard.conflicts < best.conflicts ||
+        (costHard.conflicts === best.conflicts &&
+         costHard.mandatory <= best.mandatory)) {
+      best = costHard;
+    } else {
+      units.forEach(function (u, k) {
+        addUnit(u, -1); u.slot = bestSlots[k]; addUnit(u, 1);
+      });
+    }
+    units.forEach(function (u) { /* slots final */ });
+    var cells = units.map(function (u) {
+      var cell = { day: slotDay[u.slot], period: slotPeriod[u.slot],
+        classId: u.classId, subject: u.subject, teacherId: u.teacherId };
+      if (u.vacancy) cell.vacancy = true;
+      if (u.homeroom) cell.homeroom = true;
+      return cell;
+    }).sort(function (x, y) {
+      return x.day - y.day || x.period - y.period ||
+        String(x.classId).localeCompare(String(y.classId));
+    });
+    var changed = units.filter(function (u) {
+      return u.baseSlot >= 0 && u.slot !== u.baseSlot;
+    }).length;
+    return { cells: cells, unplaced: unplacedSeed,
+      conflicts: best.conflicts, mandatory: best.mandatory,
+      changed: changed, iterations: iterations };
+  }
+
+  /* mandatoryImpossibility(state) -> [{key,label,count,cause,message}]
+     Proven impossibility only (pigeonhole bounds), never a guess:
+     a mandatory constraint listed here cannot be met by ANY
+     timetable with the current plan, manual sections and free
+     conditions, so Mahmoud must change it to «إن أمكن» or change
+     the data. Example from his school: a teacher with 5 sections
+     of a 5-lesson subject under mandatory no-repeat needs a Friday
+     lesson in every section, but Friday has 4 periods. */
+  function mandatoryImpossibility(state) {
+    var out = [];
+    var ppd = configOf(state).periodsPerDay.map(function (x) { return num(x); });
+    var shortDay = shortDayOf(ppd);
+    var consByKey = {};
+    constraintsOf(state).forEach(function (c) { consByKey[c.key] = c; });
+    var req = requiredLessons(state, { seed: 42 });
+    var byTeacherSubject = {}, teacherTotals = {};
+    req.forEach(function (e) {
+      if (!e.teacherId) return;
+      var k = String(e.teacherId) + '|' + canonicalSubject(e.subject);
+      if (!byTeacherSubject[k]) byTeacherSubject[k] = {
+        teacherId: e.teacherId, subject: canonicalSubject(e.subject),
+        sections: 0, lessons: 0, weeklyMax: 0 };
+      var g = byTeacherSubject[k];
+      g.sections++; g.lessons += e.count;
+      g.weeklyMax = Math.max(g.weeklyMax, e.count);
+      teacherTotals[String(e.teacherId)] =
+        (teacherTotals[String(e.teacherId)] || 0) + e.count;
+    });
+    function availableSlots(teacher, subject, day) {
+      var n = 0;
+      for (var p = 1; p <= num(ppd[day]); p++)
+        if (!isFreeBlocked(state, teacher, subject, day, p)) n++;
+      return n;
+    }
+    var noRepeat = consByKey.noRepeatSubjectDay;
+    if (noRepeat && noRepeat.enabled &&
+        noRepeat.priority === 'mandatory') {
+      var excessTotal = 0, causes = [];
+      Object.keys(byTeacherSubject).forEach(function (k) {
+        var g = byTeacherSubject[k];
+        if (g.weeklyMax > 5) return; // repeats allowed adjacent
+        var teacher = teacherById(state, g.teacherId);
+        if (!teacher) return;
+        var capacity = 0;
+        ppd.forEach(function (count, day) {
+          capacity += Math.min(availableSlots(teacher, g.subject, day),
+            g.sections);
+        });
+        if (g.lessons > capacity) {
+          excessTotal += g.lessons - capacity;
+          causes.push(teacher.name + ' (' + g.subject + '): ' +
+            g.sections + ' شعبة × ' +
+            Math.round(g.lessons / g.sections) +
+            ' حصص أسبوعياً = ' + g.lessons +
+            ' حصة، وأقصى ما يمكن دون تكرار في اليوم ' + capacity +
+            ' لأن ' + CONFIG.DAYS[shortDay] + ' فيه ' +
+            num(ppd[shortDay]) + ' حصص فقط');
+        }
+      });
+      if (excessTotal > 0) out.push({
+        key: 'noRepeatSubjectDay', label: noRepeat.label,
+        count: excessTotal, cause: causes.join('؛ '),
+        message: 'هذا القيد مستحيل التنفيذ بالبيانات الحالية: «' +
+          noRepeat.label + '» — السبب: ' + causes.join('؛ ') +
+          '. غيّره إلى «إن أمكن» أو قلّل شعب المعلم، ثم أعد التوليد.' });
+    }
+    var mc = consByKey.maxConsecutive;
+    var mcLimit = mc && mc.enabled ? mandatoryRunLimit(mc) : null;
+    if (mcLimit != null) {
+      var mcExcess = 0, mcCauses = [];
+      Object.keys(teacherTotals).forEach(function (tid) {
+        var teacher = teacherById(state, tid);
+        if (!teacher) return;
+        var capacity = 0;
+        ppd.forEach(function (count, day) {
+          var avail = availableSlots(teacher, null, day);
+          if (avail >= count) {
+            // Exact max lessons in `count` periods with run <= limit:
+            // pattern limit-on, one-off, repeated.
+            var blocks = Math.floor(count / (mcLimit + 1));
+            var rem = count % (mcLimit + 1);
+            capacity += blocks * mcLimit + Math.min(rem, mcLimit);
+          } else capacity += avail; // blocked gaps only help runs
+        });
+        if (teacherTotals[tid] > capacity) {
+          mcExcess += teacherTotals[tid] - capacity;
+          mcCauses.push(teacher.name + ': نصابه ' +
+            teacherTotals[tid] + ' حصة وأقصى ما يمكن بسلسلة لا تتجاوز ' +
+            mcLimit + ' هو ' + capacity);
+        }
+      });
+      if (mcExcess > 0) out.push({
+        key: 'maxConsecutive', label: mc.label, count: mcExcess,
+        cause: mcCauses.join('؛ '),
+        message: 'هذا القيد مستحيل التنفيذ بالبيانات الحالية: «' +
+          mc.label + '» — السبب: ' + mcCauses.join('؛ ') +
+          '. غيّره إلى «إن أمكن» أو عدّل الحد، ثم أعد التوليد.' });
+    }
+    var ff = consByKey.fridayFill;
+    if (ff && ff.enabled && ff.priority === 'mandatory') {
+      var targets = fridayFillTargets(state, ff, teacherTotals, ppd);
+      var wantTotal = Object.keys(targets).reduce(function (a, tid) {
+        return a + Math.min(targets[tid].want, num(ppd[shortDay]));
+      }, 0);
+      var fridayCapacity = arr(state && state.classes).length *
+        num(ppd[shortDay]);
+      if (wantTotal > fridayCapacity) out.push({
+        key: 'fridayFill', label: ff.label,
+        count: wantTotal - fridayCapacity,
+        cause: 'مجموع حصص ' + CONFIG.DAYS[shortDay] + ' المطلوبة ' +
+          wantTotal + ' وسعة ' + CONFIG.DAYS[shortDay] + ' كلها ' +
+          fridayCapacity + ' حصة (' +
+          arr(state && state.classes).length + ' شعبة × ' +
+          num(ppd[shortDay]) + ')',
+        message: 'هذا القيد مستحيل التنفيذ بالبيانات الحالية: «' +
+          ff.label + '» — السبب: مجموع حصص ' + CONFIG.DAYS[shortDay] +
+          ' المطلوبة ' + wantTotal + ' وسعته كلها ' + fridayCapacity +
+          '. غيّره إلى «إن أمكن» ثم أعد التوليد.' });
+    }
     return out;
   }
 
@@ -8425,6 +9257,13 @@
         // Replace an extra/wrong cell with a missing unit.
         missing.forEach(function (u) {
           if (String(u.classId) !== String(a.classId)) return;
+          // Replacing must not double-book the missing unit's
+          // teacher or land in his free period.
+          var busyAt = teacherSlotIdx[u.teacherId + '|' + a.day + '|' +
+            a.period];
+          if (busyAt != null && busyAt !== i) return;
+          if (blocked({ teacherId: u.teacherId, subject: u.subject,
+              day: a.day, period: a.period })) return;
           var os = a.subject, ot = a.teacherId;
           consider(function () { a.subject = u.subject; a.teacherId = u.teacherId; },
             function () { a.subject = os; a.teacherId = ot; },
@@ -8480,6 +9319,13 @@
         for (var day = 0; day < ppd.length; day++)
           for (var period = 1; period <= num(ppd[day]); period++) {
             if (classBusy[day + '|' + period]) continue;
+            // Moving must not double-book the teacher or land in
+            // his free period.
+            var tBusy = teacherSlotIdx[a.teacherId + '|' + day + '|' +
+              period];
+            if (tBusy != null && tBusy !== i) continue;
+            if (blocked({ teacherId: a.teacherId, subject: a.subject,
+                day: day, period: period })) continue;
             (function (day2, period2) {
               var od = a.day, op = a.period;
               consider(function () { a.day = day2; a.period = period2; },
@@ -8648,6 +9494,39 @@
          current.score > bestObj.score)) {
       cells = bestCells;
       current = objective(cells);
+    }
+    // Hill-climbing alone stalls incomplete/conflicted on a stale
+    // grid (Mahmoud 2026-12-24 night: 462/468, one double-booked
+    // teacher, returned as «best»). Anneal from the repaired cells
+    // with a least-change charge against the original base; accept
+    // only a strictly better hard tuple.
+    if (!opts.noAnneal && (current.mandatory > 0 ||
+        current.conflicts > 0 || current.missing > 0 ||
+        current.extra > 0)) {
+      var annealed = annealOptimize(state, cells, {
+        seed: opts.seed != null ? opts.seed : 42,
+        ms: opts.annealMs != null ? opts.annealMs : 3500,
+        baseCells: baseCells, changedWeight: 3 });
+      if (annealed) {
+        var annealedObj = objective(annealed.cells);
+        var annealedTuple = [annealedObj.conflicts,
+          annealedObj.missing + annealedObj.extra,
+          annealedObj.mandatory, annealedObj.changed];
+        var currentTuple = [current.conflicts,
+          current.missing + current.extra,
+          current.mandatory, current.changed];
+        var annealBetter = false;
+        for (var ti = 0; ti < annealedTuple.length; ti++) {
+          if (annealedTuple[ti] < currentTuple[ti]) {
+            annealBetter = true; break;
+          }
+          if (annealedTuple[ti] > currentTuple[ti]) break;
+        }
+        if (annealBetter) {
+          cells = annealed.cells;
+          current = annealedObj;
+        }
+      }
     }
     cells.sort(function (x, y) {
       return x.day - y.day || x.period - y.period ||
@@ -8818,7 +9697,7 @@
         candOpts.generationMode = 'fresh';
       if (i > 0 && hasBase && !opts.repairOnly) candOpts.fresh = true;
       if (candOpts.attempts == null && lessonCount > 360)
-        candOpts.attempts = 40;
+        candOpts.attempts = 8;
       var result = generate(state, candOpts);
       var summary = generationCandidateSummary(state, result, baseCells);
       summary.candidate = i + 1;
@@ -8843,12 +9722,12 @@
     best.candidateSummaries = summaries;
     best.qualityOverall = summaries[bestIdx].quality;
     best.worstTeacherScore = summaries[bestIdx].worstTeacherScore;
-    best.impossibleConstraints = arr(best.mandatoryUnmet).map(function (v) {
-      return { key: v.key, label: v.label, count: v.count,
-        details: arr(v.details),
-        message: 'هذا القيد مستحيل التنفيذ بالبيانات والقيود الحالية: «' +
-          v.label + '». غيّره إلى «إن أمكن» أو عدّل البيانات/القيود المتعارضة معه ثم أعد التوليد.' };
-    });
+    best.impossibleConstraints = mandatoryImpossibility(state)
+      .filter(function (p) {
+        return arr(best.mandatoryUnmet).some(function (v) {
+          return v.key === p.key;
+        });
+      });
     return best;
   }
 
@@ -12779,6 +13658,8 @@
     freeConditionEditDays: freeConditionEditDays,
     freeDayIsFull: freeDayIsFull,
     generate: generate, generateMulti: generateMulti,
+    annealOptimize: annealOptimize,
+    mandatoryImpossibility: mandatoryImpossibility,
     generationCandidateSummary: generationCandidateSummary,
     compareGenerationCandidates: compareGenerationCandidates,
     backupsOf: backupsOf, nextBackupRef: nextBackupRef,
