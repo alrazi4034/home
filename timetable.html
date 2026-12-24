@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="razi-build" content="20261224j">
+<meta name="razi-build" content="20261224k">
 <script>
 /* Self-update guard (Mahmoud 2026-12-24): he must never clear the
    cache by hand to receive a new build. The HTML itself is the one
@@ -44,7 +44,7 @@
 <title>إدارة الجدول المدرسي — مدرسة الرازي</title>
 <link rel="icon" type="image/png" href="./school_logo.png?v=20261223">
 <link rel="apple-touch-icon" href="./school_logo.png?v=20261223">
-<link rel="stylesheet" href="./timetable-ui.css?v=20261224j">
+<link rel="stylesheet" href="./timetable-ui.css?v=20261224k">
 </head>
 <body>
 <header class="app-header" id="appHeader"></header>
@@ -699,10 +699,10 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="./datalink.js?v=20261224j"></script>
-<script src="./timetable-core.js?v=20261224j"></script>
-<script src="./timetable-app.js?v=20261224j"></script>
-<script src="./qrcode-lib.js?v=20261224j"></script>
+<script src="./datalink.js?v=20261224k"></script>
+<script src="./timetable-core.js?v=20261224k"></script>
+<script src="./timetable-app.js?v=20261224k"></script>
+<script src="./qrcode-lib.js?v=20261224k"></script>
 <script>
 (function () {
   'use strict';
@@ -1204,7 +1204,9 @@
         if (problems.length) {
           wizardDirty[sn] = true;
           renderWizardHeads();
-          App.toast('⛔ لم تُحفظ الخطوة 2: ' + problems.join('؛ ') +
+          App.toast('⛔ لم تُحفظ الخطوة 2: ' + (problems.length > 2
+            ? 'مجموع خطة ' + problems.length + ' شعبة لا يساوي حصص الأسبوع — السبب: خطة المواد في هذه الخطوة'
+            : problems.join('؛ ')) +
             '. صحّح الخطة حتى يساوي مجموع كل شعبة حصص الأسبوع ثم احفظ.', 'err');
           return;
         }
@@ -1626,7 +1628,9 @@
     var badTotals = (!totalProblems.missing && !totalProblems.error &&
       Array.isArray(totalProblems.value)) ? totalProblems.value : [];
     if (badTotals.length) {
-      App.toast('⛔ لا تُطبق الخطة: ' + badTotals.join('؛ ') +
+      App.toast('⛔ لا تُطبق الخطة: ' + (badTotals.length > 2
+        ? 'مجموع خطة ' + badTotals.length + ' شعبة لا يساوي حصص الأسبوع — السبب: حصص اللغة الثالثة/مواد النشاط المقترحة'
+        : badTotals.join('؛ ')) +
         '. عدّل حصص اللغة الثالثة/مواد النشاط حتى يساوي مجموع كل شعبة حصص الأسبوع.', 'err');
       return;
     }
@@ -1764,7 +1768,11 @@
       '</tbody></table></div>';
     var bad = pm.validation.rows.filter(function (r) { return !r.ok; });
     var badSections = (pm.validation.sections || []).filter(function (r) { return !r.ok; });
-    $('#planWarning').innerHTML = (badSections.length
+    $('#planWarning').innerHTML = (badSections.length > 2
+      ? '<div class="alert err">⚠️ مجموع خطة ' + badSections.length +
+        ' شعبة لا يساوي حصص الأسبوع (' + slotsTotal +
+        ') — السبب: خطة المواد أعلاه؛ صحّح المجموع قبل التوليد.</div>'
+      : badSections.length
       ? '<div class="alert err">⚠️ مجموع خطة شعبة أو أكثر لا يساوي حصص الأسبوع (' +
         slotsTotal + '): ' + badSections.map(function (r) {
           return esc(App.classLabel(r.classId)) + ' = ' + r.total;
@@ -2274,7 +2282,12 @@
             '</li>';
         }).join('') + '</ul>';
     }
-    if ((proposal.auditMismatches || []).length) {
+    if ((proposal.auditMismatches || []).length > 2) {
+      body += '<div class="alert warn">اختلافات عن الخطة والشعب اليدوية سيصلحها التحديث: ' +
+        proposal.auditMismatches.length + ' اختلافاً — السبب: ' +
+        alertGroupLines(proposal.auditMismatches, function (m) { return m.cause; })
+          .map(function (g) { return esc(g.reason) + ' ×' + g.count; }).join('، ') + '.</div>';
+    } else if ((proposal.auditMismatches || []).length) {
       body += '<h3>اختلافات عن الخطة والشعب اليدوية سيصلحها التحديث</h3><ul>' +
         proposal.auditMismatches.map(function (m) {
           return '<li><b>' + esc(m.teacherName) + '</b> شعبة ' +
@@ -2285,14 +2298,23 @@
             '؛ السبب: ' + esc(m.cause) + '</li>';
         }).join('') + '</ul>';
     }
-    if ((proposal.unassigned || []).length) {
+    if ((proposal.unassigned || []).length > 2) {
+      body += '<div class="alert err">⚠️ بعد التحديث تبقى حصص بلا معلم مسند لشعبتها: ' +
+        proposal.unassigned.reduce(function (a, u) { return a + App.num(u.count); }, 0) +
+        ' حصة في ' + proposal.unassigned.length +
+        ' موضعاً — السبب: لا معلم مسند يدوياً لهذه الشعب؛ البرنامج لن يسندها لغير صاحب الشعبة.</div>';
+    } else if ((proposal.unassigned || []).length) {
       body += '<div class="alert err">⚠️ بعد التحديث تبقى حصص بلا معلم ' +
         'مسند لشعبتها: ' + proposal.unassigned.map(function (u) {
           return esc(App.classLabel(u.classId)) + ' ' + esc(u.subject) +
             ' ×' + u.count;
         }).join('، ') + '. البرنامج لن يسندها لغير صاحب الشعبة.</div>';
     }
-    if ((proposal.overMax || []).length) {
+    if ((proposal.overMax || []).length > 2) {
+      body += '<div class="alert err">⚠️ بعد التحديث يتجاوز أعلى نصابه: ' +
+        proposal.overMax.length +
+        ' معلماً — السبب: شعبهم اليدوية أو حد نصابهم؛ عدّل الشعب أو ارفع الحد.</div>';
+    } else if ((proposal.overMax || []).length) {
       body += '<div class="alert err">⚠️ بعد التحديث يتجاوز أعلى نصابه: ' +
         proposal.overMax.map(function (o) {
           return esc(o.name) + ' (' + o.total + ' من ' + o.max + ')';
@@ -3625,6 +3647,17 @@
      naming the teachers and the longest run, in a panel in step 5 —
      not a toast alone. Stale inputs: calm notice, no judgement of
      the saved timetable against the new constraints. */
+  /* Mahmoud 2026-12-24: large alerts collapse to count + type +
+     cause in one line; one or two items keep their detail. */
+  function alertGroupLines(items, reasonOf, countOf) {
+    var by = {}, order = [];
+    (items || []).forEach(function (u) {
+      var r = reasonOf(u) || 'قيود الجدول منعت الإسناد';
+      if (!by[r]) { by[r] = 0; order.push(r); }
+      by[r] += countOf ? countOf(u) : 1;
+    });
+    return order.map(function (r) { return { reason: r, count: by[r] }; });
+  }
   function mandatoryPanelHTML() {
     if (!App.cells().length) return '';
     var stale = generationStale();
@@ -3652,11 +3685,12 @@
             ? fr.value : (d.name || d.classLabel || '');
           return '<li>' + esc(text) + '</li>';
         }).join('');
+        var detailCount = (v.details || []).length;
         return '<div class="mandatory-violation"><b>' + esc(v.label) +
           ' ×' + v.count + '</b>' +
-          (details ? '<ul>' + details + '</ul>' : '') +
-          (v.detailsTruncated
-            ? '<div class="muted">وتفاصيل أخرى لم تُعرض كلها.</div>' : '') +
+          (detailCount > 2
+            ? '<div>السبب: هذا القيد نفسه بالبيانات والقيود الحالية؛ غيّره إلى «إن أمكن» أو عدّل البيانات/القيود المتعارضة معه ثم أعد التوليد.</div>'
+            : (details ? '<ul>' + details + '</ul>' : '')) +
           '</div>';
       }).join('') + '</div>';
   }
@@ -3675,7 +3709,15 @@
       '<div class="kpi"><span class="num">' + unassigned.reduce(function (a, u) { return a + App.num(u.count); }, 0) + '</span><span class="lbl">حصة بلا معلم مسند</span></div>' +
       '</div>' +
       (issues.length ? '<div class="alert warn">قبل التوليد: ' + esc(issues.join('؛ ')) + '. استورد من البوابة أو عبّئ البيانات الوهمية للتجربة.</div>' : '') +
-      (unassigned.length
+      (unassigned.length > 2
+        ? '<div class="alert warn">حصص بلا إسناد قبل التوليد: ' +
+          unassigned.reduce(function (a, u) { return a + App.num(u.count); }, 0) +
+          ' حصة في ' + unassigned.length + ' موضعاً — السبب: ' +
+          alertGroupLines(unassigned, function (u) { return u.reason; },
+            function (u) { return App.num(u.count); })
+            .map(function (g) { return esc(g.reason) + ' ×' + g.count; }).join('، ') +
+          '؛ أسندها أو فعّل سد الشواغر من خطوة المعلمين.</div>'
+        : unassigned.length
         ? '<div class="alert warn">حصص بلا إسناد قبل التوليد:<ul>' + unassigned.map(function (u) {
             return '<li>' + esc(App.classLabel(u.classId)) + ' — <span title="' + esc(u.subject) + '">' + esc(App.subjectAbbreviation(u.subject)) + '</span> × ' + u.count + ': ' + esc(u.reason || '') + '</li>';
           }).join('') + '</ul></div>'
@@ -3731,7 +3773,15 @@
         (c.neutral ? 'ℹ️ ' : c.ok ? '✅ ' : '⚠️ ') + esc(c.label) + '</li>';
     }).join('') + '</ul>';
     var unplaced = S().timetable.unplaced || [];
-    $('#unplacedPanel').innerHTML = unplaced.length
+    $('#unplacedPanel').innerHTML = unplaced.length > 2
+      ? '<div class="alert warn">حصص بلا توزيع: ' +
+        unplaced.reduce(function (a, u) { return a + App.num(u.count, 1); }, 0) +
+        ' حصة في ' + unplaced.length + ' موضعاً — السبب: ' +
+        alertGroupLines(unplaced, function (u) { return u.reason; },
+          function (u) { return App.num(u.count, 1); })
+          .map(function (g) { return esc(g.reason) + ' ×' + g.count; }).join('، ') +
+        '؛ غيّر القيد أو الشرط المسبب إلى «إن أمكن» أو عدّل البيانات ثم أعد التوليد.</div>'
+      : unplaced.length
       ? '<h3>حصص بلا توزيع وأسبابها</h3><div class="table-wrap"><table><thead><tr>' +
         '<th>الشعبة</th><th class="start">المادة</th><th class="start">المعلم</th><th>العدد</th><th class="start">السبب/القيد</th></tr></thead><tbody>' +
         unplaced.map(function (u) {
@@ -3909,8 +3959,11 @@
               if (who && names.indexOf(who) < 0) names.push(who);
             });
             return v.label + ' ×' + v.count +
-              (names.length ? ' (' + names.slice(0, 6).join('، ') +
-                (names.length > 6 ? '…' : '') + ')' : '');
+              (names.length && names.length <= 2
+                ? ' (' + names.join('، ') + ')'
+                : names.length
+                  ? ' — السبب هذا القيد نفسه؛ غيّره إلى «إن أمكن» أو عدّل البيانات/القيود ثم أعد التوليد'
+                  : '');
           }).join('، ') + '. التفاصيل الكاملة في لوحة القيود الإلزامية أعلاه.'
         : viol.length
           ? ' مخالفات قيود إن أمكن: ' + viol.map(function (v) {
@@ -4129,7 +4182,16 @@
     var box = $('#editConflicts'); if (!box) return;
     var conflicts = conflictsOpt || editConflicts();
     box.innerHTML = !App.cells().length ? ''
-      : conflicts.length
+      : conflicts.length > 2
+        ? '<div class="alert err">⛔ تعارضات خاطئة: ' + conflicts.length +
+          ' تعارضاً — السبب: ' +
+          esc((function () { var r = App.coreCall('conflictCause', [conflicts]);
+            return (!r.missing && !r.error && r.value) ? r.value : 'تعارضات في الجدول'; })()) +
+          '. لا يُقبل الحفظ مع تعارضات. ' +
+          '<button type="button" class="btn small primary" id="editAutoFixBtn" ' +
+          'title="إصلاح التعارضات تلقائياً بأقل ضرر، مع عرض ما سيتغير للموافقة أو الرفض">' +
+          '🛠️ تعديل تلقائي</button></div>'
+        : conflicts.length
         ? '<div class="alert err">⛔ تنبيه تعارضات خاطئة (' + conflicts.length + '):<ul>' +
           conflicts.map(function (c) { return '<li>' + esc(c.message || c) + '</li>'; }).join('') +
            '</ul>صحّحها قبل الحفظ؛ لا يُقبل الحفظ مع تعارضات. ' +
