@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="razi-build" content="20261224l">
+<meta name="razi-build" content="20261224m">
 <script>
 /* Self-update guard (Mahmoud 2026-12-24): he must never clear the
    cache by hand to receive a new build. The HTML itself is the one
@@ -44,7 +44,7 @@
 <title>إدارة الجدول المدرسي — مدرسة الرازي</title>
 <link rel="icon" type="image/png" href="./school_logo.png?v=20261223">
 <link rel="apple-touch-icon" href="./school_logo.png?v=20261223">
-<link rel="stylesheet" href="./timetable-ui.css?v=20261224l">
+<link rel="stylesheet" href="./timetable-ui.css?v=20261224m">
 </head>
 <body>
 <header class="app-header" id="appHeader"></header>
@@ -332,31 +332,6 @@
 
   <!-- ===== إعدادات الجدول: معالج خطوات ===== -->
   <section class="tab-panel" id="panel-settings">
-    <div class="card" id="generationModeCard">
-      <h2>🧭 بداية جدول جديد أو تحديث الحالي</h2>
-      <p class="muted">اختر هنا في أول الإعدادات كيف يولّد البرنامج، ويلتزم التوليد باختيارك:
-      «تحديث الحالي» يعدّل جدولك الحالي بأقل ضرر بعد أي تغيير في الإعدادات،
-      و«جدول جديد» يبني من الصفر دون النظر إلى الجدول الحالي. الجدول الحالي لا يُحذف في الحالتين،
-      ومسودات التوليد السابقة تبقى محفوظة.</p>
-      <label class="master-toggle"><input type="radio" name="generationMode" value="update" id="generationModeUpdate">
-        تحديث الحالي بأقل ضرر</label>
-      <label class="master-toggle"><input type="radio" name="generationMode" value="fresh" id="generationModeFresh">
-        بداية جدول جديد من الصفر</label>
-      <span class="muted" id="generationModeStatus"></span>
-    </div>
-    <div class="card" id="fullBackupCard">
-      <h2>🗄️ النسخة الاحتياطية الشاملة</h2>
-      <p class="muted">النسخة الشاملة تحفظ كل شيء وتعيد كل شيء: الجدول وإعداداته والخطة والقيود والمعلمون
-      والمناوبات والتوقيت وكل البيانات، واستعادتها تعيد الحالة كاملة كما كانت لا الجدول وحده.
-      احفظ نسخة شاملة هنا في أول الإعدادات، أو ارفع ملف نسخة شاملة سبق تنزيله واستعدها.
-      قائمة النسخ نفسها تبقى محفوظة عند الاستعادة فلا تضيع نسخة. ملف النسخة فيه بيانات المعلمين فاحفظه في مكان آمن.</p>
-      <div class="btn-row no-print">
-        <button type="button" class="btn primary" id="saveBackupBtn" title="حفظ نسخة احتياطية شاملة من الحالة كاملة">🗄️ حفظ نسخة شاملة</button>
-        <label class="btn" for="uploadBackupInput" title="رفع ملف نسخة احتياطية شاملة واستعادتها">⬆️ رفع نسخة احتياطية واستعادتها</label>
-        <input type="file" id="uploadBackupInput" accept=".json,application/json" hidden>
-      </div>
-      <div id="fullBackupList"></div>
-    </div>
     <p class="muted">ست خطوات مرتبة بترتيب العمل: تنقّل بالمسار الخطي في الأعلى أو بزرّي «السابق» و«التالي»، واضغط عنوان أي خطوة لفتحها أو طيّها. علامة ✓ الخضراء تعني خطوة مكتملة، و⚠️ تعني تعديلاً لم يُحفظ أو يحتاج مراجعة. زرا «حفظ» و«إلغاء الحفظ» أسفل كل خطوة.</p>
     <nav class="wizard-track" id="wizardTrack" aria-label="مسار خطوات الإعدادات">
       <div class="wizard-track-line" aria-hidden="true"><span class="wizard-track-fill" id="wizardTrackFill"></span></div>
@@ -380,6 +355,24 @@
         <span class="wizard-edit">تعديل</span>
       </button>
       <div class="wizard-body" data-wizard-body="1">
+<div class="compact-tools" id="generalTools">
+      <div class="compact-tools-row" id="generationModeCard">
+        <span class="compact-tools-label" title="«تحديث الحالي» يعدّل جدولك الحالي بأقل ضرر بعد أي تغيير في الإعدادات، و«جدول جديد» يبني من الصفر دون النظر إلى الجدول الحالي. الجدول الحالي لا يُحذف في الحالتين، ومسودات التوليد السابقة تبقى محفوظة.">🧭 التوليد:</span>
+        <label class="compact-choice"><input type="radio" name="generationMode" value="update" id="generationModeUpdate"> تحديث الحالي بأقل ضرر</label>
+        <label class="compact-choice"><input type="radio" name="generationMode" value="fresh" id="generationModeFresh"> بداية جدول جديد من الصفر</label>
+        <span class="muted compact-status" id="generationModeStatus"></span>
+      </div>
+      <div class="compact-tools-row" id="fullBackupCard">
+        <button type="button" class="btn small" id="settingsImportBtn" title="استيراد الشعب والمعلمين من ملف بيانات المدرسة المرتبط بالبوابة">⬇️ استيراد من البوابة</button>
+        <button type="button" class="btn small primary" id="saveBackupBtn" title="حفظ نسخة احتياطية شاملة تعيد كل شيء: الجدول وإعداداته والخطة والقيود والمعلمون والمناوبات والتوقيت وكل البيانات. ملف النسخة فيه بيانات المعلمين فاحفظه في مكان آمن.">🗄️ حفظ نسخة شاملة</button>
+        <label class="btn small" for="uploadBackupInput" title="رفع ملف نسخة احتياطية شاملة سبق تنزيله واستعادتها، بمعاينة وتأكيد قبل الاستعادة">⬆️ رفع نسخة احتياطية واستعادتها</label>
+        <input type="file" id="uploadBackupInput" accept=".json,application/json" hidden>
+        <details class="compact-backups">
+          <summary title="قائمة النسخ الشاملة المحفوظة: معاينة واستعادة وتنزيل وحذف. قائمة النسخ نفسها تبقى محفوظة عند الاستعادة فلا تضيع نسخة.">🗄️ قائمة النسخ الشاملة</summary>
+          <div id="fullBackupList"></div>
+        </details>
+      </div>
+    </div>
 <div class="card">
       <h2>🏫 الشعب</h2>
       <p class="muted">رمز الشعبة مثل <code>51</code> يعني الصف الخامس شعبة 1 (5/1). لا تُفترض أعداد الشعب؛ أدخلها أو استوردها من البوابة.</p>
@@ -692,7 +685,7 @@
       <h2>🗄️ مسودات جداول التوليد</h2>
       <p class="muted">كل توليد يُحفظ تلقائياً مسودة باسم تاريخ توليده ورقمه مع ملاحظة تذكير،
       وتُحفظ المسودات داخل <code>timetable.json</code> مع درجة مؤشر الجودة والبذرة، واستعد أي مسودة في أي وقت.
-      النسخة الاحتياطية الشاملة التي تعيد كل شيء في أول الإعدادات.</p>
+      النسخة الاحتياطية الشاملة التي تعيد كل شيء في الإعدادات العامة.</p>
       <div id="backupList"></div>
     </div>
         <div class="btn-row no-print" data-wizard-actions="6"></div>
@@ -713,10 +706,10 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="./datalink.js?v=20261224l"></script>
-<script src="./timetable-core.js?v=20261224l"></script>
-<script src="./timetable-app.js?v=20261224l"></script>
-<script src="./qrcode-lib.js?v=20261224l"></script>
+<script src="./datalink.js?v=20261224m"></script>
+<script src="./timetable-core.js?v=20261224m"></script>
+<script src="./timetable-app.js?v=20261224m"></script>
+<script src="./qrcode-lib.js?v=20261224m"></script>
 <script>
 (function () {
   'use strict';
@@ -3984,7 +3977,7 @@
         ? ' تغيّرت ' + res.changedFromBase + ' خلية من ' + res.baseCells +
           ' عن الجدول السابق (' +
           (res.repair && res.repair.freshByChoice
-            ? 'جدول جديد من الصفر باختيارك في أول الإعدادات'
+            ? 'جدول جديد من الصفر باختيارك في الإعدادات العامة'
             : res.repair && res.repair.fellBackToFresh
               ? 'توليد جديد لأنه أقل ضرراً من الإصلاح' : 'إصلاح بأقل ضرر') + ').'
         : '') +
@@ -5095,7 +5088,7 @@
       if (!Array.isArray(st.timetableBackups)) st.timetableBackups = [];
       st.timetableBackups.push(backup);
     }, 'backup');
-    App.toast('🗄️ حُفظت نسخة احتياطية شاملة برقم مرجعي ' + backup.ref + ' تعيد الحالة كاملة. احفظ في الملف لكتابتها في timetable.json، أو نزّلها JSON من قائمتها في أول الإعدادات.');
+    App.toast('🗄️ حُفظت نسخة احتياطية شاملة برقم مرجعي ' + backup.ref + ' تعيد الحالة كاملة. احفظ في الملف لكتابتها في timetable.json، أو نزّلها JSON من قائمتها في الإعدادات العامة.');
     return backup;
   }
   function guardUnsavedBackup(next) {
@@ -5213,29 +5206,104 @@
     App.toast('حُفظت ملاحظة التذكير للمسودة.');
   });
   function backupPreviewHTML(backup) {
+    // Teacher strips exactly like the last step «العرض والتعديل»
+    // (Mahmoud 2026-12-24, from his phone photo): days and periods,
+    // one row per teacher with score and load, coloured section
+    // cells — not a section table with subjects stacked in the cell.
     var cells = App.normalizeCells(backup.cells || []);
-    var periods = App.periodsArray(S());
-    var rows = S().classes.map(function (cid) {
-      return '<tr><th class="start sticky-col">شعبة ' + esc(App.classLabel(cid)) + '</th>' +
-        App.days().map(function (d) {
-          var dayCells = [];
-          for (var p = 1; p <= (periods[d.index] || 0); p++) {
-            var c = cells.filter(function (x) {
-              return String(x.classId) === String(cid) && x.day === d.index && x.period === p && !x.formal;
-            })[0];
-            dayCells.push(c ? App.subjectAbbreviation(c.subject) : '—');
-          }
-          return '<td>' + esc(dayCells.join(' • ')) + '</td>';
-        }).join('') + '</tr>';
+    var base = backup.state || S();
+    var previewState = Object.assign({}, base, {
+      config: Object.assign({}, base.config || {}),
+      timetable: Object.assign({}, base.timetable || {}, { cells: cells })
+    });
+    if (backup.periodsPerDay && backup.periodsPerDay.length)
+      previewState.config.periodsPerDay = backup.periodsPerDay.slice();
+    var periods = App.periodsArray(previewState);
+    var rowsRes = App.coreCall('teacherRowsView', [previewState]);
+    var rows = (!rowsRes.missing && !rowsRes.error && Array.isArray(rowsRes.value))
+      ? rowsRes.value : [];
+    var qualityRes = App.coreCall('teacherQualitySummary',
+      [previewState, cells]);
+    var qualityByTeacher = {};
+    ((!qualityRes.missing && !qualityRes.error && qualityRes.value) || [])
+      .forEach(function (r) { qualityByTeacher[String(r.teacherId)] = r; });
+    var head1 = '<tr><th class="sticky-col edit-score-col" rowspan="2" title="تقييم جدول المعلم من 100 في هذه النسخة">التقييم</th>' +
+      '<th class="start sticky-col edit-teacher-col" rowspan="2">المعلم</th>' +
+      '<th class="sticky-col edit-load-col" rowspan="2">النصاب</th>' +
+      App.days().map(function (d) {
+        return '<th class="day-group day-end" colspan="' + (periods[d.index] || 0) + '">' +
+          esc(d.name) + '</th>';
+      }).join('') + '</tr>';
+    var head2 = '<tr>' + App.days().map(function (d) {
+      return Array.from({ length: periods[d.index] || 0 }, function (_, i) {
+        return '<th class="period-head">' + (i + 1) + '</th>';
+      }).join('');
+    }).join('') + '</tr>';
+    var prevGroup = null;
+    var body = rows.map(function (r) {
+      var group = App.subjectAbbreviation(r.dept || (r.subjects || [])[0] || '');
+      var groupStart = group !== prevGroup; prevGroup = group;
+      var q = qualityByTeacher[String(r.teacherId)];
+      var load = q ? q.load
+        : cells.filter(function (c) {
+            return String(c.teacherId) === String(r.teacherId) && !c.formal;
+          }).length;
+      var abbr = (r.subjectAbbreviations && r.subjectAbbreviations.length)
+        ? r.subjectAbbreviations.join('، ')
+        : App.subjectAbbreviations(r.subjects || []).join('، ');
+      var scoreTitle = q
+        ? 'التقييم ' + q.score + '/100 — ' + q.evaluation +
+          ((q.notes || []).length ? ' • ' + q.notes.join(' • ') : '') +
+          ' • النصاب ' + q.load + ' من ' + q.maxLoad +
+          ' • الجمعة ' + q.friday + ' • أطول سلسلة ' + q.maxRun +
+          ' • فجوات ' + q.gaps
+        : 'معلم مجموعة: جدول يدوي خارج التقييم';
+      var header = '<td class="sticky-col edit-score-col' +
+        (q ? ' score-' + q.band : '') + '" title="' + esc(scoreTitle) + '">' +
+        (q ? '<b>' + q.score + '</b>' : '—') + '</td>' +
+        '<th class="start sticky-col edit-teacher-col" title="' +
+        esc(r.name + ' — ' + (r.subject || r.dept || r.role || '')) + '">' +
+        esc(App.shortTeacherName(r.name)) +
+        '<span class="teacher-meta">' +
+        esc(abbr || App.subjectAbbreviation(r.dept || '') || r.role || '') +
+        '</span></th>' +
+        '<td class="sticky-col edit-load-col"><b>' + App.num(load) + '</b></td>';
+      var tds = App.mergeFreeRuns(r.cells).map(function (run) {
+        var c = r.cells[run.start];
+        var last = r.cells[run.start + run.span - 1];
+        var dayEnd = last.period === periods[last.day] ? ' day-end' : '';
+        if (run.free) return '<td class="cell teacher-cell free-cell' + dayEnd +
+          '" colspan="' + run.span + '"' + App.freeCellStyle(run.free) +
+          ' title="تفريغ: ' + esc(run.free.label) + '">' +
+          '<span class="free-label">' + esc(run.free.label) + '</span></td>';
+        if (c.empty) return '<td class="cell empty-cell teacher-cell' + dayEnd + '"' +
+          (c.free ? App.freeCellStyle(c.free) : '') + '>—</td>';
+        var cls = 'cell teacher-cell' +
+          (c.free ? ' free-cell' : ' ' + App.gradeClass(c.classId)) + dayEnd +
+          (c.formal ? ' formal' : '') + (c.vacancy ? ' vacancy' : '');
+        return '<td class="' + cls + '"' +
+          (c.free ? App.freeCellStyle(c.free) : '') +
+          ' title="' + esc((c.subject || '') + ' — شعبة ' + c.label + ' — ' +
+            r.name + ' — ' + c.dayName + ' الحصة ' + c.period +
+            (c.vacancy ? ' (سد شاغر)' : '')) + '">' +
+          '<span class="section-label">' + esc(c.label) + '</span>' +
+          (c.vacancy ? '<span class="cell-tag">سد شاغر</span>' : '') +
+          (c.free ? '<span class="cell-tag free-tag">' + esc(c.free.short) + '</span>' : '') +
+          '</td>';
+      }).join('');
+      return '<tr' + (groupStart ? ' class="subject-group-start"' : '') + '>' +
+        header + tds + '</tr>';
     }).join('');
     return '<p>المرجع <b class="backup-ref">' + esc(backup.ref) + '</b> — حُفظت ' + esc(App.fmtTime(backup.savedAt)) +
       '، درجة الجودة ' + esc(backup.qualityOverall != null ? backup.qualityOverall : '—') + '/100، البذرة ' +
       esc(backup.seed != null ? backup.seed : '—') + '، ' + cells.length + ' حصة.</p>' +
-      '<p class="muted">مقارنة بالجدول الحالي: ' + backupDiffSummary(backup) + ' خلية مختلفة (شعبة/يوم/حصة).</p>' +
-      '<div class="table-wrap"><table class="tt-grid"><thead><tr><th class="start sticky-col">الشعبة</th>' +
-      App.days().map(function (d) { return '<th>' + esc(d.name) + '</th>'; }).join('') +
-      '</tr></thead><tbody>' + rows + '</tbody></table></div>' +
-      '<p class="muted">كل خلية تعرض مواد حصص اليوم بالترتيب مختصرة.</p>';
+      '<p class="muted">مقارنة بالجدول الحالي: ' + backupDiffSummary(backup) + ' خلية مختلفة (شعبة/يوم/حصة). ' +
+      'المعاينة شرائط معلمين كالخطوة الأخيرة: التقييم والنصاب وخلايا الشعب الملونة بالأيام والحصص.</p>' +
+      (rows.length
+        ? '<div class="table-wrap edit-full-wrap"><table class="tt-grid teacher-rows edit-grid edit-teacher-rows"><thead>' +
+          head1 + head2 + '</thead><tbody>' + body + '</tbody></table></div>' +
+          App.freeLegendHTML()
+        : '<div class="empty">لا معلمون في هذه النسخة لعرض شرائطهم.</div>');
   }
   document.addEventListener('click', function (e) {
     var btn = e.target.closest ? e.target.closest('[data-backup-preview],[data-backup-restore],[data-backup-download],[data-backup-delete]') : null;
@@ -5271,7 +5339,7 @@
           ? ' وهي نسخة شاملة: ستعود الحالة كاملة كما كانت، الجدول وإعداداته والخطة والقيود والمعلمون والمناوبات والتوقيت وكل البيانات، لا الجدول وحده. قائمة النسخ الاحتياطية نفسها تبقى محفوظة.</p>'
           : ' بدل الجدول الحالي.</p>') +
         '<p class="muted">مقارنة مختصرة بالحالي: ' + backupDiffSummary(backup) +
-        ' خلية مختلفة. إن كان الحالي مهماً احفظه نسخة شاملة أولاً من أول الإعدادات.</p>',
+        ' خلية مختلفة. إن كان الحالي مهماً احفظه نسخة شاملة أولاً من الإعدادات العامة.</p>',
         'استعادة النسخة').then(function (ok) {
           if (!ok) return;
           var r = App.coreCall('restoreTimetableBackup', [S(), ref]);
@@ -5479,6 +5547,7 @@
         : '<div class="alert info">لم يُستورد ملف البوابة بعد في هذه الجلسة. الاستيراد أولاً يتيح معاينة الفروق والكتابة في الملف نفسه.</div>');
   }
   $('#exportImportBtn').addEventListener('click', function () { App.importFromPortal(false); });
+  $('#settingsImportBtn').addEventListener('click', function () { App.importFromPortal(false); });
   $('#exportPortalBtn').addEventListener('click', function () {
     if (S().meta && S().meta.dummy) {
       App.confirm('بيانات وهمية',

@@ -848,3 +848,16 @@ td.proposal-changed{outline:3px solid #d97706;outline-offset:-3px;
 .proposal-arrow{color:#b45309;font-weight:900;margin-inline-end:.15em}
 @media print{.highlight-menu,.busy-indicator{display:none!important}
   td.viol-highlight{outline:none}}
+
+/* --- 2026-12-24: compact tools inside general settings (no crowding) --- */
+.compact-tools{border:1px solid var(--line);border-radius:10px;background:#fbfcfd;
+  padding:.45rem .7rem;margin-bottom:.7rem}
+.compact-tools-row{display:flex;gap:.45rem;flex-wrap:wrap;align-items:center;margin:.2rem 0}
+.compact-tools-label{font-weight:800;color:var(--teal-dark);font-size:.92rem}
+.compact-choice{display:inline-flex;align-items:center;gap:.3em;font-size:.9rem;
+  border:1px solid var(--line);border-radius:999px;padding:.18em .65em;background:#fff;cursor:pointer}
+.compact-choice input{width:16px;height:16px;accent-color:var(--teal)}
+.compact-status{font-size:.85rem}
+.compact-backups{flex-basis:100%}
+.compact-backups>summary{cursor:pointer;font-size:.9rem;font-weight:700;color:var(--teal-dark);
+  padding:.15em 0;list-style-position:inside}
