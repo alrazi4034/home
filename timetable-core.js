@@ -90,7 +90,7 @@
     },
     defaultMaxLoad: 25,                       // default weekly max teaching load
     defaultTargetLoad: 20,                    // fair/target load for staffing needs
-    defaultRanking: 'leastCovers',            // 'leastCovers' | 'leastTotal'
+    defaultRanking: 'fairest',                // الأعدل إجمالاً (Mahmoud 2026-12-24, no dropdown)
     // Optional activity subjects (مواد النشاط): school picks which are
     // taught and their total periods per section (default 2).
     defaultActivitySubjects: { enabled: true, subjects: ['الفنون السمعية'], total: 2, periods: { 'الفنون السمعية': 2 }, sections: {}, sectionPeriods: {} }
@@ -1454,6 +1454,12 @@
     }
     return out;
   }
+  /* One mode switch for everything (Mahmoud 2026-12-24): the
+     Ramadan button in step 1 switches plan (31), timing AND duties
+     (periods, places, required counts, assignments) together.
+     Each mode keeps its own snapshot, so returning to normal
+     restores timing and duties as they were, and Ramadan edits
+     stay saved for Ramadan. No button in every tab. */
   function modeSnapshotOf(state) {
     var cfg = (state && state.config) || {};
     return clone({
@@ -1462,7 +1468,8 @@
       planBySection: cfg.planBySection || null,
       activitySubjects: cfg.activitySubjects || null,
       thirdLanguage: cfg.thirdLanguage || null,
-      timing: state && state.timing ? state.timing : null
+      timing: state && state.timing ? state.timing : null,
+      duties: state && state.duties ? state.duties : null
     });
   }
   function applyModeSnapshot(state, snap) {
@@ -1474,10 +1481,17 @@
     state.config.activitySubjects = clone(snap.activitySubjects);
     state.config.thirdLanguage = clone(snap.thirdLanguage);
     if (snap.timing) state.timing = clone(snap.timing);
+    // Legacy snapshots saved before duties joined the switch have
+    // no duties: keep the current duties as that mode's starting
+    // point instead of wiping them; the next switch saves them.
+    if (snap.duties) state.duties = clone(snap.duties);
   }
   /* switchTimetableMode(state, 'ramadan'|'normal') -> new state (pure).
-     Each mode keeps its own plan/periods/timing snapshot, so returning
-     to normal restores the 36-lesson plan exactly. */
+     Each mode keeps its own plan/periods/timing/duties snapshot, so
+     returning to normal restores the 36-lesson plan, timing and
+     duties exactly, and Ramadan duties edits survive the round trip.
+     First entry to Ramadan carries current duties over as the
+     starting point for his Ramadan places/counts edits. */
   function switchTimetableMode(state, mode) {
     var next = clone(state || {});
     next.config = next.config || {};
@@ -2325,7 +2339,7 @@
       activitySubjects: activitySubjectsOf(state),
       planBySection: (c.planBySection && typeof c.planBySection === 'object') ? c.planBySection : {},
       periodsPerDay: arr(c.periodsPerDay).length ? c.periodsPerDay : CONFIG.periodsPerDay,
-      ranking: c.ranking || CONFIG.defaultRanking,
+      ranking: 'fairest', // legacy leastCovers/leastTotal migrate to الأعدل إجمالاً
       targetLoad: c.targetLoad != null && num(c.targetLoad) > 0 ? num(c.targetLoad) : CONFIG.defaultTargetLoad,
       constraints: normalizeConstraints(c.constraints),
       mode: c.mode === 'ramadan' ? 'ramadan' : 'normal'
@@ -8347,15 +8361,36 @@
     });
     return prefix + String(max + 1).padStart(2, '0');
   }
+  /* Full-state snapshot for a comprehensive backup (Mahmoud
+     2026-12-24): timetable, settings, plan, constraints, teachers,
+     duties, timing and every other datum — restoring returns the
+     whole state as it was, not the timetable alone. The backups
+     list itself is excluded from the snapshot (it would nest every
+     earlier backup inside each new one); restore preserves the
+     current list so no backup is lost by restoring. */
+  function fullBackupState(state) {
+    var snap = clone(state || {});
+    delete snap.timetableBackups;
+    return snap;
+  }
+  function isFullBackup(b) {
+    return !!(b && b.state && typeof b.state === 'object' &&
+      b.state.config && Array.isArray(b.state.teachers) &&
+      Array.isArray(b.state.classes));
+  }
   /*
-   * createTimetableBackup(state, opts{now}) -> {ok, backup} | {ok:false,error}
+   * createTimetableBackup(state, opts{now,kind}) -> {ok, backup}
+   * Manual backups are comprehensive (kind 'full', whole state);
+   * generation drafts (kind 'generation') stay timetable-only.
    * Pure: returns the backup object; the caller appends it to
    * state.timetableBackups (saved inside timetable.json).
    */
   function createTimetableBackup(state, opts) {
     opts = opts || {};
     var cells = cellsOf(state);
-    if (!cells.length) return { ok: false, error: 'لا جدول مولّد لحفظ نسخة احتياطية منه بعد.' };
+    var kind = opts.kind === 'generation' ? 'generation' : 'full';
+    if (kind === 'generation' && !cells.length)
+      return { ok: false, error: 'لا جدول مولّد لحفظ نسخة احتياطية منه بعد.' };
     var now = opts.now ? new Date(opts.now) : new Date();
     var tt = (state && state.timetable) || {};
     var q = timetableQuality(state);
@@ -8364,12 +8399,11 @@
       String(now.getMonth() + 1).padStart(2, '0') + '-' +
       String(now.getDate()).padStart(2, '0');
     var number = num(ref.slice(ref.lastIndexOf('-') + 1));
-    var kind = opts.kind === 'generation' ? 'generation' : 'manual';
     return { ok: true, backup: {
       ref: ref, kind: kind,
       name: opts.name || (kind === 'generation'
         ? 'مسودة توليد ' + dateLabel + ' رقم ' + number
-        : 'نسخة احتياطية ' + dateLabel + ' رقم ' + number),
+        : 'نسخة احتياطية شاملة ' + dateLabel + ' رقم ' + number),
       note: String(opts.note || ''),
       savedAt: now.toISOString(),
       cells: clone(cells),
@@ -8381,7 +8415,15 @@
       mode: configOf(state).mode,
       periodsPerDay: configOf(state).periodsPerDay.slice(),
       generationFingerprint: tt.generationFingerprint || null,
-      signature: cellsSignature(cells)
+      signature: cellsSignature(cells),
+      state: kind === 'full' ? fullBackupState(state) : null,
+      summary: kind === 'full' ? {
+        teachers: arr(state && state.teachers).length,
+        classes: arr(state && state.classes).length,
+        cells: cells.length,
+        dutiesPlaces: arr(state && state.duties && state.duties.places).length,
+        dutiesPeriods: arr(state && state.duties && state.duties.periods).length
+      } : null
     } };
   }
   /* Every generation is saved as a draft named by its generation date
@@ -8402,10 +8444,66 @@
   function findBackup(state, ref) {
     return backupsOf(state).filter(function (b) { return String(b.ref) === String(ref); })[0] || null;
   }
-  /* restoreTimetableBackup(state, ref) -> {ok, timetable, backup} (pure). */
+  /* restoreFullBackup(state, backupOrRef) -> {ok, state, backup}
+     Restores the whole state as it was when the comprehensive
+     backup was taken. The current backups list is preserved (and
+     the restored backup kept in it) so restoring loses no backup. */
+  function restoreFullBackup(state, backupOrRef) {
+    var b = backupOrRef && typeof backupOrRef === 'object'
+      ? backupOrRef : findBackup(state, backupOrRef);
+    if (!b) return { ok: false, error: 'النسخة الاحتياطية غير موجودة.' };
+    if (!isFullBackup(b))
+      return { ok: false, error: 'هذه نسخة جدول فقط لا نسخة شاملة، فلا تعيد الإعدادات والبيانات.' };
+    var restored = clone(b.state);
+    var list = clone(backupsOf(state));
+    if (!list.some(function (x) { return String(x.ref) === String(b.ref); }))
+      list.push(clone(b));
+    restored.timetableBackups = list;
+    restored.timetable = restored.timetable || {};
+    restored.timetable.restoredFrom = b.ref;
+    return { ok: true, backup: b, state: restored };
+  }
+  /* parseFullBackup(input) -> {ok, backup} | {ok:false,error}
+     Accepts an uploaded comprehensive-backup JSON file, or a bare
+     saved state (timetable.json content) wrapped as a full backup. */
+  function parseFullBackup(input) {
+    var obj = input;
+    if (typeof input === 'string') {
+      try { obj = JSON.parse(input); }
+      catch (e) { return { ok: false, error: 'الملف المرفوع ليس JSON صالحاً.' }; }
+    }
+    if (isFullBackup(obj)) return { ok: true, backup: obj };
+    var bare = obj && obj.state && obj.state.config ? obj.state : obj;
+    if (bare && bare.config && Array.isArray(bare.teachers) &&
+        Array.isArray(bare.classes)) {
+      var now = new Date();
+      return { ok: true, backup: {
+        ref: 'UPLOAD-' + now.getTime(), kind: 'full',
+        name: 'نسخة شاملة مرفوعة ' + now.toISOString().slice(0, 10),
+        note: '', savedAt: now.toISOString(),
+        cells: clone(arr(bare.timetable && bare.timetable.cells)),
+        complete: !!(bare.timetable && bare.timetable.complete),
+        mode: bare.config.mode || 'normal',
+        state: fullBackupState(bare),
+        summary: { teachers: bare.teachers.length,
+          classes: bare.classes.length,
+          cells: arr(bare.timetable && bare.timetable.cells).length }
+      } };
+    }
+    return { ok: false, error: 'الملف المرفوع ليس نسخة احتياطية شاملة ولا ملف حالة صالحاً.' };
+  }
+  /* restoreTimetableBackup(state, ref) -> {ok, timetable, backup,
+     state?} (pure). Comprehensive backups also return the whole
+     restored state; generation drafts return the timetable only. */
   function restoreTimetableBackup(state, ref) {
     var b = findBackup(state, ref);
     if (!b) return { ok: false, error: 'النسخة الاحتياطية ' + ref + ' غير موجودة.' };
+    if (isFullBackup(b)) {
+      var full = restoreFullBackup(state, b);
+      if (!full.ok) return full;
+      return { ok: true, backup: b, state: full.state,
+        timetable: full.state.timetable };
+    }
     var prev = (state && state.timetable) || {};
     return { ok: true, backup: b, timetable: {
       cells: clone(arr(b.cells)),
@@ -9990,6 +10088,78 @@
         (weekId == null || ev.weekId == null || String(ev.weekId) === String(weekId));
     }).length;
   }
+  // Monthly balance (Mahmoud 2026-12-24): covers in the same calendar
+  // month as the cover date, so the burden does not fall on the same
+  // names every week. Undated events cannot be placed in a month.
+  function coversInMonth(state, teacherId, date, events) {
+    var month = /^\d{4}-\d{2}/.test(String(date || ''))
+      ? String(date).slice(0, 7) : null;
+    if (!month) return 0;
+    return arr(events).filter(function (ev) {
+      return ev.type === 'cover' && String(ev.coverTeacherId) === String(teacherId) &&
+        String(ev.date || '').slice(0, 7) === month;
+    }).length;
+  }
+  /* Cover free-block (Mahmoud 2026-12-24): الانتداب alone is an
+     explicit blocker, because the teacher is away from school.
+     اجتماع القسم / اجتماع المنسقين are not weekly, and other free
+     reasons are treated normally: their holder is proposed for cover
+     as usual, with no warning. The one exception is a full-day free
+     condition of any reason: no cover on a full free day. Generation
+     still honours every free condition (isFreeBlocked). */
+  function coverBlockReason(state, teacher, subject, day, period) {
+    var t = teacher && typeof teacher === 'object' ? teacher
+      : teacherById(state, teacher);
+    if (!t) return null;
+    var ppd = configOf(state).periodsPerDay;
+    var dayPeriods = num(ppd[day]);
+    var fullDay = false;
+    var conds = arr(state && state.freeConditions);
+    for (var i = 0; i < conds.length; i++) {
+      var c = conds[i];
+      if (!freeConditionHitsTeacher(state, c, t, subject)) continue;
+      var days = arr(c.days), periods = arr(c.periods).map(Number);
+      if (days.length && days.indexOf(day) < 0) continue;
+      var isFull = dayPeriods > 0 && (!periods.length ||
+        (function () {
+          for (var p = 1; p <= dayPeriods; p++)
+            if (periods.indexOf(p) < 0) return false;
+          return true;
+        })());
+      if (isFull) fullDay = true;
+      if (periods.length && periods.indexOf(period) < 0) continue;
+      if (parseFreeReason(c).key === 'delegation') return 'delegation';
+    }
+    return fullDay ? 'fullDay' : null;
+  }
+  function isCoverBlocked(state, teacher, subject, day, period) {
+    return !!coverBlockReason(state, teacher, subject, day, period);
+  }
+  /* Effective load for cover fairness: delegated teachers are judged
+     by density over attending days, not raw load (15 lessons freed
+     two full days = effective 27, denser than 20 over five days).
+     Only delegation removes slots here; other free reasons are
+     treated normally, exactly as Mahmoud directed. */
+  function coverEffectiveLoad(state, teacher, load) {
+    var t = teacher && typeof teacher === 'object' ? teacher
+      : teacherById(state, teacher);
+    var ppd = configOf(state).periodsPerDay;
+    var totalSlots = ppd.reduce(function (a, b) { return a + num(b); }, 0);
+    if (!t || !totalSlots) return num(load);
+    var subjects = canonicalSubjects(arr(t.subjects).length ? t.subjects : [t.dept]);
+    var available = 0;
+    ppd.forEach(function (count, day) {
+      for (var period = 1; period <= num(count); period++) {
+        var open = !subjects.length
+          ? coverBlockReason(state, t, null, day, period) !== 'delegation'
+          : subjects.some(function (subject) {
+              return coverBlockReason(state, t, subject, day, period) !== 'delegation';
+            });
+        if (open) available++;
+      }
+    });
+    return available > 0 ? num(load) * totalSlots / available : num(load);
+  }
   /*
    * Occupancy at one slot given approved events/cancellations.
    * busy: teacherId -> {kind:'lesson'|'cover'|'swap', classId, subject}
@@ -10050,6 +10220,17 @@
     return { busy: busy, cancelledTeachers: cancelledTeachers, cancelledClasses: cancelledClasses, coveredClasses: coveredClasses, lessonByClass: lessonByClass, lessonByTeacher: lessonByTeacher };
   }
 
+  /* rankInternal — «الأعدل إجمالاً» (Mahmoud 2026-12-24, adopted
+     with no priority dropdown): one fair score balancing covers
+     this week, covers this month, that day's density and the
+     effective (density) load together.
+     Hard exclusions: absent, busy at the slot, delegation at the
+     slot, a full free day. Meeting/other free periods never block
+     and never warn. Necessity tier (proposed only when nobody
+     normal exists, flagged exceptional in the preview): a bridge
+     lesson before AND after the slot, a long chain that day, a
+     second cover the same day, or max load reached. The teacher
+     whose lesson was cancelled at this slot comes first. */
   function rankInternal(state, ctx, includeMax) {
     ctx = ctx || {};
     var absence = absenceOf(state);
@@ -10060,30 +10241,90 @@
     if (ctx.absentTeacherId != null) absent[String(ctx.absentTeacherId)] = 1;
     var occ = slotOccupancy(state, ctx.day, ctx.period, events, cancellations, ctx);
     var loads = teacherLoads(state);
-    var ranking = ctx.ranking || configOf(state).ranking;
+    var ppd = configOf(state).periodsPerDay;
+    var dayPeriods = Math.max(1, num(ppd[ctx.day], 8));
+    var mc = constraintsOf(state).filter(function (c) {
+      return c.key === 'maxConsecutive';
+    })[0];
+    var runLimit = (mc && mandatoryRunLimit(mc)) || 4;
     var candidates = [];
     teachersOf(state).forEach(function (t) {
       if (absent[String(t.id)]) return;
       if (occ.busy[t.id]) return;                       // real lesson / approved cover / swap
-      if (isFreeBlocked(state, t, ctx.subject, ctx.day, ctx.period)) return;
-      // formal lesson at this slot does NOT block (by design)
+      if (isCoverBlocked(state, t, ctx.subject, ctx.day, ctx.period)) return;
+      // formal lesson at this slot does NOT block (by design);
+      // meeting/other free periods do not block and do not warn.
       var covers = coversThisWeek(state, t.id, ctx.weekId, events);
-      var todayBase = cellsOf(state).filter(function (c) {
-        return String(c.teacherId) === String(t.id) && c.day === ctx.day && !c.formal;
-      }).length;
-      var todayCovers = arr(events).filter(function (ev) {
-        return ev.type === 'cover' && String(ev.coverTeacherId) === String(t.id) &&
-          ev.day === ctx.day && eventMatchesCtx(ev, ctx);
-      }).length;
+      var coversMonth = coversInMonth(state, t.id, ctx.date, events);
+      var todayPeriods = {}, basePeriods = {};
+      cellsOf(state).forEach(function (c) {
+        if (String(c.teacherId) === String(t.id) && c.day === ctx.day && !c.formal) {
+          todayPeriods[c.period] = 1;
+          basePeriods[c.period] = 1;
+        }
+      });
+      var todayCovers = 0;
+      arr(events).forEach(function (ev) {
+        if (!eventMatchesCtx(ev, ctx)) return;
+        var coverId = ev.type === 'cover' ? ev.coverTeacherId
+          : ev.type === 'swap'
+            ? (ev.coverTeacherId != null ? ev.coverTeacherId
+              : (ev.swapWith && ev.swapWith.teacherId)) : null;
+        if (coverId != null && String(coverId) === String(t.id) &&
+            ev.day === ctx.day) {
+          todayPeriods[ev.period] = 1;
+          if (ev.type === 'cover') todayCovers++;
+        }
+      });
+      // A lesson of his cancelled today frees that period again.
+      arr(cancellations).forEach(function (cn) {
+        if (cn.day !== ctx.day || !eventMatchesCtx(cn, ctx)) return;
+        cellsOf(state).forEach(function (c) {
+          if (String(c.teacherId) === String(t.id) && c.day === ctx.day &&
+              String(c.classId) === String(cn.classId) &&
+              arr(cn.periods).indexOf(c.period) >= 0) {
+            delete todayPeriods[c.period];
+            delete basePeriods[c.period];
+          }
+        });
+      });
+      var todayBase = Object.keys(basePeriods).length;
+      var longest = 0, run = 0;
+      for (var p = 1; p <= dayPeriods; p++) {
+        run = todayPeriods[p] ? run + 1 : 0;
+        if (run > longest) longest = run;
+      }
+      var bridge = !!todayPeriods[ctx.period - 1] && !!todayPeriods[ctx.period + 1];
+      var joined = 1, q;
+      for (q = ctx.period - 1; todayPeriods[q]; q--) joined++;
+      for (q = ctx.period + 1; todayPeriods[q]; q++) joined++;
+      var longChain = longest > runLimit || joined > runLimit;
       var load = loads[t.id] || { base: 0, vacancy: 0, total: 0, max: effectiveMax(state, t) };
       var totalLoad = load.base + load.vacancy + covers;
       var atMax = totalLoad >= load.max;
+      var secondCover = todayCovers >= 1;
+      var necessityReasons = [];
+      if (bridge) necessityReasons.push('حصة قبلها وبعدها مباشرة فيصير الاحتياط جسراً يطيل يومه');
+      if (longChain) necessityReasons.push('سلسلة طويلة ذلك اليوم (' +
+        Math.max(longest, joined) + ' حصص متتالية)');
+      if (secondCover) necessityReasons.push('احتياط ثانٍ في اليوم نفسه');
+      if (atMax) necessityReasons.push('بلغ الحد الأقصى للنصاب (' + load.max + ')');
+      var exceptional = necessityReasons.length > 0;
+      var effectiveLoad = coverEffectiveLoad(state, t, load.base + load.vacancy);
+      var todayLoad = todayBase + todayCovers;
+      var todayDensity = todayLoad / dayPeriods;
+      // الأعدل إجمالاً: week covers weigh most (recency), then the
+      // month, then today's density, then effective load.
+      var fairScore = covers * 4 + coversMonth * 2 +
+        todayDensity * 6 + effectiveLoad / 5;
       var cancelledPriority = !!occ.cancelledTeachers[t.id];
-      var reason;
-      if (cancelledPriority) reason = 'أولوية: أُلغيت حصته في هذا التوقيت فأصبح متاحًا';
-      else if (ranking === 'leastTotal') reason = 'النصاب الشامل ' + totalLoad + ' (أساسي ' + load.base + ' + سد شاغر ' + load.vacancy + ' + احتياط ' + covers + ')';
-      else reason = 'أقل احتياطًا هذا الأسبوع: ' + covers + ' حصة احتياط معتمدة';
-      if (atMax) reason += '؛ بلغ الحد الأقصى للنصاب (' + load.max + ') — حالة استثنائية';
+      var effLabel = Math.round(effectiveLoad * 10) / 10;
+      var reason = cancelledPriority
+        ? 'أولوية: أُلغيت حصته في هذا التوقيت فأصبح متاحاً'
+        : 'الأعدل إجمالاً: احتياط الأسبوع ' + covers + '، الشهر ' + coversMonth +
+          '، حصص اليوم ' + todayLoad + '، النصاب الفعّال ' + effLabel;
+      if (exceptional)
+        reason += '؛ حالة استثنائية لضرورة: ' + necessityReasons.join('، ');
       var tType = teacherTypeOf(t);
       var groupTeacher = GROUP_TEACHER_TYPES.indexOf(tType) >= 0;
       var groupLesson = groupTeacher && arr(t.formalLessons).some(function (f) {
@@ -10097,14 +10338,19 @@
         teacherType: tType, isReserveTeacher: tType === 'reserve',
         isGroupTeacher: groupTeacher, hasGroupLesson: groupLesson,
         groupWarning: groupLesson ? 'لديه حصة مجموعة في هذا التوقيت' : '',
-        exceptional: atMax, coversThisWeek: covers, totalLoad: totalLoad,
+        exceptional: exceptional, necessity: exceptional,
+        necessityReasons: necessityReasons,
+        bridge: bridge, longChain: longChain,
+        secondCoverToday: secondCover, atMax: atMax,
+        coversThisWeek: covers, coversThisMonth: coversMonth,
+        totalLoad: totalLoad, effectiveLoad: effLabel, fairScore: fairScore,
         baseLoad: load.base, vacancyLoad: load.vacancy, maxLoad: load.max,
         cancelledPriority: cancelledPriority,
         todayBase: todayBase, todayCovers: todayCovers,
-        todayLoad: todayBase + todayCovers,
+        todayLoad: todayLoad, todayDensity: todayDensity,
         loadLabel: 'اليوم: ' + todayBase + ' حصة' +
           (todayCovers ? ' + ' + todayCovers + ' احتياط اليوم' : '') +
-          ' • احتياط الأسبوع: ' + covers,
+          ' • احتياط الأسبوع: ' + covers + ' • الشهر: ' + coversMonth,
         subjectMatch: teacherHasSubject(t, ctx.subject)
       });
     });
@@ -10117,18 +10363,19 @@
       if (!!a.isReserveTeacher !== !!b.isReserveTeacher) return a.isReserveTeacher ? 1 : -1;
       if (a.cancelledPriority !== b.cancelledPriority) return a.cancelledPriority ? -1 : 1;
       if (a.exceptional !== b.exceptional) return a.exceptional ? 1 : -1;
-      var d = ranking === 'leastTotal'
-        ? (a.totalLoad - b.totalLoad) || (a.coversThisWeek - b.coversThisWeek)
-        : (a.coversThisWeek - b.coversThisWeek) || (a.totalLoad - b.totalLoad);
-      return d || String(a.name).localeCompare(String(b.name)) || String(a.teacherId).localeCompare(String(b.teacherId));
+      return (a.fairScore - b.fairScore) ||
+        String(a.name).localeCompare(String(b.name)) ||
+        String(a.teacherId).localeCompare(String(b.teacherId));
     });
     return pool;
   }
   /*
    * rankSubstitutes(state, ctx) ctx {date,weekId,day,period,classId,subject,
    * absentIds,events,cancellations} -> ranked [{teacherId,reason,exceptional,
-   * coversThisWeek,totalLoad,...}]. Teachers at max load appear only when they
-   * are the sole option, flagged exceptional:true. Empty = needs a decision.
+   * coversThisWeek,coversThisMonth,effectiveLoad,fairScore,...}] by
+   * «الأعدل إجمالاً». Necessity-tier teachers (bridge / long chain /
+   * second cover today / max load) appear only when nobody normal
+   * exists, flagged exceptional:true. Empty = needs a decision.
    */
   function rankSubstitutes(state, ctx) { return rankInternal(state, ctx, false); }
 
@@ -10380,7 +10627,12 @@
     var occ = slotOccupancy(state, p.day, p.period, events, cancellations, ctx);
     var absentSet = {};
     absentIds.forEach(function (id) { absentSet[String(id)] = 1; });
-    var loads = teacherLoads(state);
+    var necById = {};
+    rankInternal(state, {
+      date: ctx.date, weekId: ctx.weekId, day: p.day, period: p.period,
+      classId: p.classId, subject: p.subject, absentIds: absentIds,
+      events: events, cancellations: cancellations
+    }, true).forEach(function (x) { necById[String(x.teacherId)] = x; });
     var ineligible = [];
     teachersOf(state).forEach(function (t) {
       if (eligibleIds[String(t.id)]) return;
@@ -10391,15 +10643,15 @@
       else if (occ.busy[t.id] && occ.busy[t.id].kind === 'lesson')
         reason = 'يدرّس شعبة ' + classLabel(occ.busy[t.id].classId) + ' في هذه الحصة';
       else if (occ.busy[t.id]) reason = 'لديه احتياط/تبديل معتمد في هذه الحصة';
-      else if (isFreeBlocked(state, t, p.subject, p.day, p.period)) {
-        var fc = matchingFreeCondition(state, t, p.subject, p.day, p.period);
-        var fcInfo = fc ? freeReasonInfo(fc) : null;
-        reason = 'مفرَّغ بشرط تفريغ' + (fcInfo && fcInfo.visible ? ' (' + fcInfo.label + ')' : '');
-      } else {
-        var load = loads[t.id] || { base: 0, vacancy: 0, max: effectiveMax(state, t) };
-        var covers = coversThisWeek(state, t.id, ctx.weekId, baseEvents);
-        reason = (load.base + load.vacancy + covers >= load.max)
-          ? 'بلغ الحد الأقصى للنصاب (' + load.max + ')'
+      else if (coverBlockReason(state, t, p.subject, p.day, p.period) === 'delegation')
+        reason = 'منتدب في هذه الحصة — الانتداب مانع صريح للاحتياط';
+      else if (coverBlockReason(state, t, p.subject, p.day, p.period) === 'fullDay')
+        reason = 'يوم تفريغ كامل — لا احتياط في يوم التفريغ الكامل';
+      else {
+        // Necessity tier while a normal candidate exists: name why.
+        var nec = necById[String(t.id)];
+        reason = nec && nec.necessityReasons && nec.necessityReasons.length
+          ? 'لا يُقترح إلا لضرورة: ' + nec.necessityReasons.join('، ')
           : 'غير مؤهل في هذه الحصة';
       }
       ineligible.push({ teacherId: t.id, name: t.name, reason: reason });
@@ -10430,7 +10682,8 @@
    * validateApprovalEvents(state, events, ctx) -> {ok, errors[]}
    * Final conflict check run at approval time (not only at proposal time):
    * duplicate teacher at a slot, absent cover teacher, teacher busy with a
-   * lesson/approved event, free-condition block, swap chain sanity.
+   * lesson/approved event, delegation/full-free-day block, swap chain sanity.
+   * Meeting/other free periods never block approval (not weekly).
    */
   function validateApprovalEvents(state, events, ctx) {
     ctx = ctx || {}; var errors = [], absence = absenceOf(state);
@@ -10480,8 +10733,11 @@
         if (busy && !ownLesson && !(busy.kind === 'lesson' && String(busy.classId) === String(x.classId) && ev.type === 'cover' && String(x.id) === String(ev.absentTeacherId)))
           errors.push(teacherName(state, x.id) + ' مشغول في ' + CONFIG.DAYS[x.day] + ' الحصة ' + x.period + ' (شعبة ' + classLabel(busy.classId) + ')');
         var t = teacherById(state, x.id);
-        if (t && isFreeBlocked(state, t, x.subject, x.day, x.period))
-          errors.push(teacherName(state, x.id) + ' مفرَّغ بشرط تفريغ في ' + CONFIG.DAYS[x.day] + ' الحصة ' + x.period);
+        var block = t && coverBlockReason(state, t, x.subject, x.day, x.period);
+        if (block === 'delegation')
+          errors.push(teacherName(state, x.id) + ' منتدب في ' + CONFIG.DAYS[x.day] + ' الحصة ' + x.period + ' فلا يغطي');
+        else if (block === 'fullDay')
+          errors.push(teacherName(state, x.id) + ' في يوم تفريغ كامل ' + CONFIG.DAYS[x.day] + ' فلا احتياط فيه');
       });
     });
     return { ok: !errors.length, errors: errors };
@@ -10643,7 +10899,7 @@
           if (occT.busy[ctx.absentTeacherId]) continue;
           if (occT.cancelledClasses[String(bl.classId)]) continue;
           var absentTeacher = teacherById(state, ctx.absentTeacherId);
-          if (isFreeBlocked(state, absentTeacher, bl.subject, ctx.day, bl.period)) continue;
+          if (isCoverBlocked(state, absentTeacher, bl.subject, ctx.day, bl.period)) continue;
           var swapWith = { teacherId: bId, day: ctx.day, period: bl.period, classId: bl.classId, subject: bl.subject };
           return swapProposal(state, ctx, 'same-day-exchange', bId, swapWith, null,
             teacherName(state, bId) + ' يغطي حصة ' + CONFIG.DAYS[ctx.day] + ' ' + ctx.period +
@@ -10657,7 +10913,7 @@
       var b = occ.busy[t.id];
       return b && b.kind === 'lesson' && absentIds.map(String).indexOf(String(t.id)) < 0 &&
         String(b.classId) !== String(ctx.classId) &&
-        !isFreeBlocked(state, t, ctx.subject, ctx.day, ctx.period);
+        !isCoverBlocked(state, t, ctx.subject, ctx.day, ctx.period);
     }).sort(function (a, b) {
       var sa = teacherHasSubject(a, ctx.subject) ? 0 : 1;
       var sb = teacherHasSubject(b, ctx.subject) ? 0 : 1;
@@ -10690,7 +10946,7 @@
         return b && b.kind === 'lesson' && String(t.id) !== String(B2.id) &&
           absentIds.map(String).indexOf(String(t.id)) < 0 &&
           String(b.classId) !== String(ctx.classId) && String(b.classId) !== String(b2Lesson.classId) &&
-          !isFreeBlocked(state, t, b2Lesson.subject, ctx.day, ctx.period);
+          !isCoverBlocked(state, t, b2Lesson.subject, ctx.day, ctx.period);
       });
       for (var mi = 0; mi < midTeachers.length; mi++) {
         var M = midTeachers[mi], mLesson = occ.busy[M.id];
@@ -10733,7 +10989,7 @@
         var occT = slotOccupancy(state, c.day, c.period, events, cancellations, { weekId: ctx.weekId });
         if (occT.busy[ctx.absentTeacherId]) return;
         if (occT.cancelledClasses[String(c.classId)]) return;
-        if (isFreeBlocked(state, absentTeacher, c.subject, c.day, c.period)) return;
+        if (isCoverBlocked(state, absentTeacher, c.subject, c.day, c.period)) return;
         var absentThatDay = absentPeriodsFor(state, { weekId: ctx.weekId }, ctx.absentTeacherId, c.day);
         if (absentThatDay === 'all' || (absentThatDay && absentThatDay[c.period])) return;
         var score = candIdx * 10
@@ -10750,7 +11006,7 @@
   }
 
   // ---------- reshape day (إعادة تشكيل اليوم) ----------
-  function fairnessMetric(state, weekId, events, proposals) {
+  function fairnessMetric(state, weekId, events, proposals, date) {
     var assigned = {}, unassigned = 0;
     proposals.forEach(function (p) {
       if (p.proposedTeacherId != null || p.teacherId != null) {
@@ -10760,7 +11016,8 @@
     });
     var metric = unassigned * 10000;
     teachersOf(state).forEach(function (t) {
-      var total = coversThisWeek(state, t.id, weekId, events) + (assigned[t.id] || 0);
+      var total = coversThisWeek(state, t.id, weekId, events) +
+        coversInMonth(state, t.id, date, events) / 2 + (assigned[t.id] || 0);
       metric += total * total;
     });
     return metric;
@@ -10814,7 +11071,7 @@
    * Jointly reassigns the day's cover needs (min-cost flow with convex
    * per-teacher costs) for a fairer spread than sequential greedy proposals.
    * Returns {proposals, fairnessBefore, fairnessAfter, metric} where the
-   * metric is sum of squared (weekly covers + today) over all teachers
+   * metric is sum of squared (weekly + half monthly covers) over all teachers
    * (+10000 per unassigned need); lower is fairer. Never worse than greedy.
    */
   function reshapeDay(state, ctx) {
@@ -10823,11 +11080,11 @@
     var events = ctx.events || absence.events;
     var cancellations = ctx.cancellations || absence.cancellations;
     var greedy = proposeCovers(state, ctx);
-    var before = fairnessMetric(state, ctx.weekId, events, greedy);
+    var before = fairnessMetric(state, ctx.weekId, events, greedy, ctx.date);
     var collected = collectCoverNeeds(state, ctx);
     var needs = collected.needs;
     if (!needs.length)
-      return { proposals: [], fairnessBefore: before, fairnessAfter: before, metric: 'sum of squared weekly covers per teacher (lower is fairer)' };
+      return { proposals: [], fairnessBefore: before, fairnessAfter: before, metric: 'sum of squared (weekly + half monthly) covers per teacher (lower is fairer)' };
 
     var teacherIds = teachersOf(state).map(function (t) { return t.id; });
     // node layout: 0 source, 1..N needs, then teacher-period nodes, teacher nodes, sink
@@ -10852,7 +11109,7 @@
     needs.forEach(function (need, i) {
       candPerNeed[i].forEach(function (c) {
         var pref = (c.cancelledPriority ? -5 : 0) + (c.subjectMatch ? -3 : 0) +
-          (c.exceptional ? 500 : 0) + c.coversThisWeek * 0.1 + c.totalLoad * 0.01;
+          (c.exceptional ? 500 : 0) + (c.fairScore || 0) * 0.1;
         edges.push({
           u: 1 + i, v: tpIndex[c.teacherId + '|' + need.period], cap: 1, cost: pref,
           tag: { needIndex: i, teacherId: c.teacherId, exceptional: c.exceptional, reason: c.reason }
@@ -10891,11 +11148,11 @@
         reason: tag ? tag.reason : 'لا يوجد بديل صالح — تحتاج قرارًا'
       };
     });
-    var after = fairnessMetric(state, ctx.weekId, events, proposals);
+    var after = fairnessMetric(state, ctx.weekId, events, proposals, ctx.date);
     if (after > before) { proposals = greedy; after = before; }
     return {
       proposals: proposals, fairnessBefore: before, fairnessAfter: after,
-      metric: 'sum of squared weekly covers per teacher (lower is fairer)'
+      metric: 'sum of squared (weekly + half monthly) covers per teacher (lower is fairer)'
     };
   }
 
@@ -11985,6 +12242,8 @@
     createGenerationDraft: createGenerationDraft,
     generationDraftsOf: generationDraftsOf,
     restoreTimetableBackup: restoreTimetableBackup,
+    restoreFullBackup: restoreFullBackup, parseFullBackup: parseFullBackup,
+    isFullBackup: isFullBackup,
     currentTimetableBackedUp: currentTimetableBackedUp,
     cellsSignature: cellsSignature, timetableDiff: timetableDiff,
     redistributeSelected: redistributeSelected,
@@ -11999,7 +12258,10 @@
     timetableConflicts: timetableConflicts,
     sectionTotals: sectionTotals,
     formalCells: formalCells,
+    configOf: configOf,
     rankSubstitutes: rankSubstitutes,
+    coverBlockReason: coverBlockReason, isCoverBlocked: isCoverBlocked,
+    coverEffectiveLoad: coverEffectiveLoad, coversInMonth: coversInMonth,
     chosenTeacherOfProposal: chosenTeacherOfProposal,
     assignedElsewhereAtSlot: assignedElsewhereAtSlot,
     availableSubstitutes: availableSubstitutes,

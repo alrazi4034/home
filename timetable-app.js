@@ -15,7 +15,7 @@
   // razi-build meta in timetable.html. Drafts are stamped with it so
   // an update can clean what an older build left behind instead of
   // Mahmoud clearing the cache by hand (2026-12-24).
-  var APP_BUILD = '20261224h';
+  var APP_BUILD = '20261224i';
   // «جرّب بنقرة واحدة» (Mahmoud 2026-12-23): the page reloaded in a
   // hidden iframe with ?selftest=1 runs on school-sized dummy data
   // only. It must never read the real draft, never write localStorage
@@ -528,15 +528,10 @@
   function writePeriods(state, arr) {
     state.config.periodsPerDay = DAY_DEFS.map(function (d, i) { return num(arr[i]); });
   }
-  function rankingMode(state) {
-    var r = state && state.config ? state.config.ranking : null;
-    var s = isObj(r) ? (r.mode || r.by || '') : (r || '');
-    return /load|total|نصاب/i.test(String(s)) ? 'leastTotal' : 'leastCovers';
-  }
-  function writeRanking(state, mode) {
-    if (isObj(state.config.ranking)) state.config.ranking.mode = mode;
-    else state.config.ranking = mode;
-  }
+  // Cover priority is fixed «الأعدل إجمالاً» (Mahmoud 2026-12-24):
+  // no dropdown; legacy leastCovers/leastTotal migrate to fairest.
+  function rankingMode(state) { return 'fairest'; }
+  function writeRanking(state, mode) { state.config.ranking = 'fairest'; }
   function timingOf(state) {
     var r = coreCall('timingOf', [state]);
     return (!r.missing && !r.error && isObj(r.value)) ? r.value : null;
@@ -662,7 +657,7 @@
         maxLoad: 25, targetLoad: 20, plan: clone(DEFAULT_PLAN), planByGrade: null,
         thirdLanguage: clone(DEFAULT_THIRD_LANGUAGE),
         periodsPerDay: [8, 8, 8, 8, 4],
-        ranking: 'leastCovers'
+        ranking: 'fairest'
       },
       classes: [], teachers: [], freeConditions: [],
       vacancy: { subject: '', total: 0, allocations: {}, reducedPlan: null },
