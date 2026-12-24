@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="razi-build" content="20261224h">
+<meta name="razi-build" content="20261224i">
 <script>
 /* Self-update guard (Mahmoud 2026-12-24): he must never clear the
    cache by hand to receive a new build. The HTML itself is the one
@@ -44,7 +44,7 @@
 <title>إدارة الجدول المدرسي — مدرسة الرازي</title>
 <link rel="icon" type="image/png" href="./school_logo.png?v=20261223">
 <link rel="apple-touch-icon" href="./school_logo.png?v=20261223">
-<link rel="stylesheet" href="./timetable-ui.css?v=20261224h">
+<link rel="stylesheet" href="./timetable-ui.css?v=20261224i">
 </head>
 <body>
 <header class="app-header" id="appHeader"></header>
@@ -191,16 +191,12 @@
 
     <div class="card">
       <h2>🧑‍🏫 اقتراح الاحتياط والتبديل</h2>
-      <p class="muted">يُستبعد الغائبون ومن لديهم تدريس فعلي أو احتياط معتمد في التوقيت نفسه. من بلغ الحد الأقصى
-      لا يُقترح إلا إذا كان الخيار الوحيد ويظهر كحالة استثنائية، ومعلمو الاحتياط يظهرون أخيراً دائماً.
-      الحصة بلا بديل صالح تظهر «تحتاج قراراً» ولا تُخفى.</p>
-      <div class="form-grid">
-        <div class="field"><label for="cfgRanking">أولوية الاحتياط (ترتيب ترشيح البدلاء)</label>
-          <select id="cfgRanking">
-            <option value="leastCovers">الأقل حصص احتياط معتمدة هذا الأسبوع أولاً</option>
-            <option value="leastTotal">الأقل نصاباً شاملاً (أساسي + سد شاغر + احتياط) أولاً</option>
-          </select></div>
-      </div>
+      <p class="muted">أولوية الاحتياط «الأعدل إجمالاً»: توازن احتياط الأسبوع والشهر وكثافة اليوم والنصاب الفعّال معاً،
+      والمنتدبون بكثافة جداولهم لا بنصابهم. يُستبعد الغائبون والمشغولون في التوقيت نفسه والمنتدب فيه ومن في يوم تفريغ كامل،
+      وتفريغ اجتماع القسم والمنسقين لا يمنع الاحتياط. معلم الحصة الملغاة في التوقيت نفسه أولاً،
+      ومن عنده جسر أو سلسلة طويلة أو احتياط ثانٍ في اليوم أو بلغ الحد الأقصى لا يُقترح إلا لضرورة معلّمة استثنائية،
+      ومعلمو الاحتياط يظهرون أخيراً دائماً. الحصة بلا بديل صالح تظهر «تحتاج قراراً» ولا تُخفى،
+      ولا يُعتمد شيء إلا بموافقتك بعد المعاينة وفحص التعارض الأخير.</p>
       <div class="btn-row no-print">
         <button type="button" class="btn primary" id="proposeBtn" title="اقتراح بديل لكل حصة متأثرة بالغياب">💡 اقتراح الاحتياط</button>
         <button type="button" class="btn" id="reshapeBtn" title="إعادة توزيع حصص اليوم كلها بعدالة أكبر (معاينة قبل الاعتماد)">🔀 إعادة تشكيل اليوم</button>
@@ -304,6 +300,19 @@
 
   <!-- ===== إعدادات الجدول: معالج خطوات ===== -->
   <section class="tab-panel" id="panel-settings">
+    <div class="card" id="fullBackupCard">
+      <h2>🗄️ النسخة الاحتياطية الشاملة</h2>
+      <p class="muted">النسخة الشاملة تحفظ كل شيء وتعيد كل شيء: الجدول وإعداداته والخطة والقيود والمعلمون
+      والمناوبات والتوقيت وكل البيانات، واستعادتها تعيد الحالة كاملة كما كانت لا الجدول وحده.
+      احفظ نسخة شاملة هنا في أول الإعدادات، أو ارفع ملف نسخة شاملة سبق تنزيله واستعدها.
+      قائمة النسخ نفسها تبقى محفوظة عند الاستعادة فلا تضيع نسخة. ملف النسخة فيه بيانات المعلمين فاحفظه في مكان آمن.</p>
+      <div class="btn-row no-print">
+        <button type="button" class="btn primary" id="saveBackupBtn" title="حفظ نسخة احتياطية شاملة من الحالة كاملة">🗄️ حفظ نسخة شاملة</button>
+        <label class="btn" for="uploadBackupInput" title="رفع ملف نسخة احتياطية شاملة واستعادتها">⬆️ رفع نسخة احتياطية واستعادتها</label>
+        <input type="file" id="uploadBackupInput" accept=".json,application/json" hidden>
+      </div>
+      <div id="fullBackupList"></div>
+    </div>
     <p class="muted">ست خطوات مرتبة بترتيب العمل: تنقّل بالمسار الخطي في الأعلى أو بزرّي «السابق» و«التالي»، واضغط عنوان أي خطوة لفتحها أو طيّها. علامة ✓ الخضراء تعني خطوة مكتملة، و⚠️ تعني تعديلاً لم يُحفظ أو يحتاج مراجعة. زرا «حفظ» و«إلغاء الحفظ» أسفل كل خطوة.</p>
     <nav class="wizard-track" id="wizardTrack" aria-label="مسار خطوات الإعدادات">
       <div class="wizard-track-line" aria-hidden="true"><span class="wizard-track-fill" id="wizardTrackFill"></span></div>
@@ -634,12 +643,10 @@
       <div id="redistPreview"></div>
     </div>
     <div class="card" id="backupCard">
-      <h2>🗄️ مسودات الجداول والنسخ الاحتياطية</h2>
-      <p class="muted">كل توليد يُحفظ تلقائياً مسودة باسم تاريخ توليده ورقمه مع ملاحظة تذكير، ويمكنك أيضاً حفظ نسخة احتياطية يدوية.
-      تُحفظ المسودات داخل <code>timetable.json</code> مع درجة مؤشر الجودة والبذرة، واستعد أي مسودة في أي وقت.</p>
-      <div class="btn-row no-print">
-        <button type="button" class="btn primary" id="saveBackupBtn" title="حفظ نسخة احتياطية من الجدول الحالي">🗄️ حفظ نسخة احتياطية</button>
-      </div>
+      <h2>🗄️ مسودات جداول التوليد</h2>
+      <p class="muted">كل توليد يُحفظ تلقائياً مسودة باسم تاريخ توليده ورقمه مع ملاحظة تذكير،
+      وتُحفظ المسودات داخل <code>timetable.json</code> مع درجة مؤشر الجودة والبذرة، واستعد أي مسودة في أي وقت.
+      النسخة الاحتياطية الشاملة التي تعيد كل شيء في أول الإعدادات.</p>
       <div id="backupList"></div>
     </div>
         <div class="btn-row no-print" data-wizard-actions="6"></div>
@@ -660,10 +667,10 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="./datalink.js?v=20261224h"></script>
-<script src="./timetable-core.js?v=20261224h"></script>
-<script src="./timetable-app.js?v=20261224h"></script>
-<script src="./qrcode-lib.js?v=20261224h"></script>
+<script src="./datalink.js?v=20261224i"></script>
+<script src="./timetable-core.js?v=20261224i"></script>
+<script src="./timetable-app.js?v=20261224i"></script>
+<script src="./qrcode-lib.js?v=20261224i"></script>
 <script>
 (function () {
   'use strict';
@@ -1669,7 +1676,7 @@
     if (ramBtn) ramBtn.textContent = ramadan ? 'العودة للوضع العادي' : 'الانتقال لوضع رمضان';
     var ramStatus = $('#ramadanModeStatus');
     if (ramStatus) ramStatus.textContent = ramadan
-      ? 'وضع رمضان: 7 حصص الاثنين–الخميس (35 دقيقة، 9:00–1:45) و3 حصص جمعة عن بعد (9:00–11:15) تدخل التوليد، والمجموع 31.'
+      ? 'وضع رمضان: 7 حصص الاثنين–الخميس (35 دقيقة، 9:00–1:45) و3 حصص جمعة عن بعد (9:00–11:15) تدخل التوليد، والمجموع 31. التوقيت والمناوبات بوضع رمضان المحفوظ.'
       : '';
     renderThirdCard();
     renderActivityCard();
@@ -1824,8 +1831,8 @@
     var toRamadan = S().config.mode !== 'ramadan';
     App.confirm(toRamadan ? 'الانتقال لوضع رمضان' : 'العودة للوضع العادي',
       toRamadan
-        ? '<p>سيصبح الأسبوع 31 حصة: 7 حصص الاثنين–الخميس (35 دقيقة، 9:00–1:45) و3 حصص جمعة عن بعد (9:00–11:15) تدخل توليد الجدول، وتُخفَّض خطة المواد من 36 إلى 31 وفق المقترح، مع بقاء الخامس معفياً من الفرنسي والأسماء كما هي. خطة الوضع العادي محفوظة للعودة إليها.</p>'
-        : '<p>ستعود حصص الأسبوع وخطة المواد والتوقيت إلى الوضع العادي المحفوظ (36 حصة)، وتبقى إعدادات رمضان محفوظة للعودة إليها.</p>',
+        ? '<p>مفتاح وضع واحد يبدل كل شيء معاً: سيصبح الأسبوع 31 حصة: 7 حصص الاثنين–الخميس (35 دقيقة، 9:00–1:45) و3 حصص جمعة عن بعد (9:00–11:15) تدخل توليد الجدول، وتُخفَّض خطة المواد من 36 إلى 31 وفق المقترح، مع بقاء الخامس معفياً من الفرنسي والأسماء كما هي، ويتبدل التوقيت وفترات المناوبات وأماكنها وأعداد المناوبين إلى وضع رمضان. تعديلاتك الرمضانية على المناوبات تبقى محفوظة لرمضان، والوضع العادي محفوظ للعودة إليه كما كان.</p>'
+        : '<p>ستعود حصص الأسبوع وخطة المواد والتوقيت وفترات المناوبات وأماكنها وأعداد المناوبين إلى الوضع العادي المحفوظ (36 حصة) كما كانت، وتبقى إعدادات رمضان وتعديلات مناوباته محفوظة للعودة إليها.</p>',
       toRamadan ? 'الانتقال لوضع رمضان' : 'العودة للوضع العادي').then(function (ok) {
       if (!ok) return;
       var r = App.coreCall('switchTimetableMode', [S(), toRamadan ? 'ramadan' : 'normal']);
@@ -4957,7 +4964,7 @@
       if (!Array.isArray(st.timetableBackups)) st.timetableBackups = [];
       st.timetableBackups.push(backup);
     }, 'backup');
-    App.toast('🗄️ حُفظت نسخة احتياطية برقم مرجعي ' + backup.ref + ' (درجة الجودة ' + backup.qualityOverall + '/100). احفظ في الملف لكتابتها في timetable.json.');
+    App.toast('🗄️ حُفظت نسخة احتياطية شاملة برقم مرجعي ' + backup.ref + ' تعيد الحالة كاملة. احفظ في الملف لكتابتها في timetable.json، أو نزّلها JSON من قائمتها في أول الإعدادات.');
     return backup;
   }
   function guardUnsavedBackup(next) {
@@ -4980,6 +4987,48 @@
     });
   }
   $('#saveBackupBtn').addEventListener('click', saveBackupNow);
+  // Upload a comprehensive backup file from the start of settings
+  // and restore the whole state from it, after preview/confirm.
+  $('#uploadBackupInput').addEventListener('change', function () {
+    var file = this.files && this.files[0];
+    this.value = '';
+    if (!file) return;
+    file.text().then(function (text) {
+      var r = App.coreCall('parseFullBackup', [text]);
+      if (r.missing || r.error || !r.value || !r.value.ok) {
+        App.toast((r.value && r.value.error) ||
+          'الملف المرفوع ليس نسخة احتياطية شاملة.', 'err');
+        return;
+      }
+      var backup = r.value.backup;
+      var sum = backup.summary || {};
+      App.confirm('رفع نسخة احتياطية شاملة واستعادتها',
+        '<p>النسخة <b class="backup-ref">' + esc(backup.ref) + '</b> (' +
+        esc(App.fmtTime(backup.savedAt)) + '): ' + esc(sum.teachers != null ? sum.teachers : '—') +
+        ' معلماً، ' + esc(sum.classes != null ? sum.classes : '—') + ' شعبة، ' +
+        esc(sum.cells != null ? sum.cells : (backup.cells || []).length) + ' حصة.</p>' +
+        '<p>الاستعادة تعيد الحالة كاملة كما كانت في النسخة: الجدول وإعداداته والخطة والقيود والمعلمون والمناوبات والتوقيت وكل البيانات. قائمة النسخ الحالية تبقى محفوظة وتُضاف إليها هذه النسخة.</p>' +
+        '<p class="muted">إن كانت الحالة الحالية مهمة احفظها نسخة شاملة أولاً.</p>',
+        'استعادة النسخة المرفوعة').then(function (ok) {
+          if (!ok) return;
+          var rr = App.coreCall('restoreFullBackup', [S(), backup]);
+          if (rr.missing || rr.error || !rr.value || !rr.value.ok) {
+            App.toast((rr.value && rr.value.error) || 'تعذّرت الاستعادة.', 'err');
+            return;
+          }
+          App.replaceState(rr.value.state, 'backup-upload-restore');
+          Object.keys(wizardSnap).forEach(function (n) {
+            wizardDirty[n] = false; wizardSnapshot(Number(n));
+          });
+          proposals = null;
+          renderWizardHeads();
+          resetEditLoadBaseline();
+          App.toast('↩️ رُفعت النسخة الشاملة واستُعيدت الحالة كاملة كما كانت. احفظ في الملف عند الجاهزية.');
+        });
+    }).catch(function () {
+      App.toast('تعذّرت قراءة ملف النسخة الاحتياطية.', 'err');
+    });
+  });
   function backupByRef(ref) {
     return (S().timetableBackups || []).filter(function (b) { return String(b.ref) === String(ref); })[0] || null;
   }
@@ -4995,6 +5044,7 @@
             '<span><b>' + esc(b.name || b.ref) + '</b> ' +
             '<span class="backup-ref">' + esc(b.ref) + '</span></span>' +
             '<span>' + esc(App.fmtTime(b.savedAt)) + '</span>' +
+            (b.state ? '<span class="badge info">شاملة: تعيد كل شيء</span>' : '') +
             '<span class="badge info">الجودة ' + esc(b.qualityOverall != null ? b.qualityOverall : '—') + '/100</span>' +
             '<span class="muted">البذرة ' + esc(b.seed != null ? b.seed : '—') + ' • ' +
               (b.cells || []).length + ' حصة' + (b.complete ? ' • مكتمل' : ' • غير مكتمل') +
@@ -5012,10 +5062,14 @@
   }
   function renderBackups() {
     var list = (S().timetableBackups || []).slice().reverse();
+    var fullBox = $('#fullBackupList');
+    if (fullBox) fullBox.innerHTML = backupListHTML(
+      list.filter(function (b) { return !!b.state; }));
+    var drafts = list.filter(function (b) { return !b.state; });
     var box = $('#backupList');
-    if (box) box.innerHTML = backupListHTML(list);
+    if (box) box.innerHTML = backupListHTML(drafts);
     var genBox = $('#generationDraftList');
-    if (genBox) genBox.innerHTML = backupListHTML(list);
+    if (genBox) genBox.innerHTML = backupListHTML(drafts);
   }
   document.addEventListener('change', function (e) {
     var inp = e.target.closest ? e.target.closest('[data-backup-note]') : null;
@@ -5078,16 +5132,32 @@
           App.toast('حُذفت النسخة الاحتياطية ' + ref + '.');
         });
     } else if (btn.dataset.backupRestore) {
+      var isFull = !!backup.state;
       App.confirm('استعادة نسخة احتياطية',
         '<p>ستُستعاد النسخة <b class="backup-ref">' + esc(backup.ref) + '</b> (' + esc(App.fmtTime(backup.savedAt)) +
-        '، الجودة ' + esc(backup.qualityOverall != null ? backup.qualityOverall : '—') + '/100) بدل الجدول الحالي.</p>' +
+        '، الجودة ' + esc(backup.qualityOverall != null ? backup.qualityOverall : '—') + '/100)' +
+        (isFull
+          ? ' وهي نسخة شاملة: ستعود الحالة كاملة كما كانت، الجدول وإعداداته والخطة والقيود والمعلمون والمناوبات والتوقيت وكل البيانات، لا الجدول وحده. قائمة النسخ الاحتياطية نفسها تبقى محفوظة.</p>'
+          : ' بدل الجدول الحالي.</p>') +
         '<p class="muted">مقارنة مختصرة بالحالي: ' + backupDiffSummary(backup) +
-        ' خلية مختلفة. إن كان الحالي مهماً احفظه نسخة احتياطية أولاً.</p>',
+        ' خلية مختلفة. إن كان الحالي مهماً احفظه نسخة شاملة أولاً من أول الإعدادات.</p>',
         'استعادة النسخة').then(function (ok) {
           if (!ok) return;
           var r = App.coreCall('restoreTimetableBackup', [S(), ref]);
           if (r.missing || r.error || !r.value || !r.value.ok) {
             App.toast((r.value && r.value.error) || 'تعذّرت الاستعادة.', 'err'); return;
+          }
+          if (r.value.state) {
+            App.replaceState(r.value.state, 'backup-restore-full');
+            Object.keys(wizardSnap).forEach(function (n) {
+              wizardDirty[n] = false; wizardSnapshot(Number(n));
+            });
+            proposals = null;
+            renderWizardHeads();
+            resetEditLoadBaseline();
+            App.toast('↩️ استُعيدت النسخة الشاملة ' + ref +
+              ' وعادت الحالة كاملة كما كانت. احفظ في الملف عند الجاهزية.');
+            return;
           }
           var restored = r.value.timetable;
           App.update(function (st) {
@@ -6109,8 +6179,6 @@
   /* ---------- الغياب والإلغاء ---------- */
   function renderForms() {
     var s = S(), c = ctx();
-    var rankSel = $('#cfgRanking');
-    if (rankSel && document.activeElement !== rankSel) rankSel.value = App.rankingMode(s);
     $('#dayName').textContent = c.day == null ? 'عطلة نهاية أسبوع' : App.dayName(c.day);
     var warns = [];
     if (c.day == null) warns.push('التاريخ المختار عطلة نهاية أسبوع؛ اختر يوماً دراسياً (الاثنين–الجمعة).');
@@ -6354,6 +6422,9 @@
         var subs = availableSubs(i);
         var chosen = chosenOf(p);
         var chosenSub = subs.filter(function (x) { return String(x.teacherId) === String(chosen); })[0];
+        var chosenTwiceToday = !!chosen && proposals.some(function (q, qi) {
+          return qi !== i && q.day === p.day && String(chosenOf(q)) === String(chosen);
+        });
         var options = '<option value=""' + (!chosen ? ' selected' : '') + '>— بلا اختيار (إلغاء التعيين) —</option>' +
           subs.map(function (x, xi) {
           return '<option value="' + esc(x.teacherId) + '"' + (String(x.teacherId) === String(chosen) ? ' selected' : '') +
@@ -6375,7 +6446,8 @@
             (p.method === 'smartSwap' ? 'تبديل ذكي' : 'توزيع') + '</span></td>' +
           '<td class="start">' + (subs.length || (p.substitutes || []).length
             ? '<select data-proposal-select="' + i + '" aria-label="اختيار البديل">' + options + '</select>' +
-              (chosenSub && chosenSub.exceptional ? ' <span class="badge warn">⚠️ حالة استثنائية: بلغ الحد الأقصى للنصاب</span>' : '') +
+              (chosenSub && chosenSub.exceptional ? ' <span class="badge warn">⚠️ حالة استثنائية لضرورة: ' + esc((chosenSub.necessityReasons || []).join('، ')) + '</span>' : '') +
+              (chosenTwiceToday ? ' <span class="badge warn">⚠️ احتياط ثانٍ لهذا المعلم في اليوم نفسه — لضرورة فقط</span>' : '') +
               (chosenSub && chosenSub.groupWarning ? ' <span class="badge err">⚠️ معلم مجموعة: ' + esc(chosenSub.groupWarning) + '</span>' : '')
             : '<span class="badge err">تحتاج قراراً — لا بديل صالح</span>') + '</td>' +
           '<td class="start"><small>' +
@@ -6393,13 +6465,6 @@
     proposals[Number(sel.dataset.proposalSelect)].chosenTeacherId = sel.value;
     renderProposals();
     renderVisual();
-  });
-  $('#cfgRanking').addEventListener('change', function () {
-    var v = this.value;
-    App.update(function (s) { App.writeRanking(s, v); }, 'settings');
-    proposals = null;
-    renderProposals();
-    App.toast('حُفظت أولوية الاحتياط في المسودة. اضغط «اقتراح الاحتياط» لتطبيقها.');
   });
   $('#proposeBtn').addEventListener('click', function () {
     var c = ctx();
