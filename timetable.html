@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="razi-build" content="20261224k">
+<meta name="razi-build" content="20261224l">
 <script>
 /* Self-update guard (Mahmoud 2026-12-24): he must never clear the
    cache by hand to receive a new build. The HTML itself is the one
@@ -44,7 +44,7 @@
 <title>إدارة الجدول المدرسي — مدرسة الرازي</title>
 <link rel="icon" type="image/png" href="./school_logo.png?v=20261223">
 <link rel="apple-touch-icon" href="./school_logo.png?v=20261223">
-<link rel="stylesheet" href="./timetable-ui.css?v=20261224k">
+<link rel="stylesheet" href="./timetable-ui.css?v=20261224l">
 </head>
 <body>
 <header class="app-header" id="appHeader"></header>
@@ -332,6 +332,18 @@
 
   <!-- ===== إعدادات الجدول: معالج خطوات ===== -->
   <section class="tab-panel" id="panel-settings">
+    <div class="card" id="generationModeCard">
+      <h2>🧭 بداية جدول جديد أو تحديث الحالي</h2>
+      <p class="muted">اختر هنا في أول الإعدادات كيف يولّد البرنامج، ويلتزم التوليد باختيارك:
+      «تحديث الحالي» يعدّل جدولك الحالي بأقل ضرر بعد أي تغيير في الإعدادات،
+      و«جدول جديد» يبني من الصفر دون النظر إلى الجدول الحالي. الجدول الحالي لا يُحذف في الحالتين،
+      ومسودات التوليد السابقة تبقى محفوظة.</p>
+      <label class="master-toggle"><input type="radio" name="generationMode" value="update" id="generationModeUpdate">
+        تحديث الحالي بأقل ضرر</label>
+      <label class="master-toggle"><input type="radio" name="generationMode" value="fresh" id="generationModeFresh">
+        بداية جدول جديد من الصفر</label>
+      <span class="muted" id="generationModeStatus"></span>
+    </div>
     <div class="card" id="fullBackupCard">
       <h2>🗄️ النسخة الاحتياطية الشاملة</h2>
       <p class="muted">النسخة الشاملة تحفظ كل شيء وتعيد كل شيء: الجدول وإعداداته والخطة والقيود والمعلمون
@@ -461,11 +473,13 @@
       <div id="thirdVacancyNote"></div><span class="muted" id="thirdStatus"></span>
     </div>
     <div class="card" id="applyOfficialPlanCard">
-      <h2>✅ تطبيق الخطة الرسمية</h2>
-      <p class="muted">بعد إتمام إعدادات اللغة الثالثة ومواد النشاط معاً في هذه النافذة، اضغط التطبيق مرة واحدة هنا في نهايتها لمعاينة أثرهما
-      على خطة كل صف قبل الاعتماد، لا كل واحد لحاله. لن يتغيّر شيء قبل تأكيد المعاينة.</p>
+      <h2>✅ تطبيق الخطة الوزارية</h2>
+      <p class="muted">بعد إتمام إعدادات اللغة الثالثة ومواد النشاط معاً في هذه النافذة، اضغط التطبيق مرة واحدة هنا في نهايتها.
+      تطبّق الخطة الوزارية على <b>كل المواد كما هي</b> في الخطة الدراسية، لا على الاجتماعيات والإنجليزية واللغة الثالثة والأنشطة فقط،
+      ولا يُحفظ أي انحراف يدوي في بقية المواد: بلا لغة ثالثة إنجليزية 6 واجتماعيات 3، ومعها إنجليزية 5 واجتماعيات 2 ولغة ثالثة 2،
+      والمجموع 36، وحصتا الأنشطة على مادتين بالتساوي 1+1. لن يتغيّر شيء قبل تأكيد المعاينة.</p>
       <div class="btn-row">
-        <button type="button" class="btn primary" id="applyOfficialPlanBtn" title="معاينة أثر مواد النشاط واللغة الثالثة معاً قبل التطبيق">✅ تطبيق الخطة الرسمية (معاينة أولاً)</button>
+        <button type="button" class="btn primary" id="applyOfficialPlanBtn" title="معاينة تطبيق الخطة الوزارية على كل المواد قبل الاعتماد">✅ تطبيق الخطة الوزارية (معاينة أولاً)</button>
       </div>
     </div>
 </div>
@@ -699,10 +713,10 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="./datalink.js?v=20261224k"></script>
-<script src="./timetable-core.js?v=20261224k"></script>
-<script src="./timetable-app.js?v=20261224k"></script>
-<script src="./qrcode-lib.js?v=20261224k"></script>
+<script src="./datalink.js?v=20261224l"></script>
+<script src="./timetable-core.js?v=20261224l"></script>
+<script src="./timetable-app.js?v=20261224l"></script>
+<script src="./qrcode-lib.js?v=20261224l"></script>
 <script>
 (function () {
   'use strict';
@@ -1590,8 +1604,17 @@
     act.total = act.subjects.reduce(function (a, x) { return a + App.num(act.periods[x]); }, 0);
     return act;
   }
-  $('#activityCard').addEventListener('change', function () {
-    readActivityDraftFromUI(); renderActivityCard();
+  $('#activityCard').addEventListener('change', function (e) {
+    var act = readActivityDraftFromUI();
+    // Checking/unchecking an activity subject re-splits the total at
+    // once (Mahmoud 2026-12-24): a second subject means 1+1, not the
+    // first subject staying at 2 and the new one at 0.
+    if (e.target && e.target.dataset && e.target.dataset.activitySubject) {
+      var redistributed = App.redistributeActivitySubjects(act);
+      act.periods = redistributed.periods;
+      act.total = redistributed.total;
+    }
+    renderActivityCard();
   });
 
   /* ---------- تطبيق الخطة الرسمية: النشاط + اللغة الثالثة معاً ---------- */
@@ -1610,20 +1633,17 @@
     var problems = App.officialPlanProblems(act, third);
     if (problems.length) { App.toast(problems[0], 'warn'); return; }
     delete third.sectionsMode; delete act.sectionsMode;
-    var pThird = App.previewThirdLanguage(S(), third);
-    if (!pThird) { App.toast('تعذّرت المعاينة؛ وحدة الجدول الأساسية غير محمّلة.', 'err'); return; }
-    var pAct = App.previewActivitySubjects(pThird.state, act);
-    if (!pAct) { App.toast('تعذّرت معاينة مواد النشاط.', 'err'); return; }
+    // One ministry apply for every subject (Mahmoud 2026-12-24): the
+    // previewed state is exactly what applying produces, with no
+    // later sync rewriting English/activity/third from the settings.
+    var pOfficial = App.previewOfficialPlan(S(), act, third);
+    if (!pOfficial) { App.toast('تعذّرت المعاينة؛ وحدة الجدول الأساسية غير محمّلة.', 'err'); return; }
+    act = pOfficial.activity; third = pOfficial.third;
     var distText = ACTIVITY_CHOICES.map(function (c) {
-      return c.label + ': ' + (pAct.distribution[c.subject] || 0);
+      return c.label + ': ' + (pOfficial.distribution[c.subject] || 0);
     }).join('، ');
-    // Proposed final state exactly as applying will produce it, so the
-    // preview can list detailed sections when sections differ.
-    var proposed = App.clone(pAct.state);
+    var proposed = App.clone(pOfficial.state);
     delete proposed.config.planBySection;
-    var proposedSynced = App.syncPlanFromActivityThird(proposed);
-    proposed.config.planByGrade = proposedSynced.config.planByGrade;
-    proposed.config.plan = proposedSynced.config.plan;
     var totalProblems = App.coreCall('planTotalProblems', [proposed]);
     var badTotals = (!totalProblems.missing && !totalProblems.error &&
       Array.isArray(totalProblems.value)) ? totalProblems.value : [];
@@ -1659,15 +1679,15 @@
       }).join('') + '</tbody></table></div>';
     var body = '<p>مواد النشاط: <b>' + (act.enabled ? esc(distText) + ' لكل شعبة معنية' : 'غير مفعّلة، ستُصفَّر حصصها') + '</b>. ' +
       'اللغة الثالثة: <b>' + (third.enabled ? esc(third.language) + ' لصفوف ' + third.grades.join('، ') : 'غير مفعّلة') + '</b>. ' +
-      'حصص مادة النشاط تُحسب في خطة شعبها المختارة فقط، ومجموع كل شعبة يبقى 36 بضبط الإنجليزية. ' +
+      'تُطبق الخطة الوزارية على كل المواد كما هي، ومجموع كل شعبة 36. ' +
       'لن تُحذف بيانات المعلمين أو الشعب أو الجدول الحالي.</p>' +
       diffTable +
-      App.dedupeWarnings(pThird.warnings.concat(pAct.warnings)).map(function (w) {
+      App.dedupeWarnings(pOfficial.warnings).map(function (w) {
         return '<div class="alert warn">⚠️ ' + esc(w) + '</div>';
       }).join('') +
       '<p class="muted">بعد التطبيق راجع احتياج المعلمين وأعد توليد الجدول. الحفظ في <code>timetable.json</code> يبقى بزر «حفظ في الملف».</p>';
     App.modal({
-      title: '✅ معاينة الخطة الرسمية (النشاط + اللغة الثالثة)', bodyHTML: body, wide: true,
+      title: '✅ معاينة الخطة الوزارية (كل المواد)', bodyHTML: body, wide: true,
       actions: [
         { label: 'تطبيق الخطة', kind: 'primary', value: true },
         { label: 'إلغاء دون تغيير', value: false }
@@ -1675,27 +1695,30 @@
     }).then(function (ok) {
       if (!ok) return;
       App.update(function (st) {
-        var a = App.previewThirdLanguage(st, third);
-        if (!a) return;
-        var b = App.previewActivitySubjects(a.state, act);
-        if (!b) return;
-        st.config.thirdLanguage = b.state.config.thirdLanguage;
-        st.config.activitySubjects = b.state.config.activitySubjects;
-        st.config.planByGrade = b.state.config.planByGrade;
-        st.config.plan = b.state.config.plan;
+        var applied = App.previewOfficialPlan(st, act, third);
+        if (!applied) return;
+        st.config.thirdLanguage = applied.state.config.thirdLanguage;
+        st.config.activitySubjects = applied.state.config.activitySubjects;
+        st.config.planByGrade = applied.state.config.planByGrade;
+        st.config.plan = applied.state.config.plan;
         delete st.config.planBySection;
-        var synced = App.syncPlanFromActivityThird(st);
-        st.config.planByGrade = synced.config.planByGrade;
-        st.config.plan = synced.config.plan;
       }, 'settings');
       thirdDraft = App.clone(App.thirdLanguage(S()));
       activityDraft = App.clone(App.activitySubjects(S()));
-      App.toast('✅ طُبقت الخطة الرسمية. راجع جدول الخطة واحتياج المعلمين وأعد توليد الجدول.');
+      App.toast('✅ طُبقت الخطة الوزارية على كل المواد. راجع جدول الخطة واحتياج المعلمين وأعد توليد الجدول.');
     });
   });
 
   function renderSettings() {
     var s = S();
+    var genMode = App.generationMode(s);
+    var genUpdate = $('#generationModeUpdate'), genFresh = $('#generationModeFresh');
+    if (genUpdate) genUpdate.checked = genMode !== 'fresh';
+    if (genFresh) genFresh.checked = genMode === 'fresh';
+    var genStatus = $('#generationModeStatus');
+    if (genStatus) genStatus.textContent = genMode === 'fresh'
+      ? 'المختار حالياً: جدول جديد من الصفر عند التوليد.'
+      : 'المختار حالياً: تحديث الحالي بأقل ضرر عند التوليد.';
     $('#cfgMaxLoad').value = s.config.maxLoad;
     var periods = App.periodsArray(s);
     $('#cfgPeriods').innerHTML = '<table class="periods-table"><thead><tr>' +
@@ -1887,6 +1910,18 @@
       App.toast(toRamadan
         ? '🌙 انتقلت إلى وضع رمضان: المجموع الأسبوعي 31. أعد توليد الجدول، واحفظ في الملف عند الجاهزية.'
         : 'عدت إلى الوضع العادي: المجموع الأسبوعي 36. أعد توليد الجدول، واحفظ في الملف عند الجاهزية.');
+    });
+  });
+  ['generationModeUpdate', 'generationModeFresh'].forEach(function (id) {
+    var el = document.getElementById(id);
+    if (!el) return;
+    el.addEventListener('change', function () {
+      if (!el.checked) return;
+      var mode = el.value === 'fresh' ? 'fresh' : 'update';
+      App.update(function (s) { s.config.generationMode = mode; }, 'settings');
+      App.toast(mode === 'fresh'
+        ? '🧭 سيولّد البرنامج جدولاً جديداً من الصفر.'
+        : '🧭 سيحدّث البرنامج الجدول الحالي بأقل ضرر.');
     });
   });
   $('#cfgMaxLoad').addEventListener('change', function () {
@@ -3948,8 +3983,10 @@
       (res.changedFromBase != null && res.baseCells
         ? ' تغيّرت ' + res.changedFromBase + ' خلية من ' + res.baseCells +
           ' عن الجدول السابق (' +
-          (res.repair && res.repair.fellBackToFresh
-            ? 'توليد جديد لأنه أقل ضرراً من الإصلاح' : 'إصلاح بأقل ضرر') + ').'
+          (res.repair && res.repair.freshByChoice
+            ? 'جدول جديد من الصفر باختيارك في أول الإعدادات'
+            : res.repair && res.repair.fellBackToFresh
+              ? 'توليد جديد لأنه أقل ضرراً من الإصلاح' : 'إصلاح بأقل ضرر') + ').'
         : '') +
       (mand.length
         ? ' ⛔ قيود إلزامية تعذّر تنفيذها: ' + mand.map(function (v) {

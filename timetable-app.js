@@ -15,7 +15,7 @@
   // razi-build meta in timetable.html. Drafts are stamped with it so
   // an update can clean what an older build left behind instead of
   // Mahmoud clearing the cache by hand (2026-12-24).
-  var APP_BUILD = '20261224k';
+  var APP_BUILD = '20261224l';
   // «جرّب بنقرة واحدة» (Mahmoud 2026-12-23): the page reloaded in a
   // hidden iframe with ?selftest=1 runs on school-sized dummy data
   // only. It must never read the real draft, never write localStorage
@@ -2859,6 +2859,20 @@
   App.shortTeacherName = shortTeacherName; App.mergeFreeRuns = mergeFreeRuns;
   App.dutyPeriodTime = dutyPeriodTime; App.teacherDuties = teacherDuties;
   App.activitySubjects = activitySubjects; App.previewActivitySubjects = previewActivitySubjects;
+  App.previewOfficialPlan = function (state, activity, third) {
+    var r = coreCall('previewOfficialPlan', [state, activity, third]);
+    return (!r.missing && !r.error) ? r.value : null;
+  };
+  App.redistributeActivitySubjects = function (settings) {
+    var r = coreCall('redistributeActivitySubjects', [settings]);
+    return (!r.missing && !r.error && r.value) ? r.value : settings;
+  };
+  App.generationMode = function (state) {
+    var r = coreCall('generationModeOf', [state || App.state]);
+    return (!r.missing && !r.error && r.value) ? r.value
+      : (state && state.config && state.config.generationMode === 'fresh'
+        ? 'fresh' : 'update');
+  };
   App.syncPlanFromActivityThird = function (state) {
     var r = coreCall('syncPlanFromActivityThird', [state]);
     return (!r.missing && !r.error && r.value) ? r.value : state;
