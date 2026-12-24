@@ -15,7 +15,7 @@
   // razi-build meta in timetable.html. Drafts are stamped with it so
   // an update can clean what an older build left behind instead of
   // Mahmoud clearing the cache by hand (2026-12-24).
-  var APP_BUILD = '20261224m';
+  var APP_BUILD = '20261224n';
   // «جرّب بنقرة واحدة» (Mahmoud 2026-12-23): the page reloaded in a
   // hidden iframe with ?selftest=1 runs on school-sized dummy data
   // only. It must never read the real draft, never write localStorage
