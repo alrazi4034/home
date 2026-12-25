@@ -881,3 +881,36 @@ td.proposal-changed{outline:3px solid #d97706;outline-offset:-3px;
 .dist-chip:active{cursor:grabbing}
 .dist-chip.selected{background:var(--teal);color:#fff;outline:3px solid #99f6e4}
 .dist-empty{font-size:.9rem}
+
+/* --- 2026-12-25 (Mahmoud photo): display-grid headers + slider ---
+   The compact no-slider fit let the period-number row sit over the
+   first teacher's lessons and hid the last rows below the fold.
+   The slider is back: the wrap scrolls both ways inside a bounded
+   height so every last row is reachable, the table keeps a readable
+   minimum width so the horizontal slider appears when the panel is
+   narrower, and the two header rows have exact heights so the
+   period row sticks directly under the day row, never over the
+   first teacher row. Separate borders make the sticky day/period
+   headers and sticky score/teacher/load columns stick cleanly;
+   their right offsets are the real column widths (score 44 +
+   teacher 118 = load at 162 in edit, teacher 118 = load at 118 in
+   view), so no sticky column covers another while scrolling. */
+.grid-scroll .table-wrap,.grid-scroll .teacher-rows-wrap,.grid-scroll .edit-full-wrap{overflow:auto;max-height:72vh;scrollbar-gutter:stable}
+.grid-scroll table.edit-teacher-rows{min-width:1520px}
+table.edit-teacher-rows{border-collapse:separate;border-spacing:0}
+table.edit-teacher-rows th,table.edit-teacher-rows td{border-top:0;border-inline-start:0}
+table.edit-teacher-rows thead th.day-group{height:30px;padding:0 .2em;top:0}
+table.edit-teacher-rows thead th.period-head{height:26px;padding:0 .05em;top:30px}
+table.edit-teacher-rows .edit-score-col{position:sticky;right:0;z-index:4}
+table.edit-teacher-rows td.edit-score-col:not(.score-good):not(.score-mid):not(.score-bad){background:#fff}
+table.edit-teacher-rows thead .edit-score-col{z-index:6;background:var(--teal)}
+#viewGrid .edit-teacher-col{right:0}
+#viewGrid .edit-load-col{right:118px}
+#editGrid .edit-score-col{right:0}
+#editGrid .edit-teacher-col{right:44px}
+#editGrid .edit-load-col{right:162px}
+@media print{
+  .grid-scroll table.edit-teacher-rows{min-width:0}
+  table.edit-teacher-rows thead th.day-group,
+  table.edit-teacher-rows thead th.period-head{height:auto;top:auto}
+}
