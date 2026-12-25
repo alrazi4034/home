@@ -15,7 +15,7 @@
   // razi-build meta in timetable.html. Drafts are stamped with it so
   // an update can clean what an older build left behind instead of
   // Mahmoud clearing the cache by hand (2026-12-24).
-  var APP_BUILD = '20261225c';
+  var APP_BUILD = '20261225d';
   // «جرّب بنقرة واحدة» (Mahmoud 2026-12-23): the page reloaded in a
   // hidden iframe with ?selftest=1 runs on school-sized dummy data
   // only. It must never read the real draft, never write localStorage
@@ -2721,16 +2721,24 @@
           displayedTotalsSum() === before - 1,
           'مجموع الشعب المعروض ' + displayedTotalsSum());
 
-        // View tab grid + highlight menu toggle.
+        // Highlight menu lives in step 6 «العرض والتعديل» now
+        // (Mahmoud 2026-12-25), not in عرض الجدول: toggle it here
+        // while step 6 is open, then check the view tab has none.
+        var hlBtn = q('[data-wizard-body="6"] #highlightMenuBtn');
+        click(hlBtn);
+        var hlOpen = hlBtn && hlBtn.getAttribute('aria-expanded') === 'true' &&
+          !q('#highlightMenu').hidden;
+        click(hlBtn);
+        check('قائمة تظليل الأخطاء في الخطوة 6 تفتح وتغلق', hlOpen &&
+          hlBtn.getAttribute('aria-expanded') === 'false');
+
+        // View tab grid, with no highlight button/menu left there.
         click(q('#mainTabs .tab-btn[data-tab="view"]'));
         check('شبكة عرض الجدول رُسمت',
           qa('#panel-view tbody tr').length >= 27);
-        var hlBtn = q('#highlightMenuBtn');
-        click(hlBtn);
-        var hlOpen = hlBtn && hlBtn.getAttribute('aria-expanded') === 'true';
-        click(hlBtn);
-        check('قائمة تظليل الأخطاء تفتح وتغلق', hlOpen &&
-          hlBtn.getAttribute('aria-expanded') === 'false');
+        check('لا زر تظليل في جدول العرض',
+          !q('#panel-view #highlightMenuBtn') &&
+          !q('#panel-view #highlightMenu'));
 
         // Duties auto-fill button responds and fills something.
         click(q('#mainTabs .tab-btn[data-tab="duties"]'));
