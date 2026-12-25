@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="razi-build" content="20261225c">
+<meta name="razi-build" content="20261225d">
 <script>
 /* Self-update guard (Mahmoud 2026-12-24): he must never clear the
    cache by hand to receive a new build. The HTML itself is the one
@@ -44,7 +44,7 @@
 <title>إدارة الجدول المدرسي — مدرسة الرازي</title>
 <link rel="icon" type="image/png" href="./school_logo.png?v=20261223">
 <link rel="apple-touch-icon" href="./school_logo.png?v=20261223">
-<link rel="stylesheet" href="./timetable-ui.css?v=20261225c">
+<link rel="stylesheet" href="./timetable-ui.css?v=20261225d">
 </head>
 <body>
 <header class="app-header" id="appHeader"></header>
@@ -74,14 +74,12 @@
         <select id="viewEntity" aria-label="اختيار الشعبة أو المعلم"></select>
         <span class="spacer"></span>
         
-        <button type="button" class="btn small" id="highlightMenuBtn" aria-expanded="false" title="قائمة تظليل أخطاء القيود على الجدول: تظهر وتختفي دون تغيير الجدول">🔍 تظليل الأخطاء</button>
         <button type="button" class="btn small" id="viewFullscreen" title="عرض الشبكة بملء الشاشة">⛶ ملء الشاشة</button>
         <button type="button" class="btn small" id="viewExcel" title="تصدير الجدول إلى Excel قابل للتحرير">📗 Excel</button>
         <button type="button" class="btn small" id="exportImportBtn" title="استيراد ملف البوابة أولاً لمعاينة الفروق">⬇️ استيراد من البوابة</button>
         <button type="button" class="btn small primary" id="exportPortalBtn" title="معاينة الفروق ثم الاعتماد والكتابة">📤 تصدير للبوابة (معاينة وتأكيد)</button>
         <button type="button" class="btn small primary" id="viewPrintBtn" title="طباعة مصممة: الجدول المدرسي A3/A4 أفقي، أو جداول الصفوف، أو جداول المعلمين">🖨️ طباعة الجداول</button>
       </div>
-      <div id="highlightMenu" class="highlight-menu no-print" hidden></div>
       <div id="viewStatus"></div>
       <div id="viewQuality"></div>
       <div class="legend">
@@ -660,10 +658,11 @@
       في عرض الجدول، ولا يُقبل الحفظ إن بقيت تعارضات قائمة.</div>
       <div id="editConflicts"></div>
       <div class="btn-row no-print">
-        
+        <button type="button" class="btn" id="highlightMenuBtn" aria-expanded="false" title="قائمة تظليل أخطاء القيود على الجدول: تظهر وتختفي دون تغيير الجدول">🔍 تظليل الأخطاء</button>
         <button type="button" class="btn" id="editUndoBtn" disabled title="التراجع عن آخر تعديل في العرض والتعديل">↩️ تراجع</button>
         <button type="button" class="btn" id="editFullscreen" title="ملء الشاشة: تعديل وأنت ترى المدرسة كلها">⛶ ملء الشاشة</button>
       </div>
+      <div id="highlightMenu" class="highlight-menu no-print" hidden></div>
       <div id="editGrid"></div>
     </div>
     <div class="card" id="redistCard">
@@ -706,10 +705,10 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="./datalink.js?v=20261225c"></script>
-<script src="./timetable-core.js?v=20261225c"></script>
-<script src="./timetable-app.js?v=20261225c"></script>
-<script src="./qrcode-lib.js?v=20261225c"></script>
+<script src="./datalink.js?v=20261225d"></script>
+<script src="./timetable-core.js?v=20261225d"></script>
+<script src="./timetable-app.js?v=20261225d"></script>
+<script src="./qrcode-lib.js?v=20261225d"></script>
 <script>
 (function () {
   'use strict';
@@ -4457,8 +4456,8 @@
       }
     });
   }
-  /* Hidden highlight menu on the review timetable (Mahmoud
-     2026-12-23): per-type toggles with counters — long chains,
+  /* Hidden highlight menu in step 6 «العرض والتعديل» (Mahmoud
+     2026-12-23; moved from عرض الجدول to step 6 on 2026-12-25): per-type toggles with counters — long chains,
      inconsistent teachers (row shaded), repeat subject in a day
      (weekly <= 5), and every other enabled constraint from core
      details. Highlighting never changes the timetable. */
@@ -4493,7 +4492,7 @@
       }).join('') + '</div>';
   }
   function applyHighlights() {
-    var grid = $('#viewGrid'); if (!grid) return;
+    var grid = $('#editGrid'); if (!grid) return;
     App.$all('.viol-highlight', grid).forEach(function (el) {
       el.classList.remove('viol-highlight');
     });
@@ -4543,8 +4542,7 @@
     // Memoized by state version (2026-12-23 performance): switching
     // tabs back without an edit does not rebuild the whole grid.
     var memoKey = (App.stateVersion ? App.stateVersion() : 0) + '|' + mode +
-      '|' + entitySel.value + '|' + qualityExpanded + '|' +
-      JSON.stringify(highlightOn) + '|' + highlightMenuOpen;
+      '|' + entitySel.value + '|' + qualityExpanded;
     if (memoKey === renderViewMemoKey && $('#viewGrid').innerHTML) return;
     renderViewMemoKey = memoKey;
     var entities = mode === 'teacher'
@@ -4923,10 +4921,12 @@
             esc(r.teacherId) + '" data-drop-span="' + run.span + '"';
           if (run.free) return '<td class="cell teacher-cell free-cell edit-slot' + dayEnd +
             '" colspan="' + run.span + '"' + App.freeCellStyle(run.free) + dropAttrs +
+            ' ' + highlightAttrs(r.teacherId, '', c.day, c.period) +
             ' title="تفريغ: ' + esc(run.free.label) + '">' +
             '<span class="free-label">' + esc(run.free.label) + '</span></td>';
           if (c.empty) return '<td class="cell empty-cell teacher-cell edit-slot' + dayEnd +
-            '"' + dropAttrs + (c.free ? App.freeCellStyle(c.free) : '') + '>—</td>';
+            '"' + dropAttrs + ' ' + highlightAttrs(r.teacherId, '', c.day, c.period) +
+            (c.free ? App.freeCellStyle(c.free) : '') + '>—</td>';
           var idx = -1, dup = 0;
           stateCells.forEach(function (x, i) {
             if (String(x.teacherId) === String(r.teacherId) &&
@@ -4953,12 +4953,14 @@
             : '<span class="section-label">' + esc(c.label) + '</span>';
           return '<td class="' + cls + '"' +
             (c.free ? App.freeCellStyle(c.free) : '') + dropAttrs +
+            ' ' + highlightAttrs(r.teacherId, c.classId, c.day, c.period) +
             ' title="' + title + '">' + inner +
             (c.vacancy ? '<span class="cell-tag">سد شاغر</span>' : '') +
             (c.free ? '<span class="cell-tag free-tag">' + esc(c.free.short) + '</span>' : '') +
             '</td>';
         }).join('');
-        return '<tr' + (groupStart ? ' class="subject-group-start"' : '') + '>' +
+        return '<tr data-teacher-row="' + esc(r.teacherId) + '"' +
+          (groupStart ? ' class="subject-group-start"' : '') + '>' +
           header + tds + '</tr>';
       }).join('');
       $('#editGrid').innerHTML = stripHTML + '<div class="table-wrap edit-full-wrap">' +
@@ -4967,6 +4969,7 @@
         App.freeLegendHTML();
     }
     wireEditDrag();
+    renderHighlightMenu(); applyHighlights();
   }
   function wireEditDrag() {
     var grid = $('#editGrid'); if (!grid) return;
