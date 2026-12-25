@@ -15,7 +15,7 @@
   // razi-build meta in timetable.html. Drafts are stamped with it so
   // an update can clean what an older build left behind instead of
   // Mahmoud clearing the cache by hand (2026-12-24).
-  var APP_BUILD = '20261225f';
+  var APP_BUILD = '20261225h';
   // «جرّب بنقرة واحدة» (Mahmoud 2026-12-23): the page reloaded in a
   // hidden iframe with ?selftest=1 runs on school-sized dummy data
   // only. It must never read the real draft, never write localStorage
@@ -2662,6 +2662,48 @@
         !!q('.modal #freeScope'));
       click(qa('.modal-actions .btn')[0]);
 
+      // Min daily free (Mahmoud 2026-12-25): count dropdown
+      // 1/2/3 beside the words, his priority beside it; changing
+      // both saves, then restore 1/إن أمكن for generation below.
+      var mfRow = q('[data-constraint-row="minDailyFree"]');
+      var mfVal = mfRow && mfRow.querySelector(
+        'select[data-constraint-field="value"]');
+      var mfPri = mfRow && mfRow.querySelector(
+        'select[data-constraint-priority="minDailyFree"]');
+      check('قيد أقل فراغ يومي بمنسدلة عدد وأولوية',
+        !!mfVal && !!mfPri &&
+        mfVal.querySelectorAll('option').length === 3);
+      if (mfVal) {
+        mfVal.value = '2';
+        mfVal.dispatchEvent(new w.Event('change', { bubbles: true }));
+      }
+      mfRow = q('[data-constraint-row="minDailyFree"]');
+      mfPri = mfRow && mfRow.querySelector(
+        'select[data-constraint-priority="minDailyFree"]');
+      if (mfPri) {
+        mfPri.value = 'mandatory';
+        mfPri.dispatchEvent(new w.Event('change', { bubbles: true }));
+      }
+      var mfSaved = (A.state.config.constraints || []).filter(
+        function (c) { return c.key === 'minDailyFree'; })[0];
+      check('تغيير عدد الفراغ وأولويته يحفظ',
+        mfSaved && mfSaved.value === 2 &&
+        mfSaved.priority === 'mandatory');
+      mfRow = q('[data-constraint-row="minDailyFree"]');
+      mfVal = mfRow && mfRow.querySelector(
+        'select[data-constraint-field="value"]');
+      if (mfVal) {
+        mfVal.value = '1';
+        mfVal.dispatchEvent(new w.Event('change', { bubbles: true }));
+      }
+      mfRow = q('[data-constraint-row="minDailyFree"]');
+      mfPri = mfRow && mfRow.querySelector(
+        'select[data-constraint-priority="minDailyFree"]');
+      if (mfPri) {
+        mfPri.value = 'optional';
+        mfPri.dispatchEvent(new w.Event('change', { bubbles: true }));
+      }
+
       // «تعديل الشعب للكل» -> «توزيع الشعب»: open, tap-move chips
       // onto one teacher until the live counter warns over-cap,
       // cancel (state unchanged), reopen, move out and back,
@@ -2737,6 +2779,20 @@
       // Generate for real (dummy data), then reconcile screen vs state.
       click(q('#generateBtn'));
       return waitFor(function () {
+        // Mandatory-failure dialog (Mahmoud 2026-12-25): approve
+        // it like the operator would, so generation can land.
+        var mandBtn = qa('.modal-actions .btn').filter(function (b) {
+          return b.textContent.trim() === 'أوافق';
+        })[0];
+        if (mandBtn &&
+            (q('.modal') || {}).textContent.indexOf(
+              'لم أتمكن من تنفيذ قيد إلزامي') >= 0) {
+          check('نافذة القيد الإلزامي: أوافق وأعد المحاولة',
+            qa('.modal-actions .btn').some(function (b) {
+              return b.textContent.trim() === 'أعد المحاولة';
+            }));
+          click(mandBtn);
+        }
         var busy = q('#busyIndicator');
         return A.cells().length > 0 && (!busy || busy.hidden);
       }, 90000).then(function (generated) {
