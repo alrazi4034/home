@@ -828,6 +828,9 @@ table.smart-changes-table{margin-bottom:.7rem}
 .constraint-day-select{width:96px;max-width:96px}
 .constraint-wide-select{width:104px;max-width:104px}
 .constraint-subject-select{width:150px;max-width:min(150px,60vw)}
+.double-subjects{display:inline-block;vertical-align:top;max-width:min(520px,90vw)}
+.double-subjects summary{cursor:pointer;font-weight:600}
+.double-subjects .dept-chips{margin-top:.4rem}
 .constraint-priority-select{display:inline-block;width:auto;max-width:118px;
   box-sizing:border-box;padding:.16rem .3rem;margin:0 .18rem;
   vertical-align:middle}

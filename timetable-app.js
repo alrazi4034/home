@@ -15,7 +15,7 @@
   // razi-build meta in timetable.html. Drafts are stamped with it so
   // an update can clean what an older build left behind instead of
   // Mahmoud clearing the cache by hand (2026-12-24).
-  var APP_BUILD = '20261226a';
+  var APP_BUILD = '20261226b';
   // «جرّب بنقرة واحدة» (Mahmoud 2026-12-23): the page reloaded in a
   // hidden iframe with ?selftest=1 runs on school-sized dummy data
   // only. It must never read the real draft, never write localStorage
@@ -2703,6 +2703,33 @@
         mfPri.value = 'optional';
         mfPri.dispatchEvent(new w.Event('change', { bubbles: true }));
       }
+
+      // Double-lesson subjects multi-select over ALL subjects
+      // (Mahmoud 2026-12-26): maths + science + computer together,
+      // no two-subject cap; then restore none chosen.
+      var dblChecks = qa('[data-constraint-subject-check]');
+      check('حصتان متتاليتان اختيار متعدد كل المواد',
+        dblChecks.length >= 10);
+      ['الرياضيات', 'العلوم', 'الذكاء الاصطناعي والتكنولوجيا']
+        .forEach(function (subj) {
+          var boxEl = qa('[data-constraint-subject-check]').filter(
+            function (x) { return x.value === subj; })[0];
+          if (boxEl && !boxEl.checked) {
+            boxEl.checked = true;
+            boxEl.dispatchEvent(new w.Event('change',
+              { bubbles: true }));
+          }
+        });
+      var dblSaved = (A.state.config.constraints || []).filter(
+        function (c) { return c.key === 'doubleLesson'; })[0];
+      check('اختيار ثلاث مواد للحصتين المتتاليتين يحفظ',
+        dblSaved && (dblSaved.subjects || []).length === 3);
+      qa('[data-constraint-subject-check]').forEach(function (x) {
+        if (x.checked) {
+          x.checked = false;
+          x.dispatchEvent(new w.Event('change', { bubbles: true }));
+        }
+      });
 
       // «تعديل الشعب للكل» -> «توزيع الشعب»: open, tap-move chips
       // onto one teacher until the live counter warns over-cap,

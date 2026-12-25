@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="razi-build" content="20261226a">
+<meta name="razi-build" content="20261226b">
 <script>
 /* Self-update guard (Mahmoud 2026-12-24): he must never clear the
    cache by hand to receive a new build. The HTML itself is the one
@@ -44,7 +44,7 @@
 <title>إدارة الجدول المدرسي — مدرسة الرازي</title>
 <link rel="icon" type="image/png" href="./school_logo.png?v=20261223">
 <link rel="apple-touch-icon" href="./school_logo.png?v=20261223">
-<link rel="stylesheet" href="./timetable-ui.css?v=20261226a">
+<link rel="stylesheet" href="./timetable-ui.css?v=20261226b">
 </head>
 <body>
 <header class="app-header" id="appHeader"></header>
@@ -710,10 +710,10 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="./datalink.js?v=20261226a"></script>
-<script src="./timetable-core.js?v=20261226a"></script>
-<script src="./timetable-app.js?v=20261226a"></script>
-<script src="./qrcode-lib.js?v=20261226a"></script>
+<script src="./datalink.js?v=20261226b"></script>
+<script src="./timetable-core.js?v=20261226b"></script>
+<script src="./timetable-app.js?v=20261226b"></script>
+<script src="./qrcode-lib.js?v=20261226b"></script>
 <script>
 (function () {
   'use strict';
@@ -3631,6 +3631,7 @@
     }
   }
   /* ---------- قيود التوليد: قسم القيود ---------- */
+  var doubleSubjectsOpen = false;
   function renderConstraints() {
     var box = $('#constraintsView'); if (!box) return;
     var r = App.coreCall('constraintsOf', [S()]);
@@ -3682,7 +3683,7 @@
         return '<b>أولوية تعبئة الجمعة للأعلى كثافة:</b> الأعلى 4 · ' +
           'المتوسطون 3 · الأقل 2 أو 1' + generalPriSelect(c);
       if (c.key === 'minDailyFree')
-        return '<b>أقل فراغ في اليوم:</b>' +
+        return '<b>أقل فراغ في اليوم عدا الجمعة:</b>' +
           numSelect('value', c.value, [1, 2, 3],
             'أقل عدد حصص فراغ في اليوم للمعلم') + ' حصة' +
           generalPriSelect(c);
@@ -3702,16 +3703,26 @@
           '>آخر حصة</option>' +
           '<option value="2"' + (Number(c.value) === 2 ? ' selected' : '') +
           '>آخر حصتين</option></select>' + generalPriSelect(c);
-      if (c.key === 'doubleLesson')
-        return '<b>حصتان متتاليتان:</b> ' + [0, 1].map(function (i) {
-          var cur = (c.subjects || [])[i] || '';
-          return '<select class="constraint-inline-select constraint-subject-select" data-constraint-subject="' + i + '" title="مادة الحصة المزدوجة ' + (i + 1) + '">' +
-            '<option value="">— مادة ' + (i + 1) + ' —</option>' +
-            App.PORTAL_SUBJECTS.map(function (x) {
-              return '<option value="' + esc(x) + '"' +
-                (cur === x ? ' selected' : '') + '>' + esc(x) + '</option>';
-            }).join('') + '</select>';
-        }).join(' ') + generalPriSelect(c);
+      if (c.key === 'doubleLesson') {
+        // Multi-select over ALL subjects (Mahmoud 2026-12-26):
+        // chosen subjects sit consecutive, every other subject's
+        // same-day pair sits separated by nature.
+        var chosen = c.subjects || [];
+        return '<b>حصتان متتاليتان لمواد:</b> ' +
+          '<details class="double-subjects"' +
+          (doubleSubjectsOpen ? ' open' : '') + '><summary>' +
+          (chosen.length
+            ? esc(chosen.join('، '))
+            : 'اختر المواد') + '</summary>' +
+          '<span class="dept-chips">' +
+          App.PORTAL_SUBJECTS.map(function (x) {
+            return '<label class="dept-chip">' +
+              '<input type="checkbox" data-constraint-subject-check value="' +
+              esc(x) + '"' +
+              (chosen.indexOf(x) >= 0 ? ' checked' : '') + '> ' +
+              esc(x) + '</label>';
+          }).join('') + '</span></details>' + generalPriSelect(c);
+      }
       var shortLabels = {
         subjectSpread: 'انتشار المادة على أيام الأسبوع',
         twoLessonSpread: 'تباعد أيام مواد الحصتين بين الشعب',
@@ -3835,14 +3846,16 @@
         });
       });
     });
-    App.$all('[data-constraint-subject]', box).forEach(function (el) {
+    App.$all('[data-constraint-subject-check]', box).forEach(function (el) {
       el.addEventListener('change', function () {
+        doubleSubjectsOpen = true;
+        var checked = App.$all('[data-constraint-subject-check]', box)
+          .filter(function (x) { return x.checked; })
+          .map(function (x) { return x.value; });
         saveCons(function (list) {
           list.forEach(function (c) {
             if (c.key !== 'doubleLesson') return;
-            var subjects = (c.subjects || []).slice();
-            subjects[Number(el.dataset.constraintSubject)] = el.value;
-            c.subjects = subjects.filter(Boolean).slice(0, 2);
+            c.subjects = checked;
           });
         });
       });

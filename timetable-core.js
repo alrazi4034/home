@@ -6038,7 +6038,7 @@
       desc: 'تصنيف نسبي بالكثافة بين المعلمين، بلا حدود نصاب ثابتة: الأعلى كثافة أربع حصص جمعة، والمتوسطون ثلاث حصص، والأقل حصتان للنصف الأعلى منهم وحصة للنصف الأدنى. الكثافة تُقاس على أيام دوام المعلم في المدرسة بعد حذف حصص التفريغ والانتداب؛ النصاب الفعّال = النصاب × حصص الأسبوع كلها ÷ الحصص المتاحة له، ثم يُرتَّب المعلمون به تنازلياً: الثلث الأعلى أربع، والثلث الأوسط ثلاث، والثلث الأقل حصتان أو حصة، ومن تساوت كثافتهم في فئة واحدة. مثال: معلم مفرّغ أو منتدب يومين كاملين وعنده 15 حصة على ثلاثة أيام منها الجمعة نصف يوم، المتاح له 20 حصة من 36، فنصابه الفعّال 15 × 36 ÷ 20 = 27، فيكون بين الأعلى كثافة ويأخذ أربع حصص جمعة رغم أن نصابه الخام 15، لأن كثافته أعلى من 20 حصة موزعة على خمسة أيام. أولوية واحدة للقيد كله تحددها أنت: إلزامي أو إن أمكن أو عدم تطبيق. من كان مفرّغاً يوم الجمعة كله لا تُطلب له حصص جمعة ولا يدخل التصنيف، وتعبئة جمعة الأعلى كثافة تريّح أيامه العادية.',
       priority: 'optional' },
     { key: 'minDailyFree', label: 'أقل عدد فراغ في اليوم للمعلم',
-      desc: 'في كل يوم لا تقل حصص الفراغ للمعلم، أي حصص اليوم التي لا يدرّس فيها، عن العدد الذي تختاره: حصة أو حصتين أو ثلاث. أنت من يقرر العدد والأولوية إلزامي أو إن أمكن أو عدم تطبيق. تنبيه: الجمعة أربع حصص، ففراغ حصة فيها يعني ثلاث حصص جمعة كحد أقصى، ويتعارض مع تعبئة جمعة الأعلى كثافة بأربع إن جعلتهما إلزاميين معاً.',
+      desc: 'في كل يوم عدا الجمعة لا تقل حصص الفراغ للمعلم، أي حصص اليوم التي لا يدرّس فيها، عن العدد الذي تختاره: حصة أو حصتين أو ثلاث. الجمعة مستثناة من هذا القيد أصلاً بأي عدد وأي أولوية، فلا يمنع أربع حصص جمعة للأعلى كثافة. أنت من يقرر العدد والأولوية إلزامي أو إن أمكن أو عدم تطبيق.',
       priority: 'optional', value: 1 },
     { key: 'homeroomLessons', label: 'حصة الريادة لرائد الصف في توقيت محدد',
       desc: 'في اليوم والحصة المحددين كل شعبة عند رائد فصلها بمادة الرائد الأولى، والحصة جزء من نصاب تلك المادة للشعبة في الخطة لا مادة منفصلة ولا اقتطاع من مادة أخرى. شعبة بلا رائد أو مادة الرائد ليست في خطتها تُبلَّغ مخالفة صريحة.',
@@ -6062,7 +6062,7 @@
       desc: 'التربية الرياضية لا تقع في آخر حصة أو آخر حصتين من اليوم بحسب الاختيار، خصوصاً في الصيف.',
       priority: 'optional', value: 2 },
     { key: 'doubleLesson', label: 'حصتان متتاليتان للمادة نفسها للشعبة',
-      desc: 'تفضيل أو إلزام حصة مزدوجة لمادة أو مادتين يختارهما محمود. إن لم تُختر مادة بعد فلا مخالفات ولا تأثير في التوليد حتى يختار.',
+      desc: 'الافتراضي البرمجي: حصتا المادة نفسها للشعبة في يوم واحد متفرقتان غير متتاليتين. المواد التي تختارها هنا اختياراً متعدداً من كل المواد، مثل الكمبيوتر أو الرياضيات أو العلوم، توضع حصتاها في اليوم متتاليتين، بأولوية تقررها إلزامي أو إن أمكن أو عدم تطبيق. إن لم تُختر مادة فالتفريق هو الأصل لكل المواد.',
       priority: 'off', subjects: [] },
     { key: 'twoLessonSpread', label: 'تباعد أيام مواد الحصتين بين الشعب',
       desc: 'مادة حصتيها أسبوعياً لا تتركز شعبها في الأيام نفسها؛ شعبة الاثنين والثلاثاء وأخرى الأربعاء والخميس أو الجمعة، حتى لا يختل تركيز خطة الدروس.',
@@ -6173,9 +6173,11 @@
           ? num(c.value) : def.value;
       } else if (def.key === 'doubleLesson') {
         var seen = {};
+        // Multi-select over ALL subjects (Mahmoud 2026-12-26):
+        // maths + science + computer + ... , no two-subject cap.
         o.subjects = canonicalSubjects(arr(c.subjects)).filter(function (x) {
           if (seen[x]) return false; seen[x] = 1; return true;
-        }).slice(0, 2);
+        });
       }
       return o;
     });
@@ -6269,9 +6271,7 @@
             ') خارج حصص ذلك اليوم؛ اختر توقيتاً موجوداً في الأسبوع.');
       } else if (c.key === 'doubleLesson' && c.enabled) {
         if (!arr(c.subjects).length)
-          problems.push('قيد الحصتين المتتاليتين مفعّل دون اختيار مادة؛ اختر مادة أو مادتين، أو اجعله «عدم تطبيق».');
-        if (arr(c.subjects).length > 2)
-          problems.push('قيد الحصتين المتتاليتين: اختر مادتين كحد أقصى.');
+          problems.push('قيد الحصتين المتتاليتين مفعّل دون اختيار مادة؛ اختر المواد التي تريد حصتيها متتاليتين، أو اجعله «عدم تطبيق» فيبقى التفريق أصلاً لكل المواد.');
       } else if (c.key === 'sportLate' && c.enabled) {
         if ([1, 2].indexOf(num(r.value, c.value)) < 0)
           problems.push('قيد الرياضة: اختر آخر حصة أو آخر حصتين.');
@@ -6311,8 +6311,10 @@
      one class+subject+day. Weekly <=5: one per day, except the ONE
      chosen double-lesson pair per week (doubleExempt day) may sit
      adjacent without violating no-repeat — otherwise a double lesson
-     is impossible under mandatory no-repeat. Weekly 6-7: two adjacent
-     allowed, anything more (or two separated) is excess. */
+     is impossible under mandatory no-repeat. Weekly 6-7: two in a
+     day allowed, separated by nature (Mahmoud 2026-12-26) unless
+     the subject is chosen for consecutive doubles; adjacency of a
+     non-chosen subject is priced/counted separately, not here. */
   function repeatExcess(periods, weekly, doubleExempt) {
     var ps = arr(periods).slice().sort(function (a, b) { return a - b; });
     if (weekly <= 5)
@@ -6323,7 +6325,6 @@
     // unit, it is the strongest repeat error — price it double so
     // lightening that day wins over lesser gains.
     if (ps.length > 2) return (ps.length - 2) * 2;
-    if (ps.length === 2 && ps[1] !== ps[0] + 1) return 1;
     return 0;
   }
   // Effective weekly plan per class+subject (canonical keys), the
@@ -6521,7 +6522,10 @@
         var tObj = teacherObjById[String(tid)];
         if (tObj && isGroupTeacher(tObj)) return;
         ppd.forEach(function (count, day) {
-          if (!num(count)) return;
+          // Friday is exempt from min daily free at any count or
+          // priority (Mahmoud 2026-12-26): it must never block
+          // 4 Friday lessons for the highest density.
+          if (!num(count) || day === shortDay) return;
           var loadD = td[tid + '|' + day] || 0;
           var freeD = num(count) - loadD;
           if (freeD < wantFree) add('minDailyFree', wantFree - freeD,
@@ -6783,6 +6787,14 @@
     // gets 7 lessons Mon-Thu unless his Friday is full (4).
     var fridayRepeat = 0, fridayRepeatDetails = [],
       tripleDay = 0, tripleDetails = [];
+    // Default separation (Mahmoud 2026-12-26): two lessons of one
+    // subject for one section in one day sit separated, not
+    // consecutive, unless the subject is chosen in the
+    // double-lesson constraint. Adjacent pairs of non-chosen
+    // subjects are the error, strongest list included.
+    var adjacentRepeat = 0, adjacentRepeatDetails = [];
+    var dblSubjects = dbl && dbl.enabled
+      ? arr(dbl.subjects).map(canonicalSubject) : [];
     var keys = {};
     Object.keys(planWeekly).forEach(function (k) { keys[k] = 1; });
     Object.keys(csTotal).forEach(function (k) { keys[k] = 1; });
@@ -6808,6 +6820,21 @@
             subject: subject, teacherId: tid, day: d,
             dayName: CONFIG.DAYS[d], count: n, weekly: weekly,
             periods: (csdPeriods[tk + '|' + d] || []).slice() });
+        }
+        if (n > 1 && dblSubjects.indexOf(subject) < 0) {
+          var psAdj = (csdPeriods[tk + '|' + d] || []).slice()
+            .sort(function (a, b) { return a - b; });
+          var adjPairs = 0;
+          for (var ap = 1; ap < psAdj.length; ap++)
+            if (psAdj[ap] === psAdj[ap - 1] + 1) adjPairs++;
+          if (adjPairs > 0) {
+            adjacentRepeat += adjPairs;
+            adjacentRepeatDetails.push({ classId: tk.split('|')[0],
+              classLabel: classLabel(tk.split('|')[0]),
+              subject: subject, teacherId: tid, day: d,
+              dayName: CONFIG.DAYS[d], count: n, weekly: weekly,
+              periods: psAdj });
+          }
         }
         if (weekly <= 5 && n > 1) {
           var excess = repeatExcess(csdPeriods[tk + '|' + d] || [],
@@ -6926,7 +6953,7 @@
     var score = repeatExcessN * 100 + repeatNecessity * 20 +
       missingDaily * 80 + stackingExcess * 30 + fridayEmpty * 80 +
       fridayRepeat * 150 + tripleDay * 1000 +
-      heavyDayBeforeFriday * 120;
+      heavyDayBeforeFriday * 120 + adjacentRepeat * 60;
     return { repeatExcess: repeatExcessN,
       repeatNecessity: repeatNecessity,
       repeatTotal: repeatExcessN + repeatNecessity,
@@ -6939,6 +6966,8 @@
       tripleDay: tripleDay, tripleDetails: tripleDetails,
       heavyDayBeforeFriday: heavyDayBeforeFriday,
       heavyDayDetails: heavyDayDetails,
+      adjacentRepeat: adjacentRepeat,
+      adjacentRepeatDetails: adjacentRepeatDetails,
       repeatDetails: repeatDetails,
       missingDailyDetails: missingDailyDetails,
       stackingDetails: stackingDetails,
@@ -7411,6 +7440,19 @@
       cells.forEach(function (c) {
         if (String(c.teacherId) === String(d.teacherId) &&
             c.day === d.day) addCell(gHeavy, c.teacherId, c.day, c.period);
+      });
+    });
+    var gAdj = fixedGroup('adjacentRepeat',
+      'حصتان متتاليتان مادة للشعبة في يوم', 'noRepeatSubjectDay',
+      prog.adjacentRepeatDetails, prog.adjacentRepeat);
+    prog.adjacentRepeatDetails.forEach(function (d) {
+      cells.forEach(function (c) {
+        if (String(c.classId) === String(d.classId) &&
+            canonicalSubject(c.subject) === canonicalSubject(d.subject) &&
+            c.day === d.day) {
+          addCell(gAdj, c.teacherId, c.day, c.period);
+          addClass(gAdj, c.classId, c.day, c.period);
+        }
       });
     });
     // Every enabled constraint's violations, mapped to grid cells.
@@ -8345,9 +8387,11 @@
         var availDays = (futureDaysFrom[currentSi] || []).filter(function (d) {
           return !(classSubjectDay[key3(u.classId, u.subject, d)] > 0);
         }).length;
-        var doubleChosen = consByKey.doubleLesson &&
+        var doubleSubjectChosen = consByKey.doubleLesson &&
+          consByKey.doubleLesson.enabled &&
           arr(consByKey.doubleLesson.subjects).indexOf(u._canon) >= 0 &&
-          weeklyForClass >= 2 && weeklyForClass <= 5;
+          weeklyForClass >= 2;
+        var doubleChosen = doubleSubjectChosen && weeklyForClass <= 5;
         var doubleAlready = false;
         if (doubleChosen) for (var dd2 = 0; dd2 < 5; dd2++)
           if ((classSubjectDay[key3(u.classId, u.subject, dd2)] || 0) >= 2)
@@ -8361,11 +8405,14 @@
         if (!csPeriods.length && remainingSubject >= effectiveAvail &&
             availDays > 0)
           p -= 2000;
-        // Weekly 6–7 subjects must repeat on some day, adjacent only:
-        // when the remaining lessons no longer fit one-per-day, reward
-        // taking the adjacent repeat now instead of piling up Thursday.
+        // Weekly 6–7 subjects must repeat on some day, separated by
+        // nature (Mahmoud 2026-12-26) unless chosen for consecutive
+        // doubles: reward taking the repeat now in the wanted shape
+        // instead of piling up Thursday.
         if (csPeriods.length === 1 && remainingSubject > availDays &&
-            Math.abs(csPeriods[0] - slot.period) === 1)
+            (doubleSubjectChosen
+              ? Math.abs(csPeriods[0] - slot.period) === 1
+              : Math.abs(csPeriods[0] - slot.period) !== 1))
           p -= 2000;
         if (!csPeriods.length && weeklyForClass >= 6 &&
             remainingSubject > availDays)
@@ -8375,9 +8422,14 @@
         // necessity repeat is priced but allowed.
         var repeatW = weeklyForClass <= 5 && repeatNecessityG(u)
           ? 60 : consW('noRepeatSubjectDay');
-        if (!doubleExemptHere && (csPeriods.length >= 2 ||
-            (csPeriods.length === 1 && Math.abs(csPeriods[0] - slot.period) !== 1)))
+        if (!doubleExemptHere && csPeriods.length >= 2)
           p += repeatW;
+        // Default separation: an adjacent repeat of a non-chosen
+        // subject is priced; separated is the natural shape.
+        if (!doubleSubjectChosen && csPeriods.some(function (x) {
+              return Math.abs(x - slot.period) === 1;
+            }))
+          p += 1500;
         if (!doubleExemptHere && weeklyForClass <= 5 &&
             csPeriods.length >= 1)
           p += repeatW;
@@ -8387,7 +8439,7 @@
         if (u._canon === 'التربية الرياضية' && consByKey.sportLate &&
             slot.period > num(ppdArr[slot.day]) - num(consByKey.sportLate.value, 2))
           p += consW('sportLate');
-        if (consByKey.minDailyFree) {
+        if (consByKey.minDailyFree && slot.day !== shortDay) {
           var wantFreeG = num(consByKey.minDailyFree.value, 1);
           var missAfter = Math.max(0,
             wantFreeG - (num(ppdArr[slot.day]) - dayLoad - 1));
@@ -8480,7 +8532,8 @@
             if (subjC === 'التربية الرياضية' &&
                 slot.period > num(ppdArr[slot.day]) - num(c.value, 2)) return c;
           } else if (c.key === 'minDailyFree') {
-            if (num(ppdArr[slot.day]) - dayLoad - 1 < num(c.value, 1))
+            if (slot.day !== shortDay &&
+                num(ppdArr[slot.day]) - dayLoad - 1 < num(c.value, 1))
               return c;
           } else if (c.key === 'twoLessonSpread') {
             var weekly2 = classSubjectTotals[u.classId + '|' + u.subject] || 0;
@@ -9210,7 +9263,7 @@
       fridayEmpty: 2400,
       // Mahmoud 2026-12-26: Friday duplicate for one section,
       // triple in one day, and 7 Mon-Thu before a full Friday.
-      fridayRepeat: 2400, tripleDay: 15000,
+      fridayRepeat: 2400, tripleDay: 15000, adjacentRepeat: 1200,
       heavyBeforeFriday: 3000,
       spread: priW('subjectSpread', 1000, 20),
       dayBalanceMand: 0,
@@ -9290,20 +9343,19 @@
           !csFreedDay[cs * 5 + d] &&
           !(weekly === 5 && d === shortDay && csSectionsN[cs] > 4))
         cost += W.dailySubject;
+      if (n > 1 && !isDoubleSubj[cs % NSUB]) {
+        // Separated by nature: adjacent pairs of a non-chosen
+        // subject cost; chosen double subjects are exempt here
+        // and rewarded for their pair in csCost instead.
+        var psAdj = csDayPeriods(cs, d), adjPairs = 0;
+        for (var ap = 1; ap < psAdj.length; ap++)
+          if (psAdj[ap] === psAdj[ap - 1] + 1) adjPairs++;
+        cost += adjPairs * W.adjacentRepeat;
+      }
       if (W.noRepeat && n > 1) {
         var exempt = doubleExemptDay(cs, d), excess;
         if (weekly <= 5) excess = Math.max(0, n - (exempt ? 2 : 1));
-        else if (n > 2) excess = n - 2;
-        else {
-          var first = -1, second = -1;
-          for (var p = 0; p < maxPeriod; p++) {
-            var cnt = csDayPeriod[(cs * 5 + d) * maxPeriod + p];
-            for (var k = 0; k < cnt; k++) {
-              if (first < 0) first = p; else second = p;
-            }
-          }
-          excess = second === first + 1 ? 0 : 1;
-        }
+        else excess = n > 2 ? (n - 2) * 2 : 0;
         // Rule 1: an avoidable repeat is expensive; a necessity
         // repeat (more sections than Friday periods, or freed days)
         // is allowed but still priced, so no more repeats than the
@@ -9365,7 +9417,8 @@
       if (d === shortDay && load === 0 && teacherTotals[t] >= 10 &&
           teacherFridayAvailable[t])
         cost += W.fridayEmpty;
-      if (W.minFree && teacherTotals[t] > 0 && num(ppd[d]) > 0) {
+      if (W.minFree && d !== shortDay && teacherTotals[t] > 0 &&
+          num(ppd[d]) > 0) {
         var freeShort = num(consByKey.minDailyFree.value, 1) -
           (num(ppd[d]) - load);
         if (freeShort > 0) cost += freeShort * W.minFree;
@@ -9603,6 +9656,8 @@
         // has none (the unit that should move to the missing day).
         if (repeatExcess(csDayPeriods(cs, d),
             csWeekly[cs], doubleExemptDay(cs, d)) > 0) bad = true;
+        if (!isDoubleSubj[u.subj] &&
+            hasAdjacentPair(csDayPeriods(cs, d))) bad = true;
         if (csWeekly[cs] >= 6 && csWeekly[cs] <= 7 &&
             csDayCount[cs * 5 + d] >= 2) {
           for (var md = 0; md < 5; md++)
@@ -9641,7 +9696,7 @@
         // repair returned the base unchanged with 4 violations).
         var mfBad = consByKey.minDailyFree;
         if (mfBad && mfBad.enabled && mfBad.priority === 'mandatory' &&
-            num(ppd[d]) > 0 &&
+            d !== shortDay && num(ppd[d]) > 0 &&
             tDayCount[u.t * 5 + d] >
               num(ppd[d]) - num(mfBad.value, 1)) bad = true;
         if (mcEnabled && mandatoryRunLimit(mcCons) != null) {
@@ -10146,14 +10201,17 @@
         if (!teacher || isGroupTeacher(teacher)) return;
         var capacity = 0;
         ppd.forEach(function (count, day) {
+          // Friday exempt: no free periods reserved there.
           capacity += Math.min(teacherAvailDay(teacher, day),
-            Math.max(0, num(count) - num(minFree.value, 1)));
+            day === shortDay ? num(count)
+              : Math.max(0, num(count) - num(minFree.value, 1)));
         });
         if (teacherTotals[tid] > capacity) {
           mfExcess += teacherTotals[tid] - capacity;
           mfCauses.push(teacher.name + ': نصابه ' +
             teacherTotals[tid] + ' وسعة أيامه بعد حجز ' +
-            num(minFree.value, 1) + ' فراغ كل يوم ' + capacity);
+            num(minFree.value, 1) + ' فراغ كل يوم عدا الجمعة ' +
+            capacity);
         }
       });
       if (mfExcess > 0)
@@ -10357,40 +10415,9 @@
           arr(state && state.classes).length + ' شعبة × ' +
           num(ppd[shortDay]) + ')');
     }
-    // --- Joint Friday fill + min daily free, both mandatory
-    // (audit 2026-12-25): a teacher whose Friday want exceeds
-    // Friday periods minus the required free periods must miss
-    // the Friday want, the Friday free minimum, or both — per
-    // teacher, fridayShortfall + fridayFreeShortfall >=
-    // want - (fridayPeriods - minFree). The count is a proven
-    // lower bound on the two constraints TOGETHER, never on
-    // either alone; mandatoryProvenBound must not add it on top
-    // of the individual bounds (double counting).
-    var ffJoint = mandatoryCons('fridayFill');
-    var mfJoint = mandatoryCons('minDailyFree');
-    if (ffJoint && mfJoint && shortDay >= 0) {
-      var jointTargets = fridayFillTargets(state, ffJoint,
-        teacherTotals, ppd);
-      var friCap = num(ppd[shortDay]) - num(mfJoint.value, 1);
-      var jointExcess = 0, jointTeachers = 0;
-      Object.keys(jointTargets).forEach(function (tid) {
-        var wantJ = Math.min(jointTargets[tid].want,
-          num(ppd[shortDay]));
-        if (wantJ > friCap) {
-          jointExcess += wantJ - friCap;
-          jointTeachers++;
-        }
-      });
-      if (jointExcess > 0)
-        proven('fridayFill+minDailyFree',
-          'تعبئة الجمعة + أقل فراغ يومي معاً', jointExcess,
-          jointTeachers + ' معلماً هدف جمعتهم أعلى مما يسمح به ' +
-          'فراغ ' + num(mfJoint.value, 1) + ' في ' +
-          CONFIG.DAYS[shortDay] + ' (' + num(ppd[shortDay]) +
-          ' حصص، فأقصى حصص جمعة مع الفراغ المطلوب ' +
-          Math.max(0, friCap) + ')، فمجموع مخالفتي القيدين معاً ' +
-          'لا يقل عن ' + jointExcess + ' مهما كان الجدول');
-    }
+    // No joint Friday-fill + min-free bound: Friday is exempt
+    // from min daily free (Mahmoud 2026-12-26), so mandatory
+    // Friday fill and mandatory daily free no longer conflict.
     // Red line (Mahmoud 2026-12-26): never 3 lessons of one
     // subject for one section in one day. It is a hard ban in the
     // optimiser; the only excuse is a proven impossibility named
@@ -10829,7 +10856,7 @@
           var tFast = teacherMap[String(tid)];
           if (tFast && isGroupTeacher(tFast)) return;
           ppd.forEach(function (dayCount, day) {
-            if (!num(dayCount)) return;
+            if (!num(dayCount) || day === shortDay) return;
             var freeFast = num(dayCount) - (td[tid + '|' + day] || 0);
             if (freeFast < wantFreeFast)
               count += wantFreeFast - freeFast;
