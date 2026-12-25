@@ -6318,7 +6318,11 @@
     if (weekly <= 5)
       return Math.max(0, ps.length -
         (doubleExempt && hasAdjacentPair(ps) ? 2 : 1));
-    if (ps.length > 2) return ps.length - 2;
+    // Mahmoud 2026-12-26 (maths 7/4 Thursday periods 1,3,4): a
+    // triple same section+subject in one day is not one excess
+    // unit, it is the strongest repeat error — price it double so
+    // lightening that day wins over lesser gains.
+    if (ps.length > 2) return (ps.length - 2) * 2;
     if (ps.length === 2 && ps[1] !== ps[0] + 1) return 1;
     return 0;
   }
@@ -6390,10 +6394,16 @@
           priorityLabel: pri === 'fixed' ? 'أولوية برمجية ثابتة'
             : (CONSTRAINT_PRIORITIES.filter(function (x) {
             return x.value === pri;
-          })[0] || {}).label || pri, count: 0, details: [], _order: c.order };
+          })[0] || {}).label || pri, count: 0, occurrences: 0,
+          details: [], detailsTruncated: false, _order: c.order };
         entryList.push(entries[ek]);
       }
+      // count = missing/excess units; occurrences = مواضع (one
+      // teacher-day / teacher / section per add). They differ
+      // whenever one موضع misses by more than one (audit
+      // 2026-12-25: «أخفق 47 مرة» was 47 units over 31 موضعاً).
       entries[ek].count += n;
+      entries[ek].occurrences++;
       if (detail && wantDetails) {
         if (entries[ek].details.length < 50) entries[ek].details.push(detail);
         else entries[ek].detailsTruncated = true;
@@ -6767,6 +6777,12 @@
     // repeats and mild imbalance never appear there.
     var repeatEvents = [], repeatDetails = [], missingDailyDetails = [],
       stackingDetails = [], fridayEmptyDetails = [];
+    // Mahmoud 2026-12-26 notes on his generated PDF: a subject
+    // twice for one section on Friday (4 periods only) wastes a
+    // core slot, a triple in one day must lighten, and no teacher
+    // gets 7 lessons Mon-Thu unless his Friday is full (4).
+    var fridayRepeat = 0, fridayRepeatDetails = [],
+      tripleDay = 0, tripleDetails = [];
     var keys = {};
     Object.keys(planWeekly).forEach(function (k) { keys[k] = 1; });
     Object.keys(csTotal).forEach(function (k) { keys[k] = 1; });
@@ -6777,6 +6793,22 @@
       for (var d = 0; d < 5; d++) {
         if (!(num(ppd[d]) > 0)) continue;
         var n = csDay[tk + '|' + d] || 0;
+        if (n >= 3) {
+          tripleDay += n - 2;
+          tripleDetails.push({ classId: tk.split('|')[0],
+            classLabel: classLabel(tk.split('|')[0]),
+            subject: subject, teacherId: tid, day: d,
+            dayName: CONFIG.DAYS[d], count: n, weekly: weekly,
+            periods: (csdPeriods[tk + '|' + d] || []).slice() });
+        }
+        if (d === shortDay && n > 1 && exemptDays[tk] !== d) {
+          fridayRepeat += n - 1;
+          fridayRepeatDetails.push({ classId: tk.split('|')[0],
+            classLabel: classLabel(tk.split('|')[0]),
+            subject: subject, teacherId: tid, day: d,
+            dayName: CONFIG.DAYS[d], count: n, weekly: weekly,
+            periods: (csdPeriods[tk + '|' + d] || []).slice() });
+        }
         if (weekly <= 5 && n > 1) {
           var excess = repeatExcess(csdPeriods[tk + '|' + d] || [],
             weekly, exemptDays[tk] === d);
@@ -6786,7 +6818,22 @@
               subject: subject, teacherId: tid, day: d,
               dayName: CONFIG.DAYS[d], count: n, weekly: weekly,
               excess: excess });
-        } else if (weekly >= 6 && weekly <= 7) {
+        }
+        // Mahmoud 2026-12-26: core subjects taken 5+ days a week
+        // (weekly 5, 6 or 7) are daily as a priority. The one
+        // impossibility: a teacher of more than 4 sections cannot
+        // give the fifth section Friday (4 periods), so a Friday
+        // miss for weekly-5 is exempt then; Mon-Thu never is.
+        if (weekly === 5 && n === 0 && !freedWholeDay(tid, subject, d) &&
+            !(d === shortDay &&
+              (sectionsOf[String(tid) + '|' + subject] || 0) > 4)) {
+          missingDaily++;
+          missingDailyDetails.push({ classId: tk.split('|')[0],
+            classLabel: classLabel(tk.split('|')[0]),
+            subject: subject, teacherId: tid, day: d,
+            dayName: CONFIG.DAYS[d], weekly: weekly });
+        }
+        if (weekly >= 6 && weekly <= 7) {
           if (n === 0 && !freedWholeDay(tid, subject, d)) {
             missingDaily++;
             missingDailyDetails.push({ classId: tk.split('|')[0],
@@ -6824,6 +6871,7 @@
     });
     var stackingTeachers = 0, stackingExcess = 0, maxDayRange = 0;
     var fridayEmpty = 0;
+    var heavyDayBeforeFriday = 0, heavyDayDetails = [];
     teachersOf(state).forEach(function (t) {
       if (isGroupTeacher(t)) return;
       var load = reqTotals[String(t.id)] > 0
@@ -6858,9 +6906,27 @@
           name: t.name, load: load, day: shortDay,
           dayName: CONFIG.DAYS[shortDay] });
       }
+      // Mahmoud 2026-12-26: 7 lessons Mon-Thu only once Friday is
+      // full (4). A freed Friday therefore caps Mon-Thu at 6.
+      if (shortDay >= 0 && num(ppd[shortDay]) === 4 &&
+          (td[String(t.id) + '|' + shortDay] || 0) < 4) {
+        for (var hd = 0; hd < 5; hd++) {
+          if (hd === shortDay || !(num(ppd[hd]) >= 8)) continue;
+          var hLoad = td[String(t.id) + '|' + hd] || 0;
+          if (hLoad >= 7) {
+            heavyDayBeforeFriday += hLoad - 6;
+            heavyDayDetails.push({ teacherId: String(t.id),
+              name: t.name, load: load, day: hd,
+              dayName: CONFIG.DAYS[hd], dayLoad: hLoad,
+              friday: td[String(t.id) + '|' + shortDay] || 0 });
+          }
+        }
+      }
     });
     var score = repeatExcessN * 100 + repeatNecessity * 20 +
-      missingDaily * 80 + stackingExcess * 30 + fridayEmpty * 80;
+      missingDaily * 80 + stackingExcess * 30 + fridayEmpty * 80 +
+      fridayRepeat * 150 + tripleDay * 1000 +
+      heavyDayBeforeFriday * 120;
     return { repeatExcess: repeatExcessN,
       repeatNecessity: repeatNecessity,
       repeatTotal: repeatExcessN + repeatNecessity,
@@ -6868,6 +6934,11 @@
       stackingTeachers: stackingTeachers,
       stackingExcess: stackingExcess, maxDayRange: maxDayRange,
       fridayEmpty: fridayEmpty, score: score,
+      fridayRepeat: fridayRepeat,
+      fridayRepeatDetails: fridayRepeatDetails,
+      tripleDay: tripleDay, tripleDetails: tripleDetails,
+      heavyDayBeforeFriday: heavyDayBeforeFriday,
+      heavyDayDetails: heavyDayDetails,
       repeatDetails: repeatDetails,
       missingDailyDetails: missingDailyDetails,
       stackingDetails: stackingDetails,
@@ -7106,20 +7177,50 @@
     arr(result && result.impossibleConstraints).forEach(function (x) {
       impossible[x.key] = x;
     });
+    // Joint Friday-fill + min-daily-free impossibility (proven
+    // bound on the two together, see mandatoryImpossibility):
+    // named on both constraints, never dressed as either one
+    // alone, and drag order does not repeal the bound.
+    var joint = impossible['fridayFill+minDailyFree'];
+    // Mandatory Friday fill chasing an impossible target can
+    // inflate avoidable same-day repeats (audit 2026-12-25:
+    // 6 -> 31); name the current avoidable count beside it.
+    // Necessity repeats are never counted here.
+    var prog = result && arr(result.cells).length
+      ? programmingRuleViolations(state, result.cells) : null;
     return arr(result && result.mandatoryUnmet).map(function (v) {
       var who = arr(v.details).map(formatViolationDetail)
         .filter(Boolean);
       var proven = impossible[v.key];
-      return { key: v.key, label: v.label, count: num(v.count),
-        who: who,
-        reason: proven
-          ? 'مستحيل التنفيذ بالبيانات الحالية: ' +
-            (proven.cause || proven.message || '') +
-            '؛ غيّره إلى «إن أمكن» أو عدّل البيانات ثم أعد المحاولة'
+      var jointHere = joint && (v.key === 'fridayFill' ||
+        v.key === 'minDailyFree') ? joint : null;
+      var reason = proven
+        ? 'مستحيل التنفيذ بالبيانات الحالية: ' +
+          (proven.cause || proven.message || '') +
+          '؛ غيّره إلى «إن أمكن» أو عدّل البيانات ثم أعد المحاولة'
+        : jointHere
+          ? 'هذا القيد وحده ليس مستحيلاً مبرهناً، لكنه مع القيد ' +
+            'الآخر مستحيل معاً (أدناه)؛ غيّر أحدهما إلى «إن أمكن» ' +
+            'أو عدّل البيانات'
           : 'تعذّر تنفيذه في هذه المحاولة بالبيانات والقيود ' +
             'الحالية، وليس مستحيلاً مبرهناً؛ إعادة المحاولة قد ' +
             'تنجح، أو غيّره إلى «إن أمكن» أو عدّل البيانات/' +
-            'القيود المتعارضة معه' };
+            'القيود المتعارضة معه';
+      if (jointHere)
+        reason += '؛ تعارض مشترك مبرهن: ' +
+          (jointHere.cause || jointHere.message || '') +
+          '، وترتيب السحب بين القيدين لا يلغي هذا الحد';
+      if (v.key === 'fridayFill' && prog && prog.repeatExcess > 0)
+        reason += '؛ تنبيه: تكرار المادة للشعبة في اليوم (غير ' +
+          'الضروري) في هذه النسخة ' + prog.repeatExcess +
+          '، والضروري ' + prog.repeatNecessity + ' لا يُحسب';
+      return { key: v.key, label: v.label, count: num(v.count),
+        // occurrences = مواضع الإخفاق, count = مجموع وحدات النقص.
+        occurrences: v.occurrences != null ? num(v.occurrences)
+          : who.length,
+        detailsTruncated: !!v.detailsTruncated,
+        proven: !!proven, jointProven: !!jointHere,
+        who: who, reason: reason };
     });
   }
 
@@ -7243,7 +7344,7 @@
       });
     });
     var gDaily = fixedGroup('dailySubject',
-      'مادة 6 أو 7 بلا حصة في يوم', 'noRepeatSubjectDay',
+      'مادة 5 أو 6 أو 7 بلا حصة في يوم', 'noRepeatSubjectDay',
       prog.missingDailyDetails, prog.missingDaily);
     prog.missingDailyDetails.forEach(function (d) {
       if (d.teacherId != null) addTeacher(gDaily, d.teacherId);
@@ -7275,6 +7376,42 @@
       addTeacher(gFriEmpty, d.teacherId);
       for (var fp2 = 1; fp2 <= num(ppd[d.day]); fp2++)
         addCell(gFriEmpty, d.teacherId, d.day, fp2);
+    });
+    var gFriRep = fixedGroup('fridayRepeat',
+      'مادة مرتين للشعبة يوم الجمعة', 'noRepeatSubjectDay',
+      prog.fridayRepeatDetails, prog.fridayRepeat);
+    prog.fridayRepeatDetails.forEach(function (d) {
+      cells.forEach(function (c) {
+        if (String(c.classId) === String(d.classId) &&
+            canonicalSubject(c.subject) === canonicalSubject(d.subject) &&
+            c.day === d.day) {
+          addCell(gFriRep, c.teacherId, c.day, c.period);
+          addClass(gFriRep, c.classId, c.day, c.period);
+        }
+      });
+    });
+    var gTriple = fixedGroup('tripleDay',
+      'ثلاث حصص مادة للشعبة في يوم', 'noRepeatSubjectDay',
+      prog.tripleDetails, prog.tripleDay);
+    prog.tripleDetails.forEach(function (d) {
+      cells.forEach(function (c) {
+        if (String(c.classId) === String(d.classId) &&
+            canonicalSubject(c.subject) === canonicalSubject(d.subject) &&
+            c.day === d.day) {
+          addCell(gTriple, c.teacherId, c.day, c.period);
+          addClass(gTriple, c.classId, c.day, c.period);
+        }
+      });
+    });
+    var gHeavy = fixedGroup('heavyDayBeforeFriday',
+      '7 حصص قبل جمعة غير ممتلئة', 'dayBalance',
+      prog.heavyDayDetails, prog.heavyDayBeforeFriday);
+    prog.heavyDayDetails.forEach(function (d) {
+      addTeacher(gHeavy, d.teacherId);
+      cells.forEach(function (c) {
+        if (String(c.teacherId) === String(d.teacherId) &&
+            c.day === d.day) addCell(gHeavy, c.teacherId, c.day, c.period);
+      });
     });
     // Every enabled constraint's violations, mapped to grid cells.
     var shortDay = shortDayOf(ppd);
@@ -7581,20 +7718,34 @@
     mandatoryImpossibility(state).forEach(function (p) {
       provenImpossible[p.key] = p;
     });
+    var jointImpossible = provenImpossible['fridayFill+minDailyFree'];
     mandatory.forEach(function (v) {
       var details = arr(v.details).map(formatViolationDetail)
         .filter(Boolean);
       var proven = provenImpossible[v.key];
+      var jointHere = jointImpossible && (v.key === 'fridayFill' ||
+        v.key === 'minDailyFree') ? jointImpossible : null;
       var cause = proven
         ? 'مستحيل التنفيذ بالبيانات الحالية: ' + proven.cause +
           '؛ غيّره إلى «إن أمكن» أو عدّل البيانات ثم أعد التوليد'
-        : 'تعذّر تحقيقه في هذه المحاولة بالبيانات والقيود الحالية، وليس مستحيلاً مبرهناً؛ غيّره إلى «إن أمكن» أو عدّل البيانات/القيود المتعارضة معه ثم أعد التوليد';
-      if (details.length > ALERT_DETAIL_LIMIT || proven)
+        : jointHere
+          ? 'هذا القيد وحده ليس مستحيلاً مبرهناً، لكنه مع القيد ' +
+            'الآخر مستحيل معاً؛ غيّر أحدهما إلى «إن أمكن» أو عدّل البيانات'
+          : 'تعذّر تحقيقه في هذه المحاولة بالبيانات والقيود الحالية، وليس مستحيلاً مبرهناً؛ غيّره إلى «إن أمكن» أو عدّل البيانات/القيود المتعارضة معه ثم أعد التوليد';
+      if (jointHere)
+        cause += '؛ تعارض مشترك مبرهن: ' + jointHere.cause +
+          '، وترتيب السحب بين القيدين لا يلغي هذا الحد';
+      // مواضع = occurrences, never the capped details length;
+      // ×count = مجموع وحدات النقص.
+      var places = v.occurrences != null ? v.occurrences
+        : details.length;
+      if (details.length > ALERT_DETAIL_LIMIT)
         issues.push(alertSummaryLine('قيد إلزامي غير منفذ: ' + v.label,
-          '×' + v.count, details.length || v.count, cause));
+          '×' + v.count, places || v.count, cause));
       else
         issues.push('قيد إلزامي غير منفذ: ' + v.label + ' ×' + v.count +
-          (details.length ? ' — ' + details.join('؛ ') : ''));
+          (details.length ? ' — ' + details.join('؛ ') : '') +
+          (proven || jointHere ? ' — السبب: ' + cause : ''));
     });
     if (conflicts.length > ALERT_DETAIL_LIMIT)
       issues.push(alertSummaryLine('تعارضات في الجدول',
@@ -7642,7 +7793,11 @@
       // failed is reported as unmet, never dressed as impossible.
       impossibleConstraints: (staleInfo.hasFingerprint && !staleInfo.stale
         ? mandatoryImpossibility(state).filter(function (p) {
-            return mandatory.some(function (v) { return v.key === p.key; });
+            return mandatory.some(function (v) {
+              return v.key === p.key ||
+                (p.key === 'fridayFill+minDailyFree' &&
+                 (v.key === 'fridayFill' || v.key === 'minDailyFree'));
+            });
           }) : []),
       conflicts: conflicts,
       sectionTotals: totals,
@@ -8987,11 +9142,13 @@
     var tsForced = new Int32Array(NT * NSUB);
     var tsExcess = new Int32Array(NT * NSUB);
     var csFreedDay = new Uint8Array(NC * NSUB * 5);
+    var csSectionsN = new Int32Array(NC * NSUB);
     for (var csI = 0; csI < NC * NSUB; csI++) {
       var tI = csTeacherIdx[csI];
       if (tI < 0 || !csWeekly[csI]) continue;
       var subjI = csI % NSUB;
       var secMapI = teacherSubjectSections[tI + '|' + subjI] || {};
+      csSectionsN[csI] = Object.keys(secMapI).length;
       var sectionsN = Object.keys(secMapI).filter(function (cIdx) {
         return csWeekly[Number(cIdx) * NSUB + subjI] <= 5;
       }).length;
@@ -9025,12 +9182,22 @@
         return si != null && !freedWholeDayIdx(ti, si, shortDay);
       });
     });
+    // Repair anneal (changedWeight set): a changed cell weighs
+    // 2000, so mandatory violations weigh 4000 there — above a
+    // two-cell swap, while least-change still outweighs every
+    // fixed/optional gain and the walk stays near the base
+    // (audit 2026-12-25: changed 5000 vs mandatory 1000 never
+    // repaired; changed 150 repaired wholesale, 361 cells).
+    // Fresh generation weights are unchanged.
+    var mandatoryScale = changedWeight ? 4 : 1;
     function priW(key, mandatoryW, optionalW) {
       var c = consByKey[key];
       if (!c || !c.enabled || c.priority === 'off') return 0;
       var orderW = Math.max(0.4, 1 - num(c.order) * 0.06);
-      return c.priority === 'mandatory' || c.priority === 'fixed'
-        ? mandatoryW : optionalW * orderW;
+      return c.priority === 'mandatory'
+        ? mandatoryW * mandatoryScale
+        : c.priority === 'fixed' ? mandatoryW
+        : optionalW * orderW;
     }
     var W = {
       conflict: 20000, blocked: 20000,
@@ -9040,11 +9207,15 @@
       // subject missing a day 250, an empty Friday at load >= 10
       // 300, stacking priced in tDayCost.
       noRepeat: 2400, noRepeatNecessity: 100, dailySubject: 1800,
-      fridayEmpty: 900,
+      fridayEmpty: 2400,
+      // Mahmoud 2026-12-26: Friday duplicate for one section,
+      // triple in one day, and 7 Mon-Thu before a full Friday.
+      fridayRepeat: 2400, tripleDay: 15000,
+      heavyBeforeFriday: 3000,
       spread: priW('subjectSpread', 1000, 20),
       dayBalanceMand: 0,
       sport: priW('sportLate', 1000, 12),
-      minFree: priW('minDailyFree', 1000, 30),
+      minFree: priW('minDailyFree', 10000, 30),
       twoSpread: priW('twoLessonSpread', 1000, 15),
       timeFair: priW('subjectTimeFairness', 1000, 15),
       double: priW('doubleLesson', 1000, 25),
@@ -9115,8 +9286,9 @@
       var cost = 0, n = csDayCount[cs * 5 + d];
       // Rule 2: a 6/7-lesson subject is taught at least once every
       // day (except a day its teacher is freed whole).
-      if (weekly >= 6 && weekly <= 7 && n === 0 && num(ppd[d]) > 0 &&
-          !csFreedDay[cs * 5 + d])
+      if (weekly >= 5 && weekly <= 7 && n === 0 && num(ppd[d]) > 0 &&
+          !csFreedDay[cs * 5 + d] &&
+          !(weekly === 5 && d === shortDay && csSectionsN[cs] > 4))
         cost += W.dailySubject;
       if (W.noRepeat && n > 1) {
         var exempt = doubleExemptDay(cs, d), excess;
@@ -9138,6 +9310,9 @@
         // necessity forces.
         cost += excess * W.noRepeat;
       }
+      if (n >= 3) cost += (n - 2) * W.tripleDay;
+      if (d === shortDay && n > 1 && !doubleExemptDay(cs, d))
+        cost += (n - 1) * W.fridayRepeat;
       if (W.spread) {
         var cap = Math.max(1, Math.ceil(weekly / 5)) +
           (doubleExemptDay(cs, d) ? 1 : 0);
@@ -9166,7 +9341,8 @@
               ? mcLimits[li + 1].limit : runLen;
             var bandCount = Math.min(runLen, upper) - lim.limit;
             if (bandCount > 0)
-              cost += bandCount * (strongest === 'mandatory' ? 1000 : 25);
+              cost += bandCount * (strongest === 'mandatory'
+                ? 1000 * mandatoryScale : 25);
           }
         }
         if (runLen >= 4) cost += (runLen - 3) * (runLen - 3) * 25;
@@ -9201,13 +9377,22 @@
       }
       if (n > 0) cost += ((last - first + 1) - n) * 0.7;
       if (ppd[d] >= 6 && load >= ppd[d]) cost += 8;
+      if (d === shortDay && num(ppd[d]) === 4 && load < 4) {
+        // 7 Mon-Thu only once Friday is full (Mahmoud 2026-12-26).
+        for (var hd2 = 0; hd2 < 5; hd2++) {
+          if (hd2 === d || !(num(ppd[hd2]) >= 8)) continue;
+          var hLoad2 = tDayCount[t * 5 + hd2];
+          if (hLoad2 > 6)
+            cost += (hLoad2 - 6) * W.heavyBeforeFriday;
+        }
+      }
       if (d === shortDay) {
         var fw = teacherFridayWant[t];
         if (fw) {
           var want = Math.min(fw.want, num(ppd[d]));
           if (load < want)
             cost += (want - load) * (fw.priority === 'mandatory'
-              ? 1000 + fridayShortfallWeight(fw)
+              ? 1000 * mandatoryScale + fridayShortfallWeight(fw)
               : fridayShortfallWeight(fw) * 1.5);
           else if (load > want) cost += (load - want) * (load - want) *
             Math.max(8, 90 - 2 * num(fw.effectiveLoad));
@@ -9299,6 +9484,12 @@
         if (stampTDay[k] !== gen) { stampTDay[k] = gen; tDayKeys.push(k); }
         if (d1 !== d0) {
           k = u.t * 5 + d1;
+          if (stampTDay[k] !== gen) { stampTDay[k] = gen; tDayKeys.push(k); }
+        }
+        // The 7-before-full-Friday rule prices Mon-Thu loads inside
+        // Friday's tDayCost, so Friday is always affected.
+        if (shortDay >= 0) {
+          k = u.t * 5 + shortDay;
           if (stampTDay[k] !== gen) { stampTDay[k] = gen; tDayKeys.push(k); }
         }
         k = u.subj * 5 + d0;
@@ -9445,6 +9636,14 @@
             consByKey.sportLate.enabled &&
             slotPeriod[u.slot] >
               ppd[d] - num(consByKey.sportLate.value, 2)) bad = true;
+        // Mandatory min daily free: lessons on a day fuller than
+        // periods-minus-want are the movers (audit 2026-12-25:
+        // repair returned the base unchanged with 4 violations).
+        var mfBad = consByKey.minDailyFree;
+        if (mfBad && mfBad.enabled && mfBad.priority === 'mandatory' &&
+            num(ppd[d]) > 0 &&
+            tDayCount[u.t * 5 + d] >
+              num(ppd[d]) - num(mfBad.value, 1)) bad = true;
         if (mcEnabled && mandatoryRunLimit(mcCons) != null) {
           var run = 1, p = slotPeriod[u.slot];
           while (p - run >= 1 &&
@@ -9480,9 +9679,7 @@
     // or returned. Repair passes improveOptional:false — there
     // least-change outranks optional polish, so it may stop at
     // the hard optimum.
-    var provenBound = mandatoryImpossibility(state)
-      .filter(function (p) { return p.key !== 'availability'; })
-      .reduce(function (a, p) { return a + p.count; }, 0);
+    var provenBound = mandatoryProvenBound(state);
     var improveOptional = opts.improveOptional !== false;
     var cycleIterations = Math.max(10000,
       Math.floor(budgetIterations / 4));
@@ -10160,7 +10357,95 @@
           arr(state && state.classes).length + ' شعبة × ' +
           num(ppd[shortDay]) + ')');
     }
+    // --- Joint Friday fill + min daily free, both mandatory
+    // (audit 2026-12-25): a teacher whose Friday want exceeds
+    // Friday periods minus the required free periods must miss
+    // the Friday want, the Friday free minimum, or both — per
+    // teacher, fridayShortfall + fridayFreeShortfall >=
+    // want - (fridayPeriods - minFree). The count is a proven
+    // lower bound on the two constraints TOGETHER, never on
+    // either alone; mandatoryProvenBound must not add it on top
+    // of the individual bounds (double counting).
+    var ffJoint = mandatoryCons('fridayFill');
+    var mfJoint = mandatoryCons('minDailyFree');
+    if (ffJoint && mfJoint && shortDay >= 0) {
+      var jointTargets = fridayFillTargets(state, ffJoint,
+        teacherTotals, ppd);
+      var friCap = num(ppd[shortDay]) - num(mfJoint.value, 1);
+      var jointExcess = 0, jointTeachers = 0;
+      Object.keys(jointTargets).forEach(function (tid) {
+        var wantJ = Math.min(jointTargets[tid].want,
+          num(ppd[shortDay]));
+        if (wantJ > friCap) {
+          jointExcess += wantJ - friCap;
+          jointTeachers++;
+        }
+      });
+      if (jointExcess > 0)
+        proven('fridayFill+minDailyFree',
+          'تعبئة الجمعة + أقل فراغ يومي معاً', jointExcess,
+          jointTeachers + ' معلماً هدف جمعتهم أعلى مما يسمح به ' +
+          'فراغ ' + num(mfJoint.value, 1) + ' في ' +
+          CONFIG.DAYS[shortDay] + ' (' + num(ppd[shortDay]) +
+          ' حصص، فأقصى حصص جمعة مع الفراغ المطلوب ' +
+          Math.max(0, friCap) + ')، فمجموع مخالفتي القيدين معاً ' +
+          'لا يقل عن ' + jointExcess + ' مهما كان الجدول');
+    }
+    // Red line (Mahmoud 2026-12-26): never 3 lessons of one
+    // subject for one section in one day. It is a hard ban in the
+    // optimiser; the only excuse is a proven impossibility named
+    // to him: weekly lessons exceed 2 per available day for that
+    // section+subject (teacher freed whole days shrink the cap).
+    var tripleBound = 0, tripleExamples = [];
+    Object.keys(classSubject).forEach(function (ck) {
+      var cs = classSubject[ck];
+      var teacher = teacherById(state, cs.teacherId);
+      if (!teacher) return;
+      var cap = 0, availDays = 0;
+      ppd.forEach(function (count, day) {
+        var avail = availableSlots(teacher, cs.subject, day);
+        if (avail > 0) availDays++;
+        cap += Math.min(2, avail, num(count));
+      });
+      var excess = cs.weekly - cap;
+      if (excess > 0) {
+        tripleBound += excess;
+        if (tripleExamples.length < 3)
+          tripleExamples.push(cs.subject + ' ' +
+            classLabel(cs.classId) + ' (' + cs.weekly +
+            ' أسبوعياً على ' + availDays + ' أيام متاحة)');
+      }
+    });
+    if (tripleBound > 0) out.push({ key: 'tripleDay',
+      label: 'لا 3 حصص مادة واحدة للشعبة في يوم',
+      count: tripleBound,
+      cause: 'حصص المادة الأسبوعية تتجاوز حصتين في كل يوم متاح: ' +
+        tripleExamples.join('، '),
+      message: 'خط أحمر تعذّر تنفيذه لاستحالة مثبتة: «لا 3 حصص ' +
+        'مادة واحدة للشعبة في يوم» — السبب: حصص المادة ' +
+        'الأسبوعية تتجاوز حصتين في كل يوم متاح بعد الانتداب ' +
+        'والتفريغ (' +
+        tripleExamples.join('، ') + ')، فلا بد من ثلاثية في ' +
+        tripleBound + ' موضع على الأقل. عدّل التفريغ أو الشعب ' +
+        'ثم أعد التوليد.' });
     return out;
+  }
+
+  /* mandatoryProvenBound(state) — proven lower bound on TOTAL
+     mandatory violations: individual bounds sum, except the
+     joint Friday+free bound replaces (never adds to) the two
+     individual bounds it overlaps, and availability (unplaced
+     lessons, not mandatory violations) is excluded. */
+  function mandatoryProvenBound(state) {
+    var individual = 0, pair = 0, joint = 0;
+    mandatoryImpossibility(state).forEach(function (p) {
+      if (p.key === 'availability' || p.key === 'tripleDay') return;
+      if (p.key === 'fridayFill+minDailyFree') joint = p.count;
+      else if (p.key === 'fridayFill' || p.key === 'minDailyFree')
+        pair += p.count;
+      else individual += p.count;
+    });
+    return individual + Math.max(pair, joint);
   }
 
   /* generationFeasibility(state) -> {impossible:[...], overloaded:[...]}
@@ -10408,9 +10693,15 @@
           cell.day, cell.period);
       return blockedCache[k];
     }
-    // Fast mandatory counter for repair candidate evaluation: the
-    // common mandatory set (noRepeat + maxConsecutive band + fridayFill
-    // tiers + homeroom) counted directly, no details/normalization.
+    // Fast mandatory counter for repair candidate evaluation:
+    // every mandatory kind constraintViolations can report
+    // (maxConsecutive band, fridayFill, minDailyFree, homeroom,
+    // subjectSpread, sportLate, doubleLesson, twoLessonSpread,
+    // subjectTimeFairness) counted directly, no details. The
+    // fixed programming priorities are not mandatory violations
+    // and stay priced separately. Audit 2026-12-25: minDailyFree
+    // was missing here, so update-current repair never saw the
+    // new mandatory free-period violations it had to fix.
     var fastMandatoryPossible = true; // all mandatory kinds counted below
     var homeExpected = null, homeInvalid = 0;
     if (consByKey.homeroomLessons && consByKey.homeroomLessons.enabled &&
@@ -10521,6 +10812,30 @@
             if (dev > 1) count += Math.ceil(dev - 1);
           });
         });
+      var minFreeFast = mandatoryOn('minDailyFree');
+      if (minFreeFast && list.length) {
+        var wantFreeFast = num(minFreeFast.value, 1);
+        var freeTids = {};
+        Object.keys(reqTotals).forEach(function (tid) {
+          freeTids[tid] = 1;
+        });
+        Object.keys(totals).forEach(function (tid) {
+          freeTids[tid] = 1;
+        });
+        Object.keys(freeTids).forEach(function (tid) {
+          var loadFast = reqTotals[tid] > 0 ? reqTotals[tid]
+            : (totals[tid] || 0);
+          if (!(loadFast > 0)) return;
+          var tFast = teacherMap[String(tid)];
+          if (tFast && isGroupTeacher(tFast)) return;
+          ppd.forEach(function (dayCount, day) {
+            if (!num(dayCount)) return;
+            var freeFast = num(dayCount) - (td[tid + '|' + day] || 0);
+            if (freeFast < wantFreeFast)
+              count += wantFreeFast - freeFast;
+          });
+        });
+      }
       var sport = mandatoryOn('sportLate');
       if (sport) list.forEach(function (c) {
         var canon = canonicalSubject(c.subject);
@@ -10529,8 +10844,19 @@
       });
       var dbl = mandatoryOn('doubleLesson');
       var timeFair = mandatoryOn('subjectTimeFairness');
-      if (dbl || timeFair) Object.keys(csCells).forEach(function (k) {
-        var cells2 = csCells[k];
+      if (dbl || timeFair) {
+        // Required class+subjects with no placed cell yet still
+        // miss their double lesson, as constraintViolations
+        // counts them from the plan.
+        var csKeysFast = {};
+        Object.keys(csCells).forEach(function (k) {
+          csKeysFast[k] = 1;
+        });
+        Object.keys(csWeekly).forEach(function (k) {
+          csKeysFast[k] = 1;
+        });
+        Object.keys(csKeysFast).forEach(function (k) {
+        var cells2 = csCells[k] || [];
         var weekly = csWeekly[k] > 0 ? csWeekly[k] : cells2.length;
         var subject = k.split('|').slice(1).join('|');
         if (dbl && weekly >= 2 && arr(dbl.subjects).length &&
@@ -10546,11 +10872,20 @@
           }).length;
           if (late >= 2 && late >= Math.min(weekly, 2)) count += late - 1;
         }
-      });
+        });
+      }
       if (mandatoryOn('twoLessonSpread')) {
         var twoSubjects = {};
+        var twoKeysFast = {};
         Object.keys(csCells).forEach(function (k) {
-          if ((csWeekly[k] > 0 ? csWeekly[k] : csCells[k].length) === 2) {
+          twoKeysFast[k] = 1;
+        });
+        Object.keys(csWeekly).forEach(function (k) {
+          twoKeysFast[k] = 1;
+        });
+        Object.keys(twoKeysFast).forEach(function (k) {
+          if ((csWeekly[k] > 0 ? csWeekly[k]
+              : (csCells[k] || []).length) === 2) {
             var subj = k.split('|').slice(1).join('|');
             twoSubjects[subj] = (twoSubjects[subj] || 0) + 1;
           }
@@ -11136,7 +11471,13 @@
       var annealed = annealOptimize(state, cells, {
         seed: opts.seed != null ? opts.seed : 42,
         ms: opts.annealMs != null ? opts.annealMs : 3500,
-        baseCells: baseCells, changedWeight: 5000,
+        // In the repair annealer a mandatory violation weighs
+        // 4000 and a changed cell 2000 (audit 2026-12-25: at
+        // changed 5000 vs mandatory 1000 the annealer refused
+        // every swap fixing a mandatory min-daily-free
+        // violation; at changed 150 it repaired wholesale).
+        // Least-change still outweighs fixed/optional gains.
+        baseCells: baseCells, changedWeight: 2000,
         improveOptional: false });
       if (annealed) {
         var annealedObj = objective(annealed.cells);
@@ -11208,9 +11549,7 @@
         // repair failure: no fresh copy can beat them, and a
         // wholesale copy for equal mandatory needs explicit
         // approval anyway (design note, review 2).
-        var provenBound = mandatoryImpossibility(state)
-          .filter(function (x) { return x.key !== 'availability'; })
-          .reduce(function (a, x) { return a + x.count; }, 0);
+        var provenBound = mandatoryProvenBound(state);
         var repairFailed = obj.mandatory > provenBound ||
           obj.conflicts > 0 || obj.missing > 0 || obj.extra > 0;
         if (!repairFailed || opts.repairOnly) return repaired;
@@ -11361,13 +11700,30 @@
       candOpts.baseCells = baseCells;
       if (generationModeOf(state) === 'fresh' && !opts.repairOnly)
         candOpts.generationMode = 'fresh';
-      if (i > 0 && hasBase && !opts.repairOnly) candOpts.fresh = true;
+      // Least-harm repair that still misses a mandatory
+      // constraint above the proven bound gets ONE more seed as
+      // a repair before fresh copies take over (audit
+      // 2026-12-25: seed 42 repair stopped at 1 min-daily-free
+      // violation, the next seed reached 0 with 11 changed
+      // cells, while a fresh copy changed 405). Retry is then
+      // genuinely different, never the identical failing repair.
+      var repairRetry = i === 1 && hasBase && !opts.fresh &&
+        !opts.repairOnly && generationModeOf(state) !== 'fresh' &&
+        summaries.length === 1 &&
+        summaries[0].mandatory > mandatoryProvenBound(state) &&
+        summaries[0].changedFromBase <=
+          changedApprovalThreshold(arr(baseCells).filter(
+            function (c) { return c && !c.formal; }).length);
+      if (repairRetry) candOpts.repairOnly = true;
+      else if (i > 0 && hasBase && !opts.repairOnly)
+        candOpts.fresh = true;
       if (candOpts.attempts == null && lessonCount > 360)
         candOpts.attempts = 8;
       var result = generate(state, candOpts);
       var summary = generationCandidateSummary(state, result, baseCells);
       summary.candidate = i + 1;
       summary.kind = generationModeOf(state) === 'fresh' ? 'fresh'
+        : repairRetry ? 'repair-retry'
         : i === 0 && hasBase && !opts.fresh ? 'repair-or-best' : 'fresh';
       results.push(result); summaries.push(summary);
       // A perfect mandatory result with excellent quality need not
@@ -11429,10 +11785,15 @@
     best.candidateSummaries = summaries;
     best.qualityOverall = summaries[bestIdx].quality;
     best.worstTeacherScore = summaries[bestIdx].worstTeacherScore;
+    var bestTriple = programmingRuleViolations(state, best.cells)
+      .tripleDay;
     best.impossibleConstraints = mandatoryImpossibility(state)
       .filter(function (p) {
+        if (p.key === 'tripleDay') return bestTriple > 0;
         return arr(best.mandatoryUnmet).some(function (v) {
-          return v.key === p.key;
+          return v.key === p.key ||
+            (p.key === 'fridayFill+minDailyFree' &&
+             (v.key === 'fridayFill' || v.key === 'minDailyFree'));
         });
       });
     return best;
@@ -15529,6 +15890,7 @@
     generate: generate, generateMulti: generateMulti,
     annealOptimize: annealOptimize,
     mandatoryImpossibility: mandatoryImpossibility,
+    mandatoryProvenBound: mandatoryProvenBound,
     generationCandidateSummary: generationCandidateSummary,
     compareGenerationCandidates: compareGenerationCandidates,
     backupsOf: backupsOf, nextBackupRef: nextBackupRef,
