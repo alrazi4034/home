@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="razi-build" content="20261224n">
+<meta name="razi-build" content="20261225a">
 <script>
 /* Self-update guard (Mahmoud 2026-12-24): he must never clear the
    cache by hand to receive a new build. The HTML itself is the one
@@ -44,7 +44,7 @@
 <title>إدارة الجدول المدرسي — مدرسة الرازي</title>
 <link rel="icon" type="image/png" href="./school_logo.png?v=20261223">
 <link rel="apple-touch-icon" href="./school_logo.png?v=20261223">
-<link rel="stylesheet" href="./timetable-ui.css?v=20261224n">
+<link rel="stylesheet" href="./timetable-ui.css?v=20261225a">
 </head>
 <body>
 <header class="app-header" id="appHeader"></header>
@@ -706,10 +706,10 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="./datalink.js?v=20261224n"></script>
-<script src="./timetable-core.js?v=20261224n"></script>
-<script src="./timetable-app.js?v=20261224n"></script>
-<script src="./qrcode-lib.js?v=20261224n"></script>
+<script src="./datalink.js?v=20261225a"></script>
+<script src="./timetable-core.js?v=20261225a"></script>
+<script src="./timetable-app.js?v=20261225a"></script>
+<script src="./qrcode-lib.js?v=20261225a"></script>
 <script>
 (function () {
   'use strict';
@@ -3783,7 +3783,9 @@
     var allLoads = App.teacherLoads(s);
     var overloaded = s.teachers.filter(function (t) {
       var l = allLoads[t.id];
-      return l && l.maxLoad != null && l.total > l.maxLoad;
+      return l && l.maxLoad != null &&
+        (l.assignmentTotal != null ? l.assignmentTotal : l.total) +
+          (l.deficit || 0) > l.maxLoad;
     });
     var checks = [
       { ok: s.classes.length > 0, label: 'الشعب مُدخلة (' + s.classes.length + ')' },
@@ -3796,8 +3798,22 @@
           ? unassigned.reduce(function (a, u) { return a + App.num(u.count); }, 0) + ' حصة بلا معلم مسند'
           : 'كل الحصص مسندة إلى معلمين' },
       { ok: !overloaded.length, label: overloaded.length
-          ? 'معلمون تجاوزوا نصابهم: ' + overloaded.map(function (t) { return t.name; }).join('، ')
-          : 'لا معلم تجاوز نصابه' },
+          ? 'معلمون تجاوزوا حدهم: ' + overloaded.map(function (t) {
+              var l = allLoads[t.id];
+              return t.name + ' نصابه ' +
+                ((l.assignmentTotal != null ? l.assignmentTotal : l.total) +
+                  (l.deficit || 0)) + ' وحده ' + l.maxLoad;
+            }).join('، ') + ' — ارفع الحد الفردي أو عدّل الشعب قبل التوليد'
+          : 'لا معلم تجاوز حده' },
+      (function () {
+        var feas = App.coreCall('generationFeasibility', [S()]);
+        var imp = (!feas.missing && !feas.error && feas.value &&
+          feas.value.impossible) || [];
+        return { ok: !imp.length, label: imp.length
+          ? 'قيد إلزامي مستحيل التنفيذ قبل التوليد: ' +
+            imp.map(function (x) { return x.message; }).join(' ')
+          : 'لا قيد إلزامي مستحيل التنفيذ بالبيانات الحالية' };
+      })(),
       { ok: !wizardDirtySteps().length, check: 'dirty-steps',
         label: wizardDirtyLabel() },
       (function () {
@@ -3880,6 +3896,34 @@
       }).then(function (ok) { if (ok) guardUnsavedBackup(function () { doGenerate(); }); });
       return;
     }
+    // Feasibility before searching (Claude review items 5-6):
+    // proven-impossible mandatory constraints and teachers already
+    // over their cap are named with the cause, before generation
+    // burns minutes and returns missing lessons.
+    var feas = App.coreCall('generationFeasibility', [S()]);
+    var fv = (!feas.missing && !feas.error && feas.value) || {};
+    var feasIssues = (fv.impossible || []).map(function (x) {
+      return x.message;
+    }).concat((fv.overloaded || []).map(function (x) {
+      return x.message;
+    }));
+    if (feasIssues.length) {
+      App.modal({
+        title: '⛔ قبل التوليد: بيانات لا يمكن أن تكتمل كما هي',
+        bodyHTML: '<ul>' + feasIssues.map(function (m) {
+          return '<li>' + esc(m) + '</li>';
+        }).join('') + '</ul><p class="muted">الأفضل إلغاء التوليد وتصحيح السبب ' +
+          '(تغيير القيد إلى «إن أمكن»، أو رفع الحد الفردي، أو تعديل الشعب)، ' +
+          'أو توليد رغم ذلك وسيظهر النقص أو المخالفة في النتيجة.</p>',
+        actions: [
+          { label: 'إلغاء وتصحيح السبب', kind: 'primary', value: false },
+          { label: 'توليد رغم ذلك', value: true }
+        ]
+      }).then(function (ok) {
+        if (ok) guardUnsavedBackup(function () { doGenerate(); });
+      });
+      return;
+    }
     guardUnsavedBackup(function () { doGenerate(); });
   }
   /* Busy indicator shown BEFORE the synchronous computation starts
@@ -3910,16 +3954,112 @@
       }, 30);
     });
   }
+  var generationWorker = null;
   function doGenerate(seedOverride) {
-    runWithBusy('جارٍ التوليد: عدة نسخ داخلية ومقارنتها بالجودة وتقييمات المعلمين واختيار الأفضل… قد يستغرق ذلك وقتاً، لا تغلق الصفحة.',
-      function () { doGenerateNow(seedOverride); });
+    var seed = seedOverride != null ? seedOverride
+      : App.num($('#genSeed').value, 42);
+    var text = 'جارٍ التوليد: عدة نسخ داخلية ومقارنتها بالجودة ' +
+      'وتقييمات المعلمين واختيار الأفضل…';
+    // Web Worker (Claude review item 10): generation no longer
+    // freezes the page, and the deterministic step budget gives
+    // the same result for the same seed on any device. Any worker
+    // failure falls back to the synchronous path.
+    try {
+      if (typeof Worker === 'undefined' || typeof Blob === 'undefined')
+        throw new Error('no worker');
+      var coreScript = document.querySelector(
+        'script[src*="timetable-core.js"]');
+      var coreUrl = new URL(coreScript
+        ? coreScript.getAttribute('src') : './timetable-core.js',
+        window.location.href).href;
+      var workerSrc = 'importScripts(' + JSON.stringify(coreUrl) +
+        ');onmessage=function(e){try{postMessage({ok:true,' +
+        'result:TT.generateMulti(e.data.state,{seed:e.data.seed})});' +
+        '}catch(err){postMessage({ok:false,error:String(err&&' +
+        'err.message||err)});}};';
+      generationWorker = new Worker(URL.createObjectURL(
+        new Blob([workerSrc], { type: 'text/javascript' })));
+      showBusy(text);
+      var busyEl = document.getElementById('busyIndicator');
+      if (busyEl) {
+        var cancelBtn = document.createElement('button');
+        cancelBtn.type = 'button';
+        cancelBtn.className = 'btn';
+        cancelBtn.textContent = 'إلغاء التوليد';
+        cancelBtn.addEventListener('click', function () {
+          if (generationWorker) generationWorker.terminate();
+          generationWorker = null;
+          hideBusy();
+          App.toast('أُلغي التوليد؛ الجدول الحالي كما هو.', 'warn');
+        });
+        busyEl.querySelector('.busy-box').appendChild(cancelBtn);
+      }
+      generationWorker.onmessage = function (e) {
+        var data = e.data || {};
+        if (generationWorker) generationWorker.terminate();
+        generationWorker = null;
+        hideBusy();
+        if (!data.ok) {
+          App.toast('فشل التوليد: ' + data.error, 'err');
+          return;
+        }
+        applyGeneration(seed, data.result || {});
+      };
+      generationWorker.onerror = function () {
+        if (generationWorker) generationWorker.terminate();
+        generationWorker = null;
+        hideBusy();
+        runWithBusy(text, function () { doGenerateNow(seed); });
+      };
+      generationWorker.postMessage({ state: S(), seed: seed });
+    } catch (e) {
+      generationWorker = null;
+      runWithBusy(text, function () { doGenerateNow(seed); });
+    }
   }
   function doGenerateNow(seedOverride) {
     var seed = seedOverride != null ? seedOverride : App.num($('#genSeed').value, 42);
     var r = App.coreCall('generateMulti', [S(), { seed: seed }]);
     if (r.missing) { App.toast('وحدة الجدول الأساسية (timetable-core.js) غير محمّلة.', 'err'); return; }
     if (r.error) { App.toast('فشل التوليد: ' + r.error.message, 'err'); return; }
-    var res = r.value || {};
+    applyGeneration(seed, r.value || {});
+  }
+  function applyGeneration(seed, res) {
+    // Never silently replace the current timetable with a worse
+    // copy (Claude review item 9): more conflicts, unplaced or
+    // mandatory violations need Mahmoud's explicit approval.
+    var check = App.coreCall('generationReplacementCheck', [S(), res]);
+    var cv = (!check.missing && !check.error && check.value) || null;
+    if (cv && cv.worse) {
+      App.modal({
+        title: '⚠️ النتيجة الجديدة أسوأ من الجدول الحالي',
+        bodyHTML: '<p>لم يُستبدل الجدول الحالي بعد. المقارنة:</p><ul>' +
+          cv.reasons.map(function (m) {
+            return '<li>' + esc(m) + '</li>';
+          }).join('') + '</ul><p>الحالي: ' + cv.current.cells +
+          ' حصة، تعارضات ' + cv.current.conflicts + '، بلا توزيع ' +
+          cv.current.unplaced + '، مخالفات إلزامية ' +
+          cv.current.mandatory +
+          (cv.current.quality != null
+            ? '، جودة ' + cv.current.quality : '') +
+          '.<br>الجديد: ' + cv.next.cells + ' حصة، تعارضات ' +
+          cv.next.conflicts + '، بلا توزيع ' + cv.next.unplaced +
+          '، مخالفات إلزامية ' + cv.next.mandatory +
+          (cv.next.quality != null
+            ? '، جودة ' + cv.next.quality : '') + '.</p>',
+        actions: [
+          { label: 'إبقاء الجدول الحالي', kind: 'primary', value: false },
+          { label: 'اعتماد النتيجة رغم ذلك', value: true }
+        ]
+      }).then(function (ok) {
+        if (ok) applyGenerationNow(seed, res);
+        else App.toast('بقي الجدول الحالي كما هو؛ لم تُعتمد النتيجة الأسوأ.', 'warn');
+      });
+      return;
+    }
+    applyGenerationNow(seed, res);
+  }
+  function applyGenerationNow(seed, res) {
     var createdDraftRef = null, createdDraftName = '';
     App.update(function (s) {
       s.timetable.previousQuality = s.timetable.quality || null;
@@ -3946,6 +4086,7 @@
       if (!draftRes.missing && !draftRes.error && draftRes.value && draftRes.value.ok) {
         if (!Array.isArray(s.timetableBackups)) s.timetableBackups = [];
         s.timetableBackups.push(draftRes.value.backup);
+        App.coreCall('pruneGenerationDrafts', [s]);
         s.timetable.draftRef = draftRes.value.backup.ref;
         s.timetable.draftName = draftRes.value.backup.name;
         createdDraftRef = draftRes.value.backup.ref;

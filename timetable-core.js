@@ -1589,7 +1589,13 @@
       activitySubjects: cfg.activitySubjects || null,
       thirdLanguage: cfg.thirdLanguage || null,
       timing: state && state.timing ? state.timing : null,
-      duties: state && state.duties ? state.duties : null
+      duties: state && state.duties ? state.duties : null,
+      // Claude review 2026-12-25 (item 7, verified): the timetable
+      // itself is per-mode. Without it Ramadan generation overwrote
+      // the normal 468-cell grid and returning lost 65 lessons.
+      timetable: state && state.timetable ? state.timetable : null,
+      loadAdjustments: state && state.loadAdjustments
+        ? state.loadAdjustments : null
     });
   }
   function applyModeSnapshot(state, snap) {
@@ -1605,6 +1611,15 @@
     // no duties: keep the current duties as that mode's starting
     // point instead of wiping them; the next switch saves them.
     if (snap.duties) state.duties = clone(snap.duties);
+    // A snapshot with a timetable restores that mode's grid exactly;
+    // a legacy snapshot without one (or first Ramadan entry) starts
+    // that mode empty instead of showing the other mode's grid on
+    // this mode's week. The other mode's grid is safe in its own
+    // snapshot, taken just before the switch.
+    state.timetable = snap.timetable ? clone(snap.timetable)
+      : { cells: [], unplaced: [], complete: false, generatedAt: null };
+    if (snap.loadAdjustments)
+      state.loadAdjustments = clone(snap.loadAdjustments);
   }
   /* switchTimetableMode(state, 'ramadan'|'normal') -> new state (pure).
      Each mode keeps its own plan/periods/timing/duties snapshot, so
@@ -1677,9 +1692,13 @@
       }
       next.config.periodsPerDay = [7, 7, 7, 7, 3];
       next.timing = ramadanTiming();
+      next.timetable = { cells: [], unplaced: [], complete: false,
+        generatedAt: null };
     } else {
       next.config.periodsPerDay = CONFIG.periodsPerDay.slice();
       next.timing = defaultTiming();
+      next.timetable = { cells: [], unplaced: [], complete: false,
+        generatedAt: null };
     }
     next.config.mode = target;
     return next;
@@ -7867,18 +7886,25 @@
     }, 0);
     return Math.max(changed, dropped);
   }
-  /* fallbackBeatsRepair(fresh, repair) — least-harm comparison with
-     the SAME weights as the repair objective (mandatory 100000,
-     conflicts 200000, unplaced 50000, changed cells 4). A fresh
-     build with MORE mandatory violations than the repair never wins,
-     however tidy its other numbers look. */
+  /* fallbackBeatsRepair(fresh, repair) — lexicographic safety order
+     (Claude review 2026-12-25, item 3, verified): conflicts first,
+     then unplaced, then mandatory violations, then changed cells.
+     The old weighted/mandatory-first order let a copy with 6 missing
+     lessons and a double-booked teacher beat a complete conflict-
+     free copy with one mandatory violation — «all mandatory rules
+     met» beside an incomplete timetable. Mandatory still outranks
+     quality and least-change; it no longer outranks the timetable
+     being whole and physically possible. */
   function fallbackBeatsRepair(fresh, repair) {
-    if (fresh.mandatory > repair.mandatory) return false;
-    function score(x) {
-      return x.mandatory * 100000 + x.conflicts * 200000 +
-        x.unplaced * 50000 + x.changed * 4;
+    var a = [fresh.conflicts, fresh.unplaced, fresh.mandatory,
+      fresh.changed];
+    var b = [repair.conflicts, repair.unplaced, repair.mandatory,
+      repair.changed];
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] < b[i]) return true;
+      if (a[i] > b[i]) return false;
     }
-    return score(fresh) < score(repair);
+    return false;
   }
   function finalizeGeneration(state, cells, unplaced, score, attemptsUsed, extra) {
     extra = extra || {};
@@ -8470,15 +8496,22 @@
       });
     }
     computeBad();
-    var budgetMs = opts.ms != null ? num(opts.ms) : 3500;
+    // Deterministic step budget (Claude review item 10, verified):
+    // the same seed and inputs must give the same timetable on the
+    // phone and the laptop. opts.ms is kept as a size hint only,
+    // converted at a fixed rate; no wall clock decides the result.
+    var budgetIterations = opts.iterations != null
+      ? Math.max(1000, Math.floor(num(opts.iterations)))
+      : Math.max(1000, Math.floor((opts.ms != null ? num(opts.ms)
+          : 3500) * 120));
     // Proven lower bound: once conflicts are zero and mandatory
     // violations reach it, no timetable can do better — stop and
     // name the impossibility instead of burning the budget.
     var provenBound = mandatoryImpossibility(state).reduce(
       function (a, p) { return a + p.count; }, 0);
-    var deadline = Date.now() + Math.max(50, budgetMs);
-    var cycleMs = Math.max(300, budgetMs / 4);
-    var cycleStart = Date.now();
+    var cycleIterations = Math.max(10000,
+      Math.floor(budgetIterations / 4));
+    var cycleStartIteration = 0;
     var best = hardCounts();
     var bestSlots = units.map(function (u) { return u.slot; });
     var currentCost = totalCost(), bestCost = currentCost;
@@ -8496,19 +8529,20 @@
       return false;
     }
     var iterations = 0, sinceCheck = 0;
-    while (Date.now() < deadline) {
-      var now = Date.now();
-      if (now - cycleStart >= cycleMs && now < deadline) {
+    while (iterations < budgetIterations) {
+      if (iterations - cycleStartIteration >= cycleIterations &&
+          iterations < budgetIterations) {
         // Reheat from the best state found so far.
         units.forEach(function (u, k) {
           addUnit(u, -1); u.slot = bestCostSlots[k]; addUnit(u, 1);
         });
         currentCost = bestCost;
-        cycleStart = now;
+        cycleStartIteration = iterations;
         computeBad();
       }
       var temp = 50 * Math.pow(0.05 / 50,
-        Math.min(1, (now - cycleStart) / cycleMs));
+        Math.min(1, (iterations - cycleStartIteration) /
+          cycleIterations));
       // Inner batch between clock checks.
       for (var batch = 0; batch < 2000; batch++) {
         iterations++; sinceCheck++;
@@ -8722,6 +8756,111 @@
           '. غيّره إلى «إن أمكن» ثم أعد التوليد.' });
     }
     return out;
+  }
+
+  /* generationFeasibility(state) -> {impossible:[...], overloaded:[...]}
+     Checked BEFORE generation (Claude review items 5-6, verified):
+     proven-impossible mandatory constraints named with their cause,
+     and teachers whose manual sections already exceed their cap
+     (social-studies 29 against a default 25 silently lost 4-6
+     lessons inside the generator). The UI names both and asks
+     before searching on data that cannot complete. */
+  function generationFeasibility(state) {
+    // Deserved load from plan + manual sections. requiredLessons
+    // is already trimmed to the cap, so it can never show the
+    // overload; assignment + cap deficit is the true total
+    // (social studies 29 with cap 25 -> 25 + 4).
+    var loads = teacherLoads(state);
+    var totals = {};
+    Object.keys(loads).forEach(function (id) {
+      var l = loads[id] || {};
+      totals[id] = num(l.assignmentTotal != null
+        ? l.assignmentTotal : l.total) + num(l.deficit);
+    });
+    var overloaded = [];
+    teachersOf(state).forEach(function (t) {
+      if (isGroupTeacher(t)) return;
+      var total = totals[String(t.id)] || 0;
+      var max = effectiveMax(state, t);
+      if (total > max) overloaded.push({
+        teacherId: t.id, name: t.name, total: total, max: max,
+        excess: total - max,
+        message: 'نصاب ' + t.name + ' من شعبه اليدوية ' + total +
+          ' وحده الأقصى ' + max + '، فستبقى ' + (total - max) +
+          ' حصص بلا توزيع. ارفع حده الفردي من خطوة المعلمين أو عدّل شعبه.'
+      });
+    });
+    return { impossible: mandatoryImpossibility(state),
+      overloaded: overloaded };
+  }
+
+  /* generationReplacementCheck(state, result) — Claude review item
+     9, verified: generation used to replace the current timetable
+     unconditionally, even when the new copy was worse (quality
+     62 -> 60 with missing lessons). Worse = more conflicts, more
+     unplaced, or more mandatory violations than the current grid;
+     the UI then shows the comparison and asks before applying. */
+  function generationReplacementCheck(state, result) {
+    var cells = cellsOf(state).filter(function (c) { return !c.formal; });
+    if (!cells.length || !result)
+      return { worse: false, current: null, next: null, reasons: [] };
+    var curMand = constraintViolations(state, cells)
+      .filter(function (v) { return v.priority === 'mandatory'; })
+      .reduce(function (a, v) { return a + v.count; }, 0);
+    var cur = {
+      cells: cells.length,
+      conflicts: timetableConflicts(state, cells).length,
+      unplaced: arr(state.timetable && state.timetable.unplaced)
+        .reduce(function (a, u) { return a + num(u.count, 1); }, 0),
+      mandatory: curMand,
+      quality: state.timetable && state.timetable.quality
+        ? num(state.timetable.quality.overall) : null
+    };
+    var next = {
+      cells: arr(result.cells).length,
+      conflicts: arr(result.conflicts).length,
+      unplaced: arr(result.unplaced)
+        .reduce(function (a, u) { return a + num(u.count, 1); }, 0),
+      mandatory: arr(result.mandatoryUnmet)
+        .reduce(function (a, v) { return a + num(v.count); }, 0),
+      quality: result.qualityOverall != null
+        ? num(result.qualityOverall) : null
+    };
+    var reasons = [];
+    if (next.conflicts > cur.conflicts)
+      reasons.push('التعارضات ' + cur.conflicts + ' ← ' + next.conflicts);
+    if (next.unplaced > cur.unplaced)
+      reasons.push('الحصص بلا توزيع ' + cur.unplaced + ' ← ' +
+        next.unplaced);
+    if (next.mandatory > cur.mandatory)
+      reasons.push('مخالفات القيود الإلزامية ' + cur.mandatory +
+        ' ← ' + next.mandatory);
+    return { worse: reasons.length > 0, current: cur, next: next,
+      reasons: reasons };
+  }
+
+  /* Cap automatic generation drafts (Claude review, localStorage
+     suspicion): each draft is ~50k chars inside the saved state,
+     so unbounded drafts eventually fill localStorage and the draft
+     write fails. Manual/comprehensive backups are never pruned. */
+  var GENERATION_DRAFT_LIMIT = 20;
+  function pruneGenerationDrafts(state, limit) {
+    var keep = limit != null ? Math.max(1, Math.floor(num(limit)))
+      : GENERATION_DRAFT_LIMIT;
+    var list = backupsOf(state);
+    var genIdx = [];
+    list.forEach(function (b, i) {
+      if (b && b.kind === 'generation') genIdx.push(i);
+    });
+    if (genIdx.length <= keep) return 0;
+    var drop = {};
+    genIdx.slice(0, genIdx.length - keep).forEach(function (i) {
+      drop[i] = 1;
+    });
+    state.timetableBackups = list.filter(function (b, i) {
+      return !drop[i];
+    });
+    return Object.keys(drop).length;
   }
 
   /*
@@ -9073,7 +9212,13 @@
         }
       if (bestSlot) cells.push(bestSlot);
     });
-    var deadline = Date.now() + (opts.repairMs != null ? opts.repairMs : 2500);
+    // No wall-clock deadline: a fixed evaluation budget decides
+    // the result, so the same seed reproduces on any device
+    // (item 10). The annealer after this hill-climb does the deep
+    // search; this phase only needs its bounded local moves.
+    var evalBudget = opts.repairEvals != null
+      ? Math.max(100, Math.floor(num(opts.repairEvals))) : 3500;
+    var totalEvals = 0;
     var moves = 0, current = objective(cells);
     // Escape moves may worsen the timetable temporarily; never return
     // worse than the best state actually reached (post-fill baseline).
@@ -9087,7 +9232,7 @@
     }
     var optionalMoves = 0, stalls = 0;
     var repairRng = mulberry32((opts.seed != null ? opts.seed : 42) + 104729);
-    while (moves < 60 && Date.now() < deadline) {
+    while (moves < 60 && totalEvals < evalBudget) {
       var hardPhase = current.mandatory > 0 || current.conflicts > 0 ||
         current.missing > 0 || current.extra > 0;
       if (!hardPhase && optionalMoves >= 6) break;
@@ -9171,14 +9316,20 @@
       var bestMandatory = current.mandatory;
       var evalCap = hardPhase ? 300 : 320;
       function consider(apply, revert, describe) {
-        if (evals >= evalCap) return;
-        if ((evals & 31) === 0 && Date.now() >= deadline) return;
-        evals++;
+        if (evals >= evalCap || totalEvals >= evalBudget) return;
+        evals++; totalEvals++;
         apply();
         var obj = hardPhase ? objective(cells, 'fast')
           : objective(cells, true);
         var sc = hardPhase ? obj.hardScore : obj.score;
         revert();
+        // Physical constraints are not weights (Claude review item
+        // 2, verified): no move may buy mandatory fixes with a new
+        // double-booking or a newly missing/extra lesson, whatever
+        // the weighted score says.
+        if (obj.conflicts > current.conflicts ||
+            obj.missing + obj.extra > current.missing + current.extra)
+          return;
         if (sc < bestScore - 0.001) {
           bestScore = sc; bestMove = describe;
           bestMandatory = obj.mandatory;
@@ -9427,7 +9578,7 @@
       if (!bestMove) {
         // Escape local minima: a random conflict-free same-class swap
         // involving a violating cell, then keep hill-climbing.
-        if (!hardPhase || stalls >= 40 || Date.now() >= deadline) break;
+        if (!hardPhase || stalls >= 40) break;
         var escIdx = involvedIdx[Math.floor(repairRng() * involvedIdx.length)];
         var escA = cells[escIdx];
         var escPartners = cells.map(function (c, j) { return j; }).filter(
@@ -9446,7 +9597,10 @@
         escA.day = bd; escA.period = bp;
         escB.day = ed; escB.period = ep;
         var escObjective = objective(cells);
-        if (escObjective.hardScore > current.hardScore + 100000) {
+        if (escObjective.conflicts > current.conflicts ||
+            escObjective.missing + escObjective.extra >
+              current.missing + current.extra ||
+            escObjective.hardScore > current.hardScore + 100000) {
           escA.day = ed; escA.period = ep;
           escB.day = bd; escB.period = bp;
           stalls++;
@@ -9621,8 +9775,8 @@
 
   /* ---------- توليد عدة نسخ داخلية واختيار الأفضل ----------
      Mahmoud 2026-12-24: generate three or five copies internally
-     according to size/performance, compare them by mandatory
-     execution first, then unplaced/conflicts, overall quality and
+     according to size/performance, compare them by conflicts and
+     unplaced first, then mandatory execution, overall quality and
      teacher evaluations, and show only the best. Least-harm is a
      quality adjustment, so a fresh copy must genuinely earn the
      extra changed cells. */
@@ -9666,8 +9820,10 @@
     };
   }
   function compareGenerationCandidates(a, b) {
-    return a.mandatory - b.mandatory || a.unplaced - b.unplaced ||
-      a.conflicts - b.conflicts ||
+    // Safety before mandatory (item 3 above): a complete conflict-
+    // free copy always beats an incomplete or double-booked one.
+    return a.conflicts - b.conflicts || a.unplaced - b.unplaced ||
+      a.mandatory - b.mandatory ||
       b.effectiveQuality - a.effectiveQuality ||
       b.worstTeacherScore - a.worstTeacherScore ||
       a.teachersNeedingReview - b.teachersNeedingReview ||
@@ -9684,13 +9840,10 @@
     var baseCells = opts.baseCells || cellsOf(state);
     var hasBase = arr(baseCells).some(function (c) { return c && !c.formal; });
     var baseSeed = opts.seed != null ? num(opts.seed) : 42;
-    var deadline = Date.now() + (opts.candidateDeadlineMs != null
-      ? num(opts.candidateDeadlineMs) : 60000);
     var results = [], summaries = [];
     for (var i = 0; i < wanted; i++) {
-      if (i > 0 && Date.now() >= deadline) break;
       var candOpts = clone(opts);
-      delete candOpts.candidates; delete candOpts.candidateDeadlineMs;
+      delete candOpts.candidates;
       candOpts.seed = baseSeed + i * 1013;
       candOpts.baseCells = baseCells;
       if (generationModeOf(state) === 'fresh' && !opts.repairOnly)
@@ -11471,9 +11624,30 @@
     if (ctx.weekId != null && ev.weekId != null && String(ev.weekId) !== String(ctx.weekId)) return false;
     return true;
   }
+  /* Who actually carries an extra lesson in an event (Claude
+     review item 11, verified): a plain cover's coverTeacher; in a
+     swap chain only the final free teacher (fromClassId null)
+     teaches an extra lesson while the others exchange lessons; a
+     direct/cross-day exchange is equal, so neither side is
+     credited. A swap with no counterpart credits its coverTeacher. */
+  function coverCreditTeacherId(ev) {
+    if (!ev) return null;
+    if (ev.type === 'cover') return ev.coverTeacherId;
+    if (ev.type !== 'swap') return null;
+    var chain = arr(ev.chain);
+    if (chain.length) {
+      var last = chain.filter(function (st) {
+        return st && st.fromClassId == null;
+      })[0];
+      return last ? last.teacherId : null;
+    }
+    if (ev.swapWith) return null;
+    return ev.coverTeacherId != null ? ev.coverTeacherId
+      : (ev.swapWith && ev.swapWith.teacherId);
+  }
   function coversThisWeek(state, teacherId, weekId, events) {
     return arr(events).filter(function (ev) {
-      return ev.type === 'cover' && String(ev.coverTeacherId) === String(teacherId) &&
+      return String(coverCreditTeacherId(ev)) === String(teacherId) &&
         (weekId == null || ev.weekId == null || String(ev.weekId) === String(weekId));
     }).length;
   }
@@ -11485,7 +11659,7 @@
       ? String(date).slice(0, 7) : null;
     if (!month) return 0;
     return arr(events).filter(function (ev) {
-      return ev.type === 'cover' && String(ev.coverTeacherId) === String(teacherId) &&
+      return String(coverCreditTeacherId(ev)) === String(teacherId) &&
         String(ev.date || '').slice(0, 7) === month;
     }).length;
   }
@@ -11662,7 +11836,8 @@
         if (coverId != null && String(coverId) === String(t.id) &&
             ev.day === ctx.day) {
           todayPeriods[ev.period] = 1;
-          if (ev.type === 'cover') todayCovers++;
+          if (String(coverCreditTeacherId(ev)) === String(t.id))
+            todayCovers++;
         }
       });
       // A lesson of his cancelled today frees that period again.
@@ -12497,8 +12672,14 @@
     needs.forEach(function (need, i) { edges.push({ u: 0, v: 1 + i, cap: 1, cost: 0 }); });
     needs.forEach(function (need, i) {
       candPerNeed[i].forEach(function (c) {
+        // Group teachers last, reserve after subject teachers —
+        // the same tiers rankInternal sorts by (Claude review item
+        // 8, verified: reshape sent 60/117 picks to group teachers
+        // because their zero load looked «fairest» to the flow).
         var pref = (c.cancelledPriority ? -5 : 0) + (c.subjectMatch ? -3 : 0) +
-          (c.exceptional ? 500 : 0) + (c.fairScore || 0) * 0.1;
+          (c.exceptional ? 500 : 0) + (c.fairScore || 0) * 0.1 +
+          (c.isGroupTeacher ? 1000 : 0) +
+          (c.isReserveTeacher ? 300 : 0);
         edges.push({
           u: 1 + i, v: tpIndex[c.teacherId + '|' + need.period], cap: 1, cost: pref,
           tag: { needIndex: i, teacherId: c.teacherId, exceptional: c.exceptional, reason: c.reason }
@@ -13359,6 +13540,47 @@
    * and must not change any load. Their count is reported back as
    * ignoredTimetableCells so the import can say so out loud.
    */
+  /* Teacher identity across portal imports (Claude review item 1,
+     verified): match by Oracle number first, then by normalized
+     name — never by an id derived from Excel row order, which
+     renumbered everyone when a row was added or sorted and carried
+     maxLoad/manual sections/duties to a different person. */
+  function normalizeTeacherName(name) {
+    return String(name == null ? '' : name)
+      .replace(/[\u064B-\u0652\u0640]/g, '')
+      .replace(/[إأآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه')
+      .replace(/\s+/g, ' ').trim().toLowerCase();
+  }
+  function stableTeacherId(oracle, name, seen) {
+    var base;
+    var ora = String(oracle == null ? '' : oracle).trim();
+    if (ora) base = 'oracle-' + ora.replace(/[^A-Za-z0-9_-]/g, '-');
+    else {
+      var norm = normalizeTeacherName(name), h = 5381;
+      for (var i = 0; i < norm.length; i++)
+        h = ((h << 5) + h + norm.charCodeAt(i)) >>> 0;
+      base = 'teacher-' + h.toString(36);
+    }
+    var id = base, k = 2;
+    while (seen && seen[id]) id = base + '-' + (k++);
+    if (seen) seen[id] = 1;
+    return id;
+  }
+  function matchPortalTeacher(prevTeachers, imported) {
+    var list = arr(prevTeachers);
+    var ora = String(imported && imported.oracle || '').trim();
+    if (ora) {
+      var byOracle = list.filter(function (t) {
+        return String(t && t.oracle || '').trim() === ora;
+      })[0];
+      if (byOracle) return byOracle;
+    }
+    var norm = normalizeTeacherName(imported && imported.name);
+    if (!norm) return null;
+    return list.filter(function (t) {
+      return normalizeTeacherName(t && t.name) === norm;
+    })[0] || null;
+  }
   function parsePortalData(input) {
     input = input || {};
     var schoolInfo = input.schoolInfo || {};
@@ -13369,7 +13591,8 @@
     function addClass(c) { c = String(c); if (c && c !== '0' && !classSet[c]) { classSet[c] = 1; classes.push(c); } }
     parseClassCodes(classesRaw).forEach(addClass);
 
-    var teachers = [], subjectMappings = [], mappingSeen = {};
+    var teachers = [], subjectMappings = [], mappingSeen = {},
+      seenTeacherIds = {};
     var ignoredTimetableCells = 0;
     arr(input.teacherRows).forEach(function (row, idx) {
       row = row || {};
@@ -13383,7 +13606,8 @@
         return m.subject;
       }).filter(function (x, i, a) { return x && a.indexOf(x) === i; });
       var teacherClasses = parseClassCodes(row['الصفوف'] != null ? row['الصفوف'] : row['الشعب'] != null ? row['الشعب'] : row.classes);
-      var id = row.id != null ? row.id : row.teacherId != null ? row.teacherId : row['المعرف'] != null ? row['المعرف'] : 't' + (idx + 1);
+      var oracleRaw = row['رقم الاوراكل'] != null ? String(row['رقم الاوراكل']) : '';
+      var id = stableTeacherId(oracleRaw, name, seenTeacherIds);
       var teacher = {
         id: id, name: String(name),
         dept: canonicalSubject(row['القسم'] != null ? row['القسم'] : row.dept != null ? row.dept : (subjects[0] || '')),
@@ -13397,7 +13621,7 @@
           : row.teacherType != null ? String(row.teacherType) : '',
         phone: row['رقم التواصل'] != null ? String(row['رقم التواصل'])
           : row.phone != null ? String(row.phone) : '',
-        oracle: row['رقم الاوراكل'] != null ? String(row['رقم الاوراكل']) : '',
+        oracle: oracleRaw,
         role: row.role || '', vacancyEligible: row.vacancyEligible === true, formalLessons: []
       };
       teacher.teacherType = teacherTypeOf(teacher);
@@ -13711,6 +13935,15 @@
     portalDayColumns: portalDayColumns,
     applyToTeacherRows: applyToTeacherRows,
     parsePortalData: parsePortalData,
+    normalizeTeacherName: normalizeTeacherName,
+    stableTeacherId: stableTeacherId,
+    matchPortalTeacher: matchPortalTeacher,
+    generationFeasibility: generationFeasibility,
+    generationReplacementCheck: generationReplacementCheck,
+    pruneGenerationDrafts: pruneGenerationDrafts,
+    GENERATION_DRAFT_LIMIT: GENERATION_DRAFT_LIMIT,
+    coverCreditTeacherId: coverCreditTeacherId,
+    coversThisWeek: coversThisWeek,
     dropForeignImportedCells: dropForeignImportedCells,
     makeDraft: makeDraft,
     parseDraft: parseDraft,

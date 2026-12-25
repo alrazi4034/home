@@ -15,7 +15,7 @@
   // razi-build meta in timetable.html. Drafts are stamped with it so
   // an update can clean what an older build left behind instead of
   // Mahmoud clearing the cache by hand (2026-12-24).
-  var APP_BUILD = '20261224n';
+  var APP_BUILD = '20261225a';
   // «جرّب بنقرة واحدة» (Mahmoud 2026-12-23): the page reloaded in a
   // hidden iframe with ?selftest=1 runs on school-sized dummy data
   // only. It must never read the real draft, never write localStorage
@@ -1248,10 +1248,9 @@
     // ask explicitly first; declining keeps the manual sections and
     // imports everything else.
     if (replaceManualSections == null && App.state && teachers.length) {
-      var prevByName = {};
-      asArray(App.state.teachers).forEach(function (t) { prevByName[t.name] = t; });
       var conflicts = teachers.filter(function (t) {
-        var old = prevByName[t.name];
+        var old = coreCall('matchPortalTeacher',
+          [App.state.teachers, t]).value;
         return old && old.classesManual &&
           asArray(old.classes).map(String).slice().sort().join('-') !==
             asArray(t.classes).map(String).slice().sort().join('-');
@@ -1260,7 +1259,8 @@
         return confirmDialog('⚠️ شعب معدّلة يدوياً',
           '<p>شعب هؤلاء المعلمين عُدّلت يدوياً في البرنامج وتختلف عن البوابة:</p>' +
           '<div class="alert warn">' + conflicts.map(function (t) {
-            var old = prevByName[t.name];
+            var old = coreCall('matchPortalTeacher',
+              [App.state.teachers, t]).value;
             return '<b>' + esc(t.name) + '</b>: يدوياً (' +
               asArray(old.classes).join('-') + ')، في البوابة (' +
               asArray(t.classes).join('-') + ')';
@@ -1277,24 +1277,28 @@
       // free conditions, vacancy and absence data already in the draft.
       if (classes.length) s.classes = classes;
       if (teachers.length) {
-        var prev = {};
-        s.teachers.forEach(function (t) { prev[t.id] = t; prev[t.name] = t; });
+        var prevTeachers = s.teachers.slice();
         var rawByName = {};
         (App.portal.teacherRows || []).forEach(function (row) {
-          rawByName[String(row['اسم المعلم'] || '').trim()] = row;
+          var nm = coreCall('normalizeTeacherName',
+            [row['اسم المعلم'] || '']).value;
+          rawByName[nm || String(row['اسم المعلم'] || '').trim()] = row;
         });
-        // Portal ids come from Excel row order, so re-import can renumber
-        // a teacher (or replace a manually added one matched by name).
-        // Every record keyed by the old id must follow him, or his
-        // سد الشاغر lessons lose their mark and look officially his.
+        // Identity (Claude review item 1, verified): match by Oracle
+        // number, then normalized name — NEVER by a row-order id.
+        // A matched teacher keeps his existing id, so every record
+        // keyed by it (cells, سد الشاغر, duties, free conditions)
+        // stays his even when Excel rows are added or re-sorted.
         var idMap = {};
         s.teachers = teachers.map(function (t) {
-          var raw = rawByName[t.name] || {};
+          var nm = coreCall('normalizeTeacherName', [t.name]).value;
+          var raw = rawByName[nm] || rawByName[t.name] || {};
           if (!t.oracle) t.oracle = raw['رقم الاوراكل'] != null ? String(raw['رقم الاوراكل']) : '';
           if (!t.phone) t.phone = raw['رقم التواصل'] != null ? String(raw['رقم التواصل']) : '';
           if (!t.homeroom) t.homeroom = raw['رائد الصف'] != null ? String(raw['رائد الصف']) : '';
-          var old = prev[t.id] || prev[t.name];
-          if (old && String(old.id) !== String(t.id)) idMap[String(old.id)] = t.id;
+          var old = coreCall('matchPortalTeacher',
+            [prevTeachers, t]).value;
+          if (old) t.id = old.id;
           if (old) { // keep local-only settings for the same teacher
             t.role = old.role || t.role;
             // «نوع المعلم» is stored in بيانات المدرسة: a value coming
@@ -1322,12 +1326,19 @@
           return t;
         });
         // Teachers added manually (not in the portal) survive re-import.
-        var importedIds = {};
-        s.teachers.forEach(function (t) { importedIds[t.id] = 1; importedIds[t.name] = 1; });
-        Object.keys(prev).forEach(function (k) {
-          var oldT = prev[k];
-          if (oldT && oldT.manual && !importedIds[oldT.id] && !importedIds[oldT.name]) {
-            s.teachers.push(oldT); importedIds[oldT.id] = 1; importedIds[oldT.name] = 1;
+        var importedIds = {}, importedNames = {};
+        s.teachers.forEach(function (t) {
+          importedIds[t.id] = 1;
+          importedNames[coreCall('normalizeTeacherName',
+            [t.name]).value || t.name] = 1;
+        });
+        prevTeachers.forEach(function (oldT) {
+          var nm = coreCall('normalizeTeacherName',
+            [oldT.name]).value || oldT.name;
+          if (oldT && oldT.manual && !importedIds[oldT.id] &&
+              !importedNames[nm]) {
+            s.teachers.push(oldT);
+            importedIds[oldT.id] = 1; importedNames[nm] = 1;
           }
         });
         if (Object.keys(idMap).length)
