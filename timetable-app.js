@@ -15,7 +15,7 @@
   // razi-build meta in timetable.html. Drafts are stamped with it so
   // an update can clean what an older build left behind instead of
   // Mahmoud clearing the cache by hand (2026-12-24).
-  var APP_BUILD = '20261225a';
+  var APP_BUILD = '20261225b';
   // «جرّب بنقرة واحدة» (Mahmoud 2026-12-23): the page reloaded in a
   // hidden iframe with ?selftest=1 runs on school-sized dummy data
   // only. It must never read the real draft, never write localStorage
@@ -1228,7 +1228,7 @@
     return { schoolInfo: schoolInfo, teacherRows: teacherRows };
   }
 
-  function mergePortalData(data, replaceManualSections) {
+  function mergePortalData(data, replaceManualSections, pre) {
     // Mahmoud's import rule (2026-12-24): only teacher data, subject,
     // sections and homeroom are imported. The stored portal timetable
     // is ignored entirely — loads come from the step-2 plan — so no
@@ -1243,14 +1243,104 @@
       toast('لم تُستخرج شعب أو معلمون من ملف البوابة. تحقق من ورقة «' + TEACHER_SHEET + '».', 'warn');
       return false;
     }
+    // One-to-one identity match (Claude review 2, item 5): batch
+    // matching with a reserved set, no name match across different
+    // Oracle numbers, no duplicate ids. Unmatched on both sides
+    // are offered for manual linking (a renamed teacher without
+    // Oracle otherwise dropped silently); unmatched on one side
+    // only are named in the import toast, never dropped quietly.
+    if (!pre) {
+      var prevList = (App.state && App.state.teachers) || [];
+      var batch = teachers.length && prevList.length
+        ? coreCall('matchPortalTeachers', [prevList, teachers]).value
+        : null;
+      pre = batch && batch.matches ? {
+        matches: batch.matches,
+        unmatchedImported: batch.unmatchedImported || [],
+        unmatchedPrev: batch.unmatchedPrev || [],
+        manualLinks: {}, linkAsked: false
+      } : { matches: teachers.map(function () { return null; }),
+        unmatchedImported: teachers.slice(), unmatchedPrev: [],
+        manualLinks: {}, linkAsked: true };
+    }
+    var prevById = {};
+    ((App.state && App.state.teachers) || []).forEach(function (t) {
+      prevById[String(t.id)] = t;
+    });
+    function resolveOld(idx) {
+      var linked = pre.manualLinks[idx];
+      if (linked && prevById[String(linked)])
+        return prevById[String(linked)];
+      return pre.matches[idx] || null;
+    }
+    var droppedPrev = pre.unmatchedPrev.filter(function (t) {
+      return t && !t.manual;
+    });
+    if (!pre.linkAsked && pre.unmatchedImported.length &&
+        droppedPrev.length) {
+      var linkChoices = {};
+      var linkRows = pre.unmatchedImported.map(function (t) {
+        var idx = teachers.indexOf(t);
+        return '<div class="alert warn"><b>' + esc(t.name) + '</b>' +
+          (t.oracle ? ' (أوراكل ' + esc(t.oracle) + ')' : '') +
+          ' — ' + esc(asArray(t.subjects).join('، ')) +
+          '، شعب ' + esc(asArray(t.classes).join('-') || '—') +
+          '<br><label>هو نفسه: <select data-link-idx="' + idx + '">' +
+          '<option value="">معلم جديد (لا ربط)</option>' +
+          droppedPrev.map(function (old) {
+            return '<option value="' + esc(old.id) + '">' +
+              esc(old.name) + ' — ' +
+              esc(asArray(old.subjects).join('، ')) + '</option>';
+          }).join('') + '</select></label></div>';
+      }).join('');
+      return modal({
+        title: '🔗 معلمون بلا مطابقة في الاستيراد',
+        bodyHTML: '<p>هؤلاء في البوابة ولم يطابقوا معلماً محفوظاً ' +
+          '(ربما عُدّل الاسم ولا رقم أوراكل). اربط كل واحد بمن كان ' +
+          'عندك ليحتفظ بمعرّفه وحصصه ومناوباته، أو اتركه معلماً جديداً. ' +
+          'السابقون غير المربوطين يخرجون من القائمة وتبقى سجلاتهم ' +
+          'بمعرّفهم القديم:</p>' + linkRows,
+        actions: [
+          { label: 'اعتماد الربط والاستيراد', kind: 'primary', value: true },
+          { label: 'استيراد دون ربط', value: 'skip' },
+          { label: 'إلغاء الاستيراد', value: false }
+        ],
+        onOpen: function (root) {
+          $all('[data-link-idx]', root).forEach(function (sel) {
+            sel.addEventListener('change', function () {
+              linkChoices[sel.getAttribute('data-link-idx')] = sel.value;
+            });
+          });
+        }
+      }).then(function (ok) {
+        if (ok === false || ok == null) {
+          toast('أُلغي الاستيراد؛ لم يتغير شيء.', 'warn');
+          return false;
+        }
+        pre.linkAsked = true;
+        if (ok === true) {
+          var usedPrev = {}, dupLinks = [];
+          Object.keys(linkChoices).forEach(function (idx) {
+            var prevId = linkChoices[idx];
+            if (!prevId) return;
+            if (usedPrev[String(prevId)]) { dupLinks.push(idx); return; }
+            usedPrev[String(prevId)] = 1;
+            pre.manualLinks[idx] = prevId;
+          });
+          if (dupLinks.length)
+            toast('رُبط المعلم السابق نفسه بأكثر من واحد؛ اعتُمد الربط ' +
+              'الأول وبقي الباقون جدداً حتى لا يتشارك معلمان معرّفاً.', 'warn');
+        }
+        return mergePortalData(data, replaceManualSections, pre);
+      });
+    }
     // Sections are a manual administration assignment. Ones edited by
     // hand in the program are never replaced by a re-import silently:
     // ask explicitly first; declining keeps the manual sections and
     // imports everything else.
     if (replaceManualSections == null && App.state && teachers.length) {
-      var conflicts = teachers.filter(function (t) {
-        var old = coreCall('matchPortalTeacher',
-          [App.state.teachers, t]).value;
+      var conflicts = teachers.filter(function (t, idx) {
+        var old = resolveOld(idx);
         return old && old.classesManual &&
           asArray(old.classes).map(String).slice().sort().join('-') !==
             asArray(t.classes).map(String).slice().sort().join('-');
@@ -1259,15 +1349,14 @@
         return confirmDialog('⚠️ شعب معدّلة يدوياً',
           '<p>شعب هؤلاء المعلمين عُدّلت يدوياً في البرنامج وتختلف عن البوابة:</p>' +
           '<div class="alert warn">' + conflicts.map(function (t) {
-            var old = coreCall('matchPortalTeacher',
-              [App.state.teachers, t]).value;
+            var old = resolveOld(teachers.indexOf(t));
             return '<b>' + esc(t.name) + '</b>: يدوياً (' +
               asArray(old.classes).join('-') + ')، في البوابة (' +
               asArray(t.classes).join('-') + ')';
           }).join('<br>') + '</div>' +
           '<p>هل تستبدلها بشعب البوابة؟ إن لم توافق بقيت الشعب اليدوية كما هي واستُورد الباقي.</p>',
           'نعم، استبدل بشعب البوابة').then(function (ok) {
-            return mergePortalData(data, !!ok);
+            return mergePortalData(data, !!ok, pre);
           });
       }
     }
@@ -1278,26 +1367,21 @@
       if (classes.length) s.classes = classes;
       if (teachers.length) {
         var prevTeachers = s.teachers.slice();
-        var rawByName = {};
-        (App.portal.teacherRows || []).forEach(function (row) {
-          var nm = coreCall('normalizeTeacherName',
-            [row['اسم المعلم'] || '']).value;
-          rawByName[nm || String(row['اسم المعلم'] || '').trim()] = row;
-        });
-        // Identity (Claude review item 1, verified): match by Oracle
-        // number, then normalized name — NEVER by a row-order id.
-        // A matched teacher keeps his existing id, so every record
-        // keyed by it (cells, سد الشاغر, duties, free conditions)
-        // stays his even when Excel rows are added or re-sorted.
+        // Raw portal row by INDEX, not by name: two teachers with
+        // the same name must not read each other's Oracle/phone.
+        var rawRows = (App.portal && App.portal.teacherRows) || [];
+        // Identity: one-to-one batch match computed above (Oracle
+        // first, then normalized name, never across different
+        // Oracle numbers, never two imports to one id). A matched
+        // or manually linked teacher keeps his existing id, so
+        // every record keyed by it stays his.
         var idMap = {};
-        s.teachers = teachers.map(function (t) {
-          var nm = coreCall('normalizeTeacherName', [t.name]).value;
-          var raw = rawByName[nm] || rawByName[t.name] || {};
+        s.teachers = teachers.map(function (t, idx) {
+          var raw = rawRows[idx] || {};
           if (!t.oracle) t.oracle = raw['رقم الاوراكل'] != null ? String(raw['رقم الاوراكل']) : '';
           if (!t.phone) t.phone = raw['رقم التواصل'] != null ? String(raw['رقم التواصل']) : '';
           if (!t.homeroom) t.homeroom = raw['رائد الصف'] != null ? String(raw['رائد الصف']) : '';
-          var old = coreCall('matchPortalTeacher',
-            [prevTeachers, t]).value;
+          var old = resolveOld(idx);
           if (old) t.id = old.id;
           if (old) { // keep local-only settings for the same teacher
             t.role = old.role || t.role;
@@ -1333,13 +1417,24 @@
             [t.name]).value || t.name] = 1;
         });
         prevTeachers.forEach(function (oldT) {
-          var nm = coreCall('normalizeTeacherName',
-            [oldT.name]).value || oldT.name;
-          if (oldT && oldT.manual && !importedIds[oldT.id] &&
-              !importedNames[nm]) {
+          if (oldT && oldT.manual && !importedIds[oldT.id]) {
             s.teachers.push(oldT);
-            importedIds[oldT.id] = 1; importedNames[nm] = 1;
+            importedIds[oldT.id] = 1;
           }
+        });
+        // Final uniqueness guard: no two teachers may share an id,
+        // whatever path produced them.
+        var seenIds = {};
+        s.teachers.forEach(function (t) {
+          if (seenIds[String(t.id)]) {
+            var fixed = coreCall('stableTeacherId',
+              [t.oracle || '', t.name, seenIds]);
+            if (!fixed.missing && !fixed.error && fixed.value)
+              t.id = fixed.value;
+            else t.id = String(t.id) + '-' +
+              Object.keys(seenIds).length;
+          }
+          seenIds[String(t.id)] = 1;
         });
         if (Object.keys(idMap).length)
           coreCall('remapTeacherIds', [s, idMap]);
@@ -1374,7 +1469,27 @@
     var ignoredNote = ignoredCells
       ? ' تجاهلت ' + ignoredCells + ' حصة في جدول بيانات المدرسة؛ لا يُفترض أنه صحيح، والنصاب يُحسب من خطة المواد في الخطوة 2 لا من الجدول المستورد.'
       : '';
-    toast('استُوردت بيانات البوابة: ' + classes.length + ' شعبة و' + teachers.length + ' معلماً (بياناتهم وموادهم وشعبهم وريادتهم فقط). إعدادات الجدول الحالية محفوظة.' + ignoredNote +
+    var linkedPrevIds = {};
+    Object.keys(pre.manualLinks).forEach(function (idx) {
+      linkedPrevIds[String(pre.manualLinks[idx])] = 1;
+    });
+    var newNames = pre.unmatchedImported.filter(function (t) {
+      return !pre.manualLinks[teachers.indexOf(t)];
+    }).map(function (t) { return t.name; });
+    var droppedNames = droppedPrev.filter(function (t) {
+      return !linkedPrevIds[String(t.id)];
+    }).map(function (t) { return t.name; });
+    var unmatchedNote =
+      (newNames.length
+        ? ' معلمون جدد بلا مطابقة سابقة: ' + newNames.join('، ') + '.'
+        : '') +
+      (droppedNames.length
+        ? ' ⚠️ سابقون لم يطابقوا وخرجوا من القائمة: ' +
+          droppedNames.join('، ') +
+          ' — سجلاتهم باقية بمعرّفهم؛ إن كانوا هم أنفسهم بأسماء ' +
+          'معدّلة فأعد الاستيراد واربطهم يدوياً من نافذة الربط.'
+        : '');
+    toast('استُوردت بيانات البوابة: ' + classes.length + ' شعبة و' + teachers.length + ' معلماً (بياناتهم وموادهم وشعبهم وريادتهم فقط). إعدادات الجدول الحالية محفوظة.' + ignoredNote + unmatchedNote +
       (keptManual.length
         ? ' بقيت الشعب اليدوية كما هي لـ: ' + keptManual.join('، ') + '.'
         : ' شعب كل معلم كما هي في البوابة.') + mappingNote + sugNote);
@@ -2489,6 +2604,70 @@
         (q('#wizardNavCurrent') || {}).textContent &&
         q('#wizardNavCurrent').textContent.indexOf('الخطوة 5 ') >= 0);
 
+      // «تعديل الشعب للكل» -> «توزيع الشعب»: open, tap-move chips
+      // onto one teacher until the live counter warns over-cap,
+      // cancel (state unchanged), reopen, move out and back,
+      // approve with اعتماد (last button).
+      click(q('[data-wizard-track="3"]'));
+      var classesBefore = JSON.stringify(A.state.teachers.map(
+        function (t) { return t.classes; }));
+      click(q('#sectionDistributionBtn'));
+      var distTitle = q('.modal h3');
+      check('نافذة توزيع الشعب تفتح',
+        distTitle && distTitle.textContent.trim() === 'توزيع الشعب' &&
+        qa('[data-dist-chip]').length > 0);
+      var arabicChips = qa('[data-dist-chip]').filter(function (c) {
+        return c.dataset.subject === 'اللغة العربية';
+      });
+      var arabicZones = qa('[data-dist-zone]').filter(function (z) {
+        return z.dataset.subject === 'اللغة العربية' &&
+          z.dataset.teacher;
+      });
+      arabicChips.forEach(function (chip) {
+        click(chip); click(arabicZones[0]);
+      });
+      var overCounter = qa('[data-dist-load]').some(function (el) {
+        return el.className.indexOf('over') >= 0 &&
+          el.textContent.indexOf('فوق الحد') >= 0;
+      });
+      check('عدّاد حي ينبه عند تجاوز الحد دون منع', overCounter);
+      var distActions = qa('.modal-actions .btn');
+      click(distActions[0]); // إلغاء
+      check('إلغاء توزيع الشعب يلغي كل التغييرات',
+        JSON.stringify(A.state.teachers.map(function (t) {
+          return t.classes;
+        })) === classesBefore && !q('.modal'));
+      click(q('#sectionDistributionBtn'));
+      var oneChip = qa('[data-dist-chip]').filter(function (c) {
+        return c.dataset.subject === 'اللغة العربية';
+      })[0];
+      var homeZone = oneChip.closest('[data-dist-zone]');
+      var homeTeacher = homeZone.dataset.teacher;
+      var unassignedZone = qa('[data-dist-zone]').filter(
+        function (z) {
+          return z.dataset.subject === 'اللغة العربية' &&
+            !z.dataset.teacher;
+        })[0];
+      click(oneChip); click(unassignedZone);
+      var movedChip = qa('[data-dist-chip]').filter(function (c) {
+        return c.dataset.subject === 'اللغة العربية' &&
+          c.dataset.class === oneChip.dataset.class;
+      })[0];
+      click(movedChip);
+      click(qa('[data-dist-zone]').filter(function (z) {
+        return z.dataset.subject === 'اللغة العربية' &&
+          z.dataset.teacher === homeTeacher;
+      })[0]);
+      distActions = qa('.modal-actions .btn');
+      check('زر اعتماد آخر أزرار توزيع الشعب',
+        distActions[distActions.length - 1].textContent.trim() ===
+          'اعتماد');
+      click(distActions[distActions.length - 1]);
+      check('اعتماد توزيع الشعب يغلق دون كسر الشعب',
+        !q('.modal') && JSON.stringify(A.state.teachers.map(
+          function (t) { return t.classes; })) === classesBefore);
+      click(q('[data-wizard-track="5"]'));
+
       // Step-5 counters before generation match the dummy state.
       var kpis = qa('#genReadiness .kpi .num').map(function (e) {
         return Number(e.textContent);
@@ -2561,7 +2740,40 @@
           check('زر ملء المناوبات بالمعلمين يعمل',
             dutiesText.trim().length > 20 &&
             qa('#panel-duties table').length > 0);
-          return finish();
+
+          // Clean new start (last, it wipes the dummy state):
+          // choose «بداية جدول جديد», confirm, empty teachers,
+          // backup kept, then add a teacher manually.
+          click(q('#mainTabs .tab-btn[data-tab="settings"]'));
+          click(q('[data-wizard-track="1"]'));
+          click(q('#generationModeFresh'));
+          var freshActions = qa('.modal-actions .btn');
+          check('بداية جديدة تطلب تأكيداً قبل المسح',
+            freshActions.length === 2 &&
+            (q('.modal') || {}).textContent.indexOf(
+              'نسخة شاملة تلقائية') >= 0);
+          click(freshActions[freshActions.length - 1]);
+          return wait(300).then(function () {
+            check('بداية نظيفة: المعلمون والشعب فارغة والنسخة محفوظة',
+              A.state.teachers.length === 0 &&
+              A.state.classes.length === 0 &&
+              (A.state.timetableBackups || []).length >= 1,
+              A.state.teachers.length + ' معلماً، ' +
+              (A.state.timetableBackups || []).length + ' نسخة');
+            click(q('[data-wizard-track="3"]'));
+            click(q('#addTeacherBtn'));
+            var nameInput = q('#addTeacherName');
+            var subjInput = q('#addTeacherSubject');
+            if (nameInput) nameInput.value = 'معلم بعد البداية';
+            if (subjInput) subjInput.value = 'الرياضيات';
+            var addActions = qa('.modal-actions .btn');
+            click(addActions[0]);
+            return wait(200).then(function () {
+              check('إضافة يدوية بعد البداية النظيفة تعمل',
+                A.state.teachers.length === 1);
+              return finish();
+            });
+          });
         });
       });
     }).catch(function (e) {
