@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="razi-build" content="20261225a">
+<meta name="razi-build" content="20261225b">
 <script>
 /* Self-update guard (Mahmoud 2026-12-24): he must never clear the
    cache by hand to receive a new build. The HTML itself is the one
@@ -44,7 +44,7 @@
 <title>إدارة الجدول المدرسي — مدرسة الرازي</title>
 <link rel="icon" type="image/png" href="./school_logo.png?v=20261223">
 <link rel="apple-touch-icon" href="./school_logo.png?v=20261223">
-<link rel="stylesheet" href="./timetable-ui.css?v=20261225a">
+<link rel="stylesheet" href="./timetable-ui.css?v=20261225b">
 </head>
 <body>
 <header class="app-header" id="appHeader"></header>
@@ -357,7 +357,7 @@
       <div class="wizard-body" data-wizard-body="1">
 <div class="compact-tools" id="generalTools">
       <div class="compact-tools-row" id="generationModeCard">
-        <span class="compact-tools-label" title="«تحديث الحالي» يعدّل جدولك الحالي بأقل ضرر بعد أي تغيير في الإعدادات، و«جدول جديد» يبني من الصفر دون النظر إلى الجدول الحالي. الجدول الحالي لا يُحذف في الحالتين، ومسودات التوليد السابقة تبقى محفوظة.">🧭 التوليد:</span>
+        <span class="compact-tools-label" title="«تحديث الحالي بأقل ضرر»: كل شيء يبقى ويتعدّل وفق تعديلك. «بداية جدول جديد من الصفر»: بداية نظيفة تُفرّغ كل شيء (المعلمون والشعب والجدول والمناوبات والاحتياط والإعدادات) بعد تأكيدك، مع نسخة شاملة تلقائية للتراجع، ثم تسحب البيانات من بوابة الرازي الذكية أو تضيف المعلمين يدوياً.">🧭 التوليد:</span>
         <label class="compact-choice"><input type="radio" name="generationMode" value="update" id="generationModeUpdate"> تحديث الحالي بأقل ضرر</label>
         <label class="compact-choice"><input type="radio" name="generationMode" value="fresh" id="generationModeFresh"> بداية جدول جديد من الصفر</label>
         <span class="muted compact-status" id="generationModeStatus"></span>
@@ -516,8 +516,8 @@
       «مؤهل لسد الشاغر» غير مفعّلة افتراضياً وفعّلها لمن تحتاجه فقط. معلم المجموعة (التربية الخاصة ومصادر التعلم ومدرب الجيوجتسو)
       حصصه يدوية بجدول مستقل خارج الـ36 وتُدار من زر 👥 في الإجراءات.</p>
       <div class="alert err" id="legacyDistributionWarning" hidden>⚠️ كان في نسخة سابقة زر يوزّع الشعب بالعدل بين معلمي المادة، وقد غيّر شعب بعض المعلمين عن بيانات البوابة. أُلغي ذلك التوزيع نهائياً: الشعب الآن يدوية ملزمة كما في البوابة أو كما عدّلتها من القلم، والبرنامج لا يغيّرها. <b>أعد الاستيراد من البوابة</b> لاسترجاع شعب كل معلم كما هي فيها، أو صحّحها يدوياً من ✏️، ثم أعد توليد الجدول، وعندها تختفي هذه الملاحظة نهائياً ولا تعود.</div>
-      <p class="muted"><b>شعب كل معلم يدوية ملزمة</b> بالاتفاق مع الإدارة من بداية السنة، تؤخذ من البوابة كما هي ولا يوزّعها البرنامج بالعدل ولا يغيّرها؛ تعديلها من ✏️ فقط. الأنصبة والتوليد يلتزمان بها كما هي ولو اختلفت بين معلمي المادة الواحدة.</p>
-      <div class="btn-row no-print"><button type="button" class="btn" id="refreshTeacherLoadsBtn" title="إعادة حساب الأنصبة من خطة المواد الأسبوعية والشعب اليدوية من أول وجديد، مع عرض ما سيتغير قبل التنفيذ ودون تغيير شعب أي معلم">🔄 تحديث الأنصبة</button><span class="spacer"></span><span class="muted" id="teacherCount"></span></div>
+      <p class="muted"><b>شعب كل معلم يدوية ملزمة</b> بالاتفاق مع الإدارة من بداية السنة، تؤخذ من البوابة كما هي ولا يوزّعها البرنامج بالعدل ولا يغيّرها؛ تعديلها من ✏️ أو من «تعديل الشعب للكل» فقط. الأنصبة والتوليد يلتزمان بها كما هي ولو اختلفت بين معلمي المادة الواحدة.</p>
+      <div class="btn-row no-print"><button type="button" class="btn" id="sectionDistributionBtn" title="تعديل شعب كل المعلمين جماعياً بالسحب والإفلات أو النقر، بعدّاد نصاب حي، واعتماد في النهاية أو إلغاء يلغي كل شيء">🧩 تعديل الشعب للكل</button><button type="button" class="btn" id="refreshTeacherLoadsBtn" title="إعادة حساب الأنصبة من خطة المواد الأسبوعية والشعب اليدوية من أول وجديد، مع عرض ما سيتغير قبل التنفيذ ودون تغيير شعب أي معلم">🔄 تحديث الأنصبة</button><span class="spacer"></span><span class="muted" id="teacherCount"></span></div>
       <div id="teacherLoadsTotal" class="alert ok" style="margin:.5rem 0"></div>
       <datalist id="subjectList"></datalist>
       <p class="muted">المعلم المضاف يدوياً يُميَّز بشارة «مضاف يدوياً»، ويُحفظ في <code>timetable.json</code>،
@@ -706,10 +706,10 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="./datalink.js?v=20261225a"></script>
-<script src="./timetable-core.js?v=20261225a"></script>
-<script src="./timetable-app.js?v=20261225a"></script>
-<script src="./qrcode-lib.js?v=20261225a"></script>
+<script src="./datalink.js?v=20261225b"></script>
+<script src="./timetable-core.js?v=20261225b"></script>
+<script src="./timetable-app.js?v=20261225b"></script>
+<script src="./qrcode-lib.js?v=20261225b"></script>
 <script>
 (function () {
   'use strict';
@@ -1710,8 +1710,8 @@
     if (genFresh) genFresh.checked = genMode === 'fresh';
     var genStatus = $('#generationModeStatus');
     if (genStatus) genStatus.textContent = genMode === 'fresh'
-      ? 'المختار حالياً: جدول جديد من الصفر عند التوليد.'
-      : 'المختار حالياً: تحديث الحالي بأقل ضرر عند التوليد.';
+      ? 'المختار حالياً: بداية نظيفة فارغة — استورد من البوابة أو أضف المعلمين يدوياً.'
+      : 'المختار حالياً: تعديل الحالي — كل شيء يبقى ويتعدّل وفق تعديلك بأقل ضرر.';
     $('#cfgMaxLoad').value = s.config.maxLoad;
     var periods = App.periodsArray(s);
     $('#cfgPeriods').innerHTML = '<table class="periods-table"><thead><tr>' +
@@ -1911,10 +1911,53 @@
     el.addEventListener('change', function () {
       if (!el.checked) return;
       var mode = el.value === 'fresh' ? 'fresh' : 'update';
-      App.update(function (s) { s.config.generationMode = mode; }, 'settings');
-      App.toast(mode === 'fresh'
-        ? '🧭 سيولّد البرنامج جدولاً جديداً من الصفر.'
-        : '🧭 سيحدّث البرنامج الجدول الحالي بأقل ضرر.');
+      if (mode === 'update') {
+        App.update(function (s) { s.config.generationMode = 'update'; },
+          'settings');
+        App.toast('🧭 تعديل الحالي: كل شيء يبقى ويتعدّل وفق تعديلك ' +
+          'بأقل ضرر.');
+        return;
+      }
+      // بداية جدول جديد = بداية نظيفة فعلاً (محمود 2026-12-25):
+      // تأكيد قبل المسح، نسخة شاملة تلقائية للتراجع، ثم جدول
+      // معلمين فارغ يُملأ بالاستيراد من البوابة أو يدوياً.
+      var cur = S();
+      var counts = (cur.teachers || []).length + ' معلماً و' +
+        (cur.classes || []).length + ' شعبة و' +
+        ((cur.timetable && cur.timetable.cells) || []).length + ' حصة';
+      App.modal({
+        title: '⚠️ بداية جدول جديد من الصفر؟',
+        bodyHTML: '<p>سيُفرَّغ <b>كل شيء</b> بداية نظيفة: جدول ' +
+          'المعلمين فارغاً، والشعب والجدول والمناوبات والاحتياط ' +
+          'والغياب وشروط التفريغ والإعدادات والخطة والقيود تعود ' +
+          'للوضع الافتراضي. الحالي فيه ' + esc(counts) + '.</p>' +
+          '<p>قبل المسح تُحفظ <b>نسخة شاملة تلقائية</b> في قائمة ' +
+          'النسخ الشاملة للتراجع متى شئت، وملف timetable.json ' +
+          'المرتبط لا يُكتب حتى تضغط «حفظ في الملف».</p>' +
+          '<p>بعدها اسحب البيانات من <b>بوابة الرازي الذكية</b> ' +
+          '(استيراد من البوابة) أو أضف المعلمين يدوياً.</p>',
+        actions: [
+          { label: 'إلغاء — إبقاء كل شيء', value: false },
+          { label: 'نعم، بداية نظيفة فارغة', kind: 'primary',
+            value: true }
+        ]
+      }).then(function (ok) {
+        if (!ok) { renderSettings(); return; }
+        var r = App.coreCall('freshStartState', [S()]);
+        if (r.missing || r.error || !r.value || !r.value.state) {
+          App.toast('تعذّرت البداية النظيفة؛ لم يتغير شيء.', 'err');
+          renderSettings(); return;
+        }
+        App.replaceState(r.value.state, 'fresh-start');
+        wizardDirty = {}; wizardSnap = {}; wizardDone = {};
+        wizardSnapshot(wizardCurrentStep);
+        thirdDraft = App.clone(App.thirdLanguage(S()));
+        activityDraft = App.clone(App.activitySubjects(S()));
+        renderWizardHeads();
+        App.toast('🧹 بداية نظيفة: جدول المعلمين فارغ. استورد من ' +
+          'بوابة الرازي الذكية أو أضف المعلمين يدوياً. النسخة قبل ' +
+          'المسح في قائمة النسخ الشاملة للتراجع.');
+      });
     });
   });
   $('#cfgMaxLoad').addEventListener('change', function () {
@@ -2366,6 +2409,173 @@
       setTimeout(function () { refreshWizardDirty(3); }, 0);
       App.toast('🔄 حُدّثت الأنصبة من الخطة والشعب اليدوية كما في ' +
         'المعاينة؛ الشعب لم تتغير. أعد توليد الجدول ليعكس التحديث.');
+    });
+  });
+
+  /* «تعديل الشعب للكل» -> نافذة «توزيع الشعب» (محمود
+     2026-12-25): كل مادة تحتها معلموها وكل الشعب التي تدرسها
+     فعلاً (الاختيارية كالفرنسية والأنشطة تظهر شعبها المنتمية
+     فقط). سحب وإفلات، أو نقر الشعبة ثم نقر المعلم (للمس).
+     عدّاد النصاب حي لحظة النقل، تجاوز الحد تنبيه فقط بلا منع،
+     و«اعتماد» آخر زر يطبق الكل و«إلغاء» يلغي كل التغييرات
+     لأن المسودة محلية لا تمس الحالة قبل الاعتماد. */
+  $('#sectionDistributionBtn').addEventListener('click', function () {
+    var r = App.coreCall('sectionDistributionModel', [S()]);
+    if (r.missing || r.error || !r.value ||
+        !r.value.subjects.length) {
+      App.toast('لا شعب أو خطة بعد؛ استورد من البوابة أو أضف ' +
+        'الشعب والمعلمين أولاً.', 'warn');
+      return;
+    }
+    var model = r.value;
+    var draft = App.clone(model.assignment);
+    var loads = model.loads || {};
+    var selected = null; // {subject, classId}
+    var rootEl = null;
+    function chipHTML(subject, entry) {
+      var sel = selected && selected.subject === subject &&
+        selected.classId === entry.classId;
+      return '<button type="button" class="dist-chip' +
+        (sel ? ' selected' : '') + '" draggable="true" ' +
+        'data-dist-chip data-subject="' + esc(subject) +
+        '" data-class="' + esc(entry.classId) + '" title="اسحب ' +
+        'الشعبة إلى معلم آخر، أو انقرها ثم انقر المعلم">' +
+        esc(entry.label) + ' <small>(' + entry.periods +
+        ')</small></button>';
+    }
+    function zoneHTML(subject, teacher, entries) {
+      var load = teacher ? (loads[teacher.id] || {}) : null;
+      var head = teacher
+        ? '<div class="dist-teacher-head"><b>' + esc(teacher.name) +
+          '</b><span class="dist-load' + (load.over ? ' over' : '') +
+          '" data-dist-load="' + esc(teacher.id) + '">' +
+          App.num(load.total) + '/' + App.num(load.max) +
+          (load.over ? ' ⚠️ فوق الحد بـ' + load.excess : '') +
+          '</span></div>'
+        : '<div class="dist-teacher-head"><b>بلا معلم</b></div>';
+      return '<div class="dist-zone' +
+        (teacher && load.over ? ' over' : '') +
+        '" data-dist-zone data-subject="' + esc(subject) +
+        '" data-teacher="' + esc(teacher ? teacher.id : '') +
+        '">' + head + '<div class="dist-chips">' +
+        (entries.length ? entries.map(function (e) {
+          return chipHTML(subject, e);
+        }).join('') : '<span class="muted dist-empty">—</span>') +
+        '</div></div>';
+    }
+    function bodyHTML() {
+      return '<p class="muted">اسحب الشعبة إلى معلم آخر (أو ' +
+        'انقرها ثم انقر المعلم — يناسب اللمس). الرقم بين ' +
+        'القوسين حصص المادة في الشعبة، والعدّاد بجانب كل معلم ' +
+        'نصابه الحي؛ تجاوز الحد <b>تنبيه فقط</b> ويمكنك ' +
+        'الاستمرار والاعتماد. لا شيء يتغير قبل «اعتماد»، ' +
+        'و«إلغاء» يلغي كل التغييرات.</p>' +
+        model.subjects.map(function (row) {
+          var entries = row.classes.map(function (e) {
+            return { classId: e.classId, label: e.label,
+              periods: e.periods,
+              teacherId: draft[row.subject][e.classId] };
+          });
+          var zones = row.teachers.map(function (t) {
+            return zoneHTML(row.subject, t, entries.filter(
+              function (e) { return e.teacherId === t.id; }));
+          });
+          zones.push(zoneHTML(row.subject, null, entries.filter(
+            function (e) { return !e.teacherId; })));
+          return '<section class="dist-subject"><h4>' +
+            esc(row.subject) + '</h4><div class="dist-zones">' +
+            zones.join('') + '</div></section>';
+        }).join('');
+    }
+    function rerender() {
+      var host = rootEl && rootEl.querySelector('#distHost');
+      if (host) host.innerHTML = bodyHTML();
+    }
+    function move(subject, classId, teacherId) {
+      if (!draft[subject]) return;
+      draft[subject][classId] = teacherId || null;
+      selected = null;
+      var lr = App.coreCall('sectionDistributionLoads', [S(), draft]);
+      if (!lr.missing && !lr.error && lr.value) loads = lr.value;
+      rerender();
+    }
+    App.modal({
+      title: 'توزيع الشعب', wide: true,
+      bodyHTML: '<div id="distHost">' + bodyHTML() + '</div>',
+      actions: [
+        { label: 'إلغاء', value: false },
+        { label: 'اعتماد', kind: 'primary', value: true }
+      ],
+      onOpen: function (root) {
+        rootEl = root;
+        root.addEventListener('click', function (e) {
+          var chip = e.target.closest('[data-dist-chip]');
+          if (chip) {
+            var subj = chip.dataset.subject, cid = chip.dataset.class;
+            selected = (selected && selected.subject === subj &&
+              selected.classId === cid)
+              ? null : { subject: subj, classId: cid };
+            rerender();
+            return;
+          }
+          var zone = e.target.closest('[data-dist-zone]');
+          if (zone && selected &&
+              zone.dataset.subject === selected.subject) {
+            move(selected.subject, selected.classId,
+              zone.dataset.teacher || null);
+          }
+        });
+        root.addEventListener('dragstart', function (e) {
+          var chip = e.target.closest('[data-dist-chip]');
+          if (!chip || !e.dataTransfer) return;
+          e.dataTransfer.setData('text/plain', JSON.stringify({
+            subject: chip.dataset.subject,
+            classId: chip.dataset.class }));
+          e.dataTransfer.effectAllowed = 'move';
+        });
+        root.addEventListener('dragover', function (e) {
+          if (e.target.closest('[data-dist-zone]')) {
+            e.preventDefault();
+            if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+          }
+        });
+        root.addEventListener('drop', function (e) {
+          var zone = e.target.closest('[data-dist-zone]');
+          if (!zone || !e.dataTransfer) return;
+          e.preventDefault();
+          var data = null;
+          try {
+            data = JSON.parse(e.dataTransfer.getData('text/plain'));
+          } catch (err) { data = null; }
+          if (data && data.subject === zone.dataset.subject)
+            move(data.subject, data.classId,
+              zone.dataset.teacher || null);
+        });
+      }
+    }).then(function (ok) {
+      if (!ok) {
+        App.toast('أُلغي توزيع الشعب؛ لم يتغير شيء.');
+        return;
+      }
+      var summary = null;
+      App.update(function (s) {
+        var ar = App.coreCall('applySectionDistribution',
+          [s, draft]);
+        if (!ar.missing && !ar.error) summary = ar.value;
+      }, 'teachers');
+      setTimeout(function () { refreshWizardDirty(3); }, 0);
+      if (!summary) {
+        App.toast('تعذّر اعتماد توزيع الشعب.', 'err'); return;
+      }
+      var overText = summary.over.length
+        ? ' ⚠️ فوق الحد (تنبيه فقط): ' + summary.over.map(
+            function (o) {
+              return o.name + ' ' + o.total + '/' + o.max;
+            }).join('، ') + '.'
+        : '';
+      App.toast('🧩 اعتُمد توزيع الشعب: نُقلت ' + summary.moved +
+        ' شعبة. أعد توليد الجدول ليعكس التوزيع الجديد.' + overText,
+        summary.over.length ? 'warn' : undefined);
     });
   });
   $('#addTeacherBtn').addEventListener('click', function () {
@@ -3740,7 +3950,7 @@
         return '<div class="mandatory-violation"><b>' + esc(v.label) +
           ' ×' + v.count + '</b>' +
           (detailCount > 2
-            ? '<div>السبب: هذا القيد نفسه بالبيانات والقيود الحالية؛ غيّره إلى «إن أمكن» أو عدّل البيانات/القيود المتعارضة معه ثم أعد التوليد.</div>'
+            ? '<div>تعذّر تحقيقه في هذه المحاولة بالبيانات والقيود الحالية، وليس مستحيلاً مبرهناً؛ غيّره إلى «إن أمكن» أو عدّل البيانات/القيود المتعارضة معه ثم أعد التوليد.</div>'
             : (details ? '<ul>' + details + '</ul>' : '')) +
           '</div>';
       }).join('') + '</div>';
@@ -3876,44 +4086,43 @@
     proceedGenerate();
   });
   function proceedGenerate() {
+    // ONE pre-generation dialog (Claude review 2, item 10,
+    // verified): plan-total warnings and feasibility warnings
+    // together — «توليد رغم ذلك» used to skip the feasibility
+    // check entirely when a grade plan did not sum to the week.
     var pm = App.planMatrix(S());
     var bad = pm.validation.rows.filter(function (r) { return !r.ok; });
-    if (bad.length) {
-      App.modal({
-        title: '⚠️ مجموع خطة بعض الصفوف لا يساوي حصص الأسبوع',
-        bodyHTML: '<p>قبل التوليد انتبه:</p><ul>' + bad.map(function (r) {
-          var fix = App.planFixSuggestion(S(), r.grade);
-          return '<li>الصف ' + r.grade + ': المجموع ' + r.total + ' بدل ' + r.slots + ' (' +
-            (r.diff > 0 ? r.diff + ' حصة زائدة ستظهر بلا توزيع' : (-r.diff) + ' حصة فارغة') + ')' +
-            (fix ? ' — إصلاح مقترح في الإعدادات: ' + esc(App.subjectAbbreviation(fix.subject)) +
-              ' ' + fix.from + ' ← ' + fix.to : '') + '</li>';
-        }).join('') + '</ul><p class="muted">الأفضل إلغاء التوليد وتصحيح الخطة من تبويب الإعدادات ' +
-          '(زر «تطبيق الإصلاح» بجانب كل تحذير)، أو توليد رغم ذلك إن كان الفرق مقصوداً كخطة مخفّضة.</p>',
-        actions: [
-          { label: 'إلغاء وتصحيح الخطة', kind: 'primary', value: false },
-          { label: 'توليد رغم ذلك', value: true }
-        ]
-      }).then(function (ok) { if (ok) guardUnsavedBackup(function () { doGenerate(); }); });
-      return;
-    }
-    // Feasibility before searching (Claude review items 5-6):
-    // proven-impossible mandatory constraints and teachers already
-    // over their cap are named with the cause, before generation
-    // burns minutes and returns missing lessons.
+    var planIssues = bad.map(function (r) {
+      var fix = App.planFixSuggestion(S(), r.grade);
+      return 'الصف ' + r.grade + ': مجموع الخطة ' + r.total +
+        ' بدل ' + r.slots + ' (' +
+        (r.diff > 0 ? r.diff + ' حصة زائدة ستظهر بلا توزيع'
+          : (-r.diff) + ' حصة فارغة') + ')' +
+        (fix ? ' — إصلاح مقترح في الإعدادات: ' +
+          App.subjectAbbreviation(fix.subject) + ' ' + fix.from +
+          ' ← ' + fix.to : '');
+    });
+    // Feasibility before searching: proven-impossible mandatory
+    // constraints, unavailable slots, teachers over their cap,
+    // and tight-but-not-proven warnings, all named with cause.
     var feas = App.coreCall('generationFeasibility', [S()]);
     var fv = (!feas.missing && !feas.error && feas.value) || {};
     var feasIssues = (fv.impossible || []).map(function (x) {
       return x.message;
     }).concat((fv.overloaded || []).map(function (x) {
       return x.message;
+    })).concat((fv.warnings || []).map(function (x) {
+      return x.message;
     }));
-    if (feasIssues.length) {
+    var issues = planIssues.concat(feasIssues);
+    if (issues.length) {
       App.modal({
-        title: '⛔ قبل التوليد: بيانات لا يمكن أن تكتمل كما هي',
-        bodyHTML: '<ul>' + feasIssues.map(function (m) {
+        title: '⛔ قبل التوليد: انتبه لهذه الأسباب',
+        bodyHTML: '<ul>' + issues.map(function (m) {
           return '<li>' + esc(m) + '</li>';
-        }).join('') + '</ul><p class="muted">الأفضل إلغاء التوليد وتصحيح السبب ' +
-          '(تغيير القيد إلى «إن أمكن»، أو رفع الحد الفردي، أو تعديل الشعب)، ' +
+        }).join('') + '</ul><p class="muted">الأفضل إلغاء التوليد ' +
+          'وتصحيح السبب (تصحيح الخطة من الإعدادات، أو تغيير القيد ' +
+          'إلى «إن أمكن»، أو رفع الحد الفردي، أو تعديل الشعب/التفريغ)، ' +
           'أو توليد رغم ذلك وسيظهر النقص أو المخالفة في النتيجة.</p>',
         actions: [
           { label: 'إلغاء وتصحيح السبب', kind: 'primary', value: false },
@@ -3960,23 +4169,19 @@
       : App.num($('#genSeed').value, 42);
     var text = 'جارٍ التوليد: عدة نسخ داخلية ومقارنتها بالجودة ' +
       'وتقييمات المعلمين واختيار الأفضل…';
-    // Web Worker (Claude review item 10): generation no longer
-    // freezes the page, and the deterministic step budget gives
-    // the same result for the same seed on any device. Any worker
-    // failure falls back to the synchronous path.
+    // Web Worker built from the core factory text inside the
+    // page (Claude review 2, item 6, verified): importScripts of
+    // the core file fails under file://, leaving a frozen page
+    // with no cancel button. The embedded source runs the same
+    // from file and http; any worker failure falls back to the
+    // synchronous path.
     try {
       if (typeof Worker === 'undefined' || typeof Blob === 'undefined')
         throw new Error('no worker');
-      var coreScript = document.querySelector(
-        'script[src*="timetable-core.js"]');
-      var coreUrl = new URL(coreScript
-        ? coreScript.getAttribute('src') : './timetable-core.js',
-        window.location.href).href;
-      var workerSrc = 'importScripts(' + JSON.stringify(coreUrl) +
-        ');onmessage=function(e){try{postMessage({ok:true,' +
-        'result:TT.generateMulti(e.data.state,{seed:e.data.seed})});' +
-        '}catch(err){postMessage({ok:false,error:String(err&&' +
-        'err.message||err)});}};';
+      var srcRes = App.coreCall('coreWorkerSource', []);
+      var workerSrc = (!srcRes.missing && !srcRes.error && srcRes.value)
+        ? srcRes.value : null;
+      if (!workerSrc) throw new Error('no core worker source');
       generationWorker = new Worker(URL.createObjectURL(
         new Blob([workerSrc], { type: 'text/javascript' })));
       showBusy(text);
@@ -4025,14 +4230,44 @@
     applyGeneration(seed, r.value || {});
   }
   function applyGeneration(seed, res) {
+    // Wholesale fresh copy held for explicit approval (design
+    // note, review 2): the least-change repair is the result;
+    // the fresh copy changes most cells for fewer violations.
+    if (res && res.pendingFreshAlternative &&
+        res.pendingFreshAlternative.result) {
+      var pending = res.pendingFreshAlternative;
+      App.modal({
+        title: '⚠️ نسخة جديدة كلياً تغيّر معظم الجدول',
+        bodyHTML: '<p>الإصلاح بأقل ضرر غيّر ' + pending.repairChanged +
+          ' خانة وبقيت مخالفاته الإلزامية ' + pending.repairMandatory +
+          '. وُجدت نسخة مولّدة من الصفر مخالفاتها الإلزامية ' +
+          pending.mandatory + ' لكنها تغيّر <b>' +
+          pending.changedFromBase + ' خانة من ' + pending.baseCells +
+          '</b> عن جدولك الحالي.</p><p>أيّهما تعتمد؟</p>',
+        actions: [
+          { label: 'اعتماد الإصلاح الأقل تغييراً', kind: 'primary', value: false },
+          { label: 'اعتماد النسخة الجديدة كلياً', value: true }
+        ]
+      }).then(function (ok) {
+        if (ok) applyGenerationNow(seed, pending.result);
+        else {
+          var repairOnly = Object.assign({}, res);
+          delete repairOnly.pendingFreshAlternative;
+          applyGeneration(seed, repairOnly);
+        }
+      });
+      return;
+    }
     // Never silently replace the current timetable with a worse
-    // copy (Claude review item 9): more conflicts, unplaced or
-    // mandatory violations need Mahmoud's explicit approval.
+    // copy, nor with a wholesale-changed copy in update mode:
+    // explicit approval with the changed-cell count.
     var check = App.coreCall('generationReplacementCheck', [S(), res]);
     var cv = (!check.missing && !check.error && check.value) || null;
-    if (cv && cv.worse) {
+    if (cv && (cv.needsApproval || cv.worse)) {
       App.modal({
-        title: '⚠️ النتيجة الجديدة أسوأ من الجدول الحالي',
+        title: cv.worse
+          ? '⚠️ النتيجة الجديدة أسوأ من الجدول الحالي'
+          : '⚠️ النتيجة تغيّر معظم خانات الجدول الحالي',
         bodyHTML: '<p>لم يُستبدل الجدول الحالي بعد. المقارنة:</p><ul>' +
           cv.reasons.map(function (m) {
             return '<li>' + esc(m) + '</li>';
@@ -4046,14 +4281,18 @@
           cv.next.conflicts + '، بلا توزيع ' + cv.next.unplaced +
           '، مخالفات إلزامية ' + cv.next.mandatory +
           (cv.next.quality != null
-            ? '، جودة ' + cv.next.quality : '') + '.</p>',
+            ? '، جودة ' + cv.next.quality : '') +
+          '، والخانات المتغيرة عن الحالي ' +
+          (cv.next.changedFromBase != null
+            ? cv.next.changedFromBase : cv.changedFromBase) +
+          ' من ' + cv.current.cells + '.</p>',
         actions: [
           { label: 'إبقاء الجدول الحالي', kind: 'primary', value: false },
           { label: 'اعتماد النتيجة رغم ذلك', value: true }
         ]
       }).then(function (ok) {
         if (ok) applyGenerationNow(seed, res);
-        else App.toast('بقي الجدول الحالي كما هو؛ لم تُعتمد النتيجة الأسوأ.', 'warn');
+        else App.toast('بقي الجدول الحالي كما هو؛ لم تُعتمد النتيجة الجديدة.', 'warn');
       });
       return;
     }

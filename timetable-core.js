@@ -37,6 +37,18 @@
  */
 (function (root, factory) {
   var api = factory();
+  // Worker source built from the core factory text itself, so the
+  // generation worker runs identically from file:// and http:// —
+  // importScripts(coreUrl) inside a Blob fails with NetworkError
+  // when the page is opened directly from its folder (Claude
+  // review 2, item 6, verified in Chrome).
+  api.coreWorkerSource = function () {
+    return 'var TT=(' + factory.toString() + ')();' +
+      'onmessage=function(e){try{postMessage({ok:true,' +
+      'result:TT.generateMulti(e.data.state,{seed:e.data.seed})});' +
+      '}catch(err){postMessage({ok:false,error:String(err&&' +
+      'err.message||err)});}};';
+  };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.TT = api;
 })(typeof self !== 'undefined' ? self : this, function () {
@@ -2780,6 +2792,202 @@
     return state && state.config && state.config.generationMode === 'fresh'
       ? 'fresh' : 'update';
   }
+  /* freshStartState(state, opts) — Mahmoud 2026-12-25: «بداية
+     جدول جديد» is a clean start, not merely generating from
+     scratch over the same data. Teachers table empty, no
+     classes, timetable, duties, cover, free conditions or
+     settings carried over (factory defaults: ministerial plan,
+     constraints, timing); he then imports from بوابة الرازي
+     الذكية or adds teachers manually. «تعديل الحالي» keeps
+     everything and adjusts it. Safety: a comprehensive backup
+     of the wiped state is taken first and kept (with earlier
+     backups) in the new state's backup list, so the wipe is
+     reversible from قائمة النسخ الشاملة; the UI confirms before
+     calling this and the linked timetable.json is not written
+     until «حفظ في الملف». */
+  function freshStartState(state, opts) {
+    opts = opts || {};
+    var backup = null;
+    var hasWork = state && (arr(state.teachers).length ||
+      arr(state.classes).length ||
+      arr(state.timetable && state.timetable.cells).length);
+    if (hasWork) {
+      var made = createTimetableBackup(state, { kind: 'full',
+        now: opts.now,
+        note: 'نسخة تلقائية قبل بداية جدول جديد — للتراجع من قائمة النسخ الشاملة.' });
+      if (made && made.ok) backup = made.backup;
+    }
+    var next = defaultState();
+    next.timetableBackups = arr(state && state.timetableBackups)
+      .slice();
+    if (backup) next.timetableBackups.push(backup);
+    next.config.generationMode = 'update';
+    return { state: next, backup: backup };
+  }
+  /* ---- توزيع الشعب (manual section distribution, Mahmoud
+     2026-12-25) ---- His own collective manual edit, never an
+     automatic balancing: per subject, its teachers and every
+     section that actually studies it (plan > 0 for that
+     section, so French shows grades 6-8 only and activities
+     only their chosen sections). Assignment is per
+     subject+section; applying rebuilds each teacher's section
+     list as the union across his subjects, so a two-subject
+     teacher keeps a section for the subject that did not move. */
+  function sectionDistributionModel(state) {
+    var classes = arr(state && state.classes).map(String);
+    var plans = {};
+    classes.forEach(function (cid) { plans[cid] = planForClass(state, cid); });
+    var subjectOrder = [];
+    classes.forEach(function (cid) {
+      Object.keys(plans[cid]).forEach(function (subj) {
+        var canon = canonicalSubject(subj);
+        if (num(plans[cid][subj]) > 0 &&
+            subjectOrder.indexOf(canon) < 0) subjectOrder.push(canon);
+      });
+    });
+    var teachers = teachersOf(state).filter(function (t) {
+      return !isGroupTeacher(t);
+    });
+    var assignment = {};
+    var subjects = subjectOrder.map(function (subject) {
+      var eligible = classes.filter(function (cid) {
+        return Object.keys(plans[cid]).some(function (subj) {
+          return canonicalSubject(subj) === subject &&
+            num(plans[cid][subj]) > 0;
+        });
+      }).map(function (cid) {
+        var periods = 0;
+        Object.keys(plans[cid]).forEach(function (subj) {
+          if (canonicalSubject(subj) === subject)
+            periods += num(plans[cid][subj]);
+        });
+        return { classId: cid, label: classLabel(cid),
+          periods: periods, teacherId: null };
+      });
+      var subjectTeachers = teachers.filter(function (t) {
+        return canonicalSubjects(t.subjects).indexOf(subject) >= 0;
+      });
+      assignment[subject] = {};
+      eligible.forEach(function (entry) {
+        var owner = subjectTeachers.filter(function (t) {
+          return arr(t.classes).map(String)
+            .indexOf(entry.classId) >= 0;
+        })[0] || null;
+        entry.teacherId = owner ? owner.id : null;
+        assignment[subject][entry.classId] = entry.teacherId;
+      });
+      return { subject: subject, classes: eligible,
+        teachers: subjectTeachers.map(function (t) {
+          return { id: t.id, name: t.name,
+            maxLoad: effectiveMax(state, t) };
+        }) };
+    }).filter(function (row) { return row.classes.length; });
+    return { subjects: subjects, assignment: assignment,
+      loads: sectionDistributionLoads(state, assignment) };
+  }
+  /* Live load counter for a draft assignment: deserved load
+     (plan x manual sections, deficit included) against each
+     teacher's cap. Over-cap is a warning only — Mahmoud may
+     continue and approve anyway. */
+  function sectionDistributionLoads(state, assignment) {
+    var probe = clone(state || {});
+    applySectionAssignment(probe, assignment);
+    probe.timetable = { cells: [], unplaced: [], complete: false };
+    probe.planDistributionPending = false;
+    probe.vacancyCoverResetPending = false;
+    var loads = teacherLoads(probe);
+    var out = {};
+    teachersOf(probe).forEach(function (t) {
+      var l = loads[t.id] || {};
+      var total = num(l.assignmentTotal != null
+        ? l.assignmentTotal : l.total) + num(l.deficit);
+      var max = effectiveMax(probe, t);
+      out[t.id] = { total: total, max: max, over: total > max,
+        excess: Math.max(0, total - max) };
+    });
+    return out;
+  }
+  function applySectionAssignment(state, assignment) {
+    var byTeacher = {};
+    Object.keys(assignment || {}).forEach(function (subject) {
+      var row = assignment[subject] || {};
+      Object.keys(row).forEach(function (cid) {
+        var tid = row[cid];
+        if (tid == null) return;
+        (byTeacher[String(tid)] = byTeacher[String(tid)] || {})
+          [String(cid)] = 1;
+      });
+    });
+    var subjectSet = {};
+    Object.keys(assignment || {}).forEach(function (subject) {
+      subjectSet[canonicalSubject(subject)] = 1;
+    });
+    teachersOf(state).forEach(function (t) {
+      var teachesModelled = canonicalSubjects(t.subjects)
+        .some(function (subj) { return subjectSet[subj]; });
+      if (!teachesModelled) return;
+      // Sections for subjects outside the model (plan zero
+      // everywhere) are kept as they were.
+      var kept = arr(t.classes).map(String).filter(function (cid) {
+        var plan = planForClass(state, cid);
+        return !Object.keys(plan).some(function (subj) {
+          return subjectSet[canonicalSubject(subj)] &&
+            num(plan[subj]) > 0;
+        });
+      });
+      var mine = Object.keys(byTeacher[String(t.id)] || {});
+      t.classes = kept.concat(mine.filter(function (cid) {
+        return kept.indexOf(cid) < 0;
+      })).sort();
+    });
+    return state;
+  }
+  /* applySectionDistribution(state, assignment) — approve step:
+     writes the draft into teacher section lists (manual,
+     binding), clears stale distribution pins for moved
+     subject+sections, and reports changes + over-cap teachers.
+     Cancel in the UI simply never calls this. */
+  function applySectionDistribution(state, assignment) {
+    var before = {};
+    teachersOf(state).forEach(function (t) {
+      before[String(t.id)] = arr(t.classes).map(String)
+        .slice().sort().join('-');
+    });
+    var modelBefore = sectionDistributionModel(state).assignment;
+    applySectionAssignment(state, assignment);
+    var changedTeachers = [];
+    teachersOf(state).forEach(function (t) {
+      var after = arr(t.classes).map(String).slice().sort().join('-');
+      if (after !== before[String(t.id)]) {
+        t.classesManual = true;
+        changedTeachers.push(t.id);
+      }
+    });
+    var pins = lessonAssignmentsOf(state);
+    var moved = 0;
+    Object.keys(assignment || {}).forEach(function (subject) {
+      var row = assignment[subject] || {};
+      Object.keys(row).forEach(function (cid) {
+        var was = modelBefore[subject] &&
+          modelBefore[subject][cid];
+        if (String(was || '') !== String(row[cid] || '')) {
+          moved++;
+          delete pins[cid + '|' + canonicalSubject(subject)];
+        }
+      });
+    });
+    state.lessonAssignments = pins;
+    var loads = sectionDistributionLoads(state, assignment);
+    var over = teachersOf(state).filter(function (t) {
+      return loads[t.id] && loads[t.id].over;
+    }).map(function (t) {
+      return { teacherId: t.id, name: t.name,
+        total: loads[t.id].total, max: loads[t.id].max,
+        excess: loads[t.id].excess };
+    });
+    return { moved: moved, changedTeachers: changedTeachers,
+      over: over, loads: loads };
+  }
   function absenceOf(state) {
     var a = (state && state.absence) || {};
     return { records: arr(a.records), cancellations: arr(a.cancellations), events: arr(a.events) };
@@ -4462,8 +4670,13 @@
    * his, while the plan overlay (id-free) keeps them in the plan.
    * idMap: {oldId: newId}. Mutates and returns state.
    */
-  function remapTeacherIds(state, idMap) {
+  function remapTeacherIds(state, idMap, _seen) {
     if (!state || !idMap || !Object.keys(idMap).length) return state;
+    _seen = _seen || (typeof WeakSet !== 'undefined' ? new WeakSet() : null);
+    if (_seen) {
+      if (_seen.has(state)) return state;
+      _seen.add(state);
+    }
     function mapId(id) {
       return id != null && idMap[String(id)] != null ? idMap[String(id)] : id;
     }
@@ -4477,34 +4690,21 @@
       });
       return out;
     }
-    arr(state.redistributedLessons).forEach(function (r) {
-      if (!r) return;
-      r.fromTeacherId = mapId(r.fromTeacherId);
-      r.toTeacherId = mapId(r.toTeacherId);
-    });
-    var pins = lessonAssignmentsOf(state);
-    Object.keys(pins).forEach(function (k) { pins[k] = remapKeys(pins[k]); });
-    state.lessonAssignments = pins;
-    if (state.timetable) arr(state.timetable.cells).forEach(function (c) {
-      if (c) c.teacherId = mapId(c.teacherId);
-    });
-    arr(state.timetableBackups).forEach(function (b) {
-      arr(b && b.timetable && b.timetable.cells).forEach(function (c) {
+    function remapCells(cells) {
+      arr(cells).forEach(function (c) {
         if (c) c.teacherId = mapId(c.teacherId);
       });
-      arr(b && b.cells).forEach(function (c) {
-        if (c) c.teacherId = mapId(c.teacherId);
+    }
+    function remapTimetable(tt) {
+      if (!tt) return;
+      remapCells(tt.cells);
+      arr(tt.unplaced).forEach(function (u) {
+        if (u && u.teacherId != null) u.teacherId = mapId(u.teacherId);
       });
-    });
-    if (state.vacancy) state.vacancy.allocations =
-      remapKeys(state.vacancy.allocations || {});
-    state.loadAdjustments = remapKeys(state.loadAdjustments || {});
-    arr(state.freeConditions).forEach(function (c) {
-      if (c && c.scope === 'teacher')
-        c.targets = arr(c.targets).map(mapId);
-    });
-    if (state.duties && typeof state.duties === 'object') {
-      var asg = state.duties.assignments || {};
+    }
+    function remapDuties(duties) {
+      if (!duties || typeof duties !== 'object') return;
+      var asg = duties.assignments || {};
       Object.keys(asg).forEach(function (per) {
         Object.keys(asg[per] || {}).forEach(function (place) {
           Object.keys(asg[per][place] || {}).forEach(function (day) {
@@ -4512,13 +4712,13 @@
           });
         });
       });
-      state.duties.teacherLimits = remapKeys(state.duties.teacherLimits || {});
-      Object.keys(state.duties.periodPlaces || {}).forEach(function (per) {
-        arr(state.duties.periodPlaces[per]).forEach(function (e) {
+      duties.teacherLimits = remapKeys(duties.teacherLimits || {});
+      Object.keys(duties.periodPlaces || {}).forEach(function (per) {
+        arr(duties.periodPlaces[per]).forEach(function (e) {
           if (e && e.fixedTeacherId) e.fixedTeacherId = mapId(e.fixedTeacherId);
         });
       });
-      var busData = state.duties.buses || {};
+      var busData = duties.buses || {};
       arr(busData.supervisors).forEach(function (row) {
         if (!row) return;
         if (row.all) row.all = mapId(row.all);
@@ -4532,9 +4732,56 @@
             mapId(busData.assignments[bus][day]);
         });
       });
-      state.duties.rosterRemovedIds =
-        arr(state.duties.rosterRemovedIds).map(mapId);
+      duties.rosterRemovedIds = arr(duties.rosterRemovedIds).map(mapId);
     }
+    arr(state.redistributedLessons).forEach(function (r) {
+      if (!r) return;
+      r.fromTeacherId = mapId(r.fromTeacherId);
+      r.toTeacherId = mapId(r.toTeacherId);
+    });
+    var pins = lessonAssignmentsOf(state);
+    Object.keys(pins).forEach(function (k) { pins[k] = remapKeys(pins[k]); });
+    state.lessonAssignments = pins;
+    remapTimetable(state.timetable);
+    arr(state.timetableBackups).forEach(function (b) {
+      if (!b) return;
+      remapTimetable(b.timetable);
+      remapCells(b.cells);
+      arr(b.unplaced).forEach(function (u) {
+        if (u && u.teacherId != null) u.teacherId = mapId(u.teacherId);
+      });
+      // Comprehensive backups carry a whole state (with its own
+      // mode snapshots): remap it too, teachers included, so a
+      // restore never resurrects the old id.
+      if (b.state && typeof b.state === 'object') {
+        arr(b.state.teachers).forEach(function (t) {
+          if (t) t.id = mapId(t.id);
+        });
+        remapTeacherIds(b.state, idMap, _seen);
+      }
+    });
+    if (state.vacancy) state.vacancy.allocations =
+      remapKeys(state.vacancy.allocations || {});
+    state.loadAdjustments = remapKeys(state.loadAdjustments || {});
+    arr(state.freeConditions).forEach(function (c) {
+      if (c && c.scope === 'teacher')
+        c.targets = arr(c.targets).map(mapId);
+    });
+    remapDuties(state.duties);
+    // Mode snapshots (Claude review 2, item 9, verified): the
+    // saved Ramadan/normal grid, duties and load adjustments kept
+    // the old id after a remap, so switching mode resurrected
+    // lessons owned by nobody.
+    var snaps = state.config && state.config.modeSnapshots;
+    if (snaps && typeof snaps === 'object')
+      Object.keys(snaps).forEach(function (mode) {
+        var snap = snaps[mode];
+        if (!snap || typeof snap !== 'object') return;
+        remapTimetable(snap.timetable);
+        remapDuties(snap.duties);
+        if (snap.loadAdjustments)
+          snap.loadAdjustments = remapKeys(snap.loadAdjustments);
+      });
     var abs = state.absence || {};
     arr(abs.records).forEach(function (r) {
       if (r) r.teacherId = mapId(r.teacherId);
@@ -5301,6 +5548,38 @@
     }
     return targets;
   }
+  /* teacherAvailableDays / teacherDayTargets — ONE day-balance
+     target definition for the violation counter, the annealer,
+     the greedy builder, repair and quality (Claude review 2,
+     item 7, verified): a fully freed/delegated day is excluded
+     everywhere, so a delegated teacher is never charged a
+     dayBalance violation for a day he does not attend, and the
+     optimiser and the counter judge the same targets. A day is
+     available when at least one slot is open for at least one of
+     the teacher's subjects. */
+  function teacherAvailableDays(state, teacher, ppd, subjectsOpt) {
+    var subjects = arr(subjectsOpt).length
+      ? arr(subjectsOpt).map(canonicalSubject)
+      : canonicalSubjects(teacher && teacher.subjects);
+    if (!subjects.length && teacher && teacher.dept)
+      subjects = [canonicalSubject(teacher.dept)];
+    if (!subjects.length) subjects = [null];
+    var days = [];
+    arr(ppd).forEach(function (count, day) {
+      for (var period = 1; period <= num(count); period++) {
+        var open = subjects.some(function (subject) {
+          return !isFreeBlocked(state, teacher, subject, day, period);
+        });
+        if (open) { days.push(day); break; }
+      }
+    });
+    return days;
+  }
+  function teacherDayTargets(state, teacher, total, ppd, fridayWant,
+      subjectsOpt) {
+    return dayLoadTargets(total, ppd, fridayWant,
+      teacherAvailableDays(state, teacher, ppd, subjectsOpt));
+  }
   function shortDayOf(ppd) {
     var days = arr(ppd).map(function (x) { return num(x); });
     var positive = days.filter(function (x) { return x > 0; });
@@ -5496,7 +5775,7 @@
     var active = teachersOf(state).filter(function (t) { return totals[t.id] > 0; });
     var dev = 0, dayDev = 0, dayCount = 0;
     active.forEach(function (t) {
-      var targets = dayLoadTargets(totals[t.id], ppd);
+      var targets = teacherDayTargets(state, t, totals[t.id], ppd, null);
       dev += Math.abs((td[t.id + '|' + shortDay] || 0) - targets[shortDay]);
       ppd.forEach(function (x, day) {
         if (!num(x)) return;
@@ -5940,13 +6219,24 @@
     });
     var fridayTargetsV = byKey.fridayFill
       ? fridayFillTargets(state, byKey.fridayFill, loadByTid, ppd) : {};
+    var teacherObjById = {}, subjectsByTidV = {};
+    teachersOf(state).forEach(function (t) {
+      teacherObjById[String(t.id)] = t;
+    });
+    cells.forEach(function (c) {
+      (subjectsByTidV[String(c.teacherId)] =
+        subjectsByTidV[String(c.teacherId)] || {})
+        [canonicalSubject(c.subject)] = 1;
+    });
     Object.keys(loadTids).forEach(function (tid) {
       var name = teacherNames[String(tid)] || String(tid);
       var totalLoad = loadByTid[tid];
       if (byKey.dayBalance && cells.length) {
-        var targets = dayLoadTargets(totalLoad, ppd,
+        var targets = teacherDayTargets(state,
+          teacherObjById[String(tid)] || { id: tid }, totalLoad, ppd,
           fridayTargetFor(byKey, totalLoad, ppd,
-            { target: fridayTargetsV[tid] }));
+            { target: fridayTargetsV[tid] }),
+          Object.keys(subjectsByTidV[String(tid)] || {}));
         ppd.forEach(function (x, day) {
           if (!num(x)) return;
           var load = td[tid + '|' + day] || 0;
@@ -6803,7 +7093,7 @@
       var cause = proven
         ? 'مستحيل التنفيذ بالبيانات الحالية: ' + proven.cause +
           '؛ غيّره إلى «إن أمكن» أو عدّل البيانات ثم أعد التوليد'
-        : 'هذا القيد نفسه بالبيانات والقيود الحالية؛ غيّره إلى «إن أمكن» أو عدّل البيانات/القيود المتعارضة معه ثم أعد التوليد';
+        : 'تعذّر تحقيقه في هذه المحاولة بالبيانات والقيود الحالية، وليس مستحيلاً مبرهناً؛ غيّره إلى «إن أمكن» أو عدّل البيانات/القيود المتعارضة معه ثم أعد التوليد';
       if (details.length > ALERT_DETAIL_LIMIT || proven)
         issues.push(alertSummaryLine('قيد إلزامي غير منفذ: ' + v.label,
           '×' + v.count, details.length || v.count, cause));
@@ -6897,7 +7187,7 @@
         td[c.day] = (td[c.day] || 0) + 1;
         (tp[c.day] = tp[c.day] || []).push(c.period);
       });
-      var targets = dayLoadTargets(load, ppd);
+      var targets = teacherDayTargets(state, t, load, ppd, null);
       var dev = 0, maxRun = 0, gaps = 0, noBreak = 0;
       ppd.forEach(function (x, day) {
         if (!num(x)) return;
@@ -7245,21 +7535,13 @@
         consByKey.fridayFill, teacherTotals, ppdArr,
         subjectsByTeacherAll);
       Object.keys(teacherTotals).forEach(function (tid) {
-        var availDays = [];
-        ppdArr.forEach(function (count, day) {
-          for (var period = 1; period <= num(count); period++) {
-            var anyFree = Object.keys(subjectsByTeacherAll[tid] || {})
-              .some(function (subject) {
-                return !blocked(tid, subject, day, period);
-              });
-            if (anyFree) { availDays.push(day); break; }
-          }
-        });
-        teacherTargets[tid] = dayLoadTargets(teacherTotals[tid], ppdArr,
+        teacherTargets[tid] = teacherDayTargets(state,
+          teacherById(state, tid) || { id: tid },
+          teacherTotals[tid], ppdArr,
           fridayWantByTeacher[tid]
             ? Math.min(fridayWantByTeacher[tid].want,
                 num(ppdArr[shortDay])) : null,
-          availDays);
+          Object.keys(subjectsByTeacherAll[tid] || {}));
       });
       function commitCell(cell) {
         cells.push(cell);
@@ -7719,7 +8001,8 @@
         for (var day = 0; day < ppdArr.length; day++) {
           if (!num(ppdArr[day])) continue;
           var load = td[key3(tid, day, '')] || 0;
-          var expected = dayLoadTargets(totals[tid], ppdArr,
+          var expected = teacherDayTargets(state,
+            teacherById(state, tid) || { id: tid }, totals[tid], ppdArr,
             fridayTargetFor(consByKey, totals[tid], ppdArr,
               friDensity))[day];
           var dev = load - expected;
@@ -7833,11 +8116,19 @@
     // (conflicts, unplaced, mandatory) — never a conflicted grid
     // over a conflict-free one.
     if (!opts.noPolish) {
-      var mandBefore = constraintViolations(state, cells).filter(function (v) {
+      var violBefore = constraintViolations(state, cells);
+      var mandBefore = violBefore.filter(function (v) {
         return v.priority === 'mandatory';
       }).reduce(function (a, v) { return a + v.count; }, 0);
+      var optBefore = violBefore.filter(function (v) {
+        return v.priority !== 'mandatory';
+      }).reduce(function (a, v) { return a + v.count; }, 0);
       var confBefore = validateCells(state, cells).length;
-      if (mandBefore > 0 || unplaced.length || confBefore > 0) {
+      // Polish even when only «إن أمكن» violations remain: stopping
+      // at the first valid grid left hundreds of avoidable optional
+      // violations (Claude review 2, item 2).
+      if (mandBefore > 0 || optBefore > 0 || unplaced.length ||
+          confBefore > 0) {
         var polished = annealOptimize(state, cells,
           { seed: seed,
             ms: opts.polishMs != null ? opts.polishMs : 3500 });
@@ -7848,11 +8139,16 @@
           var beforeUnplaced = unplaced.reduce(function (a, u) {
             return a + num(u.count, 1);
           }, 0);
+          var polishedOpt = constraintViolations(state, polished.cells)
+            .filter(function (v) { return v.priority !== 'mandatory'; })
+            .reduce(function (a, v) { return a + v.count; }, 0);
           var better = polished.conflicts < confBefore ||
             (polished.conflicts === confBefore &&
              (polishedUnplaced < beforeUnplaced ||
               (polishedUnplaced === beforeUnplaced &&
-               polished.mandatory < mandBefore)));
+               (polished.mandatory < mandBefore ||
+                (polished.mandatory === mandBefore &&
+                 polishedOpt < optBefore)))));
           if (better) {
             cells = polished.cells;
             unplaced = polished.unplaced;
@@ -8106,20 +8402,12 @@
       totalsObj, ppd, subjectsByTeacher);
     var teacherTargets = [], teacherFridayWant = [];
     teachers.forEach(function (t, ti) {
-      var availDays = [];
-      ppd.forEach(function (count, day) {
-        for (var p = 1; p <= count; p++) {
-          var sl = slotIndex[day + '|' + p];
-          var open = subjectList.some(function (subj, si) {
-            return !blocked[(ti * NSUB + si) * NS + sl];
-          });
-          if (open) { availDays.push(day); break; }
-        }
-      });
       var fw = fridayTargets[t.id] || null;
       teacherFridayWant.push(fw);
-      teacherTargets.push(dayLoadTargets(teacherTotals[ti], ppd,
-        fw ? Math.min(fw.want, num(ppd[shortDay])) : null, availDays));
+      teacherTargets.push(teacherDayTargets(state, t,
+        teacherTotals[ti], ppd,
+        fw ? Math.min(fw.want, num(ppd[shortDay])) : null,
+        Object.keys(subjectsByTeacher[t.id] || {})));
     });
     function priW(key, mandatoryW, optionalW) {
       var c = consByKey[key];
@@ -8470,6 +8758,13 @@
     });
     var badUnits = [];
     function computeBad() {
+      // Optional violations only drive the search in phase 2
+      // (hard tuple already optimal); in phase 1 they would
+      // dilute the targeted mandatory/conflict moves.
+      var optionalFocus = typeof best !== 'undefined' && best &&
+        best.conflicts === 0 &&
+        typeof provenBound !== 'undefined' &&
+        best.mandatory <= provenBound;
       badUnits = [];
       units.forEach(function (u, i) {
         if (u.locked) return;
@@ -8478,8 +8773,25 @@
             teacherSlot[u.t * NS + u.slot] > 1 ||
             isBlocked(u, u.slot)) bad = true;
         var cs = u.c * NSUB + u.subj;
-        if (W.noRepeat >= 1000 && repeatExcess(csDayPeriods(cs, d),
+        if ((W.noRepeat >= 1000 || (optionalFocus && W.noRepeat)) &&
+            repeatExcess(csDayPeriods(cs, d),
             csWeekly[cs], doubleExemptDay(cs, d)) > 0) bad = true;
+        if (optionalFocus && W.spread && csDayCount[cs * 5 + d] >
+            Math.max(1, Math.ceil(csWeekly[cs] / 5)) +
+              (doubleExemptDay(cs, d) ? 1 : 0)) bad = true;
+        if (optionalFocus && W.heavy && heavySubj[u.subj]) {
+          var per = slotPeriod[u.slot];
+          [per - 1, per + 1].forEach(function (q) {
+            if (q >= 1 && q <= ppd[d] &&
+                classSlotHeavy[u.c * NS + slotIndex[d + '|' + q]] > 0)
+              bad = true;
+          });
+        }
+        if (optionalFocus && W.sport && u.subj === sportSubj &&
+            consByKey.sportLate &&
+            consByKey.sportLate.enabled &&
+            slotPeriod[u.slot] >
+              ppd[d] - num(consByKey.sportLate.value, 2)) bad = true;
         if (mcEnabled && mandatoryRunLimit(mcCons) != null) {
           var run = 1, p = slotPeriod[u.slot];
           while (p - run >= 1 &&
@@ -8503,12 +8815,22 @@
     var budgetIterations = opts.iterations != null
       ? Math.max(1000, Math.floor(num(opts.iterations)))
       : Math.max(1000, Math.floor((opts.ms != null ? num(opts.ms)
-          : 3500) * 120));
-    // Proven lower bound: once conflicts are zero and mandatory
-    // violations reach it, no timetable can do better — stop and
-    // name the impossibility instead of burning the budget.
-    var provenBound = mandatoryImpossibility(state).reduce(
-      function (a, p) { return a + p.count; }, 0);
+          : 3500) * 75));
+    // Proven lower bound on mandatory violations (availability is
+    // about unplaced lessons, not mandatory violations, so it is
+    // excluded). Two phases over ONE fixed deterministic step
+    // budget (Claude review 2, item 2, verified): phase 1 reaches
+    // zero conflicts and the proven mandatory bound; phase 2 then
+    // keeps improving the «إن أمكن» constraints at low temperature
+    // instead of stopping at the first valid solution, and only a
+    // state whose hard tuple is no worse can ever be snapshotted
+    // or returned. Repair passes improveOptional:false — there
+    // least-change outranks optional polish, so it may stop at
+    // the hard optimum.
+    var provenBound = mandatoryImpossibility(state)
+      .filter(function (p) { return p.key !== 'availability'; })
+      .reduce(function (a, p) { return a + p.count; }, 0);
+    var improveOptional = opts.improveOptional !== false;
     var cycleIterations = Math.max(10000,
       Math.floor(budgetIterations / 4));
     var cycleStartIteration = 0;
@@ -8516,14 +8838,23 @@
     var bestSlots = units.map(function (u) { return u.slot; });
     var currentCost = totalCost(), bestCost = currentCost;
     var bestCostSlots = bestSlots.slice();
+    var bestHardCost = currentCost;
+    function hardOptimal() {
+      return best.conflicts === 0 && best.mandatory <= provenBound;
+    }
     function snapshotIfBest() {
-      var h = hardCounts();
+      var h = hardCounts(), c = totalCost();
+      currentCost = c;
       if (h.conflicts < best.conflicts ||
           (h.conflicts === best.conflicts &&
-           h.mandatory < best.mandatory)) {
+           (h.mandatory < best.mandatory ||
+            (h.mandatory === best.mandatory && c < bestHardCost - 0.001)))) {
+        var hardImproved = h.conflicts < best.conflicts ||
+          h.mandatory < best.mandatory;
         best = h;
+        bestHardCost = c;
         bestSlots = units.map(function (u) { return u.slot; });
-        computeBad();
+        if (hardImproved) computeBad();
         return true;
       }
       return false;
@@ -8532,17 +8863,24 @@
     while (iterations < budgetIterations) {
       if (iterations - cycleStartIteration >= cycleIterations &&
           iterations < budgetIterations) {
-        // Reheat from the best state found so far.
+        // Reheat from the best state found so far; in phase 2 that
+        // is the best hard-optimal state, never a cheaper state
+        // that traded mandatory violations for optional gains.
+        var reheatSlots = hardOptimal() ? bestSlots : bestCostSlots;
         units.forEach(function (u, k) {
-          addUnit(u, -1); u.slot = bestCostSlots[k]; addUnit(u, 1);
+          addUnit(u, -1); u.slot = reheatSlots[k]; addUnit(u, 1);
         });
-        currentCost = bestCost;
+        currentCost = totalCost();
         cycleStartIteration = iterations;
         computeBad();
       }
       var temp = 50 * Math.pow(0.05 / 50,
         Math.min(1, (iterations - cycleStartIteration) /
           cycleIterations));
+      // Phase 2: low temperature — a mandatory violation (1000)
+      // or a conflict (20000) can never be bought with optional
+      // gains, so the hard tuple cannot regress.
+      if (hardOptimal() && improveOptional) temp = Math.min(temp, 6);
       // Inner batch between clock checks.
       for (var batch = 0; batch < 2000; batch++) {
         iterations++; sinceCheck++;
@@ -8597,27 +8935,33 @@
       if (sinceCheck >= 20000) {
         sinceCheck = 0;
         snapshotIfBest();
-        if (best.conflicts === 0 && best.mandatory <= provenBound) break;
+        if (hardOptimal()) {
+          computeBad();
+          if (!improveOptional) break;
+        }
       }
     }
     snapshotIfBest();
     // Return the best state found (hard tuple first, then cost),
-    // not wherever the walk ended.
-    var costHard = null;
-    units.forEach(function (u, k) {
-      addUnit(u, -1); u.slot = bestCostSlots[k]; addUnit(u, 1);
-    });
-    costHard = hardCounts();
-    if (costHard.conflicts < best.conflicts ||
-        (costHard.conflicts === best.conflicts &&
-         costHard.mandatory <= best.mandatory)) {
-      best = costHard;
-    } else {
+    // not wherever the walk ended. The cheapest state overall is
+    // considered too, but only if its hard tuple is no worse.
+    function loadSlots(slots) {
       units.forEach(function (u, k) {
-        addUnit(u, -1); u.slot = bestSlots[k]; addUnit(u, 1);
+        addUnit(u, -1); u.slot = slots[k]; addUnit(u, 1);
       });
     }
-    units.forEach(function (u) { /* slots final */ });
+    loadSlots(bestCostSlots);
+    var costHard = hardCounts(), costTotal = totalCost();
+    if (costHard.conflicts < best.conflicts ||
+        (costHard.conflicts === best.conflicts &&
+         (costHard.mandatory < best.mandatory ||
+          (costHard.mandatory === best.mandatory &&
+           costTotal < bestHardCost - 0.001)))) {
+      best = costHard;
+      bestHardCost = costTotal;
+    } else {
+      loadSlots(bestSlots);
+    }
     var cells = units.map(function (u) {
       var cell = { day: slotDay[u.slot], period: slotPeriod[u.slot],
         classId: u.classId, subject: u.subject, teacherId: u.teacherId };
@@ -8648,21 +8992,34 @@
     var out = [];
     var ppd = configOf(state).periodsPerDay.map(function (x) { return num(x); });
     var shortDay = shortDayOf(ppd);
+    var weekSlots = ppd.reduce(function (a, b) { return a + b; }, 0);
     var consByKey = {};
     constraintsOf(state).forEach(function (c) { consByKey[c.key] = c; });
     var req = requiredLessons(state, { seed: 42 });
-    var byTeacherSubject = {}, teacherTotals = {};
+    var byTeacherSubject = {}, teacherTotals = {}, subjectsByTid = {};
+    var classSubject = {}, subjectTotals = {}, classTotals = {};
     req.forEach(function (e) {
+      var subj = canonicalSubject(e.subject);
+      classTotals[String(e.classId)] =
+        (classTotals[String(e.classId)] || 0) + e.count;
       if (!e.teacherId) return;
-      var k = String(e.teacherId) + '|' + canonicalSubject(e.subject);
+      var k = String(e.teacherId) + '|' + subj;
       if (!byTeacherSubject[k]) byTeacherSubject[k] = {
-        teacherId: e.teacherId, subject: canonicalSubject(e.subject),
-        sections: 0, lessons: 0, weeklyMax: 0 };
+        teacherId: e.teacherId, subject: subj,
+        sections: 0, lessons: 0, weeklyMax: 0, counts: [] };
       var g = byTeacherSubject[k];
-      g.sections++; g.lessons += e.count;
+      g.sections++; g.lessons += e.count; g.counts.push(e.count);
       g.weeklyMax = Math.max(g.weeklyMax, e.count);
       teacherTotals[String(e.teacherId)] =
         (teacherTotals[String(e.teacherId)] || 0) + e.count;
+      (subjectsByTid[String(e.teacherId)] =
+        subjectsByTid[String(e.teacherId)] || {})[subj] = 1;
+      var ck = String(e.classId) + '|' + subj;
+      if (!classSubject[ck]) classSubject[ck] = {
+        classId: String(e.classId), subject: subj,
+        teacherId: e.teacherId, weekly: 0 };
+      classSubject[ck].weekly += e.count;
+      subjectTotals[subj] = (subjectTotals[subj] || 0) + e.count;
     });
     function availableSlots(teacher, subject, day) {
       var n = 0;
@@ -8670,37 +9027,402 @@
         if (!isFreeBlocked(state, teacher, subject, day, p)) n++;
       return n;
     }
-    var noRepeat = consByKey.noRepeatSubjectDay;
-    if (noRepeat && noRepeat.enabled &&
-        noRepeat.priority === 'mandatory') {
+    // Slots open for at least one subject this teacher actually
+    // teaches — the only sound availability for a proven bound
+    // (a subject-scoped free condition must not block his other
+    // subject).
+    function teacherAvailDay(teacher, day) {
+      var subjects = Object.keys(subjectsByTid[String(teacher.id)] || {});
+      if (!subjects.length) subjects = canonicalSubjects(teacher.subjects);
+      if (!subjects.length) subjects = [null];
+      var n = 0;
+      for (var p = 1; p <= num(ppd[day]); p++)
+        if (subjects.some(function (subject) {
+          return !isFreeBlocked(state, teacher, subject, day, p);
+        })) n++;
+      return n;
+    }
+    function teacherAvailTotal(teacher) {
+      return ppd.reduce(function (a, count, day) {
+        return a + teacherAvailDay(teacher, day);
+      }, 0);
+    }
+    var dblCons = consByKey.doubleLesson;
+    var doubleSubjects = dblCons && dblCons.enabled
+      ? arr(dblCons.subjects).map(canonicalSubject) : [];
+    function doubleSectionsOf(g) {
+      if (doubleSubjects.indexOf(g.subject) < 0) return 0;
+      return g.counts.filter(function (n) {
+        return n >= 2 && n <= 5;
+      }).length;
+    }
+    function proven(key, label, count, cause) {
+      out.push({ key: key, label: label, count: count, cause: cause,
+        message: 'هذا القيد مستحيل التنفيذ بالبيانات الحالية: «' +
+          label + '» — السبب: ' + cause +
+          '. غيّره إلى «إن أمكن» أو عدّل البيانات، ثم أعد التوليد.' });
+    }
+    function mandatoryCons(key) {
+      var c = consByKey[key];
+      return c && c.enabled && c.priority === 'mandatory' ? c : null;
+    }
+    // --- Availability (Claude review 2, item 4): a teacher whose
+    // load exceeds his non-freed slots can never place them all;
+    // name him BEFORE generation instead of returning 11 unplaced
+    // lessons with no prior warning. Same for a class+subject
+    // against its teacher's slots, a subject against its whole
+    // teaching group, and a class against the week itself.
+    Object.keys(teacherTotals).forEach(function (tid) {
+      var teacher = teacherById(state, tid);
+      if (!teacher) return;
+      var free = teacherAvailTotal(teacher);
+      if (teacherTotals[tid] > free) out.push({
+        key: 'availability', label: 'خانات المعلم المتاحة',
+        teacherId: teacher.id,
+        count: teacherTotals[tid] - free, cause: teacher.name,
+        message: teacher.name + ': نصابه ' + teacherTotals[tid] +
+          ' حصة والمتاح له بعد التفريغ ' + free +
+          ' خانة فقط، فستبقى ' + (teacherTotals[tid] - free) +
+          ' حصص بلا توزيع مهما كان التوليد. خفّف تفريغه أو قلّل شعبه.' });
+    });
+    var csAvailCauses = [], csAvailMax = 0;
+    Object.keys(classSubject).forEach(function (ck) {
+      var cs = classSubject[ck];
+      var teacher = teacherById(state, cs.teacherId);
+      if (!teacher) return;
+      var free = ppd.reduce(function (a, count, day) {
+        return a + availableSlots(teacher, cs.subject, day);
+      }, 0);
+      if (cs.weekly > free) {
+        csAvailMax = Math.max(csAvailMax, cs.weekly - free);
+        csAvailCauses.push('شعبة ' + classLabel(cs.classId) + ' (' +
+          cs.subject + '): ' + cs.weekly + ' حصص أسبوعياً ومعلمها ' +
+          teacher.name + ' متاح له ' + free + ' خانة فقط');
+      }
+    });
+    if (csAvailCauses.length) out.push({
+      key: 'availability', label: 'خانات المعلم المتاحة',
+      count: csAvailMax, cause: csAvailCauses.join('؛ '),
+      message: 'حصص لا يمكن توزيعها بالخانات المتاحة: ' +
+        csAvailCauses.join('؛ ') + '. خفّف التفريغ أو عدّل الشعب.' });
+    Object.keys(subjectTotals).forEach(function (subj) {
+      var capacity = 0, names = [];
+      Object.keys(byTeacherSubject).forEach(function (k) {
+        var g = byTeacherSubject[k];
+        if (g.subject !== subj) return;
+        var teacher = teacherById(state, g.teacherId);
+        if (!teacher) return;
+        names.push(teacher.name);
+        capacity += Math.min(g.lessons, ppd.reduce(
+          function (a, count, day) {
+            return a + availableSlots(teacher, subj, day);
+          }, 0));
+      });
+      if (subjectTotals[subj] > capacity) out.push({
+        key: 'availability', label: 'خانات معلمي المادة المتاحة',
+        count: subjectTotals[subj] - capacity,
+        cause: subj + ': ' + subjectTotals[subj] + ' حصة وسعة معلميها (' +
+          names.join('، ') + ') بعد التفريغ ' + capacity,
+        message: 'مادة ' + subj + ' تحتاج ' + subjectTotals[subj] +
+          ' حصة وسعة معلميها مجتمعين بعد التفريغ ' + capacity +
+          ' خانة، فستبقى ' + (subjectTotals[subj] - capacity) +
+          ' حصص بلا توزيع. خفّف التفريغ أو أضف معلماً للمادة.' });
+    });
+    Object.keys(classTotals).forEach(function (cid) {
+      if (classTotals[cid] > weekSlots) out.push({
+        key: 'availability', label: 'خانات الشعبة في الأسبوع',
+        count: classTotals[cid] - weekSlots,
+        cause: 'شعبة ' + classLabel(cid) + ': ' + classTotals[cid] +
+          ' حصة مطلوبة والأسبوع ' + weekSlots + ' خانة',
+        message: 'شعبة ' + classLabel(cid) + ' مطلوب لها ' +
+          classTotals[cid] + ' حصة والأسبوع كله ' + weekSlots +
+          ' خانة، فستبقى ' + (classTotals[cid] - weekSlots) +
+          ' حصص بلا توزيع. صحّح خطة المواد.' });
+    });
+    // --- No-repeat, counting the double-lesson exemption in the
+    // capacity (item 3): each chosen-double section may repeat
+    // once a week as an adjacent pair, so capacity grows by at
+    // most one per such section, and only where a day actually
+    // has room for the extra lesson. Without this the bound
+    // declared 3 impossible while the generator achieved 2.
+    var noRepeat = mandatoryCons('noRepeatSubjectDay');
+    if (noRepeat) {
       var excessTotal = 0, causes = [];
       Object.keys(byTeacherSubject).forEach(function (k) {
         var g = byTeacherSubject[k];
         if (g.weeklyMax > 5) return; // repeats allowed adjacent
         var teacher = teacherById(state, g.teacherId);
         if (!teacher) return;
-        var capacity = 0;
+        var capacity = 0, extraRoom = 0;
+        var dblSections = doubleSectionsOf(g);
         ppd.forEach(function (count, day) {
-          capacity += Math.min(availableSlots(teacher, g.subject, day),
-            g.sections);
+          var av = availableSlots(teacher, g.subject, day);
+          capacity += Math.min(av, g.sections);
+          extraRoom += Math.max(0,
+            Math.min(av, g.sections + dblSections) - g.sections);
         });
+        capacity += Math.min(dblSections, extraRoom);
         if (g.lessons > capacity) {
           excessTotal += g.lessons - capacity;
           causes.push(teacher.name + ' (' + g.subject + '): ' +
-            g.sections + ' شعبة × ' +
-            Math.round(g.lessons / g.sections) +
-            ' حصص أسبوعياً = ' + g.lessons +
-            ' حصة، وأقصى ما يمكن دون تكرار في اليوم ' + capacity +
+            g.sections + ' شعبة، ' + g.lessons +
+            ' حصة أسبوعياً، وأقصى ما يمكن دون تكرار في اليوم ' +
+            capacity + (dblSections
+              ? ' (مع احتساب استثناء الحصة المزدوجة)' : '') +
             ' لأن ' + CONFIG.DAYS[shortDay] + ' فيه ' +
             num(ppd[shortDay]) + ' حصص فقط');
         }
       });
-      if (excessTotal > 0) out.push({
-        key: 'noRepeatSubjectDay', label: noRepeat.label,
-        count: excessTotal, cause: causes.join('؛ '),
-        message: 'هذا القيد مستحيل التنفيذ بالبيانات الحالية: «' +
-          noRepeat.label + '» — السبب: ' + causes.join('؛ ') +
-          '. غيّره إلى «إن أمكن» أو قلّل شعب المعلم، ثم أعد التوليد.' });
+      if (excessTotal > 0)
+        proven('noRepeatSubjectDay', noRepeat.label, excessTotal,
+          causes.join('؛ '));
+    }
+    // --- Subject spread: same teacher-capacity argument with the
+    // per-day cap ceil(weekly/5) (+1 on the one double day).
+    var spread = mandatoryCons('subjectSpread');
+    if (spread) {
+      var spreadExcess = 0, spreadCauses = [];
+      Object.keys(byTeacherSubject).forEach(function (k) {
+        var g = byTeacherSubject[k];
+        var teacher = teacherById(state, g.teacherId);
+        if (!teacher) return;
+        var cap = Math.max(1, Math.ceil(g.weeklyMax / 5));
+        var dblSections = doubleSectionsOf(g);
+        var capacity = 0, extraRoom = 0;
+        ppd.forEach(function (count, day) {
+          var av = availableSlots(teacher, g.subject, day);
+          capacity += Math.min(av, cap * g.sections);
+          extraRoom += Math.max(0, Math.min(av,
+            cap * g.sections + dblSections) - cap * g.sections);
+        });
+        capacity += Math.min(dblSections, extraRoom);
+        // Per-section plan bound too.
+        var planCapacity = g.counts.reduce(function (a, n) {
+          var c = Math.max(1, Math.ceil(n / 5));
+          var dbl = doubleSubjects.indexOf(g.subject) >= 0 &&
+            n >= 2 && n <= 5 ? 1 : 0;
+          return a + Math.min(n, 5 * c + dbl);
+        }, 0);
+        capacity = Math.min(capacity, planCapacity);
+        if (g.lessons > capacity) {
+          spreadExcess += g.lessons - capacity;
+          spreadCauses.push(teacher.name + ' (' + g.subject + '): ' +
+            g.lessons + ' حصة وأقصى ما ينتشر على الأيام بسقف ' +
+            cap + ' في اليوم للشعبة هو ' + capacity);
+        }
+      });
+      if (spreadExcess > 0)
+        proven('subjectSpread', spread.label, spreadExcess,
+          spreadCauses.join('؛ '));
+    }
+    // --- Heavy adjacency (item 8): a class with H heavy lessons
+    // in a week whose days hold at most sum(ceil(ppd/2)) heavy
+    // lessons without adjacency must repeat heavy adjacency at
+    // least H - that capacity times (school: 23-24 heavy against
+    // 18, minimum 68 across 13 sections).
+    var heavy = mandatoryCons('noHeavyConsecutive');
+    if (heavy) {
+      var heavyCap = ppd.reduce(function (a, count) {
+        return a + Math.ceil(count / 2);
+      }, 0);
+      var heavyByClass = {};
+      Object.keys(classSubject).forEach(function (ck) {
+        var cs = classSubject[ck];
+        if (HEAVY_SUBJECTS.indexOf(cs.subject) >= 0)
+          heavyByClass[cs.classId] =
+            (heavyByClass[cs.classId] || 0) + cs.weekly;
+      });
+      var heavyExcess = 0, heavyCauses = [];
+      Object.keys(heavyByClass).forEach(function (cid) {
+        if (heavyByClass[cid] > heavyCap) {
+          heavyExcess += heavyByClass[cid] - heavyCap;
+          heavyCauses.push('شعبة ' + classLabel(cid) + ': ' +
+            heavyByClass[cid] + ' حصة ثقيلة والأسبوع يتسع لـ' +
+            heavyCap + ' دون تجاور');
+        }
+      });
+      if (heavyExcess > 0)
+        proven('noHeavyConsecutive', heavy.label, heavyExcess,
+          'المواد الثقيلة (الرياضيات والعلوم والعربية والإنجليزية) ' +
+          heavyCauses.join('؛ '));
+    }
+    // --- Sport late: sport lessons against the allowed slots.
+    var sport = mandatoryCons('sportLate');
+    if (sport) {
+      var sportExcess = 0, sportCauses = [];
+      Object.keys(byTeacherSubject).forEach(function (k) {
+        var g = byTeacherSubject[k];
+        if (g.subject !== 'التربية الرياضية') return;
+        var teacher = teacherById(state, g.teacherId);
+        if (!teacher) return;
+        var allowed = 0;
+        ppd.forEach(function (count, day) {
+          for (var p = 1; p <= count - num(sport.value, 2); p++)
+            if (!isFreeBlocked(state, teacher, g.subject, day, p))
+              allowed++;
+        });
+        if (g.lessons > allowed) {
+          sportExcess += g.lessons - allowed;
+          sportCauses.push(teacher.name + ': ' + g.lessons +
+            ' حصة رياضة والخانات المسموحة بعيداً عن آخر اليوم ' +
+            allowed);
+        }
+      });
+      if (sportExcess > 0)
+        proven('sportLate', sport.label, sportExcess,
+          sportCauses.join('؛ '));
+    }
+    // --- Day balance: exact minimum violations per teacher by
+    // integer allocation against the same targets the counter
+    // uses (delegated days excluded), capped by available slots.
+    var balance = mandatoryCons('dayBalance');
+    if (balance) {
+      var balanceTargetsF = fridayFillTargets(state,
+        consByKey.fridayFill, teacherTotals, ppd);
+      var balanceExcess = 0, balanceCauses = [];
+      Object.keys(teacherTotals).forEach(function (tid) {
+        var teacher = teacherById(state, tid);
+        if (!teacher) return;
+        var total = teacherTotals[tid];
+        var targets = teacherDayTargets(state, teacher, total, ppd,
+          fridayTargetFor(consByKey, total, ppd,
+            { target: balanceTargetsF[tid] }),
+          Object.keys(subjectsByTid[tid] || {}));
+        var caps = ppd.map(function (count, day) {
+          return teacherAvailDay(teacher, day);
+        });
+        if (caps.reduce(function (a, b) { return a + b; }, 0) < total)
+          return; // availability already names this teacher
+        var dp = [0];
+        for (var i = 1; i <= total; i++) dp.push(Infinity);
+        ppd.forEach(function (count, day) {
+          var next = [];
+          for (var i2 = 0; i2 <= total; i2++) next.push(Infinity);
+          for (var used = 0; used <= total; used++) {
+            if (!isFinite(dp[used])) continue;
+            for (var load = 0; load <= Math.min(caps[day],
+                total - used); load++) {
+              var dev = Math.abs(load - targets[day]);
+              var cost = dev > 1 ? Math.ceil(dev - 1) : 0;
+              if (dp[used] + cost < next[used + load])
+                next[used + load] = dp[used] + cost;
+            }
+          }
+          dp = next;
+        });
+        if (isFinite(dp[total]) && dp[total] > 0) {
+          balanceExcess += dp[total];
+          balanceCauses.push(teacher.name + ': نصابه ' + total +
+            ' على أيام دوامه، وأقرب توزيع ممكن يخالف التوازن بـ' +
+            dp[total]);
+        }
+      });
+      if (balanceExcess > 0)
+        proven('dayBalance', balance.label, balanceExcess,
+          balanceCauses.join('؛ '));
+    }
+    // --- Double lesson: no adjacent available pair for a section.
+    var dbl = mandatoryCons('doubleLesson');
+    if (dbl && doubleSubjects.length) {
+      var dblExcess = 0, dblCauses = [];
+      Object.keys(classSubject).forEach(function (ck) {
+        var cs = classSubject[ck];
+        if (doubleSubjects.indexOf(cs.subject) < 0 ||
+            cs.weekly < 2) return;
+        var teacher = teacherById(state, cs.teacherId);
+        if (!teacher) return;
+        var hasPair = false;
+        ppd.forEach(function (count, day) {
+          for (var p = 1; p < count; p++)
+            if (!isFreeBlocked(state, teacher, cs.subject, day, p) &&
+                !isFreeBlocked(state, teacher, cs.subject, day, p + 1))
+              hasPair = true;
+        });
+        if (!hasPair) {
+          dblExcess++;
+          dblCauses.push('شعبة ' + classLabel(cs.classId) + ' (' +
+            cs.subject + '): لا حصتان متتاليتان متاحتان لمعلمها ' +
+            teacher.name);
+        }
+      });
+      if (dblExcess > 0)
+        proven('doubleLesson', dbl.label, dblExcess,
+          dblCauses.join('؛ '));
+    }
+    // --- Two-lesson spread: weekly total against the per-day cap.
+    var twoSpread = mandatoryCons('twoLessonSpread');
+    if (twoSpread) {
+      var twoBySubject = {};
+      Object.keys(classSubject).forEach(function (ck) {
+        var cs = classSubject[ck];
+        if (cs.weekly === 2)
+          twoBySubject[cs.subject] = (twoBySubject[cs.subject] || 0) + 1;
+      });
+      var twoExcess = 0, twoCauses = [];
+      Object.keys(twoBySubject).forEach(function (subj) {
+        var sections = twoBySubject[subj];
+        if (sections < 2) return;
+        var capDay = Math.ceil(sections * 2 / 5) + 1;
+        if (sections * 2 > 5 * capDay) {
+          twoExcess += sections * 2 - 5 * capDay;
+          twoCauses.push(subj + ': ' + (sections * 2) +
+            ' حصة وسقف اليوم ' + capDay + ' على خمسة أيام = ' +
+            (5 * capDay));
+        }
+      });
+      if (twoExcess > 0)
+        proven('twoLessonSpread', twoSpread.label, twoExcess,
+          twoCauses.join('؛ '));
+    }
+    // --- Subject time fairness: at most one late lesson per
+    // class+subject without a violation.
+    var timeFair = mandatoryCons('subjectTimeFairness');
+    if (timeFair) {
+      var nonLate = ppd.reduce(function (a, count) {
+        return a + (count >= 6 ? count - 2 : count);
+      }, 0);
+      var fairExcess = 0, fairCauses = [];
+      Object.keys(classSubject).forEach(function (ck) {
+        var cs = classSubject[ck];
+        if (cs.weekly >= 2 && cs.weekly > nonLate + 1) {
+          fairExcess += cs.weekly - (nonLate + 1);
+          fairCauses.push('شعبة ' + classLabel(cs.classId) + ' (' +
+            cs.subject + '): ' + cs.weekly +
+            ' حصص والخانات غير المتأخرة ' + nonLate);
+        }
+      });
+      if (fairExcess > 0)
+        proven('subjectTimeFairness', timeFair.label, fairExcess,
+          fairCauses.join('؛ '));
+    }
+    // --- Homeroom slot that can never be satisfied as configured.
+    var home = mandatoryCons('homeroomLessons');
+    if (home) {
+      var homeExcess = 0, homeCauses = [];
+      arr(state && state.classes).map(String).forEach(function (cid) {
+        var teacher = homeroomTeacherForClass(state, cid);
+        if (teacher && isGroupTeacher(teacher)) return; // optional
+        var subj = teacher ? homeroomSubjectOf(teacher) : '';
+        var plan = planForClass(state, cid);
+        var inPlan = subj && Object.keys(plan).some(function (x) {
+          return canonicalSubject(x) === subj && num(plan[x]) > 0;
+        });
+        if (home.period > num(ppd[home.day])) {
+          homeExcess++;
+          homeCauses.push('التوقيت المحدد خارج حصص ' +
+            CONFIG.DAYS[home.day]);
+        } else if (!teacher) {
+          homeExcess++;
+          homeCauses.push('شعبة ' + classLabel(cid) + ' بلا رائد صف');
+        } else if (!inPlan) {
+          homeExcess++;
+          homeCauses.push('مادة رائد شعبة ' + classLabel(cid) +
+            ' ليست في خطتها');
+        }
+      });
+      if (homeExcess > 0)
+        proven('homeroomLessons', home.label, homeExcess,
+          homeCauses.join('؛ '));
     }
     var mc = consByKey.maxConsecutive;
     var mcLimit = mc && mc.enabled ? mandatoryRunLimit(mc) : null;
@@ -8711,7 +9433,7 @@
         if (!teacher) return;
         var capacity = 0;
         ppd.forEach(function (count, day) {
-          var avail = availableSlots(teacher, null, day);
+          var avail = teacherAvailDay(teacher, day);
           if (avail >= count) {
             // Exact max lessons in `count` periods with run <= limit:
             // pattern limit-on, one-off, repeated.
@@ -8727,33 +9449,25 @@
             mcLimit + ' هو ' + capacity);
         }
       });
-      if (mcExcess > 0) out.push({
-        key: 'maxConsecutive', label: mc.label, count: mcExcess,
-        cause: mcCauses.join('؛ '),
-        message: 'هذا القيد مستحيل التنفيذ بالبيانات الحالية: «' +
-          mc.label + '» — السبب: ' + mcCauses.join('؛ ') +
-          '. غيّره إلى «إن أمكن» أو عدّل الحد، ثم أعد التوليد.' });
+      if (mcExcess > 0)
+        proven('maxConsecutive', mc.label, mcExcess,
+          mcCauses.join('؛ '));
     }
-    var ff = consByKey.fridayFill;
-    if (ff && ff.enabled && ff.priority === 'mandatory') {
+    var ff = mandatoryCons('fridayFill');
+    if (ff) {
       var targets = fridayFillTargets(state, ff, teacherTotals, ppd);
       var wantTotal = Object.keys(targets).reduce(function (a, tid) {
         return a + Math.min(targets[tid].want, num(ppd[shortDay]));
       }, 0);
       var fridayCapacity = arr(state && state.classes).length *
         num(ppd[shortDay]);
-      if (wantTotal > fridayCapacity) out.push({
-        key: 'fridayFill', label: ff.label,
-        count: wantTotal - fridayCapacity,
-        cause: 'مجموع حصص ' + CONFIG.DAYS[shortDay] + ' المطلوبة ' +
+      if (wantTotal > fridayCapacity)
+        proven('fridayFill', ff.label, wantTotal - fridayCapacity,
+          'مجموع حصص ' + CONFIG.DAYS[shortDay] + ' المطلوبة ' +
           wantTotal + ' وسعة ' + CONFIG.DAYS[shortDay] + ' كلها ' +
           fridayCapacity + ' حصة (' +
           arr(state && state.classes).length + ' شعبة × ' +
-          num(ppd[shortDay]) + ')',
-        message: 'هذا القيد مستحيل التنفيذ بالبيانات الحالية: «' +
-          ff.label + '» — السبب: مجموع حصص ' + CONFIG.DAYS[shortDay] +
-          ' المطلوبة ' + wantTotal + ' وسعته كلها ' + fridayCapacity +
-          '. غيّره إلى «إن أمكن» ثم أعد التوليد.' });
+          num(ppd[shortDay]) + ')');
     }
     return out;
   }
@@ -8791,7 +9505,49 @@
       });
     });
     return { impossible: mandatoryImpossibility(state),
-      overloaded: overloaded };
+      overloaded: overloaded, warnings: feasibilityWarnings(state) };
+  }
+  /* Tight-but-not-proven warnings: named as تعذّر/ضغط, never as
+     proven impossibility (Claude review 2, item 8). Sport load
+     exactly equal to the allowed slots (26 = 26 on Mahmoud's
+     school) leaves no slack against the consecutive-run limit. */
+  function feasibilityWarnings(state) {
+    var warnings = [];
+    var consByKey = {};
+    constraintsOf(state).forEach(function (c) { consByKey[c.key] = c; });
+    var sport = consByKey.sportLate;
+    if (sport && sport.enabled && sport.priority === 'mandatory') {
+      var ppd = configOf(state).periodsPerDay.map(function (x) {
+        return num(x);
+      });
+      var totals = {};
+      requiredLessons(state, { seed: 42 }).forEach(function (e) {
+        if (e.teacherId &&
+            canonicalSubject(e.subject) === 'التربية الرياضية')
+          totals[String(e.teacherId)] =
+            (totals[String(e.teacherId)] || 0) + e.count;
+      });
+      Object.keys(totals).forEach(function (tid) {
+        var teacher = teacherById(state, tid);
+        if (!teacher) return;
+        var allowed = 0;
+        ppd.forEach(function (count, day) {
+          for (var per = 1; per <= count - num(sport.value, 2); per++)
+            if (!isFreeBlocked(state, teacher, 'التربية الرياضية',
+                day, per)) allowed++;
+        });
+        if (totals[tid] > 0 && totals[tid] === allowed) warnings.push({
+          key: 'sportLate', teacherId: teacher.id,
+          message: teacher.name + ': حصص الرياضة ' + totals[tid] +
+            ' بقدر الخانات المسموحة بعيداً عن آخر اليوم تماماً (' +
+            allowed + ')، فلا هامش أمام حد الحصص المتتالية؛ قد ' +
+            'يتعذّر الجمع بين القيدين وإن لم يكن أيٌّ منهما مستحيلاً وحده.' });
+      });
+    }
+    return warnings;
+  }
+  function changedApprovalThreshold(baseCells) {
+    return Math.max(20, Math.ceil(num(baseCells) * 0.25));
   }
 
   /* generationReplacementCheck(state, result) — Claude review item
@@ -8803,7 +9559,8 @@
   function generationReplacementCheck(state, result) {
     var cells = cellsOf(state).filter(function (c) { return !c.formal; });
     if (!cells.length || !result)
-      return { worse: false, current: null, next: null, reasons: [] };
+      return { worse: false, needsApproval: false, current: null,
+        next: null, reasons: [], changedFromBase: 0 };
     var curMand = constraintViolations(state, cells)
       .filter(function (v) { return v.priority === 'mandatory'; })
       .reduce(function (a, v) { return a + v.count; }, 0);
@@ -8824,7 +9581,10 @@
       mandatory: arr(result.mandatoryUnmet)
         .reduce(function (a, v) { return a + num(v.count); }, 0),
       quality: result.qualityOverall != null
-        ? num(result.qualityOverall) : null
+        ? num(result.qualityOverall) : null,
+      changedFromBase: result.changedFromBase != null
+        ? num(result.changedFromBase)
+        : changedFromBaseCount(cells, arr(result.cells))
     };
     var reasons = [];
     if (next.conflicts > cur.conflicts)
@@ -8835,8 +9595,20 @@
     if (next.mandatory > cur.mandatory)
       reasons.push('مخالفات القيود الإلزامية ' + cur.mandatory +
         ' ← ' + next.mandatory);
-    return { worse: reasons.length > 0, current: cur, next: next,
-      reasons: reasons };
+    var worse = reasons.length > 0;
+    // Design note (Claude review 2): in update mode a wholly new
+    // copy that changes most of the timetable is never accepted
+    // silently for one fewer violation — explicit approval with
+    // the changed-cell count, even when it is not «worse».
+    var wholesale = generationModeOf(state) !== 'fresh' &&
+      next.changedFromBase > changedApprovalThreshold(cells.length);
+    if (next.changedFromBase > 20)
+      reasons.push('الخانات المتغيرة عن الجدول الحالي ' +
+        next.changedFromBase + ' من ' + cells.length);
+    return { worse: worse, needsApproval: worse || wholesale,
+      wholesaleChange: wholesale,
+      changedFromBase: next.changedFromBase,
+      current: cur, next: next, reasons: reasons };
   }
 
   /* Cap automatic generation drafts (Claude review, localStorage
@@ -9048,7 +9820,8 @@
         });
       if (mandatoryOn('dayBalance'))
         Object.keys(reqTotals).forEach(function (tid) {
-          var targets = dayLoadTargets(reqTotals[tid], ppd,
+          var targets = teacherDayTargets(state,
+            teacherMap[String(tid)] || { id: tid }, reqTotals[tid], ppd,
             fridayTargetFor(consByKey, reqTotals[tid], ppd,
               { target: fridayTargetsF[tid] }));
           ppd.forEach(function (x, day) {
@@ -9153,9 +9926,14 @@
         return a + baseLeft[k];
       }, 0);
       changed = Math.max(changed, droppedBase);
+      // Least-change is priced like a real constraint (Claude
+      // review 2, item 1, verified): at weight 4 an optional gain
+      // (30) happily moved cells; at 100 no optional gain buys a
+      // changed cell, while a mandatory fix (100000) still does.
       var hardScore = mandatory * 100000 + conflicts * 200000 +
-        (missing + extra) * 50000 + changed * 4;
-      score += conflicts * 200000 + (missing + extra) * 50000 + changed * 4;
+        (missing + extra) * 50000 + changed * 100;
+      score += conflicts * 200000 + (missing + extra) * 50000 +
+        changed * 100;
       return { score: score, hardScore: hardScore,
         violations: violations, mandatory: mandatory,
         conflicts: conflicts, missing: missing, extra: extra,
@@ -9660,7 +10438,8 @@
       var annealed = annealOptimize(state, cells, {
         seed: opts.seed != null ? opts.seed : 42,
         ms: opts.annealMs != null ? opts.annealMs : 3500,
-        baseCells: baseCells, changedWeight: 3 });
+        baseCells: baseCells, changedWeight: 100,
+        improveOptional: false });
       if (annealed) {
         var annealedObj = objective(annealed.cells);
         var annealedTuple = [annealedObj.conflicts,
@@ -9725,8 +10504,15 @@
       if (repaired) {
         var obj = repaired._repairObjective;
         delete repaired._repairObjective;
-        var repairFailed = obj.mandatory > 0 || obj.conflicts > 0 ||
-          obj.missing > 0 || obj.extra > 0;
+        // Mandatory violations at the proven bound are not a
+        // repair failure: no fresh copy can beat them, and a
+        // wholesale copy for equal mandatory needs explicit
+        // approval anyway (design note, review 2).
+        var provenBound = mandatoryImpossibility(state)
+          .filter(function (x) { return x.key !== 'availability'; })
+          .reduce(function (a, x) { return a + x.count; }, 0);
+        var repairFailed = obj.mandatory > provenBound ||
+          obj.conflicts > 0 || obj.missing > 0 || obj.extra > 0;
         if (!repairFailed || opts.repairOnly) return repaired;
         var fresh = generateFresh(state, opts);
         var freshMandatory = fresh.mandatoryUnmet.reduce(function (a, v) {
@@ -9751,6 +10537,21 @@
           }).length;
           fresh.repair = { used: false, fellBackToFresh: true,
             mandatoryRemaining: obj.mandatory };
+          var baseCount = fresh.baseCells;
+          if (freshChanged > changedApprovalThreshold(baseCount) &&
+              fresh.conflicts.length === obj.conflicts &&
+              freshUnplaced === repairUnplaced) {
+            // Wholesale replacement for fewer violations only:
+            // keep the least-change repair as the result and
+            // offer the fresh copy for explicit approval with
+            // its changed-cell count.
+            repaired.pendingFreshAlternative = {
+              result: fresh, changedFromBase: freshChanged,
+              baseCells: baseCount, mandatory: freshMandatory,
+              repairMandatory: obj.mandatory,
+              repairChanged: repaired.changedFromBase || 0 };
+            return repaired;
+          }
           return fresh;
         }
         return repaired;
@@ -9868,7 +10669,48 @@
       if (compareGenerationCandidates(summary, summaries[bestIdx]) < 0)
         bestIdx = i;
     });
+    // Wholesale-change guard (design note, review 2): in update
+    // mode the winning fresh copy may change most of the
+    // timetable for one fewer violation or better quality. When
+    // a least-change candidate is equally safe (same conflicts
+    // and unplaced), it becomes the result and the fresh copy is
+    // offered only for explicit approval with its changed count.
+    var pendingFresh = null;
+    if (hasBase && generationModeOf(state) !== 'fresh' &&
+        !opts.fresh && !opts.repairOnly) {
+      var baseCount2 = arr(baseCells).filter(function (c) {
+        return c && !c.formal;
+      }).length;
+      var bestSummary = summaries[bestIdx];
+      if (bestSummary.changedFromBase >
+          changedApprovalThreshold(baseCount2)) {
+        var altIdx = -1;
+        summaries.forEach(function (summary, i) {
+          if (i === bestIdx) return;
+          if (summary.changedFromBase > 20) return;
+          if (summary.conflicts !== bestSummary.conflicts ||
+              summary.unplaced !== bestSummary.unplaced) return;
+          if (altIdx < 0 ||
+              compareGenerationCandidates(summary,
+                summaries[altIdx]) < 0) altIdx = i;
+        });
+        if (altIdx >= 0) {
+          pendingFresh = {
+            result: results[bestIdx],
+            changedFromBase: bestSummary.changedFromBase,
+            baseCells: baseCount2,
+            mandatory: bestSummary.mandatory,
+            repairMandatory: summaries[altIdx].mandatory,
+            repairChanged: summaries[altIdx].changedFromBase,
+            quality: bestSummary.quality,
+            repairQuality: summaries[altIdx].quality };
+          bestIdx = altIdx;
+        }
+      }
+    }
     var best = results[bestIdx];
+    if (pendingFresh && !best.pendingFreshAlternative)
+      best.pendingFreshAlternative = pendingFresh;
     best.candidatesCompared = summaries.length;
     best.candidatesRequested = wanted;
     best.selectedCandidate = bestIdx + 1;
@@ -10201,7 +11043,9 @@
         placed.forEach(function (pl, j) {
           if (pl && String(units[j].teacherId) === String(u.teacherId) && pl.day === s.day) dayLoad++;
         });
-        var target = dayLoadTargets(teacherTotals[u.teacherId] || 0, ppd)[s.day];
+        var target = teacherDayTargets(state,
+          teacherById(state, u.teacherId) || { id: u.teacherId },
+          teacherTotals[u.teacherId] || 0, ppd, null)[s.day];
         score += Math.abs(dayLoad + 1 - target) * (s.day === shortDay ? 14 : 3);
         if (s.day === shortDay &&
             dayLoad >= (fridayCapByTeacher[u.teacherId] != null
@@ -10314,7 +11158,7 @@
       td[c.day] = (td[c.day] || 0) + 1;
       (tp[c.day] = tp[c.day] || []).push(c.period);
     });
-    var targets = dayLoadTargets(load, ppd);
+    var targets = teacherDayTargets(state, t, load, ppd, null);
     var dev = 0, maxRun = 0, gaps = 0, noBreak = 0;
     ppd.forEach(function (x, day) {
       if (!num(x)) return;
@@ -13566,20 +14410,99 @@
     if (seen) seen[id] = 1;
     return id;
   }
-  function matchPortalTeacher(prevTeachers, imported) {
+  // One-to-one portal matching (Claude review 2, item 5,
+  // verified): two imported teachers must never take one id.
+  // A reserved set (batch API) or a per-teacher mark keyed by the
+  // imported signature (sequential single calls, as the old merge
+  // loop made) keeps each previous teacher matched at most once;
+  // a name match is refused when both Oracle numbers exist and
+  // differ; and an unmatched import whose derived id collides
+  // with a saved id is re-derived with a suffix instead of
+  // silently sharing the id.
+  var portalMatchMarks = typeof WeakMap !== 'undefined'
+    ? new WeakMap() : null;
+  function importedTeacherSig(t) {
+    return [normalizeTeacherName(t && t.name),
+      String(t && t.oracle || '').trim(),
+      arr(t && t.classes).map(String).slice().sort().join('-'),
+      arr(t && t.subjects).map(canonicalSubject).sort().join('-')
+    ].join('|');
+  }
+  function matchPortalTeacher(prevTeachers, imported, reserved) {
     var list = arr(prevTeachers);
     var ora = String(imported && imported.oracle || '').trim();
-    if (ora) {
-      var byOracle = list.filter(function (t) {
-        return String(t && t.oracle || '').trim() === ora;
-      })[0];
-      if (byOracle) return byOracle;
+    var sig = importedTeacherSig(imported);
+    function isReserved(t) {
+      if (!reserved) return false;
+      if (typeof reserved.has === 'function') return reserved.has(t.id);
+      return !!reserved[String(t.id)];
     }
-    var norm = normalizeTeacherName(imported && imported.name);
-    if (!norm) return null;
-    return list.filter(function (t) {
-      return normalizeTeacherName(t && t.name) === norm;
-    })[0] || null;
+    function isMarked(t) {
+      if (!portalMatchMarks || !t || typeof t !== 'object') return false;
+      var mark = portalMatchMarks.get(t);
+      return mark != null && mark !== sig;
+    }
+    function claim(t) {
+      if (portalMatchMarks && t && typeof t === 'object')
+        portalMatchMarks.set(t, sig);
+      return t;
+    }
+    var chosen = null;
+    if (ora) {
+      chosen = list.filter(function (t) {
+        return String(t && t.oracle || '').trim() === ora &&
+          !isReserved(t) && !isMarked(t);
+      })[0] || null;
+    }
+    if (!chosen) {
+      var norm = normalizeTeacherName(imported && imported.name);
+      if (norm) chosen = list.filter(function (t) {
+        if (normalizeTeacherName(t && t.name) !== norm) return false;
+        var prevOra = String(t && t.oracle || '').trim();
+        // Different Oracle numbers = different people, however
+        // identical the name.
+        if (ora && prevOra && ora !== prevOra) return false;
+        return !isReserved(t) && !isMarked(t);
+      })[0] || null;
+    }
+    if (chosen) return claim(chosen);
+    // Unmatched: never leave a derived id that collides with a
+    // saved or reserved id (renamed teacher + new teacher with
+    // the old name derived the same hash id).
+    if (imported && imported.id != null) {
+      var seen = {};
+      list.forEach(function (t) { if (t) seen[String(t.id)] = 1; });
+      if (reserved && typeof reserved.forEach === 'function')
+        reserved.forEach(function (id) { seen[String(id)] = 1; });
+      else if (reserved) Object.keys(reserved).forEach(function (id) {
+        seen[String(id)] = 1;
+      });
+      if (seen[String(imported.id)])
+        imported.id = stableTeacherId(ora, imported.name, seen);
+    }
+    return null;
+  }
+  /* matchPortalTeachers(prev, importedList) -> {matches,
+     unmatchedImported, unmatchedPrev} — batch one-to-one match
+     with a reserved set; unmatched on both sides are reported
+     so the UI can offer manual linking instead of silently
+     dropping a renamed teacher (item 5d). */
+  function matchPortalTeachers(prevTeachers, importedList) {
+    var reserved = {};
+    var matches = arr(importedList).map(function (t) {
+      var old = matchPortalTeacher(prevTeachers, t, reserved);
+      if (old) reserved[String(old.id)] = 1;
+      return old;
+    });
+    return {
+      matches: matches,
+      unmatchedImported: arr(importedList).filter(function (t, i) {
+        return !matches[i];
+      }),
+      unmatchedPrev: arr(prevTeachers).filter(function (t) {
+        return t && !reserved[String(t.id)];
+      })
+    };
   }
   function parsePortalData(input) {
     input = input || {};
@@ -13778,6 +14701,10 @@
     previewOfficialPlan: previewOfficialPlan,
     redistributeActivitySubjects: redistributeActivitySubjects,
     generationModeOf: generationModeOf,
+    freshStartState: freshStartState,
+    sectionDistributionModel: sectionDistributionModel,
+    sectionDistributionLoads: sectionDistributionLoads,
+    applySectionDistribution: applySectionDistribution,
     planRowVisible: planRowVisible,
     GRADE_COLORS: GRADE_COLORS,
     gradeColor: gradeColor,
@@ -13826,6 +14753,8 @@
     ALERT_DETAIL_LIMIT: ALERT_DETAIL_LIMIT,
     addGroupLesson: addGroupLesson,
     dayLoadTargets: dayLoadTargets,
+    teacherDayTargets: teacherDayTargets,
+    teacherAvailableDays: teacherAvailableDays,
     thirdLanguageSuggestion: thirdLanguageSuggestion,
     defaultState: defaultState,
     classLabel: classLabel, nextSectionCode: nextSectionCode,
@@ -13938,6 +14867,7 @@
     normalizeTeacherName: normalizeTeacherName,
     stableTeacherId: stableTeacherId,
     matchPortalTeacher: matchPortalTeacher,
+    matchPortalTeachers: matchPortalTeachers,
     generationFeasibility: generationFeasibility,
     generationReplacementCheck: generationReplacementCheck,
     pruneGenerationDrafts: pruneGenerationDrafts,

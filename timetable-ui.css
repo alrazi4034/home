@@ -861,3 +861,23 @@ td.proposal-changed{outline:3px solid #d97706;outline-offset:-3px;
 .compact-backups{flex-basis:100%}
 .compact-backups>summary{cursor:pointer;font-size:.9rem;font-weight:700;color:var(--teal-dark);
   padding:.15em 0;list-style-position:inside}
+
+/* --- 2026-12-25: توزيع الشعب popup (drag/tap, live loads) --- */
+.dist-subject{border:1px solid var(--line);border-radius:10px;
+  padding:.55rem .7rem;margin:.6rem 0;background:#fbfcfd}
+.dist-subject h4{margin:.1rem 0 .5rem;color:var(--teal-dark)}
+.dist-zones{display:flex;flex-wrap:wrap;gap:.55rem}
+.dist-zone{flex:1 1 180px;min-width:160px;border:1.5px dashed var(--line);
+  border-radius:10px;padding:.45rem .55rem;background:#fff;min-height:64px}
+.dist-zone.over{border-color:#dc2626;background:#fef2f2}
+.dist-teacher-head{display:flex;justify-content:space-between;gap:.5rem;
+  align-items:center;margin-bottom:.4rem;font-size:.92rem}
+.dist-load{font-weight:900;color:var(--teal-dark);white-space:nowrap}
+.dist-load.over{color:#dc2626}
+.dist-chips{display:flex;flex-wrap:wrap;gap:.35rem}
+.dist-chip{border:1px solid var(--teal);background:#ecfdf5;color:#064e3b;
+  border-radius:999px;padding:.32em .7em;font-weight:800;cursor:grab;
+  touch-action:manipulation;min-height:36px}
+.dist-chip:active{cursor:grabbing}
+.dist-chip.selected{background:var(--teal);color:#fff;outline:3px solid #99f6e4}
+.dist-empty{font-size:.9rem}
