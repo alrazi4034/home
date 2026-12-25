@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="razi-build" content="20261225f">
+<meta name="razi-build" content="20261225h">
 <script>
 /* Self-update guard (Mahmoud 2026-12-24): he must never clear the
    cache by hand to receive a new build. The HTML itself is the one
@@ -44,7 +44,7 @@
 <title>إدارة الجدول المدرسي — مدرسة الرازي</title>
 <link rel="icon" type="image/png" href="./school_logo.png?v=20261223">
 <link rel="apple-touch-icon" href="./school_logo.png?v=20261223">
-<link rel="stylesheet" href="./timetable-ui.css?v=20261225f">
+<link rel="stylesheet" href="./timetable-ui.css?v=20261225h">
 </head>
 <body>
 <header class="app-header" id="appHeader"></header>
@@ -710,10 +710,10 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="./datalink.js?v=20261225f"></script>
-<script src="./timetable-core.js?v=20261225f"></script>
-<script src="./timetable-app.js?v=20261225f"></script>
-<script src="./qrcode-lib.js?v=20261225f"></script>
+<script src="./datalink.js?v=20261225h"></script>
+<script src="./timetable-core.js?v=20261225h"></script>
+<script src="./timetable-app.js?v=20261225h"></script>
+<script src="./qrcode-lib.js?v=20261225h"></script>
 <script>
 (function () {
   'use strict';
@@ -3681,6 +3681,11 @@
       if (c.key === 'fridayFill')
         return '<b>أولوية تعبئة الجمعة للأعلى كثافة:</b> الأعلى 4 · ' +
           'المتوسطون 3 · الأقل 2 أو 1' + generalPriSelect(c);
+      if (c.key === 'minDailyFree')
+        return '<b>أقل فراغ في اليوم:</b>' +
+          numSelect('value', c.value, [1, 2, 3],
+            'أقل عدد حصص فراغ في اليوم للمعلم') + ' حصة' +
+          generalPriSelect(c);
       if (c.key === 'homeroomLessons')
         return '<b>حصة الريادة:</b>' +
           ' <select class="constraint-inline-select constraint-day-select" data-constraint-field="day" title="يوم حصة الريادة">' +
@@ -4274,6 +4279,48 @@
     applyGeneration(seed, r.value || {});
   }
   function applyGeneration(seed, res) {
+    // Mandatory constraint could not be executed (Mahmoud
+    // 2026-12-25): say «لم أتمكن من تنفيذه» per constraint — how
+    // many times it failed, on whom, and why — and let him choose
+    // أوافق (approve this result) or أعد المحاولة (retry with a
+    // new seed, current timetable untouched). Nothing is applied
+    // before he chooses.
+    if (res && (res.mandatoryUnmet || []).length &&
+        !res._mandatoryApproved) {
+      var repRes = App.coreCall('mandatoryFailureReport', [S(), res]);
+      var report = (!repRes.missing && !repRes.error &&
+        Array.isArray(repRes.value)) ? repRes.value : [];
+      App.modal({
+        title: '⛔ لم أتمكن من تنفيذ قيد إلزامي',
+        wide: true,
+        bodyHTML: '<p>لم يُعتمد الجدول الجديد بعد، والجدول الحالي ' +
+          'كما هو. القيود الإلزامية التي أخفق تنفيذها:</p>' +
+          report.map(function (r) {
+            return '<div class="alert err"><b>«' + esc(r.label) +
+              '» — أخفق تنفيذه ' + r.count + ' مرة.</b>' +
+              (r.who.length
+                ? '<div>على: ' + r.who.map(esc).join('؛ ') + '</div>'
+                : '') +
+              '<div>السبب: ' + esc(r.reason) + '</div></div>';
+          }).join('') +
+          '<p>توافق على هذه النتيجة كما هي، أم أعيد المحاولة؟</p>',
+        actions: [
+          { label: 'أوافق', kind: 'primary', value: 'approve' },
+          { label: 'أعد المحاولة', value: 'retry' }
+        ]
+      }).then(function (choice) {
+        if (choice === 'approve') {
+          res._mandatoryApproved = true;
+          applyGeneration(seed, res);
+        } else if (choice === 'retry') {
+          App.toast('أعيد المحاولة ببذرة جديدة؛ الجدول الحالي كما هو.', 'warn');
+          doGenerate(seed + 7919);
+        } else {
+          App.toast('لم تُعتمد النتيجة؛ الجدول الحالي كما هو.', 'warn');
+        }
+      });
+      return;
+    }
     // Wholesale fresh copy held for explicit approval (design
     // note, review 2): the least-change repair is the result;
     // the fresh copy changes most cells for fewer violations.
