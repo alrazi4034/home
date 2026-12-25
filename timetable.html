@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="razi-build" content="20261225d">
+<meta name="razi-build" content="20261225e">
 <script>
 /* Self-update guard (Mahmoud 2026-12-24): he must never clear the
    cache by hand to receive a new build. The HTML itself is the one
@@ -44,7 +44,7 @@
 <title>إدارة الجدول المدرسي — مدرسة الرازي</title>
 <link rel="icon" type="image/png" href="./school_logo.png?v=20261223">
 <link rel="apple-touch-icon" href="./school_logo.png?v=20261223">
-<link rel="stylesheet" href="./timetable-ui.css?v=20261225d">
+<link rel="stylesheet" href="./timetable-ui.css?v=20261225e">
 </head>
 <body>
 <header class="app-header" id="appHeader"></header>
@@ -705,10 +705,10 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="./datalink.js?v=20261225d"></script>
-<script src="./timetable-core.js?v=20261225d"></script>
-<script src="./timetable-app.js?v=20261225d"></script>
-<script src="./qrcode-lib.js?v=20261225d"></script>
+<script src="./datalink.js?v=20261225e"></script>
+<script src="./timetable-core.js?v=20261225e"></script>
+<script src="./timetable-app.js?v=20261225e"></script>
+<script src="./qrcode-lib.js?v=20261225e"></script>
 <script>
 (function () {
   'use strict';
@@ -5123,12 +5123,14 @@
       });
     });
   }
-  /* Grid display (Mahmoud 2026-12-25, photo): the compact no-slider
-     fit hid the last teacher rows and let the period header row sit
-     over the first teacher's lessons, so the slider is back («رجع
-     السلايدر في هذه الحالة») in عرض الجدول, العرض والتعديل and
-     fullscreen: the wrap scrolls both ways, day/period headers stick
-     above the first row, and every last row is reachable. */
+  /* Grid display (Mahmoud 2026-12-25, photo + correction): the
+     compact no-slider fit hid the last teacher rows and let the
+     period header row sit over the first teacher's lessons, so the
+     slider is back in عرض الجدول, العرض والتعديل and fullscreen —
+     on a laptop vertical only («سلايدر يحرك تحت وفوق بس») with the
+     grid compressed to the page width, on a phone both ways
+     («لو فاتح من تلفون خليه تحت وفوق ويمين ويسار»). Day/period
+     headers stick above the first row, every last row reachable. */
   function applyGridDisplayMode() {
     ['viewGrid', 'editGrid'].forEach(function (id) {
       var el = document.getElementById(id);

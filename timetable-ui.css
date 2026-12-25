@@ -914,3 +914,38 @@ table.edit-teacher-rows thead .edit-score-col{z-index:6;background:var(--teal)}
   table.edit-teacher-rows thead th.day-group,
   table.edit-teacher-rows thead th.period-head{height:auto;top:auto}
 }
+
+/* --- 2026-12-25 correction (Mahmoud): vertical slider only ---
+   «لا بدي سلايدر يحرك تحت وفوق بس»: no horizontal slider at all;
+   the grid is compressed to the page width as before (no minimum
+   table width), and only the vertical slider remains inside the
+   bounded height so every last row is reachable by scrolling down.
+   Day/period headers keep their exact heights and stick above the
+   first teacher row without covering his lessons. Fullscreen too. */
+.grid-scroll .table-wrap,.grid-scroll .teacher-rows-wrap,.grid-scroll .edit-full-wrap{overflow-y:auto;overflow-x:hidden;max-height:72vh;scrollbar-gutter:stable}
+.grid-scroll table.edit-teacher-rows{min-width:0;width:100%;table-layout:fixed}
+.grid-scroll table.tt-grid td.cell{min-width:0}
+.grid-scroll .edit-totals-wrap{overflow-x:hidden;overflow-y:visible}
+.grid-scroll table.edit-totals-table{table-layout:fixed}
+#viewGrid.grid-scroll:fullscreen,#editGrid.grid-scroll:fullscreen{overflow-y:auto;overflow-x:hidden}
+#viewGrid.grid-scroll:fullscreen .table-wrap,#editGrid.grid-scroll:fullscreen .edit-full-wrap{max-height:none;overflow:visible}
+@media print{
+  .grid-scroll .table-wrap,.grid-scroll .teacher-rows-wrap,.grid-scroll .edit-full-wrap{overflow:visible;max-height:none}
+}
+
+/* Phone only (Mahmoud 2026-12-25): «لو فاتح من تلفون خليه تحت
+   وفوق ويمين ويسار» — on a phone the grid scrolls both ways at a
+   readable minimum width; on a laptop it stays compressed to the
+   page width with the vertical slider only, as above. */
+@media (max-width:720px),(pointer:coarse) and (max-width:1024px){
+  .grid-scroll .table-wrap,.grid-scroll .teacher-rows-wrap,.grid-scroll .edit-full-wrap{overflow:auto;max-height:72vh}
+  .grid-scroll table.edit-teacher-rows{min-width:1520px}
+  .grid-scroll table.tt-grid td.cell{min-width:82px}
+  .grid-scroll .edit-totals-wrap{overflow-x:auto;overflow-y:visible}
+  .grid-scroll table.edit-totals-table{table-layout:auto}
+  #viewGrid.grid-scroll:fullscreen,#editGrid.grid-scroll:fullscreen{overflow:auto}
+}
+@media print{
+  .grid-scroll .table-wrap,.grid-scroll .teacher-rows-wrap,.grid-scroll .edit-full-wrap{overflow:visible;max-height:none}
+  .grid-scroll table.edit-teacher-rows{min-width:0}
+}
