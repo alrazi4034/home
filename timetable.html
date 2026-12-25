@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="razi-build" content="20261225h">
+<meta name="razi-build" content="20261226a">
 <script>
 /* Self-update guard (Mahmoud 2026-12-24): he must never clear the
    cache by hand to receive a new build. The HTML itself is the one
@@ -44,7 +44,7 @@
 <title>إدارة الجدول المدرسي — مدرسة الرازي</title>
 <link rel="icon" type="image/png" href="./school_logo.png?v=20261223">
 <link rel="apple-touch-icon" href="./school_logo.png?v=20261223">
-<link rel="stylesheet" href="./timetable-ui.css?v=20261225h">
+<link rel="stylesheet" href="./timetable-ui.css?v=20261226a">
 </head>
 <body>
 <header class="app-header" id="appHeader"></header>
@@ -710,10 +710,10 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="./datalink.js?v=20261225h"></script>
-<script src="./timetable-core.js?v=20261225h"></script>
-<script src="./timetable-app.js?v=20261225h"></script>
-<script src="./qrcode-lib.js?v=20261225h"></script>
+<script src="./datalink.js?v=20261226a"></script>
+<script src="./timetable-core.js?v=20261226a"></script>
+<script src="./timetable-app.js?v=20261226a"></script>
+<script src="./qrcode-lib.js?v=20261226a"></script>
 <script>
 (function () {
   'use strict';
@@ -3980,13 +3980,26 @@
     var mand = viols.filter(function (v) { return v.priority === 'mandatory'; });
     if (!mand.length)
       return '<div class="alert ok">✅ كل القيود الإلزامية منفذة في الجدول الحالي.</div>';
-    var readyImpossible = timetableReadiness();
-    var impossible = readyImpossible && readyImpossible.impossibleConstraints
-      ? readyImpossible.impossibleConstraints : [];
+    // Proven impossibility straight from the core (not only via
+    // readiness/fingerprint), so the panel never says «ليس
+    // مستحيلاً مبرهناً» under a proven-impossible banner.
+    var impRes = App.coreCall('mandatoryImpossibility', [S()]);
+    var impossibleAll = (!impRes.missing && !impRes.error &&
+      Array.isArray(impRes.value)) ? impRes.value : [];
+    var impossible = impossibleAll.filter(function (x) {
+      return mand.some(function (v) {
+        return v.key === x.key ||
+          (x.key === 'fridayFill+minDailyFree' &&
+           (v.key === 'fridayFill' || v.key === 'minDailyFree'));
+      });
+    });
+    var impossibleByKey = {};
+    impossible.forEach(function (x) { impossibleByKey[x.key] = x; });
     return '<div class="alert err mandatory-panel"><b>⛔ قيود إلزامية غير منفذة في أفضل نسخة وُلّدت:</b>' +
       impossible.map(function (x) {
-        return '<div class="alert err"><b>هذا القيد مستحيل التنفيذ بالبيانات والقيود الحالية: «' +
-          esc(x.label) + '».</b> غيّره إلى «إن أمكن» أو عدّل البيانات/القيود المتعارضة معه ثم أعد التوليد.</div>';
+        return '<div class="alert err"><b>مستحيل التنفيذ بالبيانات والقيود الحالية: «' +
+          esc(x.label) + '».</b> ' + esc(x.cause || '') +
+          '؛ غيّره إلى «إن أمكن» أو عدّل البيانات/القيود المتعارضة معه ثم أعد التوليد.</div>';
       }).join('') +
       mand.map(function (v) {
         var details = (v.details || []).map(function (d) {
@@ -3996,11 +4009,33 @@
           return '<li>' + esc(text) + '</li>';
         }).join('');
         var detailCount = (v.details || []).length;
+        var names = [];
+        (v.details || []).forEach(function (d) {
+          var who = d.name || d.classLabel || '';
+          if (who && names.indexOf(who) < 0) names.push(who);
+        });
+        var proven = impossibleByKey[v.key];
+        var joint = (v.key === 'fridayFill' ||
+          v.key === 'minDailyFree')
+          ? impossibleByKey['fridayFill+minDailyFree'] : null;
+        var places = v.occurrences != null ? v.occurrences
+          : detailCount;
         return '<div class="mandatory-violation"><b>' + esc(v.label) +
-          ' ×' + v.count + '</b>' +
+          ' — في ' + places + ' موضعاً، مجموع النقص ×' + v.count +
+          '</b>' +
           (detailCount > 2
-            ? '<div>تعذّر تحقيقه في هذه المحاولة بالبيانات والقيود الحالية، وليس مستحيلاً مبرهناً؛ غيّره إلى «إن أمكن» أو عدّل البيانات/القيود المتعارضة معه ثم أعد التوليد.</div>'
+            ? (names.length
+                ? '<div>على: ' + esc(names.join('، ')) + '</div>' : '')
             : (details ? '<ul>' + details + '</ul>' : '')) +
+          (v.detailsTruncated
+            ? '<div>عُرضت أول 50 تفصيلة فقط؛ المواضع كلها ' +
+              places + '.</div>' : '') +
+          (proven ? ''
+            : joint
+              ? '<div>هذا القيد وحده ليس مستحيلاً مبرهناً، لكنه مع ' +
+                'القيد الآخر مستحيل معاً كما أعلاه، وترتيب السحب ' +
+                'بينهما لا يلغي هذا الحد.</div>'
+              : '<div>تعذّر تحقيقه في هذه المحاولة بالبيانات والقيود الحالية، وليس مستحيلاً مبرهناً؛ غيّره إلى «إن أمكن» أو عدّل البيانات/القيود المتعارضة معه ثم أعد التوليد.</div>') +
           '</div>';
       }).join('') + '</div>';
   }
@@ -4290,6 +4325,23 @@
       var repRes = App.coreCall('mandatoryFailureReport', [S(), res]);
       var report = (!repRes.missing && !repRes.error &&
         Array.isArray(repRes.value)) ? repRes.value : [];
+      // A better wholesale copy may already exist behind the
+      // pending-fresh approval (audit 2026-12-25): surface it
+      // here instead of letting «أعد المحاولة» return the same
+      // failing repair while the better copy stays hidden.
+      var pendingBetter = res.pendingFreshAlternative &&
+        res.pendingFreshAlternative.result &&
+        res.pendingFreshAlternative.mandatory <
+          (res.mandatoryUnmet || []).reduce(function (a, v) {
+            return a + App.num(v.count);
+          }, 0) ? res.pendingFreshAlternative : null;
+      var modalActions = [
+        { label: 'أوافق', kind: 'primary', value: 'approve' },
+        { label: 'أعد المحاولة', value: 'retry' }
+      ];
+      if (pendingBetter)
+        modalActions.push({ label: 'عرض النسخة الجديدة الأفضل',
+          value: 'fresh' });
       App.modal({
         title: '⛔ لم أتمكن من تنفيذ قيد إلزامي',
         wide: true,
@@ -4297,21 +4349,31 @@
           'كما هو. القيود الإلزامية التي أخفق تنفيذها:</p>' +
           report.map(function (r) {
             return '<div class="alert err"><b>«' + esc(r.label) +
-              '» — أخفق تنفيذه ' + r.count + ' مرة.</b>' +
+              '» — أخفق في ' + (r.occurrences != null
+                ? r.occurrences : r.who.length) +
+              ' موضعاً، مجموع النقص ' + r.count + '.</b>' +
               (r.who.length
                 ? '<div>على: ' + r.who.map(esc).join('؛ ') + '</div>'
                 : '') +
+              (r.detailsTruncated
+                ? '<div>عُرضت أول 50 تفصيلة فقط؛ المواضع كلها ' +
+                  r.occurrences + '.</div>' : '') +
               '<div>السبب: ' + esc(r.reason) + '</div></div>';
           }).join('') +
+          (pendingBetter
+            ? '<p>توجد أيضاً نسخة مولّدة من الصفر مخالفاتها ' +
+              'الإلزامية ' + pendingBetter.mandatory +
+              '، لكنها تغيّر ' + pendingBetter.changedFromBase +
+              ' خانة من ' + pendingBetter.baseCells +
+              ' عن جدولك الحالي.</p>' : '') +
           '<p>توافق على هذه النتيجة كما هي، أم أعيد المحاولة؟</p>',
-        actions: [
-          { label: 'أوافق', kind: 'primary', value: 'approve' },
-          { label: 'أعد المحاولة', value: 'retry' }
-        ]
+        actions: modalActions
       }).then(function (choice) {
         if (choice === 'approve') {
           res._mandatoryApproved = true;
           applyGeneration(seed, res);
+        } else if (choice === 'fresh' && pendingBetter) {
+          applyGeneration(seed, pendingBetter.result);
         } else if (choice === 'retry') {
           App.toast('أعيد المحاولة ببذرة جديدة؛ الجدول الحالي كما هو.', 'warn');
           doGenerate(seed + 7919);
@@ -4448,6 +4510,35 @@
     resetEditLoadBaseline();
     var mand = res.mandatoryUnmet || [];
     var viol = res.constraintViolations || [];
+    // Fixed programming priorities are not «إن أمكن» constraints,
+    // and no-repeat counts there include necessity repeats:
+    // name each group honestly, avoidable repeats only (audit
+    // 2026-12-25).
+    var optionalViol = viol.filter(function (v) {
+      return v.priority === 'optional';
+    });
+    var progRes = App.coreCall('programmingRuleViolations',
+      [S(), res.cells || []]);
+    var progViol = (!progRes.missing && !progRes.error &&
+      progRes.value) ? progRes.value : null;
+    var fixedParts = viol.filter(function (v) {
+      return v.priority === 'fixed';
+    }).map(function (v) {
+      if (v.key === 'noRepeatSubjectDay' && progViol)
+        return progViol.repeatExcess > 0
+          ? 'تكرار مادة في اليوم (غير ضروري) ×' +
+            progViol.repeatExcess : '';
+      return v.label + ' ×' + v.count;
+    }).filter(Boolean);
+    if (progViol && progViol.fridayRepeat > 0)
+      fixedParts.push('مادة مرتين للشعبة يوم الجمعة ×' +
+        progViol.fridayRepeat);
+    if (progViol && progViol.tripleDay > 0)
+      fixedParts.push('ثلاث حصص مادة للشعبة في يوم ×' +
+        progViol.tripleDay);
+    if (progViol && progViol.heavyDayBeforeFriday > 0)
+      fixedParts.push('7 حصص قبل جمعة غير ممتلئة ×' +
+        progViol.heavyDayBeforeFriday);
     App.toast((res.complete
       ? '✅ وُلّد جدول مكتمل: ' + App.cells().length + ' حصة دون متبقٍّ. راجعه ثم احفظ في الملف.'
       : '⚠️ وُلّد جدول غير مكتمل؛ راجع الحصص بلا توزيع وأسبابها. لم يُوسم كمكتمل.') +
@@ -4483,16 +4574,21 @@
               if (who && names.indexOf(who) < 0) names.push(who);
             });
             return v.label + ' ×' + v.count +
-              (names.length && names.length <= 2
-                ? ' (' + names.join('، ') + ')'
-                : names.length
-                  ? ' — السبب هذا القيد نفسه؛ غيّره إلى «إن أمكن» أو عدّل البيانات/القيود ثم أعد التوليد'
-                  : '');
+              (names.length
+                ? ' (' + names.slice(0, 2).join('، ') +
+                  (names.length > 2
+                    ? ' وغيرهم ' + (names.length - 2) : '') + ')'
+                : '');
           }).join('، ') + '. التفاصيل الكاملة في لوحة القيود الإلزامية أعلاه.'
-        : viol.length
-          ? ' مخالفات قيود إن أمكن: ' + viol.map(function (v) {
-              return v.label + ' ×' + v.count;
-            }).join('، ') + '.'
+        : (optionalViol.length || fixedParts.length)
+          ? (optionalViol.length
+              ? ' مخالفات قيود إن أمكن: ' + optionalViol.map(
+                  function (v) {
+                    return v.label + ' ×' + v.count;
+                  }).join('، ') + '.' : '') +
+            (fixedParts.length
+              ? ' أولويات برمجية ثابتة: ' + fixedParts.join('، ') +
+                '.' : '')
           : ' ✅ كل القيود المفعّلة منفذة.'),
       mand.length || !res.complete ? 'warn' : '');
   }
