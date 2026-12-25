@@ -15,7 +15,7 @@
   // razi-build meta in timetable.html. Drafts are stamped with it so
   // an update can clean what an older build left behind instead of
   // Mahmoud clearing the cache by hand (2026-12-24).
-  var APP_BUILD = '20261225e';
+  var APP_BUILD = '20261225f';
   // «جرّب بنقرة واحدة» (Mahmoud 2026-12-23): the page reloaded in a
   // hidden iframe with ?selftest=1 runs on school-sized dummy data
   // only. It must never read the real draft, never write localStorage
@@ -564,7 +564,7 @@
   }
   function dutiesOf(state) {
     var r = coreCall('dutiesOf', [state]);
-    return (!r.missing && !r.error && isObj(r.value)) ? r.value : { periods: [], places: [], assignments: {}, maxPerTeacher: 3, teacherLimits: {}, includeSupport: true, includeReserve: false };
+    return (!r.missing && !r.error && isObj(r.value)) ? r.value : { periods: [], places: [], assignments: {}, maxPerTeacher: 3, teacherLimits: {} };
   }
   function dutyPlacesForPeriod(duties, periodId) {
     var r = coreCall('dutyPlacesForPeriod', [duties, periodId]);
@@ -2152,7 +2152,7 @@
         '<table><thead><tr><th class="start">المكان</th>' + dayHead() +
         '</tr></thead><tbody>' + rows + '</tbody></table></div>' };
     });
-    // Bus duties block: general supervisor(s) first, then buses.
+    // Bus duties block: places beside the buses first, then buses.
     var busRes = coreCall('busDutyView', [s]);
     var busView = (!busRes.missing && !busRes.error && busRes.value)
       ? busRes.value : { count: 0, supervisors: [], rows: [] };
@@ -2162,8 +2162,8 @@
       });
     });
     var busRows = supRows.map(function (row, i) {
-      return '<tr><th class="start">المشرف العام' +
-        (supRows.length > 1 ? ' ' + (i + 1) : '') + '</th>' +
+      return '<tr><th class="start">' +
+        esc(row.name || 'المشرف العام') + '</th>' +
         DAY_DEFS.map(function (d, di) {
           var id = row.days[di];
           return '<td>' + esc(id
@@ -2604,6 +2604,64 @@
         (q('#wizardNavCurrent') || {}).textContent &&
         q('#wizardNavCurrent').textContent.indexOf('الخطوة 5 ') >= 0);
 
+      // Free-period box (Mahmoud 2026-12-25): no options until
+      // «إضافة تفريغ», scope/reason then, departments only for
+      // أقسام, manual reason only for أخرى, a chosen day defaults
+      // to all periods, switching days animates, edit is a popup.
+      click(q('[data-wizard-track="4"]'));
+      check('لا خيارات تفريغ قبل ضغط إضافة تفريغ',
+        q('#freeFormHost') && q('#freeFormHost').hidden &&
+        !!q('#openFreeAddBtn'));
+      var freeBefore = (A.state.freeConditions || []).length;
+      click(q('#openFreeAddBtn'));
+      check('إضافة تفريغ تفتح النطاق والسبب',
+        q('.modal h3') &&
+        q('.modal h3').textContent.indexOf('إضافة تفريغ') >= 0 &&
+        !!q('.modal #freeScope') && !!q('.modal #freeReason'));
+      check('الأقسام قائمة اختيار متعدد عند اختيار أقسام',
+        q('#freeScope').value === 'depts' &&
+        qa('.free-target-check').length > 0);
+      var scopeSel = q('#freeScope');
+      scopeSel.value = 'teacher';
+      scopeSel.dispatchEvent(new w.Event('change', { bubbles: true }));
+      var deptsHiddenForTeacher = qa('.free-target-check').length === 0;
+      scopeSel.value = 'depts';
+      scopeSel.dispatchEvent(new w.Event('change', { bubbles: true }));
+      check('الأقسام لا تظهر لغير نطاق الأقسام',
+        deptsHiddenForTeacher && qa('.free-target-check').length > 0);
+      var reasonSel = q('#freeReason');
+      var otherShown = !q('#freeReasonOtherWrap').hidden;
+      reasonSel.value = 'الانتداب';
+      reasonSel.dispatchEvent(new w.Event('change', { bubbles: true }));
+      var otherHidden = q('#freeReasonOtherWrap').hidden;
+      reasonSel.value = 'أخرى';
+      reasonSel.dispatchEvent(new w.Event('change', { bubbles: true }));
+      check('مربع السبب اليدوي يظهر مع أخرى فقط',
+        otherShown && otherHidden && !q('#freeReasonOtherWrap').hidden);
+      click(q('[data-free-day="0"]'));
+      var day0All = qa('.free-day-period[data-day="0"]').length > 0 &&
+        qa('.free-day-period[data-day="0"]').every(function (c) {
+          return c.checked;
+        });
+      click(q('[data-free-day="1"]'));
+      var day1All = qa('.free-day-period[data-day="1"]').every(
+        function (c) { return c.checked; });
+      check('اختيار اليوم يحدد كل حصصه افتراضياً', day0All && day1All);
+      check('الانتقال بين الأيام بحركة تلاشي وتباين',
+        !!q('.free-day-panel-enter'));
+      var firstDept = qa('.free-target-check')[0];
+      if (firstDept) firstDept.checked = true;
+      click(q('#addFreeBtn'));
+      check('حفظ التفريغ يضيف الشرط ويغلق النافذة',
+        (A.state.freeConditions || []).length > freeBefore &&
+        !q('.modal'));
+      click(q('[data-free-edit="0"]'));
+      check('زر التعديل يفتح التعديل على شاشة منبثقة',
+        q('.modal h3') &&
+        q('.modal h3').textContent.indexOf('تعديل التفريغ') >= 0 &&
+        !!q('.modal #freeScope'));
+      click(qa('.modal-actions .btn')[0]);
+
       // «تعديل الشعب للكل» -> «توزيع الشعب»: open, tap-move chips
       // onto one teacher until the live counter warns over-cap,
       // cancel (state unchanged), reopen, move out and back,
@@ -2749,6 +2807,84 @@
             dutiesText.trim().length > 20 &&
             qa('#panel-duties table').length > 0);
 
+          // Roster popup: no include/auto ticks (2026-12-25) —
+          // everyone on the roster auto-fills, deletion exempts.
+          click(q('#dutiesRosterBtn'));
+          var rosterText = (q('.modal') || {}).textContent || '';
+          check('زرا حفظ وإغلاق في نافذة المناوبين',
+            !!q('#dutyPopupSaveBtn'));
+          check('لا تيكات إدراج أو توزيع تلقائي في المناوبين',
+            rosterText.indexOf('يدخل التوزيع التلقائي') < 0 &&
+            rosterText.indexOf('إدراج معلمي المجموعة') < 0 &&
+            rosterText.indexOf('إدراج معلمي الاحتياط') < 0 &&
+            qa('[data-duty-remove]').length > 0);
+          var rosterClose = qa('.modal-actions .btn');
+          click(rosterClose[rosterClose.length - 1]);
+
+          // Places popup (Mahmoud 2026-12-25): places frozen at
+          // the top, small chips, «➕ إضافة مكان جديد» chip beside
+          // the last place, delete button on every place.
+          click(q('#dutiesPlacesBtn'));
+          var freeze = q('.duty-places-freeze');
+          var chips = qa('.duty-place-chip');
+          var addChip = q('#addSchoolPlaceBtn');
+          check('الأماكن مثبتة في الأعلى وأزرارها صغيرة',
+            !!freeze && chips.length > 1 &&
+            addChip && chips[chips.length - 1] === addChip &&
+            addChip.textContent.indexOf('إضافة مكان جديد') >= 0);
+          check('لكل مكان زر حذف',
+            qa('[data-place-delete]').length ===
+              chips.length - 1);
+          check('زرا حفظ وإغلاق في نافذة الأماكن',
+            !!q('#dutyPopupSaveBtn'));
+          var reqInput = q('[data-period-place-required]');
+          if (reqInput) {
+            reqInput.value = '2';
+            reqInput.dispatchEvent(new w.Event('change',
+              { bubbles: true }));
+          }
+          var fixedSelects = qa('[data-period-place-fixed]').filter(
+            function (sel) {
+              return sel.dataset.periodPlaceFixed.indexOf(
+                reqInput.dataset.periodPlaceRequired + ':') === 0;
+            });
+          check('العدد المطلوب 2 يعطي منسدلتي مناوب دائم',
+            fixedSelects.length === 2);
+          click(q('#dutyPopupSaveBtn'));
+          var placesBefore = (A.state.duties.places || []).length;
+          click(addChip);
+          var placeNameInput = q('#newSchoolPlaceName');
+          check('ضغط إضافة مكان جديد يطلب الاسم',
+            !!placeNameInput);
+          if (placeNameInput) placeNameInput.value = 'مكان تجربة';
+          var addPlaceActions = qa('.modal-actions .btn');
+          click(addPlaceActions[addPlaceActions.length - 2]);
+          click(q('[data-place-delete]'));
+          check('زر حذف المكان يطلب تأكيداً',
+            (q('.modal') || {}).textContent.indexOf('حذف مكان') >= 0);
+          var delActions = qa('.modal-actions .btn');
+          click(delActions[delActions.length - 1]); // إلغاء الحذف
+          click(q('#dutyPopupSaveBtn')); // حفظ يثبت المكان الجديد
+          var closeActions = qa('.modal-actions .btn');
+          click(closeActions[closeActions.length - 1]);
+          // Bus places: «إضافة مكان» asks the place name, then a
+          // row with that name and supervisor selects appears.
+          var realPrompt = w.prompt;
+          w.prompt = function () { return 'المدخل الرئيسي'; };
+          click(q('#addBusSupervisorBtn'));
+          w.prompt = realPrompt;
+          var busPlaceInput = qa('[data-bus-place-name]').filter(
+            function (inp) { return inp.value === 'المدخل الرئيسي'; })[0];
+          check('إضافة مكان حافلات تطلب الاسم وتعيّن مناوبه',
+            !!busPlaceInput &&
+            q('#addBusSupervisorBtn').textContent
+              .indexOf('إضافة مكان') >= 0);
+
+          return wait(200).then(function () {
+            check('المكان الجديد أُضيف بجانب آخر مكان',
+              ((A.state.duties || {}).places || []).some(function (pl) {
+                return pl.name === 'مكان تجربة';
+              }));
           // Clean new start (last, it wipes the dummy state):
           // choose «بداية جدول جديد», confirm, empty teachers,
           // backup kept, then add a teacher manually.
@@ -2781,6 +2917,7 @@
                 A.state.teachers.length === 1);
               return finish();
             });
+          });
           });
         });
       });
