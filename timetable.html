@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="razi-build" content="20261226d">
+<meta name="razi-build" content="20261226e">
 <script>
 /* Self-update guard (Mahmoud 2026-12-24): he must never clear the
    cache by hand to receive a new build. The HTML itself is the one
@@ -44,7 +44,7 @@
 <title>إدارة الجدول المدرسي — مدرسة الرازي</title>
 <link rel="icon" type="image/png" href="./school_logo.png?v=20261223">
 <link rel="apple-touch-icon" href="./school_logo.png?v=20261223">
-<link rel="stylesheet" href="./timetable-ui.css?v=20261226d">
+<link rel="stylesheet" href="./timetable-ui.css?v=20261226e">
 </head>
 <body>
 <header class="app-header" id="appHeader"></header>
@@ -713,10 +713,10 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="./datalink.js?v=20261226d"></script>
-<script src="./timetable-core.js?v=20261226d"></script>
-<script src="./timetable-app.js?v=20261226d"></script>
-<script src="./qrcode-lib.js?v=20261226d"></script>
+<script src="./datalink.js?v=20261226e"></script>
+<script src="./timetable-core.js?v=20261226e"></script>
+<script src="./timetable-app.js?v=20261226e"></script>
+<script src="./qrcode-lib.js?v=20261226e"></script>
 <script>
 (function () {
   'use strict';
@@ -6362,7 +6362,8 @@
       var lim = lastDutyLimits[tc.id] || {};
       return '<option value="' + esc(tc.id) + '">' +
         esc(App.shortTeacherName(tc.name)) +
-        ' [' + (lastDutyCounts[tc.id] || 0) + ']</option>';
+        ' [' + (lastDutyCounts[tc.id] || 0) + ']' +
+        (tc.sandwiched ? ' — حصة قبلها وبعدها' : '') + '</option>';
     }).join('');
     select.value = cur;
     select.dataset.populated = '1';
@@ -6395,7 +6396,8 @@
       return '<option value="' + esc(tc.id) + '"' +
         (String(tc.id) === String(cur || '') ? ' selected' : '') + '>' +
         esc(App.shortTeacherName(tc.name)) +
-        (counts ? ' [' + (counts[tc.id] || 0) + ']' : '') + '</option>';
+        (counts ? ' [' + (counts[tc.id] || 0) + ']' : '') +
+        (tc.sandwiched ? ' — حصة قبلها وبعدها' : '') + '</option>';
     }).join('');
   }
   function rosterHTML(duties, counts) {
@@ -6489,7 +6491,7 @@
             '" aria-label="اسم المكان" style="min-width:140px"></td>' +
             '<td><input type="number" min="0" max="10" style="width:70px" data-period-place-required="' +
             esc(per.id) + ':' + esc(pl.id) + '" value="' + pl.required + '"></td>' +
-            '<td>' + Array.from({ length: Math.max(1, pl.required) },
+            '<td>' + (pl.required ? '' : '<span class="muted">لا خانات</span>') + Array.from({ length: pl.required },
               function (_, k) {
                 return '<select data-period-place-fixed="' + esc(per.id) +
                   ':' + esc(pl.id) + ':' + k +
@@ -6534,7 +6536,20 @@
   function populateBusOptions(select) {
     if (!select || select.dataset.populated) return;
     var cur = select.value;
-    select.innerHTML = personOptions(cur, lastDutyCounts, false);
+    var dutiesNow = App.dutiesOf(S()), busCounts = {};
+    Object.keys(dutiesNow.buses.assignments).forEach(function (bus) {
+      Object.keys(dutiesNow.buses.assignments[bus]).forEach(function (day) {
+        var id = dutiesNow.buses.assignments[bus][day];
+        if (id) busCounts[id] = (busCounts[id] || 0) + 1;
+      });
+    });
+    dutiesNow.buses.supervisors.forEach(function (row) {
+      Object.keys(row.days || {}).forEach(function (day) {
+        if (row.days[day]) busCounts[row.days[day]] =
+          (busCounts[row.days[day]] || 0) + 1;
+      });
+    });
+    select.innerHTML = personOptions(cur, busCounts, false);
     select.value = cur;
     select.dataset.populated = '1';
   }
@@ -6626,7 +6641,10 @@
           esc(App.shortTeacherName(curPerson.name)) + ' [' + (counts[curPerson.id] || 0) + ']</option>'
         : '');
     }
-    $('#dutiesTable').innerHTML = duties.periods.map(function (per) {
+    $('#dutiesTable').innerHTML = (duties.cleanedAssignments
+      ? '<div class="alert warn">نُظّف ' + duties.cleanedAssignments +
+        ' تعيين مناوبة غير صالح عند التحميل.</div>' : '') +
+      duties.periods.map(function (per) {
       var places = App.dutyPlacesForPeriod(duties, per.id);
       var rows = places.map(function (pl) {
         return '<tr><th class="start">' + esc(pl.name) +
@@ -6635,7 +6653,7 @@
           App.days().map(function (d) {
             var cur = ((duties.assignments[per.id] || {})[pl.id] || {})[d.index] || [];
             var selects = '';
-            for (var k = 0; k < Math.max(1, pl.required); k++) {
+            for (var k = 0; k < pl.required; k++) {
               selects += '<select data-duty-assign="' + esc(per.id) + ':' + esc(pl.id) + ':' +
                 d.index + ':' + k + '" aria-label="' + esc(per.name + ' ' + pl.name + ' ' + d.name) + '">' +
                 teacherOptions(cur[k]) + '</select>';
@@ -6677,6 +6695,7 @@
     // edits preview live, «💾 حفظ» commits them, closing without
     // saving restores the duties as they were at the last save.
     var snapshot = JSON.stringify(App.dutiesOf(S()));
+    if (App.holdDraftState) App.holdDraftState(JSON.stringify(S()));
     App.modal({
       title: kind === 'roster' ? '👥 المناوبون' : '📍 جدول الأماكن والفترات',
       bodyHTML: '<div id="dutyPopupBody"></div>' +
@@ -6691,11 +6710,14 @@
         root.querySelector('#dutyPopupSaveBtn')
           .addEventListener('click', function () {
             snapshot = JSON.stringify(App.dutiesOf(S()));
+            if (App.holdDraftState)
+              App.holdDraftState(JSON.stringify(S()));
             App.toast('حُفظت المناوبات.');
           });
       }
     }).then(function () {
       dutyPopup = null;
+      if (App.releaseDraftHold) App.releaseDraftHold();
       if (JSON.stringify(App.dutiesOf(S())) !== snapshot) {
         App.update(function (s) {
           s.duties = JSON.parse(snapshot);
@@ -6715,6 +6737,16 @@
     var ds = e.target.dataset || {};
     if (ds.busAssign) {
       var bp = ds.busAssign.split(':');
+      if (e.target.value) {
+        var bvr = App.coreCall('validateBusAssignment',
+          [S(), e.target.value, Number(bp[1]), Number(bp[0])]);
+        if (bvr.missing || bvr.error || !bvr.value || !bvr.value.ok) {
+          App.toast('رُفض تعيين الحافلة: ' +
+            ((bvr.value && bvr.value.errors || [])[0] ||
+             'تعذّر الفحص'), 'err');
+          renderDuties(); return;
+        }
+      }
       App.update(function (s) {
         s.duties = App.dutiesOf(s);
         var bus = bp[0], day = bp[1];
@@ -6744,6 +6776,17 @@
     }
     if (ds.busSupervisor) {
       var sp = ds.busSupervisor.split(':');
+      if (e.target.value) {
+        var svr = App.coreCall('validateBusSupervisor',
+          [S(), e.target.value,
+           sp[1] === 'all' ? 'all' : Number(sp[1]), Number(sp[0])]);
+        if (svr.missing || svr.error || !svr.value || !svr.value.ok) {
+          App.toast('رُفض تعيين مناوب المكان: ' +
+            ((svr.value && svr.value.errors || [])[0] ||
+             'تعذّر الفحص'), 'err');
+          renderDuties(); return;
+        }
+      }
       App.update(function (s) {
         s.duties = App.dutiesOf(s);
         var row = s.duties.buses.supervisors[Number(sp[0])];
@@ -6781,14 +6824,20 @@
     }
     if (ds.dutyAssign) {
       var parts = ds.dutyAssign.split(':');
+      var dutyWarn = null;
       if (e.target.value) {
+        var curCell = (((App.dutiesOf(S()).assignments[parts[0]] || {})[parts[1]] || {})[parts[2]] || []);
         var vr = App.coreCall('validateDutyAssignment',
-          [S(), e.target.value, Number(parts[2]), parts[0], parts[1]]);
-        if (!vr.missing && !vr.error && vr.value && vr.value.ok === false) {
-          App.toast('رُفض تعيين المناوبة: ' + (vr.value.errors || []).join('؛ '), 'err');
+          [S(), e.target.value, Number(parts[2]), parts[0], parts[1],
+           { slotIndex: Number(parts[3]),
+             replacingId: curCell[Number(parts[3])] || null }]);
+        if (vr.missing || vr.error || !vr.value || vr.value.ok === false) {
+          App.toast('رُفض تعيين المناوبة: ' +
+            ((vr.value && vr.value.errors || [])[0] || 'تعذّر الفحص'), 'err');
           renderDuties();
           return;
         }
+        dutyWarn = (vr.value.warnings || [])[0] || null;
       }
       App.update(function (s) {
         s.duties = App.dutiesOf(s);
@@ -6799,6 +6848,7 @@
         cur = cur.filter(Boolean);
         if (cur.length) pl[parts[2]] = cur; else delete pl[parts[2]];
       }, 'duties');
+      if (dutyWarn) App.toast('⚠️ ' + dutyWarn, 'warn');
       return;
     }
     if (ds.dutyLimit) {
@@ -6825,7 +6875,15 @@
       App.update(function (s) {
         s.duties = App.dutiesOf(s);
         s.duties.places.forEach(function (pl) {
-          if (String(pl.id) === ds.placeName) pl.name = newPlaceName;
+          if (String(pl.id) === ds.placeName) {
+            if (pl.name !== newPlaceName) {
+              s.duties.removedPlaceNames =
+                s.duties.removedPlaceNames || [];
+              if (s.duties.removedPlaceNames.indexOf(pl.name) < 0)
+                s.duties.removedPlaceNames.push(pl.name);
+            }
+            pl.name = newPlaceName;
+          }
         });
       }, 'duties');
       return;
@@ -6833,15 +6891,17 @@
     if (ds.periodPlaceFixed && e.target.value) {
       var fkey = ds.periodPlaceFixed.split(':');
       var fv = App.coreCall('validateFixedDutyAssignment',
-        [S(), e.target.value, fkey[0], fkey[1]]);
-      if (!fv.missing && !fv.error && fv.value && !fv.value.ok) {
-        App.toast('⛔ رُفض التعيين الثابت: ' + fv.value.errors.join('؛ '), 'err');
+        [S(), e.target.value, fkey[0], fkey[1],
+         { slotIndex: Number(fkey[2] || 0) }]);
+      if (fv.missing || fv.error || !fv.value || !fv.value.ok) {
+        App.toast('⛔ رُفض التعيين الثابت: ' +
+          ((fv.value && fv.value.errors || [])[0] || 'تعذّر الفحص'), 'err');
         renderDuties();
         return;
       }
-      if (!fv.missing && !fv.error && fv.value && fv.value.warnings.length)
+      if (fv.value.warnings.length)
         setTimeout(function () {
-          App.toast('⚠️ ' + fv.value.warnings.join('؛ '), 'warn');
+          App.toast('⚠️ ' + fv.value.warnings[0], 'warn');
         }, 0);
     }
     if (ds.periodPlaceRequired || ds.periodPlaceFixed) {
@@ -6867,10 +6927,10 @@
           entry.required = Math.max(0, App.num(e.target.value, 1));
           // Fewer required slots than fixed dropdowns: the extra
           // fixed supervisors drop with their assignments.
-          entry.fixedTeacherIds.slice(Math.max(1, entry.required))
+          entry.fixedTeacherIds.slice(entry.required)
             .forEach(dropFixedAssignment);
           entry.fixedTeacherIds = entry.fixedTeacherIds
-            .slice(0, Math.max(1, entry.required));
+            .slice(0, entry.required);
         }
         if (ds.periodPlaceFixed) {
           var slotIdx = Number(key[2] || 0);
@@ -7009,6 +7069,9 @@
         if (!ok) return;
         App.update(function (s) {
           s.duties = App.dutiesOf(s);
+          s.duties.removedPlaceNames = s.duties.removedPlaceNames || [];
+          if (s.duties.removedPlaceNames.indexOf(delPlace.name) < 0)
+            s.duties.removedPlaceNames.push(delPlace.name);
           s.duties.places = s.duties.places.filter(function (pl) {
             return String(pl.id) !== delPlaceId;
           });
@@ -7060,7 +7123,15 @@
         App.update(function (s) {
           s.duties = App.dutiesOf(s);
           s.duties.places.forEach(function (pl) {
-            if (String(pl.id) === ds0.placeRename) pl.name = renamed;
+            if (String(pl.id) === ds0.placeRename) {
+              if (pl.name !== renamed) {
+                s.duties.removedPlaceNames =
+                  s.duties.removedPlaceNames || [];
+                if (s.duties.removedPlaceNames.indexOf(pl.name) < 0)
+                  s.duties.removedPlaceNames.push(pl.name);
+              }
+              pl.name = renamed;
+            }
           });
         }, 'duties');
       });
@@ -7218,8 +7289,12 @@
       s.duties = App.dutiesOf(s);
       s.duties.assignments = res.assignments;
     }, 'duties');
-    App.toast('👥 مُلئت شواغر المناوبات دون تغيير المناوبين الدائمين أو التعيين اليدوي' +
-      (res.unfilled ? '؛ بقي ' + res.unfilled + ' موضعاً بلا مناوب مؤهل (حد/تعارض/ليس في القائمة).' : '.'));
+    App.toast('👥 مُلئت شواغر المناوبات' +
+      (res.unfilled ? '؛ بقي ' + res.unfilled + ' موضعاً بلا مناوب مؤهل' : '') +
+      (res.sandwichedRemaining
+        ? '؛ وبقي ' + res.sandwichedRemaining +
+          ' مناوبة فسحة لمعلم عنده حصة قبلها وبعدها لعدم وجود بديل'
+        : '') + '.');
   });
   $('#dutiesClearBtn').addEventListener('click', function () {
     App.update(function (s) {
@@ -7517,6 +7592,7 @@
     var type = document.querySelector('input[name=absType]:checked').value;
     var periods = type === 'all' ? 'all' : checkedPeriods('abs-period');
     if (type !== 'all' && !periods.length) { App.toast('حدّد حصص الغياب أو اختر غياب يوم كامل.', 'warn'); return; }
+    var mergedAbsence = false;
     App.update(function (s) {
       s.absence.records = s.absence.records || [];
       var reasonRaw = $('#absReason').value;
@@ -7525,14 +7601,33 @@
       var reason = (!rr.missing && !rr.error && rr.value) ? rr.value
         : (reasonRaw === 'أخرى' && reasonOther ? 'أخرى: ' + reasonOther : reasonRaw);
       var methodEl = document.querySelector('input[name=absMethod]:checked');
-      s.absence.records.push({
-        id: App.uid('abs'), date: c.date, weekId: c.weekId,
-        teacherId: teacherId, day: c.day, periods: periods, reason: reason,
-        method: methodEl && methodEl.value === 'smartSwap' ? 'smartSwap' : 'distribution'
-      });
+      var method = methodEl && methodEl.value === 'smartSwap'
+        ? 'smartSwap' : 'distribution';
+      var existing = s.absence.records.filter(function (r) {
+        return r.date === c.date &&
+          String(r.teacherId) === String(teacherId);
+      })[0];
+      if (existing) {
+        // No duplicate absence records: merge into the first.
+        mergedAbsence = true;
+        if (periods === 'all' || existing.periods === 'all')
+          existing.periods = 'all';
+        else existing.periods = Array.from(new Set(
+          (existing.periods || []).concat(periods))).sort();
+        existing.reason = reason;
+        existing.method = method;
+        existing.weekId = c.weekId;
+        existing.day = c.day;
+      } else {
+        s.absence.records.push({
+          id: App.uid('abs'), date: c.date, weekId: c.weekId,
+          teacherId: teacherId, day: c.day, periods: periods,
+          reason: reason, method: method
+        });
+      }
     }, 'absence');
     proposals = null;
-    App.toast('سُجّل الغياب في المسودة. اضغط «اقتراح الاحتياط».');
+    App.toast(mergedAbsence ? 'حُدّث سجل الغياب الموجود دون تكرار. اضغط «اقتراح الاحتياط».' : 'سُجّل الغياب في المسودة. اضغط «اقتراح الاحتياط».');
   });
   $('#absList').addEventListener('change', function (e) {
     var sel = e.target.closest('[data-abs-method]'); if (!sel) return;
@@ -7608,11 +7703,45 @@
     if (!chosenId) return '<span class="muted">—</span>';
     var wa = whatsappForProposal(p, chosenId);
     if (!wa.link)
-      return '<button type="button" class="btn small" disabled title="لا رقم تواصل مسجل لهذا المعلم في بيانات المدرسة">💬 واتساب</button>' +
-        '<br><small class="muted">لا رقم مسجل</small>';
+      return '<button type="button" class="btn small" disabled title="لا رقم جوال مسجل لهذا المعلم (الأرضي لا واتساب له)">💬 واتساب</button>' +
+        '<br><small class="muted">لا رقم جوال</small>';
     return '<a class="btn small wa-btn" href="' + esc(wa.link) + '" target="_blank" rel="noopener" ' +
       'title="إرسال إعلام حصة الاحتياط عبر واتساب إلى رقم المعلم المسجل">💬 واتساب</a> ' +
       '<button type="button" class="btn small" data-qr="' + i + '" title="عرض رمز QR لرابط واتساب بملء الشاشة">▦ QR</button>';
+  }
+  function whatsappChainHTML(p) {
+    var parties = [];
+    if (p.swapEvent && (p.swapEvent.chain || []).length)
+      p.swapEvent.chain.forEach(function (st) {
+        parties.push({ id: st.teacherId, classId: st.toClassId,
+          subject: st.toSubject, day: p.day, period: p.period });
+      });
+    else if (p.swapEvent && p.swapEvent.swapWith)
+      parties.push({ id: p.absentTeacherId,
+        classId: p.swapEvent.swapWith.classId,
+        subject: p.swapEvent.swapWith.subject,
+        day: p.swapEvent.swapWith.day,
+        period: p.swapEvent.swapWith.period });
+    if (!parties.length) return '';
+    return '<br>' + parties.map(function (party) {
+      var wa = App.coverWhatsApp(teacherPhone(party.id), {
+        teacherName: App.teacherName(party.id),
+        date: ctx().date, dayName: App.dayName(party.day),
+        period: party.period,
+        time: App.periodTimeLabel(S(), party.day, party.period,
+          party.classId),
+        classLabel: App.classLabel(party.classId),
+        subject: party.subject,
+        absentTeacherName: App.teacherName(p.absentTeacherId)
+      });
+      return wa.link
+        ? '<a class="btn small wa-btn" href="' + esc(wa.link) +
+          '" target="_blank" rel="noopener">💬 ' +
+          esc(App.shortTeacherName(App.teacherName(party.id))) + '</a>'
+        : '<span class="muted">' +
+          esc(App.shortTeacherName(App.teacherName(party.id))) +
+          ': لا رقم جوال</span>';
+    }).join(' ');
   }
   $('#qrOverlay').addEventListener('click', function () { this.hidden = true; });
 
@@ -7660,7 +7789,9 @@
             (x.isReserveTeacher ? ' (معلم احتياط)' : '') +
             (x.isGroupTeacher ? ' (معلم مجموعة — آخر المقترحين' +
               (x.groupWarning ? ' ⚠️ ' + x.groupWarning : '') + ')' : '') +
-            (x.exceptional ? ' ⚠️ بلغ الحد الأقصى' : '') + '</option>';
+            (x.exceptional ? ' ⚠️ ضرورة: ' +
+              esc((x.necessityReasons || []).join('، ') ||
+                'حالة استثنائية') : '') + '</option>';
           }).join('');
         var rowCls = p.needsDecision || !subs.length ? 'needs-decision'
           : (chosenSub && chosenSub.exceptional ? 'exceptional' : '');
@@ -7679,7 +7810,8 @@
           '<td class="start"><small>' +
             (chosenSub && chosenSub.loadLabel ? '<b>' + esc(chosenSub.loadLabel) + '</b><br>' : '') +
             esc(chosenSub ? chosenSub.reason : (p.reason || '')) + '</small></td>' +
-          '<td style="white-space:nowrap">' + whatsappButtonsHTML(p, i, chosen) + '</td>' +
+          '<td style="white-space:nowrap">' + whatsappButtonsHTML(p, i, chosen) +
+            whatsappChainHTML(p) + '</td>' +
           '<td style="white-space:nowrap">' +
             '<button type="button" class="btn small" data-swap="' + i + '" title="تبديل ذكي في اليوم نفسه بسلسلة لا تتجاوز 3 معلمين">🔀 تبديل ذكي</button> ' +
             '<button type="button" class="btn small" data-cross-swap="' + i + '" title="تبديل مع حصة في يوم آخر من الأسبوع نفسه">↔️ تبديل يوم آخر</button></td></tr>';
@@ -7731,9 +7863,14 @@
   function validateEventsOrToast(events) {
     var c = ctx();
     var r = App.coreCall('validateApprovalEvents', [S(), events, { date: c.date, weekId: c.weekId }]);
-    if (r.missing || r.error) return true;
-    if (r.value && r.value.ok === false) {
-      App.toast('رُفض الاعتماد لوجود تعارض: ' + (r.value.errors || []).join('؛ '), 'err');
+    if (r.missing || r.error || !r.value) {
+      App.toast('رُفض الاعتماد: تعذّر فحص التعارض.', 'err');
+      return false;
+    }
+    if (r.value.ok === false) {
+      var errs = r.value.errors || [];
+      App.toast('رُفض الاعتماد: ' + (errs[0] || 'تعارض') +
+        (errs.length > 1 ? ' (و' + (errs.length - 1) + ' أخطاء أخرى)' : ''), 'err');
       return false;
     }
     return true;
@@ -7743,7 +7880,11 @@
     var c = ctx();
     var events = [], skipped = 0;
     var conflictsR = App.coreCall('proposalChoiceConflicts', [proposals]);
-    if (!conflictsR.missing && !conflictsR.error && conflictsR.value && conflictsR.value.length) {
+    if (conflictsR.missing || conflictsR.error || !conflictsR.value) {
+      App.toast('رُفض الاعتماد: تعذّر فحص التعيين المزدوج.', 'err');
+      return;
+    }
+    if (conflictsR.value.length) {
       App.toast('تعيين مزدوج: المعلم نفسه مختار لشعبتين في الحصة نفسها؛ صحّح الاختيار قبل الاعتماد.', 'err');
       return;
     }
@@ -7781,7 +7922,10 @@
 
   /* ---------- التبديل الذكي / يوم آخر / إعادة تشكيل اليوم ---------- */
   function swapPreviewHTML(prop) {
-    var lines = ['<p>' + esc(prop.reason || 'تبديل مقترح') + '</p>'];
+    var lines = ['<p>' + esc(prop.reason || 'تبديل مقترح') +
+      (prop.exceptional ? ' <span class="badge warn">⚠️ ضرورة: ' +
+        esc((prop.necessityReasons || []).join('، ') ||
+          'حالة استثنائية') + '</span>' : '') + '</p>'];
     lines.push('<div class="table-wrap"><table><thead><tr><th class="start">من يغطي</th><th class="start">الحصة</th><th>اليوم</th><th>الحصة</th><th>الشعبة</th></tr></thead><tbody>');
     lines.push('<tr><td class="start">' + esc(App.teacherName(prop.coverTeacherId)) + '</td>' +
       '<td class="start" title="' + esc(prop.subject) + '">' + esc(App.subjectAbbreviation(prop.subject)) + ' (حصة الغائب ' + esc(App.teacherName(prop.absentTeacherId)) + ')</td>' +
@@ -7793,7 +7937,7 @@
     }
     (prop.chain || []).forEach(function (step) {
       lines.push('<tr><td class="start">' + esc(App.teacherName(step.teacherId)) + '</td>' +
-        '<td class="start" title="' + esc(step.subject || '') + '">' + esc(step.subject ? App.subjectAbbreviation(step.subject) : 'حصة في السلسلة') + '</td>' +
+        '<td class="start" title="' + esc(step.toSubject || step.subject || '') + '">' + esc((step.toSubject || step.subject) ? App.subjectAbbreviation(step.toSubject || step.subject) : 'حصة في السلسلة') + '</td>' +
         '<td>' + esc(App.dayName(step.day != null ? step.day : prop.day)) + '</td><td>' + (step.period || '') + '</td>' +
         '<td>' + esc(App.classLabel(step.toClassId || step.classId || '')) + '</td></tr>');
     });
@@ -7893,7 +8037,7 @@
           '<td>' + p.period + '</td><td>' + esc(App.classLabel(p.classId)) + '</td>' +
           '<td class="start">' + esc(p.subject) + '</td><td class="start">' + esc(App.teacherName(p.absentTeacherId)) + '</td>' +
           '<td class="start">' + (p.proposedTeacherId
-            ? esc(App.teacherName(p.proposedTeacherId)) + (p.exceptional ? ' <span class="badge warn">⚠️ بلغ الحد الأقصى</span>' : '')
+            ? esc(App.teacherName(p.proposedTeacherId)) + (p.exceptional ? ' <span class="badge warn">⚠️ ضرورة: ' + esc((p.necessityReasons || []).join('، ') || 'حالة استثنائية') + '</span>' : '')
             : '<span class="badge err">تحتاج قراراً</span>') + '</td>' +
           '<td class="start"><small>' + esc(p.reason || '') + '</small></td></tr>';
       }).join('') + '</tbody></table></div>' +
@@ -7938,7 +8082,13 @@
             '<td>' + esc(typeNames[ev.type] || ev.type) +
               (ev.swapWith ? '<br><small>مقابل ' + esc(App.dayName(ev.swapWith.day)) + ' حصة ' + ev.swapWith.period + '</small>' : '') + '</td>' +
             '<td class="start">' + esc(App.teacherName(ev.absentTeacherId)) + '</td>' +
-            '<td class="start">' + esc(App.teacherName(ev.coverTeacherId)) + '</td>' +
+            '<td class="start">' + esc(App.teacherName(ev.coverTeacherId)) +
+              ((ev.chain || []).length
+                ? '<br><small>سلسلة: ' + ev.chain.map(function (st) {
+                    return esc(App.shortTeacherName(
+                      App.teacherName(st.teacherId))) + ' ← ' +
+                      esc(App.classLabel(st.toClassId));
+                  }).join('، ') + '</small>' : '') + '</td>' +
             '<td><button type="button" class="btn small danger" data-event-del="' + esc(ev.id) + '" title="حذف الحدث المعتمد (تراجع)">🗑️</button></td></tr>';
         }).join('') + '</tbody></table></div>'
       : '<div class="empty">لا أحداث معتمدة في أسبوع ' + esc(c.weekId) + ' بعد.</div>';
@@ -8104,7 +8254,9 @@
     if (proposals) return true;
     var c = ctx();
     if (c.day == null) { App.toast('اختر يوماً دراسياً أولاً.', 'warn'); return false; }
-    var r = App.coreCall('proposeCovers', [S(), { date: c.date, weekId: c.weekId, day: c.day }]);
+    var methodEl = document.querySelector('input[name=absMethod]:checked');
+    var r = App.coreCall('absencePlan', [S(), { date: c.date, weekId: c.weekId, day: c.day,
+      method: methodEl ? methodEl.value : 'distribution' }]);
     if (r.missing || r.error) {
       App.toast('تعذّر اقتراح الاحتياط: ' + (r.error ? r.error.message : 'الوحدة الأساسية غير محمّلة'), 'err');
       return false;
@@ -8154,8 +8306,17 @@
     });
     var approvedCover = {};
     (s.absence.events || []).filter(function (ev) {
-      return String(ev.weekId) === String(c.weekId) && ev.day === c.day && ev.coverTeacherId != null;
-    }).forEach(function (ev) { approvedCover[String(ev.coverTeacherId) + ':' + ev.period] = ev; });
+      return String(ev.weekId) === String(c.weekId);
+    }).forEach(function (ev) {
+      var stepsR = App.coreCall('eventSteps', [ev]);
+      var steps = (!stepsR.missing && !stepsR.error &&
+        Array.isArray(stepsR.value)) ? stepsR.value : [];
+      steps.forEach(function (st) {
+        if (st.day === c.day)
+          approvedCover[String(st.teacherId) + ':' + st.period] = {
+            classId: st.classId, subject: st.subject };
+      });
+    });
     // candidates for the selected absent lesson
     var sel = (proposals && visualSelected != null && proposals[visualSelected]) ? visualSelected : null;
     var eligibleMap = {}, ineligibleMap = {};
@@ -8167,6 +8328,16 @@
       }
     }
     var selP = sel != null ? proposals[sel] : null;
+    var chainTag = {};
+    if (selP && selP.swapEvent) {
+      var pStepsR = App.coreCall('proposalSteps', [selP]);
+      ((!pStepsR.missing && !pStepsR.error &&
+        Array.isArray(pStepsR.value)) ? pStepsR.value : [])
+        .forEach(function (st) {
+          if (st.day === c.day)
+            chainTag[String(st.teacherId) + ':' + st.period] = st;
+        });
+    }
     var head = '<tr><th class="start">المعلم</th>' + Array.from({ length: periods }, function (_, i) {
       return '<th>الحصة ' + (i + 1) + '<span class="ptime">' + esc(App.periodTimeLabel(s, c.day, i + 1)) + '</span></th>';
     }).join('') + '</tr>';
@@ -8196,6 +8367,9 @@
         if (approvedCover[k] && !cell)
           inner = '<span class="subject">احتياط ' + esc(App.classLabel(approvedCover[k].classId)) + '</span>' +
             '<span class="who">' + esc(App.subjectAbbreviation(approvedCover[k].subject || '')) + '</span>';
+        if (chainTag[k])
+          inner += '<span class="need-tag">🔀 سلسلة: يغطي شعبة ' +
+            esc(App.classLabel(chainTag[k].classId)) + '</span>';
         if (isAbsent && cell) {
           classes += ' absent-need' + (nIdx != null && nIdx === sel ? ' selected-need' : '');
           var chosenName = nIdx != null && proposals[nIdx] && chosenOf(proposals[nIdx])
@@ -8304,7 +8478,10 @@
     var panel = document.getElementById('panel-reserve');
     return !!(panel && panel.classList.contains('active'));
   }
-  function renderAll() {
+  function renderAll(state, label) {
+    // Any state change invalidates the preview: proposals were
+    // computed against the old state and must be re-proposed.
+    if (label) { proposals = null; visualSelected = null; }
     if (!reserveVisible()) { reserveDirty = true; return; }
     reserveDirty = false;
     renderForms();
