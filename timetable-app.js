@@ -15,7 +15,7 @@
   // razi-build meta in timetable.html. Drafts are stamped with it so
   // an update can clean what an older build left behind instead of
   // Mahmoud clearing the cache by hand (2026-12-24).
-  var APP_BUILD = '20261226g';
+  var APP_BUILD = '20261226h';
   // «جرّب بنقرة واحدة» (Mahmoud 2026-12-23): the page reloaded in a
   // hidden iframe with ?selftest=1 runs on school-sized dummy data
   // only. It must never read the real draft, never write localStorage
@@ -587,6 +587,12 @@
   function dutyPersonName(id) {
     var r = coreCall('dutyPersonName', [App.state, id]);
     return (!r.missing && !r.error && r.value) ? r.value : teacherName(id);
+  }
+  // Name as it appears in print/Excel: a teacher's chosen displayName
+  // wins; extra duty people (not teachers) keep their short name.
+  function dutyDisplayName(id) {
+    return App.teacherById(id) ? displayTeacherName(id)
+      : shortTeacherName(dutyPersonName(id));
   }
   function autoAssignDuties(state) {
     var r = coreCall('autoAssignDuties', [state]);
@@ -2184,7 +2190,7 @@
           DAY_DEFS.map(function (d, di) {
             var ids = (((duties.assignments[per.id] || {})[pl.id] || {})[di]) || [];
             return '<td>' + esc(ids.map(function (id) {
-              return shortTeacherName(dutyPersonName(id));
+              return dutyDisplayName(id);
             }).join('، ') || '—') + '</td>';
           }).join('') + '</tr>';
       }).join('');
@@ -2210,13 +2216,13 @@
         DAY_DEFS.map(function (d, di) {
           var id = row.days[di];
           return '<td>' + esc(id
-            ? shortTeacherName(dutyPersonName(id)) : '—') + '</td>';
+            ? dutyDisplayName(id) : '—') + '</td>';
         }).join('') + '</tr>';
     }).join('') + busView.rows.map(function (r) {
       return '<tr><th class="start">حافلة ' + r.bus + '</th>' +
         r.days.map(function (id) {
           return '<td>' + esc(id
-            ? shortTeacherName(dutyPersonName(id)) : '—') + '</td>';
+            ? dutyDisplayName(id) : '—') + '</td>';
         }).join('') + '</tr>';
     }).join('');
     if (!busRows) busRows = '<tr><td colspan="6" class="empty">لا حافلات محددة بعد</td></tr>';
@@ -3331,7 +3337,7 @@
     if (free && (free.visible === false || !free.label)) free = null;
     var cls = 'cell' + (free ? ' free-cell' : gradeClass(cell.classId)) + (cell.formal ? ' formal' : '') + (cell.status ? ' ' + cell.status : '');
     var attrs = opts.attrs ? ' ' + opts.attrs : '';
-    var who = opts.who != null ? opts.who : shortTeacherName(App.teacherName(cell.teacherId));
+    var who = opts.who != null ? opts.who : displayTeacherName(cell.teacherId);
     var extra = cell.status === 'cover' ? ' (احتياط)' : cell.status === 'swap' ? ' (تبديل)' : cell.status === 'cancel' ? ' (ملغاة)' : '';
     var fullSubject = canonicalSubject(cell.subject || 'حصة');
     return '<td class="' + cls + '"' + (free ? freeCellStyle(free) : '') + attrs +

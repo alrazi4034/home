@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="razi-build" content="20261226g">
+<meta name="razi-build" content="20261226h">
 <script>
 /* Self-update guard (Mahmoud 2026-12-24): he must never clear the
    cache by hand to receive a new build. The HTML itself is the one
@@ -44,7 +44,7 @@
 <title>إدارة الجدول المدرسي — مدرسة الرازي</title>
 <link rel="icon" type="image/png" href="./school_logo.png?v=20261223">
 <link rel="apple-touch-icon" href="./school_logo.png?v=20261223">
-<link rel="stylesheet" href="./timetable-ui.css?v=20261226g">
+<link rel="stylesheet" href="./timetable-ui.css?v=20261226h">
 </head>
 <body>
 <header class="app-header" id="appHeader"></header>
@@ -689,10 +689,10 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="./datalink.js?v=20261226g"></script>
-<script src="./timetable-core.js?v=20261226g"></script>
-<script src="./timetable-app.js?v=20261226g"></script>
-<script src="./qrcode-lib.js?v=20261226g"></script>
+<script src="./datalink.js?v=20261226h"></script>
+<script src="./timetable-core.js?v=20261226h"></script>
+<script src="./timetable-app.js?v=20261226h"></script>
+<script src="./qrcode-lib.js?v=20261226h"></script>
 <script>
 (function () {
   'use strict';
@@ -4813,7 +4813,7 @@
     } else if (mode === 'master') {
       $('#viewGrid').innerHTML = gridFor(s.classes.map(function (c) {
         return { label: 'شعبة ' + App.classLabel(c), classId: c, lookup: App.cellLookup(cells, function (x) { return String(x.classId) === String(c); }) };
-      }), function (cell) { return App.teacherName(cell.teacherId); });
+      }), function (cell) { return App.displayTeacherName(cell.teacherId); });
     } else if (mode === 'day') {
       var dayIdx = Number(entitySel.value || 0);
       var periods = App.periodsArray(s)[dayIdx] || 8;
@@ -4830,14 +4830,14 @@
               })[0];
               if (!cell) return '<td class="cell empty-cell" ' +
                 highlightAttrs('', cid, dayIdx, i + 1) + '>—</td>';
-              return App.defaultCellHTML(cell, { who: App.teacherName(cell.teacherId),
+              return App.defaultCellHTML(cell, { who: App.displayTeacherName(cell.teacherId),
                 attrs: highlightAttrs(cell.teacherId, cell.classId, cell.day, cell.period) });
             }).join('') + '</tr>';
         }).join('') + '</tbody></table></div>';
     } else if (mode === 'teacher') {
       var tid = entitySel.value;
       $('#viewGrid').innerHTML = gridFor([{
-        label: App.teacherName(tid), teacherId: tid,
+        label: App.displayTeacherName(tid), teacherId: tid,
         lookup: App.cellLookup(cells, function (x) { return String(x.teacherId) === String(tid); })
       }], function (cell) { return 'شعبة ' + App.classLabel(cell.classId); });
     } else {
@@ -4845,7 +4845,7 @@
       $('#viewGrid').innerHTML = gridFor([{
         label: 'شعبة ' + App.classLabel(cid), classId: cid,
         lookup: App.cellLookup(cells, function (x) { return String(x.classId) === String(cid); })
-      }], function (cell) { return App.teacherName(cell.teacherId); });
+      }], function (cell) { return App.displayTeacherName(cell.teacherId); });
     }
     renderHighlightMenu();
     applyHighlights();

@@ -2270,6 +2270,12 @@
     })[0];
     return extra ? extra.name : teacherName(state, id);
   }
+  // Name as it appears in print/Excel: a teacher's chosen displayName
+  // wins; extra duty people (not teachers) keep their short name.
+  function dutyDisplayName(state, id) {
+    return teacherById(state, id) ? teacherDisplayName(state, id)
+      : shortTeacherName(dutyPersonName(state, id));
+  }
   // Timing of one duty period on one day from a periods list.
   // No state = timing unknown = null, never an invented slot.
   // Ramadan note: assembly has no Ramadan row and both break
@@ -14027,8 +14033,27 @@
     var qState = clone(state);
     qState.timetable = clone(state.timetable || {});
     qState.timetable.cells = cells;
+    // Same before/after strips as the drag-swap window: score + load
+    // per involved teacher (was missing, so strips showed «—»).
+    var scoresBefore = {}, scoresAfter = {};
+    teacherQualitySummary(state, original).forEach(function (r) {
+      scoresBefore[String(r.teacherId)] = r;
+    });
+    teacherQualitySummary(state, cells).forEach(function (r) {
+      scoresAfter[String(r.teacherId)] = r;
+    });
     return { ok: true, cells: cells, changes: diff.changes,
       involvedTeacherIds: diff.involvedTeacherIds, steps: steps,
+      teacherScores: diff.involvedTeacherIds.map(function (id) {
+        var b = scoresBefore[String(id)] || {};
+        var af = scoresAfter[String(id)] || {};
+        return { teacherId: String(id),
+          scoreBefore: b.score != null ? b.score : null,
+          scoreAfter: af.score != null ? af.score : null,
+          loadBefore: b.load != null ? b.load : null,
+          loadAfter: af.load != null ? af.load : null,
+          maxLoad: af.maxLoad != null ? af.maxLoad : b.maxLoad };
+      }),
       description: lessonMoveDescription(state, diff.changes),
       conflictsBefore: conflictsBefore.length,
       conflictsAfter: conflictsAfter.length,
@@ -16561,7 +16586,7 @@
         dutiesRows.push([per.name, pl.name, pl.required]
           .concat(CONFIG.DAYS.map(function (_, day) {
             return arr(((duties.assignments[per.id] || {})[pl.id] || {})[day])
-              .map(function (id) { return shortTeacherName(dutyPersonName(state, id)); }).join('، ');
+              .map(function (id) { return dutyDisplayName(state, id); }).join('، ');
           })));
       });
     });
@@ -16576,12 +16601,12 @@
     }).forEach(function (row, i, rows) {
       busRows.push([(row.name || 'المشرف العام')].concat(CONFIG.DAYS.map(function (_, day) {
         return row.days[day]
-          ? shortTeacherName(dutyPersonName(state, row.days[day])) : '';
+          ? dutyDisplayName(state, row.days[day]) : '';
       })));
     });
     busView.rows.forEach(function (r) {
       busRows.push(['حافلة ' + r.bus].concat(r.days.map(function (id) {
-        return id ? shortTeacherName(dutyPersonName(state, id)) : '';
+        return id ? dutyDisplayName(state, id) : '';
       })));
     });
     var timingRows = [['الفئة', 'اليوم', 'البند', 'من', 'إلى']];
