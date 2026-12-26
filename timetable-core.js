@@ -1279,8 +1279,8 @@
   /* Portal (index.html) GRADE_ACCENT/GRADE_ACCENT_SOFT shades, matched
    * 2026-12-22 at Mahmoud's request: richer than the old bright tints. */
   var GRADE_COLORS = {
-    5: { grade: 5, name: 'أخضر', bg: '#E4F0E9', strong: '#2F6B4F', ink: '#1E4A35' },
-    6: { grade: 6, name: 'أزرق', bg: '#E5EDF6', strong: '#3B6FA0', ink: '#24486B' },
+    5: { grade: 5, name: 'أخضر', bg: '#C6E7D2', strong: '#2F6B4F', ink: '#1E4A35' },
+    6: { grade: 6, name: 'أزرق', bg: '#C3DBF2', strong: '#3B6FA0', ink: '#24486B' },
     7: { grade: 7, name: 'أصفر', bg: '#FBF3D9', strong: '#C9A227', ink: '#7A5E00' },
     8: { grade: 8, name: 'أحمر', bg: '#F5E3E3', strong: '#A13A3A', ink: '#6E2424' }
   };
@@ -1751,6 +1751,17 @@
   }
   function shortTeacherName(name) {
     return String(name == null ? '' : name).trim().split(/\s+/).filter(Boolean).slice(0, 2).join(' ');
+  }
+  /* Mahmoud 2026-12-26: he controls how a teacher's name appears in
+     the timetable. displayName (set in the teacher edit popup) wins;
+     empty falls back to the automatic two-word short name. The full
+     name itself is never changed by this. */
+  function teacherDisplayName(state, idOrTeacher) {
+    var t = idOrTeacher && typeof idOrTeacher === 'object'
+      ? idOrTeacher : teacherById(state, idOrTeacher);
+    if (!t) return shortTeacherName(String(idOrTeacher == null ? '' : idOrTeacher));
+    var dn = String(t.displayName || '').trim();
+    return dn || shortTeacherName(t.name);
   }
   /* Merge consecutive empty free cells (same reason) into one run.
    * Never across a day boundary: Mon period 8 and Tue period 1 are
@@ -16059,7 +16070,7 @@
       });
       var subjects = canonicalSubjects(t.subjects);
       return {
-        teacherId: t.id, name: t.name, dept: canonicalSubject(t.dept || ''),
+        teacherId: t.id, name: t.name, displayName: teacherDisplayName(state, t), dept: canonicalSubject(t.dept || ''),
         subjects: subjects, subject: subjects.join('، '),
         subjectAbbreviations: subjects.map(subjectAbbreviation),
         role: t.role || '', teacherType: teacherTypeOf(t), manual: !!t.manual, load: loads[t.id] || { base: 0, vacancy: 0, formal: 0, total: 0, max: effectiveMax(state, t) },
@@ -16096,7 +16107,8 @@
   function groupTeachersView(state) {
     return sortTeachersForDisplay(teachersOf(state).filter(isGroupTeacher)).map(function (t) {
       return {
-        teacherId: t.id, name: t.name, teacherType: teacherTypeOf(t),
+        teacherId: t.id, name: t.name, displayName: teacherDisplayName(state, t),
+        teacherType: teacherTypeOf(t),
         typeLabel: teacherTypeLabel(t),
         subjects: canonicalSubjects(t.subjects),
         lessons: arr(t.formalLessons).map(function (f) {
@@ -16468,7 +16480,7 @@
           var cell = cells.filter(function (c) {
             return c.day === day && c.period === period && String(c.classId) === String(classId) && !c.formal;
           })[0];
-          row.push(cell ? subjectAbbreviation(cell.subject) + ' (' + shortTeacherName(teacherName(state, cell.teacherId)) + ')' : '');
+          row.push(cell ? subjectAbbreviation(cell.subject) + ' (' + teacherDisplayName(state, cell.teacherId) + ')' : '');
         }
         byClass.push(row);
       });
@@ -16479,7 +16491,7 @@
     var formal = formalCells(state);
     teachersOf(state).forEach(function (t) {
       CONFIG.DAYS.forEach(function (dayName, day) {
-        var row = [(byTeacherLoads[t.id] || {}).total || 0, shortTeacherName(t.name), subjectAbbreviations(t.subjects || []).join('، '), dayName];
+        var row = [(byTeacherLoads[t.id] || {}).total || 0, teacherDisplayName(state, t), subjectAbbreviations(t.subjects || []).join('، '), dayName];
         for (var period = 1; period <= maxPeriods; period++) {
           var cell = cells.filter(function (c) {
             return c.day === day && c.period === period && String(c.teacherId) === String(t.id) && !c.formal;
@@ -16523,7 +16535,7 @@
           for (var k = run.start + 1; k < run.start + run.span; k++) vals[k] = '';
         }
       });
-      teacherRowsRows.push([r.load.total, shortTeacherName(r.name),
+      teacherRowsRows.push([r.load.total, r.displayName || shortTeacherName(r.name),
         (r.subjectAbbreviations || []).join('، ')].concat(vals));
     });
     var teacherRowsSheet = { rows: teacherRowsRows, merges: teacherRowsMerges,
@@ -17013,7 +17025,8 @@
     timingOf: timingOf, buildTiming: buildTiming,
     periodTime: periodTime, periodTimeLabel: periodTimeLabel,
     timingGroupForClass: timingGroupForClass, scheduleFor: scheduleFor,
-    shortTeacherName: shortTeacherName, mergeFreeRuns: mergeFreeRuns,
+    shortTeacherName: shortTeacherName, teacherDisplayName: teacherDisplayName,
+    mergeFreeRuns: mergeFreeRuns,
     DUTY_PERIODS: DUTY_PERIODS, DUTY_PERIOD_DEFS: DUTY_PERIOD_DEFS,
     DUTY_PLACE_CATALOG: DUTY_PLACE_CATALOG, dutyPeriodTime: dutyPeriodTime,
     dutyPlacesForPeriod: dutyPlacesForPeriod, dutyPeople: dutyPeople,

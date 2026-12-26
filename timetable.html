@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="razi-build" content="20261226e">
+<meta name="razi-build" content="20261226g">
 <script>
 /* Self-update guard (Mahmoud 2026-12-24): he must never clear the
    cache by hand to receive a new build. The HTML itself is the one
@@ -44,7 +44,7 @@
 <title>إدارة الجدول المدرسي — مدرسة الرازي</title>
 <link rel="icon" type="image/png" href="./school_logo.png?v=20261223">
 <link rel="apple-touch-icon" href="./school_logo.png?v=20261223">
-<link rel="stylesheet" href="./timetable-ui.css?v=20261226e">
+<link rel="stylesheet" href="./timetable-ui.css?v=20261226g">
 </head>
 <body>
 <header class="app-header" id="appHeader"></header>
@@ -332,7 +332,7 @@
 
   <!-- ===== إعدادات الجدول: معالج خطوات ===== -->
   <section class="tab-panel" id="panel-settings">
-    <p class="muted">ست خطوات مرتبة بترتيب العمل: تنقّل بالمسار الخطي في الأعلى أو بزرّي «السابق» و«التالي»، واضغط عنوان أي خطوة لفتحها أو طيّها. علامة ✓ الخضراء تعني خطوة مكتملة، و⚠️ تعني تعديلاً لم يُحفظ أو يحتاج مراجعة. زرا «حفظ» و«إلغاء الحفظ» أسفل كل خطوة.</p>
+    <p class="muted">ست خطوات مرتبة بترتيب العمل: تنقّل بالمحطات الدائرية في الشريط العلوي أو بزرّي «السابق» و«التالي» فقط. علامة ✓ الخضراء تعني خطوة مكتملة، و⚠️ تعني تعديلاً لم يُحفظ أو يحتاج مراجعة. زرا «حفظ» و«إلغاء الحفظ» أسفل كل خطوة.</p>
     <nav class="wizard-track" id="wizardTrack" aria-label="مسار خطوات الإعدادات">
       <div class="wizard-track-line" aria-hidden="true"><span class="wizard-track-fill" id="wizardTrackFill"></span></div>
       <ol class="wizard-track-steps">
@@ -350,10 +350,6 @@
       </div>
     </nav>
     <div class="wizard-step" data-step="1">
-      <button type="button" class="wizard-head" data-wizard-head="1" aria-expanded="true">
-        <span>الخطوة 1: إعدادات عامة</span><span class="wizard-state" data-wizard-state="1">مفتوحة</span>
-        <span class="wizard-edit">تعديل</span>
-      </button>
       <div class="wizard-body" data-wizard-body="1">
 <div class="compact-tools" id="generalTools">
       <div class="compact-tools-row" id="generationModeCard">
@@ -403,10 +399,6 @@
       </div>
     </div>
     <div class="wizard-step" data-step="2">
-      <button type="button" class="wizard-head" data-wizard-head="2" aria-expanded="false">
-        <span>الخطوة 2: خطة المواد الأسبوعية حسب الصف</span><span class="wizard-state" data-wizard-state="2"></span>
-        <span class="wizard-edit">تعديل</span>
-      </button>
       <div class="wizard-body" data-wizard-body="2" hidden>
 <div class="btn-row no-print">
         <button type="button" class="btn primary" id="activityThirdSettingsBtn" title="فتح إعدادات اللغة الثالثة ومواد النشاط معاً في نافذة منبثقة واحدة، ثم تطبيق الخطة مرة واحدة في نهاية النافذة">🌐🎨 اللغة الثالثة ومواد النشاط</button>
@@ -505,10 +497,6 @@
       </div>
     </div>
     <div class="wizard-step" data-step="3">
-      <button type="button" class="wizard-head" data-wizard-head="3" aria-expanded="false">
-        <span>الخطوة 3: المعلمون</span><span class="wizard-state" data-wizard-state="3"></span>
-        <span class="wizard-edit">تعديل</span>
-      </button>
       <div class="wizard-body" data-wizard-body="3" hidden>
 <div class="card">
       <h2>👥 المعلمون</h2>
@@ -560,10 +548,6 @@
       </div>
     </div>
     <div class="wizard-step" data-step="4">
-      <button type="button" class="wizard-head" data-wizard-head="4" aria-expanded="false">
-        <span>الخطوة 4: قيود التوليد</span><span class="wizard-state" data-wizard-state="4"></span>
-        <span class="wizard-edit">تعديل</span>
-      </button>
       <div class="wizard-body" data-wizard-body="4" hidden>
 <h3>القسم الأول: التفريغ</h3>
 <div class="card">
@@ -615,10 +599,6 @@
       </div>
     </div>
     <div class="wizard-step" data-step="5">
-      <button type="button" class="wizard-head" data-wizard-head="5" aria-expanded="false">
-        <span>الخطوة 5: المراجعة والتوليد</span><span class="wizard-state" data-wizard-state="5"></span>
-        <span class="wizard-edit">تعديل</span>
-      </button>
       <div class="wizard-body" data-wizard-body="5" hidden>
 <div class="card"><h2>✅ قائمة التحقق قبل التوليد</h2><div id="wizardChecklist"></div></div>
 <div class="card">
@@ -647,10 +627,6 @@
       </div>
     </div>
     <div class="wizard-step" data-step="6">
-      <button type="button" class="wizard-head" data-wizard-head="6" aria-expanded="false">
-        <span>الخطوة 6: العرض والتعديل</span><span class="wizard-state" data-wizard-state="6"></span>
-        <span class="wizard-edit">تعديل</span>
-      </button>
       <div class="wizard-body" data-wizard-body="6" hidden>
     <div class="card">
       <h2>✏️ العرض والتعديل — تعديل مباشر على الجدول نفسه</h2>
@@ -713,10 +689,10 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="./datalink.js?v=20261226e"></script>
-<script src="./timetable-core.js?v=20261226e"></script>
-<script src="./timetable-app.js?v=20261226e"></script>
-<script src="./qrcode-lib.js?v=20261226e"></script>
+<script src="./datalink.js?v=20261226g"></script>
+<script src="./timetable-core.js?v=20261226g"></script>
+<script src="./timetable-app.js?v=20261226g"></script>
+<script src="./qrcode-lib.js?v=20261226g"></script>
 <script>
 (function () {
   'use strict';
@@ -778,7 +754,7 @@
   if (location.hash || location.search) {
     try { history.replaceState(null, '', location.pathname); } catch (e) { /* ignore */ }
   }
-  /* ---------- wizard accordion: طي/فتح حر، حفظ/إلغاء، علامة لم يُحفظ ---------- */
+  /* ---------- wizard: شريط علوي فقط، حفظ/إلغاء، علامة لم يُحفظ ---------- */
   var wizardDone = {};
   var wizardOpen = { 1: true };
   var wizardCurrentStep = 1;
@@ -928,38 +904,21 @@
     App.$all('[data-wizard-body]').forEach(function (body) {
       body.hidden = !wizardOpen[Number(body.dataset.wizardBody)];
     });
-    App.$all('[data-wizard-head]').forEach(function (head) {
-      var step = Number(head.dataset.wizardHead);
-      head.setAttribute('aria-expanded', wizardOpen[step] ? 'true' : 'false');
-      head.classList.toggle('open', !!wizardOpen[step]);
-      var auto = wizardAutoStatus(step);
-      var complete = !wizardDirty[step] && auto.complete;
-      // Stale inputs (edits since generation): calm notice on the
-      // generation/edit steps, never a «غير صالح» error judgement.
-      var staleStep = !wizardDirty[step] && auto.needsRegeneration &&
-        step >= 4;
-      head.classList.toggle('done', complete && !staleStep && !wizardOpen[step]);
-      head.classList.toggle('dirty', !!wizardDirty[step]);
-      head.classList.toggle('stale', !!staleStep);
-      var state = head.querySelector('[data-wizard-state]');
-      if (state) {
-        // «مكتمل» automatic: no defect/conflict/warning means complete,
-        // without forcing a save on a step Mahmoud never edited.
-        state.textContent = wizardDirty[step] ? '⚠️ لم يُحفظ'
-          : staleStep ? 'ℹ️ يحتاج توليد جديد'
-          : complete ? '✅ مكتمل'
-          : wizardOpen[step] ? 'مفتوحة' : '⚠️ يحتاج مراجعة';
-        state.title = wizardDirty[step]
-          ? 'لم تُحفظ: ' + (wizardDirtyReason(step) || 'تعديلات') +
-            ' — اضغط «حفظ» في هذه الخطوة'
-          : staleStep ? (auto.notice || '')
-          : auto.issues && auto.issues.length ? auto.issues.join('؛ ') : '';
-        state.classList.toggle('wizard-unsaved', !!wizardDirty[step]);
-        state.classList.toggle('wizard-stale', !!staleStep);
-      }
-      var edit = head.querySelector('.wizard-edit');
-      if (edit) edit.textContent = wizardOpen[step] ? 'طيّ ▲' : 'فتح ▼';
-    });
+    // Mahmoud 2026-12-26: the six steps live ONLY in the top track;
+    // no foldable step heads. Navigation is the round stations or
+    // السابق/التالي, and the current step's state + reason is written
+    // beside its name under the track (hover titles are invisible on
+    // his phone, so «يحتاج مراجعة» alone never named its cause).
+    var curAuto = wizardAutoStatus(wizardCurrentStep);
+    var curComplete = !wizardDirty[wizardCurrentStep] && curAuto.complete;
+    var curStale = !wizardDirty[wizardCurrentStep] &&
+      curAuto.needsRegeneration && wizardCurrentStep >= 5;
+    var curState = wizardDirty[wizardCurrentStep]
+      ? '⚠️ لم يُحفظ: ' + (wizardDirtyReason(wizardCurrentStep) || 'تعديلات')
+      : curStale ? 'ℹ️ يحتاج توليد جديد'
+      : curComplete ? '✅ مكتملة'
+      : '⚠️ يحتاج مراجعة: ' +
+        ((curAuto.issues || []).join('؛ ') || 'غير مكتملة');
     // Linear track at the top: ✓ green when complete, ⚠️ when unsaved
     // or needing review, current step highlighted, fill follows it.
     App.$all('[data-wizard-track]').forEach(function (node) {
@@ -967,7 +926,7 @@
       var auto = wizardAutoStatus(step);
       var complete = !wizardDirty[step] && auto.complete;
       var staleStep = !wizardDirty[step] && auto.needsRegeneration &&
-        step >= 4;
+        step >= 5;
       node.classList.toggle('done', complete && !staleStep);
       node.classList.toggle('dirty', !!wizardDirty[step]);
       node.classList.toggle('stale', !!staleStep);
@@ -994,7 +953,7 @@
     syncWizardChecklistDirty();
     var navCurrent = document.getElementById('wizardNavCurrent');
     if (navCurrent) navCurrent.textContent = 'الخطوة ' + wizardCurrentStep +
-      ' من 6: ' + WIZARD_STEP_NAMES[wizardCurrentStep];
+      ' من 6: ' + WIZARD_STEP_NAMES[wizardCurrentStep] + ' — ' + curState;
   }
   function openWizardStep(n, scroll) {
     n = Math.max(1, Math.min(6, Number(n) || 1));
@@ -1012,10 +971,6 @@
       body.classList.add('wizard-body-in');
     }
     if (scroll !== false) scrollPageToTop();
-  }
-  function toggleWizardStep(n) {
-    if (wizardOpen[n]) { wizardOpen[n] = false; wizardCurrentStep = n; renderWizardHeads(); }
-    else openWizardStep(n);
   }
   function wizardGo(delta) { openWizardStep(wizardCurrentStep + delta); }
   document.addEventListener('click', function (e) {
@@ -1192,7 +1147,6 @@
           if (!wizardDirty[n]) wizardSnapshot(Number(n));
         });
         if (sn === 6) { resetEditLoadBaseline(); renderEdit(); } // الحفظ يجعل المعدَّل هو الأصل: تعود ألوان النصاب لطبيعتها
-        wizardOpen[sn] = false; // حفظ يطوي الخطوة المفتوحة تلقائياً
         renderWizardHeads();
         App.toast('✅ حُفظت تعديلات الخطوة ' + sn + '.' +
           (sn === 6 ? ' وحُفظ الجدول في عرض الجدول.' : ''));
@@ -1280,8 +1234,6 @@
         });
       return;
     }
-    var head = e.target.closest('[data-wizard-head]');
-    if (head && !e.target.closest('.info-btn')) { toggleWizardStep(Number(head.dataset.wizardHead)); return; }
     if (e.target.closest('button') && (e.target.closest('[data-wizard-body]') || e.target.closest('[data-wizard-step-owner]'))) markWizardDirty(e);
   });
 
@@ -2040,7 +1992,7 @@
   /* ---------- الشعب والمعلمون ---------- */
   var GRADE_NAMES = { 5: 'الخامس', 6: 'السادس', 7: 'السابع', 8: 'الثامن' };
   var GRADE_COLORS_UI = {
-    5: { bg: '#E4F0E9', strong: '#2F6B4F' }, 6: { bg: '#E5EDF6', strong: '#3B6FA0' },
+    5: { bg: '#C6E7D2', strong: '#2F6B4F' }, 6: { bg: '#C3DBF2', strong: '#3B6FA0' },
     7: { bg: '#FBF3D9', strong: '#C9A227' }, 8: { bg: '#F5E3E3', strong: '#A13A3A' }
   };
   var shownGrades = null; // grades with a row even before any section exists
@@ -2242,6 +2194,9 @@
     var classes = S().classes.slice();
     var body = '<div class="form-grid">' +
       '<div class="field"><label>الاسم</label><input type="text" id="editTeacherName" value="' + esc(t.name) + '"></div>' +
+      '<div class="field"><label>الاسم كما يظهر في الجدول</label><input type="text" id="editTeacherDisplayName" value="' +
+        esc(t.displayName || '') + '" placeholder="' + esc(App.shortTeacherName(t.name)) +
+        '" title="اتركه فارغاً ليظهر الاسم المختصر تلقائياً (أول اسمين)"></div>' +
       '<div class="field"><label>المادة</label><input type="text" id="editTeacherSubject" list="subjectList" value="' + esc((t.subjects || []).join('، ')) + '"></div>' +
       '<div class="field"><label>النوع</label><select id="editTeacherType">' +
         App.TEACHER_TYPES.map(function (tt) {
@@ -2272,6 +2227,7 @@
       var root = editRoot;
       if (!root) return;
       var name = root.querySelector('#editTeacherName').value.trim();
+      var displayName = root.querySelector('#editTeacherDisplayName').value.trim();
       var subject = root.querySelector('#editTeacherSubject').value;
       var type = root.querySelector('#editTeacherType').value;
       var maxLoad = Math.max(1, App.num(root.querySelector('#editTeacherMax').value, App.num(S().config.maxLoad, 25)));
@@ -2282,6 +2238,7 @@
         var tt = s.teachers.filter(function (x) { return String(x.id) === String(teacherId); })[0];
         if (!tt) return;
         if (name) tt.name = name;
+        tt.displayName = displayName;
         tt.subjects = App.splitList(subject);
         tt.dept = tt.subjects[0] || tt.dept;
         tt.teacherType = type;
@@ -5205,7 +5162,7 @@
           '<span class="teacher-mark ' + (teacherBad[r.teacherId] ? 'bad' : 'ok') +
           '" title="' + esc(teacherBad[r.teacherId] || 'لا خطأ عند هذا المعلم') + '">' +
           (teacherBad[r.teacherId] ? '⚠️' : '✅') + '</span> ' +
-          esc(App.shortTeacherName(r.name)) +
+          esc(App.displayTeacherName(r)) + ' ' +
           '<span class="teacher-meta">' +
           esc(abbr || App.subjectAbbreviation(r.dept || '') || r.role || '') +
           ((App.num(load.vacancy) + App.num(load.redistributedIn))
@@ -5448,43 +5405,6 @@
     return esc(c.subject) + ' — شعبة ' + esc(App.classLabel(c.classId)) + ' — ' +
       esc(App.teacherName(c.teacherId)) + ' — ' + esc(App.dayName(c.day)) + ' الحصة ' + c.period;
   }
-  /* Proposed timetables of the teachers a proposal changes with
-     (Mahmoud 2026-12-22): one clear table per involved teacher,
-     destination cells highlighted. */
-  function involvedTeacherTablesHTML(cells, involvedIds, changes) {
-    var periods = App.periodsArray(S());
-    var maxPeriod = Math.max.apply(null, periods.map(function (x) { return App.num(x); }).concat([1]));
-    var changedAt = {};
-    (changes || []).forEach(function (ch) {
-      changedAt[ch.toTeacherId + '|' + ch.toDay + '|' + ch.toPeriod] = 1;
-    });
-    return (involvedIds || []).map(function (tid) {
-      var rows = App.days().map(function (d) {
-        var tds = Array.from({ length: maxPeriod }, function (_, i) {
-          var period = i + 1;
-          if (period > App.num(periods[d.index]))
-            return '<td class="smart-cell off">—</td>';
-          var mine = (cells || []).filter(function (c) {
-            return !c.formal && String(c.teacherId) === String(tid) &&
-              Number(c.day) === d.index && Number(c.period) === period;
-          });
-          var changed = changedAt[tid + '|' + d.index + '|' + period];
-          return '<td class="smart-cell' + (changed ? ' changed' : '') + '">' +
-            (mine.length ? mine.map(function (c) {
-              return esc(App.classLabel(c.classId)) + ' ' +
-                esc(App.subjectAbbreviation(c.subject));
-            }).join('<br>') : '—') + '</td>';
-        }).join('');
-        return '<tr><th class="start">' + esc(d.name) + '</th>' + tds + '</tr>';
-      }).join('');
-      return '<h4>جدول ' + esc(App.teacherName(tid)) + ' بعد الاقتراح</h4>' +
-        '<div class="table-wrap"><table class="smart-teacher-table">' +
-        '<thead><tr><th class="start">اليوم</th>' +
-        Array.from({ length: maxPeriod }, function (_, i) {
-          return '<th>' + (i + 1) + '</th>';
-        }).join('') + '</tr></thead><tbody>' + rows + '</tbody></table></div>';
-    }).join('');
-  }
   function applyProposalCells(cells, doneMsg) {
     clearEditMoveSelection();
     pushEditUndo();
@@ -5537,7 +5457,7 @@
         (score == null ? '—' : score) + '</b></td>' +
         '<th class="start sticky-col edit-teacher-col" title="' +
         esc(App.teacherName(tid)) + '">' +
-        esc(App.shortTeacherName(App.teacherName(tid))) + '</th>' +
+        esc(App.displayTeacherName(tid)) + '</th>' +
         '<td class="sticky-col edit-load-col"><b>' + load + '</b>' +
         (sc.maxLoad != null ? '<span class="load-mark">/' + sc.maxLoad + '</span>' : '') +
         '</td>';
@@ -5758,7 +5678,12 @@
           fix.remaining.map(function (m) { return '<li>' + esc(m) + '</li>'; }).join('') +
           '</ul></div>'
         : '<div class="alert ok">✅ سيختفي كل تعارض خاطئ.</div>') +
-      involvedTeacherTablesHTML(fix.cells, fix.involvedTeacherIds, fix.changes);
+      '<h4>قبل</h4>' +
+      teacherStripsHTML(S().timetable.cells || [], fix.involvedTeacherIds,
+        fix.changes, 'before', fix.teacherScores) +
+      '<h4>بعد الإصلاح</h4>' +
+      teacherStripsHTML(fix.cells, fix.involvedTeacherIds,
+        fix.changes, 'after', fix.teacherScores);
     App.modal({
       title: '🛠️ تعديل تلقائي للتعارضات', bodyHTML: body, wide: true,
       actions: [
@@ -5972,7 +5897,7 @@
         (q ? '<b>' + q.score + '</b>' : '—') + '</td>' +
         '<th class="start sticky-col edit-teacher-col" title="' +
         esc(r.name + ' — ' + (r.subject || r.dept || r.role || '')) + '">' +
-        esc(App.shortTeacherName(r.name)) +
+        esc(App.displayTeacherName(r)) + ' ' +
         '<span class="teacher-meta">' +
         esc(abbr || App.subjectAbbreviation(r.dept || '') || r.role || '') +
         '</span></th>' +
@@ -6119,50 +6044,48 @@
     }).join('');
     if (!redistProposal) $('#redistPreview').innerHTML = '';
   }
-  function redistGridHTML(cells, proposal, title) {
-    var periods = App.periodsArray(S());
-    var lookup = {};
-    App.normalizeCells(cells).forEach(function (c) {
-      if (!c.formal) lookup[String(c.teacherId) + '|' + c.day + '|' + c.period] = c;
+  /* Differences between the two versions shown exactly like the
+     drag-swap proposal window (Mahmoud 2026-12-26): affected
+     teachers' full-week strips, same colours/sizes as the grid,
+     score + load, changed lessons shaded with an arrow — before
+     stacked above after. */
+  function redistStripsHTML(cells, proposal, title, side) {
+    var changes = Object.keys(proposal.changedKeys || {}).map(function (k) {
+      var parts = k.split('|');
+      return { fromTeacherId: parts[0], fromDay: Number(parts[1]),
+        fromPeriod: Number(parts[2]), toTeacherId: parts[0],
+        toDay: Number(parts[1]), toPeriod: Number(parts[2]) };
     });
-    var head1 = '<tr><th class="start sticky-col" rowspan="2">المعلم</th>' + proposal.days.map(function (d) {
-      return '<th class="day-group day-end" colspan="' + (periods[d] || 0) + '">' + esc(App.dayName(d)) + '</th>';
-    }).join('') + '</tr>';
-    var head2 = '<tr>' + proposal.days.map(function (d) {
-      var out = '';
-      for (var p = 1; p <= (periods[d] || 0); p++) out += '<th class="period-head">' + p + '</th>';
+    function qualityById(cs) {
+      var r = App.coreCall('teacherQualitySummary', [S(), cs]);
+      var out = {};
+      ((!r.missing && !r.error && r.value) || []).forEach(function (q) {
+        out[String(q.teacherId)] = q;
+      });
       return out;
-    }).join('') + '</tr>';
-    var body = proposal.teacherIds.map(function (tid) {
-      var tds = proposal.days.map(function (d) {
-        var out = '';
-        for (var p = 1; p <= (periods[d] || 0); p++) {
-          var c = lookup[String(tid) + '|' + d + '|' + p];
-          var changed = proposal.changedKeys && proposal.changedKeys[String(tid) + '|' + d + '|' + p];
-          out += '<td class="cell teacher-cell' +
-            (p === (periods[d] || 0) ? ' day-end' : '') +
-            (changed ? ' redist-changed' : '') + '"' +
-            (c ? ' title="' + esc(c.subject + ' — شعبة ' + App.classLabel(c.classId)) + '"' : '') + '>' +
-            (c ? '<span class="section-label">' + esc(App.classLabel(c.classId)) + '</span>' +
-              '<span class="cell-tag">' + esc(App.subjectAbbreviation(c.subject)) + '</span>' : '—') + '</td>';
-        }
-        return out;
-      }).join('');
-      return '<tr><th class="start sticky-col teacher-head">' + esc(App.shortTeacherName(App.teacherName(tid))) + '</th>' + tds + '</tr>';
-    }).join('');
-    return '<div><h3>' + esc(title) + '</h3><div class="table-wrap teacher-rows-wrap">' +
-      '<table class="tt-grid teacher-rows"><thead>' + head1 + head2 + '</thead><tbody>' + body +
-      '</tbody></table></div></div>';
+    }
+    var beforeQ = qualityById(App.cells());
+    var afterQ = qualityById(proposal.cells);
+    var scores = (proposal.teacherIds || []).map(function (tid) {
+      var b = beforeQ[String(tid)] || {}, a = afterQ[String(tid)] || {};
+      return { teacherId: tid, scoreBefore: b.score, scoreAfter: a.score,
+        loadBefore: b.load, loadAfter: a.load,
+        maxLoad: a.maxLoad != null ? a.maxLoad : b.maxLoad };
+    });
+    return '<div><h3>' + esc(title) + '</h3>' +
+      teacherStripsHTML(cells, proposal.teacherIds, changes, side, scores) +
+      '</div>';
   }
   function renderRedistPreview() {
     var box = $('#redistPreview');
     if (!redistProposal) { box.innerHTML = ''; return; }
     var p = redistProposal;
     var grids = redistCompareMode === 'current'
-      ? redistGridHTML(App.cells(), p, 'النسخة الحالية')
+      ? redistStripsHTML(App.cells(), p, 'قبل — النسخة الحالية', 'before')
       : redistCompareMode === 'proposed'
-        ? redistGridHTML(p.cells, p, 'النسخة المقترحة')
-        : redistGridHTML(App.cells(), p, 'النسخة الحالية') + redistGridHTML(p.cells, p, 'النسخة المقترحة');
+        ? redistStripsHTML(p.cells, p, 'بعد — النسخة المقترحة', 'after')
+        : redistStripsHTML(App.cells(), p, 'قبل — النسخة الحالية', 'before') +
+          redistStripsHTML(p.cells, p, 'بعد — النسخة المقترحة', 'after');
     var summaryHTML = '';
     if (p.summary) {
       var sm = p.summary;
@@ -8512,7 +8435,7 @@
   var groups = new Map();
   document.querySelectorAll('main p.muted, main .note, main span.muted').forEach(function (el) {
     if (el.id) return;
-    if (el.closest('.alert, .legend, .wizard-head, .tabs')) return;
+    if (el.closest('.alert, .legend, .tabs')) return;
     var text = (el.textContent || '').trim();
     if (text.length < 45) return;
     var host = el.closest('.card') || el.closest('.wizard-step') || el.parentNode;
@@ -8521,10 +8444,7 @@
   });
   groups.forEach(function (els, host) {
     var heading = host.querySelector ? host.querySelector('h2,h3') : null;
-    var stepHead = host.classList && host.classList.contains('wizard-step')
-      ? host.querySelector('.wizard-head span') : null;
-    var title = heading ? heading.textContent.trim()
-      : stepHead ? stepHead.textContent.trim() : 'شرح';
+    var title = heading ? heading.textContent.trim() : 'شرح';
     var html = els.map(function (el) { return '<p>' + el.innerHTML + '</p>'; }).join('');
     els.forEach(function (el) { el.classList.add('info-hidden'); });
     var btn = document.createElement('button');

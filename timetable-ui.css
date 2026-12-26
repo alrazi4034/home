@@ -177,7 +177,7 @@ table.teacher-rows thead th.sticky-col{top:0}
 table.teacher-rows .sticky-col{position:sticky;right:0;z-index:3;background:#fff;min-width:190px;max-width:230px;box-shadow:-2px 0 0 var(--line)}
 table.teacher-rows thead .sticky-col{z-index:5;background:var(--teal)}
 table.teacher-rows th.teacher-head{background:#f8fafb;text-align:right;vertical-align:middle}
-table.teacher-rows .teacher-meta{display:inline;font-size:.68rem;font-weight:500;color:var(--muted);margin-inline-start:.35em;white-space:nowrap}
+table.teacher-rows .teacher-meta{display:inline;font-size:.68rem;font-weight:500;color:var(--muted);margin-inline-start:.6em;white-space:nowrap}
 table.teacher-rows td.teacher-cell{min-width:44px;height:40px;padding:.2em .15em}
 table.teacher-rows .section-label{font-weight:800;color:var(--teal-dark);display:block;white-space:nowrap}
 table.teacher-rows .cell-tag{display:block;font-size:.64rem;font-weight:700;color:var(--warn);white-space:nowrap}
@@ -215,13 +215,6 @@ td.plan-total-bad{color:var(--err);background:var(--err-bg)}
 .top-actions{margin:.6rem 0;align-items:center}
 .danger-outline{border-color:var(--err);color:var(--err);font-weight:800}
 .wizard-step{margin:0 0 .8rem;border:1px solid var(--line);border-radius:14px;background:#fff;overflow:hidden}
-.wizard-head{display:flex;align-items:center;gap:.8rem;width:100%;text-align:right;
-  background:#eef6f7;color:var(--teal-dark);font:inherit;font-weight:800;font-size:1.02rem;
-  border:none;padding:.85rem 1rem;cursor:pointer}
-.wizard-head.open{background:var(--teal);color:#fff}
-.wizard-head.done{background:var(--ok-bg)}
-.wizard-state{font-size:.85rem;font-weight:700;opacity:.9}
-.wizard-edit{margin-inline-start:auto;font-size:.85rem;text-decoration:underline}
 .wizard-body{padding:.4rem .8rem .8rem}
 .wizard-body[hidden]{display:none}
 .checklist{list-style:none;padding:0;margin:.4rem 0}
@@ -237,7 +230,7 @@ table.teacher-rows .sticky-col{min-width:150px;max-width:170px;width:160px}
 table.day-grid{width:100%;table-layout:fixed}
 table.day-grid .sticky-col{position:sticky;right:0;z-index:3;background:#f8fafb}
 @media print{
-  .wizard-head,.top-actions{display:none!important}
+  .top-actions{display:none!important}
   .wizard-body[hidden]{display:none!important}
   .wizard-step{border:none}
   table.teacher-rows{font-size:8px}
@@ -245,8 +238,8 @@ table.day-grid .sticky-col{position:sticky;right:0;z-index:3;background:#f8fafb}
 
 /* ---------- grade colours + thick separators ---------- */
 /* Portal index.html GRADE_ACCENT shades (Mahmoud 2026-12-22) */
-.tt-grid td.cell.grade-5{background:#E4F0E9;border-top:3px solid #2F6B4F}
-.tt-grid td.cell.grade-6{background:#E5EDF6;border-top:3px solid #3B6FA0}
+.tt-grid td.cell.grade-5{background:#C6E7D2;border-top:3px solid #2F6B4F}
+.tt-grid td.cell.grade-6{background:#C3DBF2;border-top:3px solid #3B6FA0}
 .tt-grid td.cell.grade-7{background:#FBF3D9;border-top:3px solid #C9A227}
 .tt-grid td.cell.grade-8{background:#F5E3E3;border-top:3px solid #A13A3A}
 .duty-period-block{margin-bottom:1.1rem}
@@ -373,7 +366,6 @@ table.visual-cover td.ineligible{opacity:.45}
 /* ---------- 2026-12-21: unified program, settings centred, tables fit width ---------- */
 body{font-size:14.5px}
 h2{font-size:1.15rem}
-.wizard-head{font-size:.98rem;padding:.7rem .9rem}
 #panel-settings{width:100%;margin:0} /* same margins as other pages */
 @media(max-width:900px){#panel-settings{width:100%}}
 .reserve-subtabs{margin-bottom:.8rem}
@@ -449,7 +441,6 @@ tr.needs-decision td{background:#fee2e2;color:#991b1b;font-weight:700}
 .grade-row-title{font-size:1.02rem;min-width:110px}
 .grade-sections{display:flex;gap:.45rem;flex-wrap:wrap;flex:1}
 /* Unsaved step marker */
-.wizard-head.dirty{background:#fee2e2;color:#991b1b}
 .wizard-unsaved{color:#b91c1c;font-weight:900;background:#fff;border:1.5px solid #dc2626;
   border-radius:999px;padding:.05em .7em}
 @media print{.tab-panel.active{border:none;padding:0}}
@@ -761,12 +752,10 @@ table.smart-teacher-table td.smart-cell.off{background:#f3f4f6;color:#9ca3af}
 .wizard-body-in{animation:wizardSlideIn .45s ease both}
 @keyframes wizardSlideIn{from{opacity:0;transform:translateY(14px)}
   to{opacity:1;transform:translateY(0)}}
-.wizard-head{transition:background .35s ease,color .35s ease}
 @media(max-width:700px){.wizard-node-label{font-size:.68rem}
   .wizard-node-dot{width:32px;height:32px}.wizard-track-line{top:1.85rem}}
 @media(prefers-reduced-motion:reduce){
-  .wizard-track-fill,.wizard-node,.wizard-node-dot,.wizard-head{transition:none}
-  .wizard-body-in{animation:none}}
+  .wizard-track-fill,.wizard-node,.wizard-node-dot,  .wizard-body-in{animation:none}}
 @media print{.wizard-track{display:none!important}}
 
 /* --- 2026-12-23 review bundle: score column, shorter edit rows,
@@ -837,7 +826,6 @@ table.smart-changes-table{margin-bottom:.7rem}
 .checklist li.neutral{color:var(--info,#0369a1);font-weight:700}
 .wizard-stale{color:#0369a1;font-weight:900;background:#e0f2fe;
   border:1.5px solid #38bdf8;border-radius:999px;padding:.05rem .55rem}
-.wizard-head.stale{border-color:#38bdf8}
 .wizard-node.stale{color:#0369a1}
 .wizard-node.stale .wizard-node-dot{background:#e0f2fe;border-color:#38bdf8;color:#0369a1}
 .stale-edit-notice{font-size:1rem;line-height:1.9}
