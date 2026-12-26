@@ -15,7 +15,7 @@
   // razi-build meta in timetable.html. Drafts are stamped with it so
   // an update can clean what an older build left behind instead of
   // Mahmoud clearing the cache by hand (2026-12-24).
-  var APP_BUILD = '20261226e';
+  var APP_BUILD = '20261226g';
   // «جرّب بنقرة واحدة» (Mahmoud 2026-12-23): the page reloaded in a
   // hidden iframe with ?selftest=1 runs on school-sized dummy data
   // only. It must never read the real draft, never write localStorage
@@ -247,6 +247,7 @@
     var out = {
       id: String(t.id != null ? t.id : (t.oracle != null ? t.oracle : (t.name || uid('t')))),
       name: t.name || t.teacherName || '',
+      displayName: String(t.displayName || '').trim(),
       dept: canonicalSubject(t.dept || t.department || ''),
       subjects: canonicalSubjects(t.subjects != null ? t.subjects : (t.subject || [])),
       subjectsOriginal: splitList(t.subjectsOriginal != null ? t.subjectsOriginal :
@@ -548,6 +549,15 @@
     var r = coreCall('shortTeacherName', [name]);
     if (!r.missing && !r.error && r.value) return String(r.value);
     return String(name == null ? '' : name).trim().split(/\s+/).slice(0, 2).join(' ');
+  }
+  // Name as Mahmoud chose it to appear in the timetable (displayName),
+  // else the automatic short name. Accepts an id or a teacher/row.
+  function displayTeacherName(idOrTeacher) {
+    var t = idOrTeacher && typeof idOrTeacher === 'object'
+      ? idOrTeacher : App.teacherById(idOrTeacher);
+    if (t && String(t.displayName || '').trim())
+      return String(t.displayName).trim();
+    return shortTeacherName(t ? t.name : String(idOrTeacher == null ? '' : idOrTeacher));
   }
   function mergeFreeRuns(cells) {
     var r = coreCall('mergeFreeRuns', [cells]);
@@ -1420,6 +1430,7 @@
               keptManual.push(t.name);
             }
             t.maxLoad = old.maxLoad != null ? old.maxLoad : t.maxLoad;
+            if (old.displayName) t.displayName = old.displayName;
             t.vacancyEligible = old.vacancyEligible;
             if ((old.formalLessons || []).length) t.formalLessons = old.formalLessons;
           } else {
@@ -1860,16 +1871,26 @@
     cells.forEach(function (c) { if (matchFn(c)) map[c.day + ':' + c.period] = c; });
     return map;
   }
-  function designedPrintHTML(kind, size, activationDate) {
+  function designedPrintHTML(kind, size, activationDate, headerOpts) {
     var s = App.state, periods = periodsArray(s);
     var cells = normalizeCells(s.timetable && s.timetable.cells);
     var dateLabel = activationDate || todayISO();
+    // Mahmoud 2026-12-26: the activation date can be hidden, edited,
+    // and carry an optional extra note beside it in the print header.
+    var showDate = !headerOpts || headerOpts.showDate !== false;
+    var headerNote = String((headerOpts && headerOpts.note) || '').trim();
     function head(title, subtitle) {
+      var dateBox = (showDate || headerNote)
+        ? '<div class="p-date">' +
+          (showDate ? 'تاريخ التفعيل: <b>' + esc(dateLabel) + '</b>' : '') +
+          (headerNote ? '<div class="p-note">' + esc(headerNote) + '</div>' : '') +
+          '</div>'
+        : '';
       return '<div class="p-head"><img src="./school_logo.png" alt="" onerror="this.style.display=\'none\'">' +
         '<div class="p-titles"><div class="p-school">مدرسة الرازي</div>' +
         '<div class="p-title">' + esc(title) + '</div>' +
         (subtitle ? '<div class="p-sub">' + esc(subtitle) + '</div>' : '') + '</div>' +
-        '<div class="p-date">تاريخ التفعيل: <b>' + esc(dateLabel) + '</b></div></div>';
+        dateBox + '</div>';
     }
     function weekTable(map, cellText, freeMap, dutyRows, opts) {
       opts = opts || {};
@@ -1947,7 +1968,7 @@
             esc(c.label) + (c.free ? '<span class="free-tag">' + esc(c.free.short) + '</span>' : '') + '</td>';
         }).join('');
         return '<tr' + (gs ? ' class="group-start"' : '') +
-          '><th class="start" title="' + esc(r.name) + '">' + esc(shortTeacherName(r.name)) +
+          '><th class="start" title="' + esc(r.name) + '">' + esc(displayTeacherName(r)) + ' ' +
           '<span class="meta">' + esc(subjectAbbreviations(r.subjects || []).join('، ')) +
           '</span></th><td class="load-col"><b>' + num(load.total) +
           '</b></td>' + tds + '</tr>';
@@ -1969,7 +1990,7 @@
           head('جدول شعبة ' + classLabel(cid), gc ? 'الصف ' + gc.grade : '') +
           weekTable(map, function (cell) {
             return '<b>' + esc(subjectAbbreviation(cell.subject)) + '</b><span>' +
-              esc(shortTeacherName(App.teacherName(cell.teacherId))) + '</span>';
+              esc(displayTeacherName(cell.teacherId)) + '</span>';
           }, null, null, { neutralCells: true, headColor: gc }) +
           legendHTML(true) + '</section>');
       });
@@ -1979,7 +2000,7 @@
         var map = printCellLookup(cells, function (c) { return String(c.teacherId) === String(t.id) && !c.formal; });
         var load = loads[t.id] || {};
         pages.push('<section class="page">' +
-          head('جدول المعلم: ' + shortTeacherName(t.name),
+          head('جدول المعلم: ' + displayTeacherName(t),
             subjectAbbreviations(t.subjects || []).join('، ') + ' • النصاب ' + num(load.total) +
             ((num(load.vacancy) + num(load.redistributedIn)) ? ' (منه سد شاغر ' + (num(load.vacancy) + num(load.redistributedIn)) + ')' : '')) +
           weekTable(map, function (cell) {
@@ -2013,7 +2034,7 @@
               (ls.length ? ls.map(function (l) { return esc(l.classLabel); }).join('، ') : '—') + '</td>';
           }
         });
-        return '<tr><th class="start">' + esc(shortTeacherName(g.name)) +
+        return '<tr><th class="start">' + esc(displayTeacherName(g)) + ' ' +
           '<span class="meta">' + esc(g.typeLabel) + ' • معلم مجموعة</span></th>' +
           '<td class="load-col"><b>' + g.lessons.length + '</b></td>' + tds + '</tr>';
       }).join('');
@@ -2062,7 +2083,8 @@
       '.p-head img{width:64px;height:64px;object-fit:contain}' +
       '.p-titles{flex:1}.p-school{font-size:15px;color:#0b5a54;font-weight:700}' +
       '.p-title{font-size:22px;font-weight:800}.p-sub{color:#64748b;font-size:13px}' +
-      '.p-date{font-size:14px;border:1.5px solid #0b5a54;border-radius:8px;padding:6px 12px}' +
+      '.p-date{font-size:14px;border:1.5px solid #0b5a54;border-radius:8px;padding:6px 12px;text-align:center}' +
+      '.p-note{font-size:12px;color:#475569;margin-top:2px}' +
       'table{border-collapse:collapse;width:100%;font-size:' + (kind === 'school' ? printFitFontPx(teacherRowsData().length + 2, pageSize) + 'px' : '13px') + '}' +
       'th,td{border:1px solid #94a3b8;padding:' + (kind === 'school' ? '1px 1px' : '7px 4px') + ';text-align:center;vertical-align:middle;line-height:1.08}' +
       '.school-page .p-head{padding-bottom:4px;margin-bottom:5px}.school-page .p-head img{width:40px;height:40px}' +
@@ -2089,8 +2111,8 @@
    * why the print button appeared dead. The designed pages are injected
    * into #designedPrintRoot and @media print shows only that root.
    */
-  function printDesignedInPage(kind, size, activationDate) {
-    var html = designedPrintHTML(kind, size, activationDate);
+  function printDesignedInPage(kind, size, activationDate, headerOpts) {
+    var html = designedPrintHTML(kind, size, activationDate, headerOpts);
     var bodyMatch = /<body>([\s\S]*)<\/body>/.exec(html);
     var styleMatch = /<style>([\s\S]*?)<\/style>/.exec(html);
     var root = document.getElementById('designedPrintRoot');
@@ -2295,16 +2317,51 @@
         !App.groupTeachersView(App.state).length) {
       toast('لا جدول مولّد بعد؛ ولّد الجدول أولاً ثم اطبع.', 'warn'); return;
     }
-    var body = '<div class="field"><label for="printActivationDate">تاريخ التفعيل</label>' +
-      '<input type="date" id="printActivationDate" value="' + todayISO() + '"></div>' +
-      '<p class="muted">اختر نوع الطباعة. تُبنى صفحة طباعة مصممة مستقلة بشعار المدرسة وتاريخ التفعيل، ' +
+    // Last print-header choice is remembered on this device only.
+    var saved = {};
+    try { saved = JSON.parse(localStorage.getItem('razi-print-header') || '{}') || {}; }
+    catch (e) { saved = {}; }
+    var headerOpts = {
+      showDate: saved.showDate !== false,
+      note: String(saved.note || '')
+    };
+    var chosenDate = /^\d{4}-\d{2}-\d{2}$/.test(saved.date || '')
+      ? saved.date : todayISO();
+    var body = '<div class="field"><label>' +
+      '<input type="checkbox" id="printShowDate"' +
+      (headerOpts.showDate ? ' checked' : '') + '> إظهار تاريخ التفعيل</label></div>' +
+      '<div class="field"><label for="printActivationDate">تاريخ التفعيل</label>' +
+      '<input type="date" id="printActivationDate" value="' + chosenDate + '"' +
+      (headerOpts.showDate ? '' : ' disabled') + '></div>' +
+      '<div class="field"><label for="printHeaderNote">ملاحظة إضافية مع التاريخ (اختيارية)</label>' +
+      '<input type="text" id="printHeaderNote" maxlength="120" value="' +
+      esc(headerOpts.note) + '" placeholder="مثال: يعمل به من بداية الفصل الثاني"></div>' +
+      '<p class="muted">اختر نوع الطباعة. تُبنى صفحة طباعة مصممة مستقلة بشعار المدرسة، ' +
       'وليست طباعة لصفحة الويب. جداول الصفوف والمعلمين: صفحة A4 أفقية لكل صف/معلم.</p>';
-    var chosenDate = todayISO();
+    function saveHeader() {
+      try {
+        localStorage.setItem('razi-print-header', JSON.stringify({
+          showDate: headerOpts.showDate, date: chosenDate, note: headerOpts.note
+        }));
+      } catch (e) { /* ignore */ }
+    }
     modal({
       title: '🖨️ طباعة الجداول', bodyHTML: body, wide: false,
       onOpen: function (root) {
         var inp = root.querySelector('#printActivationDate');
-        if (inp) inp.addEventListener('change', function () { chosenDate = inp.value || todayISO(); });
+        var show = root.querySelector('#printShowDate');
+        var note = root.querySelector('#printHeaderNote');
+        if (inp) inp.addEventListener('change', function () {
+          chosenDate = inp.value || todayISO(); saveHeader();
+        });
+        if (show) show.addEventListener('change', function () {
+          headerOpts.showDate = !!show.checked;
+          if (inp) inp.disabled = !headerOpts.showDate;
+          saveHeader();
+        });
+        if (note) note.addEventListener('input', function () {
+          headerOpts.note = note.value; saveHeader();
+        });
       },
       actions: [
         { label: 'الجدول المدرسي A3 أفقي', kind: 'primary', value: 'school:A3' },
@@ -2318,7 +2375,7 @@
     }).then(function (choice) {
       if (!choice) return;
       var parts = String(choice).split(':');
-      printDesignedInPage(parts[0], parts[1], chosenDate);
+      printDesignedInPage(parts[0], parts[1], chosenDate, headerOpts);
     });
   }
 
@@ -2624,6 +2681,9 @@
         if (step < 6) click(q('#wizardNextBtn'));
       }
       check('التنقل بالتالي عبر الخطوات الست', navOk, navDetail);
+      check('الخطوات في الشريط العلوي فقط بلا مطويات',
+        qa('[data-wizard-head]').length === 0 &&
+        qa('[data-wizard-track]').length === 6);
       check('زر التالي معطّل في الخطوة الأخيرة',
         q('#wizardNextBtn') && q('#wizardNextBtn').disabled);
       click(q('#wizardPrevBtn'));
@@ -3093,7 +3153,8 @@
         }
       });
       return {
-        teacherId: t.id, name: t.name, dept: canonicalSubject(t.dept || ''),
+        teacherId: t.id, name: t.name, displayName: displayTeacherName(t),
+        dept: canonicalSubject(t.dept || ''),
         subjects: canonicalSubjects(t.subjects), subject: canonicalSubjects(t.subjects).join('، '),
         subjectAbbreviations: subjectAbbreviations(t.subjects),
         role: t.role || '', load: loads[t.id] || { total: 0, base: 0, vacancy: 0, formal: 0 },
@@ -3124,7 +3185,7 @@
       var abbr = (r.subjectAbbreviations && r.subjectAbbreviations.length)
         ? r.subjectAbbreviations.join('، ') : subjectAbbreviations(r.subjects || []).join('، ');
       var header = '<th class="start sticky-col edit-teacher-col teacher-head" title="' + esc(r.name + ' — ' + (r.subject || r.dept || r.role || '')) + '">' +
-        esc(shortTeacherName(r.name)) +
+        esc(displayTeacherName(r)) + ' ' +
         '<span class="teacher-meta">' + esc(abbr || subjectAbbreviation(r.dept || '') || r.role || '') +
         ((num(load.vacancy) + num(load.redistributedIn)) ? ' • سد شاغر ' + (num(load.vacancy) + num(load.redistributedIn)) : '') +
         (num(load.formal) ? ' • مجموعة ' + num(load.formal) : '') +
@@ -3361,7 +3422,8 @@
   App.releaseDraftHold = releaseDraftHold;
   App.dutyPlacesForPeriod = dutyPlacesForPeriod; App.dutyPeople = dutyPeople;
   App.dutyPersonName = dutyPersonName;
-  App.shortTeacherName = shortTeacherName; App.mergeFreeRuns = mergeFreeRuns;
+  App.shortTeacherName = shortTeacherName; App.displayTeacherName = displayTeacherName;
+  App.mergeFreeRuns = mergeFreeRuns;
   App.dutyPeriodTime = dutyPeriodTime; App.teacherDuties = teacherDuties;
   App.activitySubjects = activitySubjects; App.previewActivitySubjects = previewActivitySubjects;
   App.previewOfficialPlan = function (state, activity, third) {
