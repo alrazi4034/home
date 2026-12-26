@@ -15,7 +15,7 @@
   // razi-build meta in timetable.html. Drafts are stamped with it so
   // an update can clean what an older build left behind instead of
   // Mahmoud clearing the cache by hand (2026-12-24).
-  var APP_BUILD = '20261226d';
+  var APP_BUILD = '20261226e';
   // «جرّب بنقرة واحدة» (Mahmoud 2026-12-23): the page reloaded in a
   // hidden iframe with ?selftest=1 runs on school-sized dummy data
   // only. It must never read the real draft, never write localStorage
@@ -711,7 +711,7 @@
     out.absence.events = asArray(out.absence.events);
     var tm = coreCall('normalizeTiming', [s.timing]);
     out.timing = (!tm.missing && !tm.error && isObj(tm.value)) ? tm.value : (isObj(s.timing) ? s.timing : null);
-    var du = coreCall('normalizeDuties', [s.duties]);
+    var du = coreCall('normalizeDuties', [s.duties, out]);
     out.duties = (!du.missing && !du.error && isObj(du.value)) ? du.value : (isObj(s.duties) ? s.duties : null);
     return out;
   }
@@ -803,6 +803,12 @@
       return o.savedAt || (o.meta && o.meta.savedAt) || null;
     } catch (e) { return null; }
   }
+  // While a duties popup is open, unsaved popup edits must not
+  // reach the draft (browser close would keep them): the draft
+  // writes the held baseline state until save/close releases it.
+  var draftHoldState = null;
+  function holdDraftState(json) { draftHoldState = json || null; }
+  function releaseDraftHold() { draftHoldState = null; }
   function saveDraft(force) {
     if (SELFTEST) return false;
     try {
@@ -818,7 +824,12 @@
         }
       }
       var payload = null, savedAt = null;
-      var r = coreCall('makeDraft', [App.state]);
+      var stateForDraft = App.state;
+      if (draftHoldState) {
+        try { stateForDraft = JSON.parse(draftHoldState); }
+        catch (e) { stateForDraft = App.state; }
+      }
+      var r = coreCall('makeDraft', [stateForDraft]);
       if (!r.missing && !r.error && isObj(r.value) && isObj(r.value.state)) {
         var draftObj = r.value;
         draftObj.build = APP_BUILD;
@@ -831,7 +842,7 @@
         savedAt = new Date().toISOString();
         payload = JSON.stringify({
           kind: 'razi-timetable-draft', savedAt: savedAt, build: APP_BUILD,
-          fileMeta: App.meta.fileMeta, fileName: App.meta.fileName, state: App.state
+          fileMeta: App.meta.fileMeta, fileName: App.meta.fileName, state: stateForDraft
         });
       }
       localStorage.setItem(DRAFT_KEY, payload);
@@ -2200,7 +2211,13 @@
       var fitRes = coreCall('dutiesPrintFit', [s]);
       var fit = (!fitRes.missing && !fitRes.error && fitRes.value)
         ? fitRes.value : { fontPx: 9, rowMm: 4.5 };
+      if (fit.fits === false && typeof toast === 'function')
+        setTimeout(function () {
+          toast('المناوبات لن تسع صفحة واحدة بخط مقروء؛ صُغّر الخط قدر الإمكان.', 'warn');
+        }, 0);
       fitCss = '.one-page table{font-size:' + fit.fontPx + 'px}' +
+        '.one-page .duty-notes{font-size:' +
+        (fit.notesFontPx || fit.fontPx) + 'px;line-height:1.25}' +
         '.one-page th,.one-page td{height:' + fit.rowMm + 'mm;' +
         'padding:0 3px;line-height:1.05}' +
         '.one-page .duty-block{margin-bottom:6px}' +
@@ -2914,6 +2931,16 @@
           check('زر ملء المناوبات بالمعلمين يعمل',
             dutiesText.trim().length > 20 &&
             qa('#panel-duties table').length > 0);
+          click(q('#busAutoBtn'));
+          check('زر توزيع الحافلات يعمل دون كسر الصفحة',
+            !!q('#busTable') &&
+            q('#busTable').textContent.trim().length > 0);
+          click(q('#mainTabs .tab-btn[data-tab="reserve"]'));
+          click(q('#proposeBtn'));
+          check('زر اقتراح الاحتياط يعمل ويعرض نتيجة',
+            !!q('#proposalsPanel') &&
+            q('#proposalsPanel').textContent.trim().length > 0);
+          click(q('#mainTabs .tab-btn[data-tab="duties"]'));
 
           // Roster popup: no include/auto ticks (2026-12-25) —
           // everyone on the roster auto-fills, deletion exempts.
@@ -3330,6 +3357,8 @@
   App.dutiesPrintHTML = dutiesPrintHTML;
   App.timingOf = timingOf; App.buildTiming = buildTiming; App.periodTimeLabel = periodTimeLabel;
   App.dutiesOf = dutiesOf; App.autoAssignDuties = autoAssignDuties;
+  App.holdDraftState = holdDraftState;
+  App.releaseDraftHold = releaseDraftHold;
   App.dutyPlacesForPeriod = dutyPlacesForPeriod; App.dutyPeople = dutyPeople;
   App.dutyPersonName = dutyPersonName;
   App.shortTeacherName = shortTeacherName; App.mergeFreeRuns = mergeFreeRuns;
