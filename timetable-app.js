@@ -15,7 +15,7 @@
   // razi-build meta in timetable.html. Drafts are stamped with it so
   // an update can clean what an older build left behind instead of
   // Mahmoud clearing the cache by hand (2026-12-24).
-  var APP_BUILD = '20261226b';
+  var APP_BUILD = '20261226c';
   // «جرّب بنقرة واحدة» (Mahmoud 2026-12-23): the page reloaded in a
   // hidden iframe with ?selftest=1 runs on school-sized dummy data
   // only. It must never read the real draft, never write localStorage
@@ -892,6 +892,16 @@
 
   /* ---------------- toast + modal ---------------- */
   function toast(msg, kind) {
+    // Mahmoud 2026-12-26: every alert one or two short lines —
+    // long alerts scatter him. Cap centrally at a sentence
+    // boundary so no caller can flood the screen.
+    msg = String(msg == null ? '' : msg);
+    if (msg.length > 200) {
+      var cut = msg.lastIndexOf('؛', 200);
+      if (cut < 80) cut = msg.lastIndexOf('.', 200);
+      if (cut < 80) cut = 200;
+      msg = msg.slice(0, cut + 1) + ' …';
+    }
     var box = $('#toastBox');
     if (!box) { box = document.createElement('div'); box.id = 'toastBox'; document.body.appendChild(box); }
     var t = document.createElement('div');
@@ -2670,6 +2680,10 @@
         'select[data-constraint-field="value"]');
       var mfPri = mfRow && mfRow.querySelector(
         'select[data-constraint-priority="minDailyFree"]');
+      var idRow = q('[data-constraint-row="idealDayBalance"]');
+      check('قيد توزيع مثالي عدا الجمعة بأولوية',
+        !!idRow && !!idRow.querySelector(
+          'select[data-constraint-priority="idealDayBalance"]'));
       check('قيد أقل فراغ يومي بمنسدلة عدد وأولوية',
         !!mfVal && !!mfPri &&
         mfVal.querySelectorAll('option').length === 3);
@@ -2809,12 +2823,12 @@
         // Mandatory-failure dialog (Mahmoud 2026-12-25): approve
         // it like the operator would, so generation can land.
         var mandBtn = qa('.modal-actions .btn').filter(function (b) {
-          return b.textContent.trim() === 'أوافق';
+          return b.textContent.trim() === 'تنازل وإكمال';
         })[0];
         if (mandBtn &&
             (q('.modal') || {}).textContent.indexOf(
               'لم أتمكن من تنفيذ قيد إلزامي') >= 0) {
-          check('نافذة القيد الإلزامي: أوافق وأعد المحاولة',
+          check('نافذة القيد الإلزامي: تنازل وإكمال وأعد المحاولة',
             qa('.modal-actions .btn').some(function (b) {
               return b.textContent.trim() === 'أعد المحاولة';
             }));
