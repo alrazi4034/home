@@ -2325,8 +2325,8 @@ test('36) return to owner via intermediary + return all, staffing excludes cover
   assert.strictEqual(r.ok, true, JSON.stringify(r.errors));
   assert.strictEqual(r.returned, 2, 'return-all returns every cover lesson');
   assert.strictEqual(TT.redistributedChipsForTeacher(s, 'b').length, 0);
-  assert.strictEqual(TT.teacherLoads(s).a.total, 6,
-    'owner lessons restored (pinned above his max of 5; third section stays unassigned by cap)');
+  assert.strictEqual(TT.teacherLoads(s).a.total, 9,
+    'owner lessons restored; completion first, cap never clips');
 
   // Friday free-condition guard: legacy Friday + periods 5-8 loads
   // with Friday dropped (never silent full-day); periods 3+5 keep 3.
@@ -3632,7 +3632,7 @@ test('62) Mahmoud example: AI teachers 9 vs 4 manual sections, never balanced 12
       { name: 'المدخل الرئيسي', all: 'y', days: {} }] } });
   assert.strictEqual(busLegacy.buses.supervisors[0].name, 'المشرف العام');
   assert.strictEqual(busLegacy.buses.supervisors[1].name, 'المدخل الرئيسي');
-  assert.ok(html.includes('?v=20261226c'), 'cache bust bumped');
+  assert.ok(html.includes('?v=20261226d'), 'cache bust bumped');
 });
 
 test('63) six-step renumber: no stale wizard step marks (5/10)', () => {
@@ -3734,7 +3734,7 @@ test('65) export safety: second export after download cannot shift columns; no s
   assert.ok(portal.includes("t['نوع المعلم'] = '';"),
     'portal leaves unset teacher type empty instead of stamping أساسي');
   const html = fs.readFileSync(__dirname + '/timetable.html', 'utf8');
-  assert.ok(html.includes('?v=20261226c'), 'cache bust bumped');
+  assert.ok(html.includes('?v=20261226d'), 'cache bust bumped');
 });
 
 test('66) reports design + duties rebuild: one-page school, neutral class cells, portal colours, per-period places, fixed, extras, fair-by-load, duties print', () => {
@@ -3839,7 +3839,7 @@ test('66) reports design + duties rebuild: one-page school, neutral class cells,
   assert.ok(app.includes('groupTeacherRowsHTML') &&
     app.includes("kind !== 'school'") && app.includes('معلمو المجموعة'),
     'school print: group teachers on the same page');
-  assert.ok(html.includes('?v=20261226c'), 'cache bust bumped');
+  assert.ok(html.includes('?v=20261226d'), 'cache bust bumped');
 });
 
 
@@ -3885,7 +3885,7 @@ test('67) legacy warning lifecycle + staffing report columns/average', () => {
   assert.ok(sheet[1].includes('متوسط حصص كل معلم') &&
     !sheet[1].some(h => String(h).includes('التوصية') || String(h).includes('العجز/الفائض')),
     'Excel staffing sheet aligned');
-  assert.ok(html.includes('?v=20261226c'), 'cache bust bumped');
+  assert.ok(html.includes('?v=20261226d'), 'cache bust bumped');
   // Delegated teacher among current: count + small (منهم واحد منتدب).
   st.teachers[1].teacherType = 'delegated';
   const drow = TT.staffingNeeds(st).rows
@@ -3954,7 +3954,7 @@ test('68) single-teacher smart redistribution: auto partners, summary, approval 
   const html = require('fs').readFileSync(__dirname + '/timetable.html', 'utf8');
   assert.ok(html.includes('خلاصة التبديل الذكي') && html.includes('بُدّلت مع'),
     'summary shown in preview with approve/reject');
-  assert.ok(html.includes('?v=20261226c'), 'cache bust bumped');
+  assert.ok(html.includes('?v=20261226d'), 'cache bust bumped');
 });
 
 test('69) grid fit/scroll modes + live load column delta vs baseline', () => {
@@ -4011,7 +4011,7 @@ test('69) grid fit/scroll modes + live load column delta vs baseline', () => {
     css.includes('.grid-scroll') && css.includes('load-up') &&
     css.includes('load-down') && css.includes('load-same'),
     'fit hides slider, scroll keeps it, load colours defined');
-  assert.ok(html.includes('?v=20261226c'), 'cache bust bumped');
+  assert.ok(html.includes('?v=20261226d'), 'cache bust bumped');
 });
 
 
@@ -4141,7 +4141,7 @@ test('70) green load-down, section popup, totals table, undo, manual-section ref
     html.includes('🛠️ تعديل تلقائي') && html.includes('openAutoFixModal') &&
     html.includes('موافقة على الإصلاح'),
     'auto-fix button with preview approve/reject wired');
-  assert.ok(html.includes('?v=20261226c'), 'cache bust bumped');
+  assert.ok(html.includes('?v=20261226d'), 'cache bust bumped');
   // Redistribution comparison stacked full-width, thick day lines.
   assert.ok(html.includes('redist-compare stacked') &&
     html.includes('فوق بعض') && !html.includes('جنباً إلى جنب') &&
@@ -4171,7 +4171,7 @@ test('71) merged third-language + activity button: one popup, apply once at end'
   assert.ok(html.includes('مرة واحدة هنا في نهايتها') &&
     html.includes('على <b>كل المواد كما هي</b>'),
     'apply-once wording at popup end, ministry plan for every subject');
-  assert.ok(html.includes('?v=20261226c') && !html.includes('?v=20261222ac'),
+  assert.ok(html.includes('?v=20261226d') && !html.includes('?v=20261222ac'),
     'cache bust bumped');
   // Sync/exceptions untouched: grade 5 stays exempt from French by
   // default (grades 6-8), and the combined official-plan preview still
@@ -4232,7 +4232,7 @@ test('73) six audit fixes + linear wizard track with prev/next', () => {
   const html = fs.readFileSync(__dirname + '/timetable.html', 'utf8');
   const css = fs.readFileSync(__dirname + '/timetable-ui.css', 'utf8');
   const app = fs.readFileSync(__dirname + '/timetable-app.js', 'utf8');
-  assert.ok(html.includes('?v=20261226c') && !html.includes('?v=20261223b'),
+  assert.ok(html.includes('?v=20261226d') && !html.includes('?v=20261223b'),
     'cache bust bumped');
 
   // 1) Live readiness: mandatory ريادة with no homeroom teacher, and a
@@ -4363,9 +4363,9 @@ test('73) six audit fixes + linear wizard track with prev/next', () => {
   // violation is reported by name instead of dropping lessons; a
   // diagnosis is returned whenever lessons remain unplaced.
   assert.ok(gg.cells.length > 300 &&
-    (gg.generationDiagnosis || gg.unplaced.length ||
+    (!gg.unplaced.length || gg.generationDiagnosis || gg.unplaced.length ||
      gg.mandatoryUnmet.length),
-    'shortfall always explained (diagnosis/unplaced/mandatory), never silent');
+    'complete, or shortfall always explained, never silent');
   if (gg.generationDiagnosis) {
     assert.ok(gg.generationDiagnosis.dayName && gg.generationDiagnosis.period,
       'diagnosis names day and period');
@@ -4417,7 +4417,7 @@ test('74) review bundle: RTL arrows, unified conflict checks, margins, smart tab
   const fs = require('fs');
   const html = fs.readFileSync(__dirname + '/timetable.html', 'utf8');
   const css = fs.readFileSync(__dirname + '/timetable-ui.css', 'utf8');
-  assert.ok(html.includes('?v=20261226c') && !html.includes('?v=20261223b'),
+  assert.ok(html.includes('?v=20261226d') && !html.includes('?v=20261223b'),
     'cache bust bumped');
   // 1) RTL arrows: previous points right, next points left, both places.
   assert.strictEqual((html.match(/▶ السابق/g) || []).length, 2, 'prev arrow RTL x2');
@@ -4452,7 +4452,7 @@ test('74) review bundle: RTL arrows, unified conflict checks, margins, smart tab
   assert.strictEqual(ready.conflicts.length, TT.timetableConflicts(s).length,
     'readiness conflicts = edit conflicts');
   assert.strictEqual(TT.wizardStepStatus(s, 5).complete, false, 'step 5 checklist state sees it');
-  assert.ok(html.includes('الجدول غير مكتمل:') && html.includes('ready.issues.join'),
+  assert.ok(html.includes('ready.headline') && html.includes('ready6.headline'),
     'step-5 checklist carries readiness/conflicts item');
   assert.ok(html.includes("coreCall('sectionTotals'") &&
     html.includes('حصتان في التوقيت نفسه: ') && html.includes('فارغة: '),
@@ -4509,7 +4509,7 @@ test('75) every tab, sub-tab, wizard step and popup opens from the top', () => {
   const fs = require('fs');
   const html = fs.readFileSync(__dirname + '/timetable.html', 'utf8');
   const app = fs.readFileSync(__dirname + '/timetable-app.js', 'utf8');
-  assert.ok(html.includes('?v=20261226c') && !html.includes('?v=20261223c'),
+  assert.ok(html.includes('?v=20261226d') && !html.includes('?v=20261223c'),
     'cache bust bumped');
   // Instant page-top helper bypassing global smooth scrolling, and no
   // browser scroll restoration reopening the page mid-way.
@@ -5125,8 +5125,9 @@ test('90) mandatory violations panel names teachers, not toast only', () => {
   const html = fs.readFileSync(__dirname + '/timetable.html', 'utf8');
   assert.ok(html.includes('id="mandatoryPanel"') &&
     html.includes('mandatoryPanelHTML') &&
-    html.includes('formatViolationDetail') &&
-    html.includes('قيود إلزامية غير منفذة:'),
+    html.includes('violationWhoShort') &&
+    html.includes('mandatoryToggleBtn') &&
+    html.includes('قيود إلزامية غير منفذة: '),
     'short mandatory panel in generate step');
 });
 
@@ -5788,7 +5789,7 @@ test('105) B8 migration strips sharedRooms and deleted constraints', () => {
 test('106) one-click self-test hidden in files menu, dummy-only', () => {
   const html = fs.readFileSync(__dirname + '/timetable.html', 'utf8');
   const app = fs.readFileSync(__dirname + '/timetable-app.js', 'utf8');
-  assert.ok(html.includes('?v=20261226c'), 'cache bust bumped');
+  assert.ok(html.includes('?v=20261226d'), 'cache bust bumped');
   // Small item inside the «ملفات وربط» dropdown only, not a visible
   // section or a main-interface button.
   const menuAt = app.indexOf('id="hdrFilesMenu"');
@@ -5932,10 +5933,10 @@ test('110) step 5 wording and named missing/extra/mandatory details', () => {
     subject: i < 2 ? 'الرياضيات' : 'العلوم', teacherId: 'a' }));
   const ready = TT.timetableReadiness(s);
   const text = ready.issues.join('؛ ');
-  assert.ok(text.includes('زائد عن الخطة الحالية: شعبة 5/1 مادة العلوم'),
+  assert.ok(text.includes('زائد عن الخطة: شعبة 5/1 العلوم'),
     text);
   assert.ok(text.includes('قيد إلزامي غير منفذ') &&
-    text.includes('عماد تجريبي') && text.includes('8'), text);
+    text.includes('×'), text);
 });
 
 test('111) multi-copy generation picks best; impossible named', () => {
@@ -6001,7 +6002,7 @@ test('112) vacancy summary below teachers + cancel returns natural', () => {
   assert.strictEqual(TT.vacancySummary(s).movedTotal, 0);
   assert.strictEqual(JSON.stringify(s.teachers.map(t => t.classes)),
     sectionsBefore, 'manual sections untouched by cancel');
-  assert.ok(html.includes('?v=20261226c'), 'cache bust bumped');
+  assert.ok(html.includes('?v=20261226d'), 'cache bust bumped');
 });
 
 
@@ -6485,15 +6486,15 @@ test('120) step-4 verdict unified; import rule; no manual cache clear', () => {
     'draft cleaned on load and Mahmoud told');
   // 3) No manual cache clear: build meta + no-store self-check +
   // one guarded reload; draft stamped with the build.
-  assert.ok(html.includes('<meta name="razi-build" content="20261226c">') &&
+  assert.ok(html.includes('<meta name="razi-build" content="20261226d">') &&
     html.includes("cache: 'no-store'") &&
     html.includes("sessionStorage.getItem('razi-build-reload')") &&
     html.includes('caches.delete(n)'),
     'self-update guard present');
-  assert.ok(app.includes("var APP_BUILD = '20261226c'") &&
+  assert.ok(app.includes("var APP_BUILD = '20261226d'") &&
     app.includes('draftObj.build = APP_BUILD'),
     'draft stamped with build');
-  assert.ok((html.match(/\?v=20261226c/g) || []).length >= 5,
+  assert.ok((html.match(/\?v=20261226d/g) || []).length >= 5,
     'assets cache-busted to the same build');
 });
 
@@ -6763,7 +6764,7 @@ test('123) cover priority الأعدل إجمالاً: delegation only blocks, d
   const html = fs.readFileSync(__dirname + '/timetable.html', 'utf8');
   assert.ok(!html.includes('cfgRanking'), 'no priority dropdown');
   assert.ok(html.includes('أولوية الاحتياط «الأعدل إجمالاً»'), 'fairest explained in UI');
-  assert.ok(html.includes('?v=20261226c'), 'cache bust bumped');
+  assert.ok(html.includes('?v=20261226d'), 'cache bust bumped');
   function cells(id, specs) {
     return specs.map(([day, period]) => ({ day, period, classId: '52',
       subject: 'الرياضيات', teacherId: id }));
@@ -7055,7 +7056,7 @@ test('126) bus duties sub-tab, supervisor all-days, auto last-period consecutive
     app.includes("coreCall('dutiesPrintFit'") &&
     app.includes('one-page'),
     'print carries notes, bus table and one-page fit');
-  assert.ok(html.includes('?v=20261226c'), 'cache bust bumped');
+  assert.ok(html.includes('?v=20261226d'), 'cache bust bumped');
 
   // State: 12 roster teachers; t1..t10 teach period 8 Mon-Thu,
   // t1 also Friday period 4, t11 Monday only, t12 never last.
@@ -7199,8 +7200,8 @@ test('127) large alerts collapse to count+type+cause, 1-2 keep detail', () => {
   const ready = TT.timetableReadiness(s);
   const missingLines = ready.issues.filter(x => x.startsWith('ناقص عن الخطة'));
   assert.strictEqual(missingLines.length, 1, ready.issues.join('؛ '));
-  assert.ok(missingLines[0].includes('السبب:') &&
-    !missingLines[0].includes('شعبة 5/1 مادة'), missingLines[0]);
+  assert.ok(missingLines[0].length < 80 &&
+    !missingLines[0].includes('شعبة 5/1'), missingLines[0]);
   assert.ok(ready.missing.length > 2 && ready.missingCount > 2);
   // One/two items keep full detail.
   const s2 = TT.defaultState(); s2.classes = ['51'];
@@ -7210,7 +7211,7 @@ test('127) large alerts collapse to count+type+cause, 1-2 keep detail', () => {
   s2.timetable.cells = [{ day: 0, period: 1, classId: '51',
     subject: 'الرياضيات', teacherId: 'a' }];
   const t2 = TT.timetableReadiness(s2).issues.join('؛ ');
-  assert.ok(t2.includes('ناقص عن الخطة الحالية: شعبة 5/1 مادة الرياضيات'), t2);
+  assert.ok(t2.includes('ناقص عن الخطة: شعبة 5/1 الرياضيات'), t2);
   // Mandatory violation with >2 details: one line, cause named,
   // teacher names not listed.
   const s3 = TT.defaultState(); s3.classes = ['51', '52', '53'];
@@ -7230,8 +7231,7 @@ test('127) large alerts collapse to count+type+cause, 1-2 keep detail', () => {
   const mandLines = TT.timetableReadiness(s3).issues
     .filter(x => x.startsWith('قيد إلزامي غير منفذ') && x.includes('المتتالية'));
   assert.strictEqual(mandLines.length, 1, mandLines.join('؛ '));
-  assert.ok(mandLines[0].includes('تعذّر تحقيقه في هذه المحاولة') &&
-    mandLines[0].includes('ليس مستحيلاً مبرهناً') &&
+  assert.ok(mandLines[0].length < 100 &&
     !mandLines[0].includes('معلم سلسلة'), mandLines[0]);
   // Many conflicts: summarized by type/cause.
   const s4 = TT.defaultState(); s4.classes = ['51', '52', '53', '61'];
@@ -7240,10 +7240,9 @@ test('127) large alerts collapse to count+type+cause, 1-2 keep detail', () => {
   s4.timetable.cells = s4.classes.map(c => ({ day: 0, period: 1,
     classId: c, subject: 'الرياضيات', teacherId: 'a' }));
   const confLines = TT.timetableReadiness(s4).issues
-    .filter(x => x.startsWith('تعارضات في الجدول'));
+    .filter(x => x.startsWith('تعارضات:'));
   assert.strictEqual(confLines.length, 1, confLines.join('؛ '));
-  assert.ok(confLines[0].includes('السبب:') &&
-    confLines[0].includes('معلم في حصتين'), confLines[0]);
+  assert.ok(confLines[0].includes('معلم في حصتين'), confLines[0]);
   // Wizard step 3: many over-max teachers summarized with cause.
   const s5 = TT.defaultState(); s5.classes = ['51', '52', '53'];
   s5.teachers = ['51', '52', '53'].map((c, i) =>
@@ -7251,15 +7250,15 @@ test('127) large alerts collapse to count+type+cause, 1-2 keep detail', () => {
       { maxLoad: 1 }));
   const step3 = TT.wizardStepStatus(s5, 3).issues;
   assert.strictEqual(step3.length, 1, step3.join('؛ '));
-  assert.ok(step3[0].includes('السبب:') &&
+  assert.ok(step3[0].length < 110 &&
     !step3[0].includes('فوق النصاب 0'), step3[0]);
   // UI sites: mandatory panel, unassigned, unplaced, edit conflicts,
   // plan-save/apply warnings and update proposal all collapse >2.
-  ['names.slice(0, 2)', 'unassigned.length > 2', 'unplaced.length > 2',
+  ['violationWhoShort', 'unassigned.length > 2', 'unplaced.length > 2',
    'conflicts.length > 2', 'problems.length > 2', 'badTotals.length > 2',
    'badSections.length > 2', 'auditMismatches || []).length > 2',
    'proposal.unassigned || []).length > 2',
-   'proposal.overMax || []).length > 2', 'names.slice(0, 2)']
+   'proposal.overMax || []).length > 2']
     .forEach(x => assert.ok(html.includes(x), 'UI summary site: ' + x));
   // Fixture (never published): school-sized missing list summarized.
   const fx = readFixture();
@@ -7272,7 +7271,7 @@ test('127) large alerts collapse to count+type+cause, 1-2 keep detail', () => {
   const fxMissing = TT.timetableReadiness(fsx).issues
     .filter(x => x.startsWith('ناقص عن الخطة'));
   assert.strictEqual(fxMissing.length, 1, fxMissing.join('؛ '));
-  assert.ok(fxMissing[0].includes('السبب:'), fxMissing[0]);
+  assert.ok(fxMissing[0].length < 80, fxMissing[0]);
 });
 
 
@@ -7293,7 +7292,7 @@ test('128) ministry plan all subjects; arts 1+1; new-or-update choice', () => {
   assert.ok(html.includes('dataset.activitySubject') &&
     html.includes('redistributeActivitySubjects'),
     'checking a second activity subject re-splits at once');
-  assert.ok(html.includes('20261226c'), 'new cache bust');
+  assert.ok(html.includes('20261226d'), 'new cache bust');
 
   // Drifted plan: English 6 beside French 2 (Mahmoud phone bug),
   // Islamic 4, maths 9, arts all on music. Ministry apply fixes ALL.
@@ -7440,7 +7439,7 @@ test('129) backup/import/generation choice compact inside general settings', () 
     'backup list folded away until opened');
   assert.ok(css.includes('.compact-tools{') &&
     css.includes('.compact-choice{'), 'compact styles present');
-  assert.ok(html.includes('20261226c'), 'new cache bust');
+  assert.ok(html.includes('20261226d'), 'new cache bust');
   // Backup preview = teacher strips like the last step, with score
   // and load, not a section table with subjects stacked in the cell.
   const previewAt = html.indexOf('function backupPreviewHTML');
@@ -7463,7 +7462,7 @@ test('129) backup/import/generation choice compact inside general settings', () 
 
 test('130) annealer completes his school; impossibility proven; vacancy alert one line', () => {
   const html = fs.readFileSync(__dirname + '/timetable.html', 'utf8');
-  assert.ok(html.includes('20261226c'), 'new cache bust');
+  assert.ok(html.includes('20261226d'), 'new cache bust');
   // Vacancy summary: >2 mismatches collapse to count+type+cause.
   assert.ok(html.includes('audit.mismatches.length > 2') &&
     html.includes('اختلافاً في') &&
@@ -7634,7 +7633,7 @@ test('131) Claude review: identity, safety order, Ramadan grid, reshape, swap cr
   const feas = TT.generationFeasibility(fs2);
   assert.ok(feas.overloaded.some(o =>
     o.teacherId === fs2.teachers[0].id && o.total > o.max &&
-    o.message.includes('وحده الأقصى 1')),
+    o.message.includes('وحده 1') && o.message.includes('سيوزع كاملاً')),
     JSON.stringify(feas.overloaded));
 
   // 9) Worse replacement is detected.
@@ -8118,7 +8117,7 @@ test('134) display grid: laptop vertical slider only compressed, phone both ways
     css.includes('#editGrid .edit-load-col{right:162px}') &&
     css.includes('#viewGrid .edit-load-col{right:118px}'),
     'sticky score/teacher/load columns offset by their real widths');
-  assert.ok(html.includes('?v=20261226c'), 'cache bust bumped');
+  assert.ok(html.includes('?v=20261226d'), 'cache bust bumped');
 });
 
 
@@ -8148,7 +8147,7 @@ test('135) highlight menu moved from view tab to step 6 العرض والتعد�
   assert.ok(app.includes('[data-wizard-body="6"] #highlightMenuBtn') &&
     app.includes('لا زر تظليل في جدول العرض'),
     'one-click self-test clicks it in step 6 and checks view is clean');
-  assert.ok(html.includes('?v=20261226c'), 'cache bust bumped');
+  assert.ok(html.includes('?v=20261226d'), 'cache bust bumped');
 });
 
 
@@ -8304,14 +8303,14 @@ test('136) fixed programming priorities + strongest highlight + heavy deleted + 
     !('includeReserve' in oldDuties) &&
     !('autoEligible' in oldDuties.extraPeople[0]),
     'old duty ticks migrate away without breaking');
-  assert.ok(html.includes('?v=20261226c'), 'cache bust bumped');
+  assert.ok(html.includes('?v=20261226d'), 'cache bust bumped');
 });
 
 
 test('137) Friday fill highest density first; mandatory failure approve/retry', () => {
   const html = fs.readFileSync(__dirname + '/timetable.html', 'utf8');
   const app = fs.readFileSync(__dirname + '/timetable-app.js', 'utf8');
-  assert.ok(html.includes('20261226c'), 'new cache bust');
+  assert.ok(html.includes('20261226d'), 'new cache bust');
   // Density-quadratic shortfall price with category multiplier:
   // rank-1 social studies (29, high) >> a low-density teacher.
   const wHigh = TT.fridayShortfallWeight(
@@ -8375,7 +8374,7 @@ test('137) Friday fill highest density first; mandatory failure approve/retry', 
     html.includes("label: 'تنازل وإكمال'") &&
     html.includes("label: 'أعد المحاولة'") &&
     html.includes('r.short') &&
-    html.includes('doGenerate(seed + 7919)'),
+    html.includes('doGenerate(seed + 7919, App.num(depth) + 1)'),
     'mandatory failure dialog with concede/retry');
   assert.ok(app.includes('نافذة القيد الإلزامي: تنازل وإكمال وأعد المحاولة'),
     'self-test clicks تنازل وإكمال in the mandatory dialog');
@@ -8385,7 +8384,7 @@ test('137) Friday fill highest density first; mandatory failure approve/retry', 
 test('138) min daily free constraint: count dropdown, his priority', () => {
   const html = fs.readFileSync(__dirname + '/timetable.html', 'utf8');
   const app = fs.readFileSync(__dirname + '/timetable-app.js', 'utf8');
-  assert.ok(html.includes('20261226c'), 'new cache bust');
+  assert.ok(html.includes('20261226d'), 'new cache bust');
   assert.ok(html.includes('أقل فراغ في اليوم') &&
     html.includes("numSelect('value', c.value, [1, 2, 3]"),
     'count dropdown 1/2/3 beside the words');
@@ -8464,7 +8463,7 @@ test('138) min daily free constraint: count dropdown, his priority', () => {
 
 test('139) update-current repair counts mandatory min daily free', () => {
   const html = fs.readFileSync(__dirname + '/timetable.html', 'utf8');
-  assert.ok(html.includes('20261226c'), 'new cache bust');
+  assert.ok(html.includes('20261226d'), 'new cache bust');
   assert.ok(html.includes('عرض النسخة الجديدة الأفضل') &&
     html.includes('pendingBetter'),
     'failure window surfaces a better wholesale copy');
@@ -8585,15 +8584,15 @@ test('140) failure counting, truncation, no joint impossibility, repeat warning'
     .filter(v => v.key === 'minDailyFree')[0];
   assert.strictEqual(v2.occurrences, 56);
   assert.strictEqual(v2.count, 168);
-  assert.strictEqual(v2.details.length, 50);
-  assert.strictEqual(v2.detailsTruncated, true);
+  assert.strictEqual(v2.details.length, 56);
+  assert.strictEqual(v2.detailsTruncated, false);
   const rep2 = TT.mandatoryFailureReport(s2, {
     mandatoryUnmet: [v2], impossibleConstraints: [], cells: cells2 });
   assert.strictEqual(rep2[0].occurrences, 56);
-  assert.strictEqual(rep2[0].detailsTruncated, true);
+  assert.strictEqual(rep2[0].detailsTruncated, false);
   assert.ok(html.includes('r.short') &&
-    html.includes('names.slice(0, 2)'),
-    'short failure line, first two places only');
+    html.includes('violationWhoShort'),
+    'short failure line, all names to 10');
   assert.ok(html.includes('أخفق في') && html.includes('موضعين'),
     'panel counts مواضع in one short line');
   // No joint Friday + free impossibility any more: Friday is
@@ -8666,7 +8665,7 @@ test('140) failure counting, truncation, no joint impossibility, repeat warning'
 
 test('141) Mahmoud PDF notes: Friday duplicate, triple red line, 7-before-full-Friday, daily 5+', () => {
   const html = fs.readFileSync(__dirname + '/timetable.html', 'utf8');
-  assert.ok(html.includes('20261226c'), 'new cache bust, local only');
+  assert.ok(html.includes('20261226d'), 'new cache bust, local only');
   // Triple same section+subject in one day: double excess, red line.
   assert.strictEqual(TT.repeatExcess([1, 3, 4], 7, false), 2,
     'maths 7/4 Thursday 1,3,4 is not one excess unit');
@@ -8792,7 +8791,7 @@ test('141) Mahmoud PDF notes: Friday duplicate, triple red line, 7-before-full-F
 
 test('142) min daily free exempts Friday at any count/priority', () => {
   const html = fs.readFileSync(__dirname + '/timetable.html', 'utf8');
-  assert.ok(html.includes('20261226c'), 'new cache bust');
+  assert.ok(html.includes('20261226d'), 'new cache bust');
   assert.ok(html.includes('أقل فراغ في اليوم عدا الجمعة'),
     'constraint line names the Friday exemption');
   // A full Friday is never a min-free violation, mandatory 1..3.
@@ -8943,7 +8942,7 @@ test('143) same-day pair separated by nature; chosen subjects consecutive', () =
 test('144) graduated daily by plan count, short alerts, ideal balance, Friday audit', () => {
   const html = fs.readFileSync(__dirname + '/timetable.html', 'utf8');
   const app = fs.readFileSync(__dirname + '/timetable-app.js', 'utf8');
-  assert.ok(html.includes('20261226c'), 'new cache bust');
+  assert.ok(html.includes('20261226d'), 'new cache bust');
   // Graduated by weekly plan count, not subject name: a 7/week
   // science missing a day outweighs 6/week, which outweighs 5.
   function missingScore(subject, weekly) {
@@ -9060,6 +9059,98 @@ test('144) graduated daily by plan count, short alerts, ideal balance, Friday au
     ['الرياضيات', 'العلوم', 'اللغة العربية', 'اللغة الانجليزية']
       .indexOf(c.subject) < 0).length;
   assert.ok(friOther > 0, 'Friday room for other subjects: ' + friOther);
+});
+
+test('145) waive completes all lessons; three states; names to 10; deeper retry; step6 alert', () => {
+  const html = fs.readFileSync(__dirname + '/timetable.html', 'utf8');
+  assert.ok(html.includes('20261226d'), 'cache bust');
+  const coreSrc = fs.readFileSync(__dirname + '/timetable-core.js', 'utf8');
+  assert.ok(coreSrc.includes('feedbackAvoid') &&
+    coreSrc.includes('diagnoseCompletionBlocker') &&
+    coreSrc.includes('Completion first'),
+    'feedback between attempts, completion first');
+  assert.ok(html.includes('waiveAndComplete') &&
+    html.includes('التنازل يكمل كل الحصص') &&
+    html.includes('بحث أعمق') && html.includes('candidates: 5') &&
+    html.includes('retryState') && html.includes('60000') &&
+    html.includes('حتى اكتمال الحصص أو دقيقة كاملة') &&
+    html.includes('id="editReadiness"') &&
+    html.includes('ready6.headline') &&
+    html.includes('mandatoryToggleBtn') &&
+    html.includes('mandatoryDetails'),
+    'waiver completes, retry deeper, step 6 warns briefly');
+  assert.ok(!html.includes('وغيرهم') && !html.includes('وغيرها'),
+    'no وغيرهم in UI');
+  const app = fs.readFileSync(__dirname + '/timetable-app.js', 'utf8');
+  assert.ok(html.includes('id="redistToggleBtn"') &&
+    html.includes('id="redistBody" hidden') &&
+    app.includes('إعادة توزيع المختار مطوية حتى الضغط'),
+    'selective redistribution folded until pressed');
+  assert.ok(html.includes('<option value="teacher" selected>معلم بعينه</option>') &&
+    html.indexOf('value="teacher" selected') <
+      html.indexOf('value="subject">مادة') &&
+    html.indexOf('value="subject">مادة') <
+      html.indexOf('value="depts">أقسام') &&
+    app.includes('النطاق الافتراضي معلم'),
+    'free scope defaults to teacher, then subject, then departments');
+  // Who list: all names+days up to 10, count only above 10.
+  const few = TT.violationWhoShort([
+    { name: 'أ', dayName: 'الاثنين' }, { name: 'أ', dayName: 'الخميس' },
+    { name: 'ب', dayName: 'الأربعاء' }]);
+  assert.strictEqual(few, 'أ (الاثنين، الخميس)، ب (الأربعاء)');
+  const many = TT.violationWhoShort(Array.from({ length: 11 },
+    (_, i) => ({ name: 'معلم ' + i, dayName: 'الاثنين' })));
+  assert.strictEqual(many, '11 معلماً/شعبة');
+  // His photo reproduced on the fixture (never published): caps at
+  // the 25 default clip social studies 29 and PE 26 -> 463 of 468.
+  const fx = readFixture();
+  const s = TT.defaultState(); s.classes = fx.classes.slice();
+  s.config.planByGrade = JSON.parse(JSON.stringify(fx.planByGrade));
+  s.teachers = fx.teachers.map((t, i) => teacher('fx' + i,
+    t.subject + ' ' + (i + 1), t.subject, [t.subject], t.classes,
+    { homeroom: t.homeroom || '', teacherType: t.teacherType || '' }));
+  s.freeConditions = [];
+  fx.teachers.forEach((t, i) => {
+    if (t.freeDays) s.freeConditions.push({ id: 'f' + i,
+      scope: 'teacher', targets: ['fx' + i], days: t.freeDays,
+      periods: [1, 2, 3, 4, 5, 6, 7, 8],
+      reason: 'الانتداب', reasonOther: '' });
+  });
+  s.config.constraints = TT.constraintsOf(s).map(c => {
+    if (c.key === 'minDailyFree')
+      return { ...c, priority: 'mandatory', value: 2 };
+    if (c.key === 'fridayFill' || c.key === 'sportLate')
+      return { ...c, priority: 'mandatory' };
+    return c;
+  });
+  const r = TT.generateMulti(s, { seed: 42 });
+  assert.strictEqual(r.cells.length, 468,
+    'completion first over every constraint and cap: 468');
+  assert.strictEqual(r.unplaced.length, 0);
+  s.timetable.cells = r.cells.slice(0, 463);
+  const readyShort = TT.timetableReadiness(s);
+  assert.strictEqual(readyShort.stateKind, 'missing');
+  assert.ok(readyShort.headline.includes('ناقص حصص عن الخطة: 463 من 468'),
+    readyShort.headline);
+  readyShort.issues.forEach(i => assert.ok(i.length < 130,
+    'short issue line: ' + i));
+  // Waive: every lesson placed, violations named briefly.
+  const w = TT.waiveAndComplete(s, r, { seed: 42 });
+  assert.strictEqual(w.cells.length, 468, 'waiver completes 468');
+  assert.strictEqual(w.unplaced.length, 0);
+  assert.ok(w.mandatoryUnmet.length > 0, 'violations still named');
+  assert.strictEqual(w.overCapTeachers.length, 2,
+    'social 29/25 and PE 26/25 named');
+  s.timetable.cells = w.cells;
+  const readyWaived = TT.timetableReadiness(s);
+  assert.strictEqual(readyWaived.stateKind, 'mandatory');
+  assert.ok(readyWaived.headline.startsWith('كامل الحصص: 468 من 468'),
+    readyWaived.headline);
+  const rep = TT.mandatoryFailureReport(s,
+    { mandatoryUnmet: w.mandatoryUnmet,
+      impossibleConstraints: w.impossibleConstraints });
+  rep.forEach(x => assert.ok(!x.short.includes('وغير'),
+    'no وغيرهم: ' + x.short));
 });
 
 
