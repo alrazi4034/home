@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="razi-build" content="20261226c">
+<meta name="razi-build" content="20261226d">
 <script>
 /* Self-update guard (Mahmoud 2026-12-24): he must never clear the
    cache by hand to receive a new build. The HTML itself is the one
@@ -44,7 +44,7 @@
 <title>إدارة الجدول المدرسي — مدرسة الرازي</title>
 <link rel="icon" type="image/png" href="./school_logo.png?v=20261223">
 <link rel="apple-touch-icon" href="./school_logo.png?v=20261223">
-<link rel="stylesheet" href="./timetable-ui.css?v=20261226c">
+<link rel="stylesheet" href="./timetable-ui.css?v=20261226d">
 </head>
 <body>
 <header class="app-header" id="appHeader"></header>
@@ -575,9 +575,9 @@
       <div class="form-grid">
         <div class="field"><label for="freeScope">نطاق الشرط</label>
           <select id="freeScope">
-            <option value="depts">أقسام</option>
+            <option value="teacher" selected>معلم بعينه</option>
             <option value="subject">مادة</option>
-            <option value="teacher">معلم بعينه</option>
+            <option value="depts">أقسام</option>
           </select></div>
         <div class="field"><label for="freeReason">سبب التفريغ</label>
           <select id="freeReason">
@@ -661,6 +661,7 @@
       أو تراجع فلا يتغير شيء. الضغط على الحصة لا يفعل شيئاً.
       التعارضات الخاطئة تظهر في الأعلى فوراً، والحفظ هنا يحفظ
       في عرض الجدول، ولا يُقبل الحفظ إن بقيت تعارضات قائمة.</div>
+      <div id="editReadiness"></div>
       <div id="editConflicts"></div>
       <div class="btn-row no-print">
         <button type="button" class="btn" id="highlightMenuBtn" aria-expanded="false" title="قائمة تظليل أخطاء القيود على الجدول: تظهر وتختفي دون تغيير الجدول">🔍 تظليل الأخطاء</button>
@@ -671,7 +672,8 @@
       <div id="editGrid"></div>
     </div>
     <div class="card" id="redistCard">
-      <h2>🔀 إعادة توزيع المختار</h2>
+      <button type="button" class="btn" id="redistToggleBtn" aria-expanded="false">🔀 إعادة توزيع المختار ▸</button>
+      <div id="redistBody" hidden>
       <p class="muted">اختر معلماً واحداً فيختار البرنامج بنفسه المعلمين الأكثر راحة والأعلى تقييماً
       ممن يشاركونه الشعب، ويبدّل معهم بعدالة حتى يتحسن جدوله، ويعرض خلاصة: ماذا بدّل ومع من.
       أو اختر عدة معلمين وأياماً فتُعاد إعادة توزيع حصصهم في الأيام المختارة مع تثبيت بقية الجدول.
@@ -684,6 +686,7 @@
         <button type="button" class="btn primary" id="redistRunBtn" title="إعادة توزيع حصص المختارين في الأيام المختارة ومعاينة النتيجة">🔀 إعادة توزيع المختار</button>
       </div>
       <div id="redistPreview"></div>
+      </div>
     </div>
     <div class="card" id="backupCard">
       <h2>🗄️ مسودات جداول التوليد</h2>
@@ -710,10 +713,10 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="./datalink.js?v=20261226c"></script>
-<script src="./timetable-core.js?v=20261226c"></script>
-<script src="./timetable-app.js?v=20261226c"></script>
-<script src="./qrcode-lib.js?v=20261226c"></script>
+<script src="./datalink.js?v=20261226d"></script>
+<script src="./timetable-core.js?v=20261226d"></script>
+<script src="./timetable-app.js?v=20261226d"></script>
+<script src="./qrcode-lib.js?v=20261226d"></script>
 <script>
 (function () {
   'use strict';
@@ -1363,16 +1366,14 @@
     // Live readiness against the current plan/constraints — never the
     // stored complete flag, which goes stale when the plan changes.
     var ready = readyOpt || timetableReadiness();
+    // Three states, one short line (Mahmoud 2026-12-26): missing
+    // lessons / all lessons with mandatory unmet / complete.
     if (ready && ready.complete)
-      return '<div class="alert ok">✅ جدول مكتمل: ' + cells + ' حصة موزعة دون حصص متبقية' +
+      return '<div class="alert ok">✅ ' + esc(ready.headline) +
         (tt.generatedAt ? ' (وُلّد ' + esc(App.fmtTime(tt.generatedAt)) + ')' : '') + '.</div>';
-    return '<div class="alert warn">⚠️ جدول غير مكتمل: ' + cells +
-      ' حصة موزعة' +
-      (ready && ready.issues.length
-        ? '؛ ' + esc(ready.issues.slice(0, 2).join('؛ ')) +
-          (ready.issues.length > 2
-            ? ' وغيرها ' + (ready.issues.length - 2) : '')
-        : '') +
+    return '<div class="alert warn">⚠️ ' +
+      esc(ready && ready.headline
+        ? ready.headline : cells + ' حصة موزعة') +
       '. لا يُصدَّر كمكتمل.</div>';
   }
 
@@ -3122,7 +3123,12 @@
   function renderFreeTargets() {
     var scope = $('#freeScope').value;
     var labels = { dept: 'الأقسام (اختيار متعدد)', depts: 'الأقسام (اختيار متعدد)', teacher: 'المعلم بعينه', subject: 'المادة' };
-    $('#freeTargetsLabel').textContent = labels[scope];
+    // Departments appear only when أقسام is chosen from the
+    // dropdown (Mahmoud 2026-12-26); nothing before choosing.
+    var wrap = document.querySelector('.free-targets-field');
+    if (wrap) wrap.hidden = !scope;
+    $('#freeTargetsLabel').textContent = labels[scope] || 'الهدف';
+    if (!scope) { $('#freeTargets').innerHTML = ''; return; }
     var prevChecked = App.$all('.free-target-check:checked').map(function (c) { return c.value; });
     var prevSel = $('#freeTargetSelect') ? $('#freeTargetSelect').value : '';
     if (scope === 'teacher') {
@@ -3234,6 +3240,7 @@
     freeEditIdx = -1;
     freeDayPeriods = {};
     freeOpenDay = null;
+    $('#freeScope').value = 'teacher';
     $('#freeReason').value = 'أخرى';
     $('#freeReasonOther').value = '';
     updateFreeReasonOther();
@@ -3338,6 +3345,7 @@
   });
   $('#addFreeBtn').addEventListener('click', function () {
     var scope = $('#freeScope').value, targets = [];
+    if (!scope) { App.toast('اختر نطاق شرط التفريغ أولاً.', 'warn'); return; }
     if (scope === 'teacher' || scope === 'subject') {
       var sel = $('#freeTargetSelect'); if (sel) targets = [sel.value];
     } else {
@@ -4013,36 +4021,41 @@
     var impossibleByKey = {};
     impossible.forEach(function (x) { impossibleByKey[x.key] = x; });
     // Mahmoud 2026-12-26: one short line per failed mandatory
-    // constraint — long alerts scatter him.
-    return '<div class="alert err mandatory-panel"><b>⛔ قيود إلزامية غير منفذة:</b>' +
+    // constraint, every teacher with his days (count only above
+    // 10), remedy once at the end — never an unnamed rest.
+    // Folded (Mahmoud 2026-12-26): one line with the count of
+    // unmet mandatory constraints; details show on press.
+    return '<div class="alert err mandatory-panel">' +
+      '<button type="button" class="btn small" id="mandatoryToggleBtn" ' +
+      'aria-expanded="false">⛔ قيود إلزامية غير منفذة: ' +
+      mand.length + ' ▸</button>' +
+      '<div id="mandatoryDetails" hidden>' +
       mand.map(function (v) {
-        var names = [];
-        (v.details || []).forEach(function (d) {
-          var fr = App.coreCall('formatViolationDetail', [d]);
-          var who = (!fr.missing && !fr.error && fr.value)
-            ? fr.value.split(' — ').slice(0, 2).join(' — ')
-            : (d.name || d.classLabel || '');
-          if (who && names.indexOf(who) < 0) names.push(who);
-        });
+        var wr = App.coreCall('violationWhoShort', [v.details || []]);
+        var who = (!wr.missing && !wr.error && wr.value) ? wr.value : '';
         var places = v.occurrences != null ? v.occurrences
           : (v.details || []).length;
         var proven = impossibleByKey[v.key] ||
           ((v.key === 'fridayFill' || v.key === 'minDailyFree')
             ? impossibleByKey['fridayFill+minDailyFree'] : null);
-        return '<div class="mandatory-violation">القيد الإلزامي «' +
-          esc(v.label) + '» أخفق في ' +
+        return '<div class="mandatory-violation">«' + esc(v.label) +
+          '» أخفق في ' +
           (places === 1 ? 'موضع واحد' : places === 2 ? 'موضعين'
             : places + ' مواضع') +
-          (names.length
-            ? ': ' + esc(names.slice(0, 2).join('، ')) +
-              (names.length > 2 ? ' وغيرهم' : '')
-            : '') +
-          '. ' + (proven
-            ? 'مستحيل بالبيانات الحالية؛ غيّره إلى «إن أمكن» أو عدّل البيانات.'
-            : 'تعذّر في هذه المحاولة؛ أعد المحاولة أو غيّره إلى «إن أمكن».') +
-          '</div>';
-      }).join('') + '</div>';
+          (who ? ': ' + esc(who) : '') +
+          (proven ? ' (مستحيل بالبيانات الحالية)' : '') + '.</div>';
+      }).join('') +
+      '<div>غيّر القيد إلى «إن أمكن» أو عدّل البيانات، أو تنازل وأكمل كل الحصص.</div></div></div>';
   }
+  document.addEventListener('click', function (e) {
+    var btn = e.target.closest ? e.target.closest('#mandatoryToggleBtn') : null;
+    if (!btn) return;
+    var det = $('#mandatoryDetails'); if (!det) return;
+    det.hidden = !det.hidden;
+    btn.setAttribute('aria-expanded', det.hidden ? 'false' : 'true');
+    btn.textContent = btn.textContent.replace(/[▸▾]\s*$/,
+      det.hidden ? '▸' : '▾');
+  });
   function renderGenerate() {
     var s = S();
     var issues = [];
@@ -4108,9 +4121,9 @@
         var imp = (!feas.missing && !feas.error && feas.value &&
           feas.value.impossible) || [];
         return { ok: !imp.length, label: imp.length
-          ? 'قيد إلزامي مستحيل التنفيذ قبل التوليد: ' +
-            imp.map(function (x) { return x.message; }).join(' ')
-          : 'لا قيد إلزامي مستحيل التنفيذ بالبيانات الحالية' };
+          ? 'قيود إلزامية مستحيلة قبل التوليد: ' +
+            imp.map(function (x) { return x.label; }).join('، ')
+          : 'لا قيد إلزامي مستحيل بالبيانات الحالية' };
       })(),
       { ok: !wizardDirtySteps().length, check: 'dirty-steps',
         label: wizardDirtyLabel() },
@@ -4123,9 +4136,8 @@
             label: 'الجدول الحالي محفوظ، لكنه ' + stale.notice };
         return { ok: !App.cells().length || !!(ready && ready.complete),
           label: !App.cells().length ? 'الجدول لم يُولّد بعد'
-            : ready && ready.complete
-              ? 'الجدول مكتمل بلا تعارضات ومجاميع الشعب سليمة (' + App.cells().length + ' حصة)'
-              : 'الجدول غير مكتمل: ' + (ready ? ready.issues.join('؛ ') : conf + ' تعارضات') };
+            : ready && ready.headline ? ready.headline
+              : conf + ' تعارضات' };
       })(),
       { ok: true, label: 'التفريغ: ' + (s.freeConditions || []).length + ' شرط' },
       { ok: true, label: 'اللغة الثالثة: ' + (App.thirdLanguage(s).enabled
@@ -4208,10 +4220,7 @@
         title: '⛔ قبل التوليد: انتبه لهذه الأسباب',
         bodyHTML: '<ul>' + issues.map(function (m) {
           return '<li>' + esc(m) + '</li>';
-        }).join('') + '</ul><p class="muted">الأفضل إلغاء التوليد ' +
-          'وتصحيح السبب (تصحيح الخطة من الإعدادات، أو تغيير القيد ' +
-          'إلى «إن أمكن»، أو رفع الحد الفردي، أو تعديل الشعب/التفريغ)، ' +
-          'أو توليد رغم ذلك وسيظهر النقص أو المخالفة في النتيجة.</p>',
+        }).join('') + '</ul><p class="muted">صحّح السبب، أو ولّد رغم ذلك.</p>',
         actions: [
           { label: 'إلغاء وتصحيح السبب', kind: 'primary', value: false },
           { label: 'توليد رغم ذلك', value: true }
@@ -4252,11 +4261,31 @@
     });
   }
   var generationWorker = null;
-  function doGenerate(seedOverride) {
+  // Retry-until-complete (Mahmoud 2026-12-26): «أعد المحاولة»
+  // keeps searching deeper, new seed each attempt, until every
+  // lesson is placed or a full minute of attempts has passed;
+  // cancel stops it, progress shows attempt and elapsed time.
+  var retryState = null;
+  function doGenerate(seedOverride, depth) {
     var seed = seedOverride != null ? seedOverride
       : App.num($('#genSeed').value, 42);
-    var text = 'جارٍ التوليد: عدة نسخ داخلية ومقارنتها بالجودة ' +
-      'وتقييمات المعلمين واختيار الأفضل…';
+    depth = App.num(depth);
+    // Retry searches DEEPER than the first attempt, new seed
+    // (Mahmoud 2026-12-26): more internal copies, more attempts.
+    var genOpts = depth > 0
+      ? { candidates: 5, attempts: Math.min(20, 8 + depth * 6) }
+      : {};
+    var text = retryState
+      ? 'إعادة محاولة أعمق: محاولة ' + retryState.attempt +
+        '، مر ' + Math.round((Date.now() - retryState.started) / 1000) +
+        ' ثانية من 60' +
+        (retryState.best
+          ? '، الأفضل حتى الآن ' +
+            (retryState.best.result.cells || []).length + ' حصة'
+          : '') + '…'
+      : depth > 0
+      ? 'جارٍ إعادة المحاولة ببحث أعمق وبذرة جديدة…'
+      : 'جارٍ التوليد: عدة نسخ داخلية واختيار الأفضل…';
     // Web Worker built from the core factory text inside the
     // page (Claude review 2, item 6, verified): importScripts of
     // the core file fails under file://, leaving a frozen page
@@ -4280,6 +4309,7 @@
         cancelBtn.className = 'btn';
         cancelBtn.textContent = 'إلغاء التوليد';
         cancelBtn.addEventListener('click', function () {
+          retryState = null;
           if (generationWorker) generationWorker.terminate();
           generationWorker = null;
           hideBusy();
@@ -4296,36 +4326,133 @@
           App.toast('فشل التوليد: ' + data.error, 'err');
           return;
         }
-        applyGeneration(seed, data.result || {});
+        applyGeneration(seed, data.result || {}, depth);
       };
       generationWorker.onerror = function () {
         if (generationWorker) generationWorker.terminate();
         generationWorker = null;
         hideBusy();
-        runWithBusy(text, function () { doGenerateNow(seed); });
+        runWithBusy(text, function () { doGenerateNow(seed, depth); });
       };
-      generationWorker.postMessage({ state: S(), seed: seed });
+      generationWorker.postMessage({ state: S(), seed: seed, opts: genOpts });
     } catch (e) {
       generationWorker = null;
-      runWithBusy(text, function () { doGenerateNow(seed); });
+      runWithBusy(text, function () { doGenerateNow(seed, depth); });
     }
   }
-  function doGenerateNow(seedOverride) {
+  function doGenerateNow(seedOverride, depth) {
     var seed = seedOverride != null ? seedOverride : App.num($('#genSeed').value, 42);
-    var r = App.coreCall('generateMulti', [S(), { seed: seed }]);
+    var opts = { seed: seed };
+    if (App.num(depth) > 0) {
+      opts.candidates = 5;
+      opts.attempts = Math.min(20, 8 + App.num(depth) * 6);
+    }
+    var r = App.coreCall('generateMulti', [S(), opts]);
     if (r.missing) { App.toast('وحدة الجدول الأساسية (timetable-core.js) غير محمّلة.', 'err'); return; }
     if (r.error) { App.toast('فشل التوليد: ' + r.error.message, 'err'); return; }
-    applyGeneration(seed, r.value || {});
+    applyGeneration(seed, r.value || {}, depth);
   }
-  function applyGeneration(seed, res) {
+  function doWaiveAndComplete(seed, res, depth) {
+    var text = 'جارٍ الإكمال بعد التنازل: توزيع كل الحصص…';
+    function done(completed) {
+      if (!completed || completed.error) {
+        App.toast('فشل الإكمال بعد التنازل.', 'err'); return;
+      }
+      applyGeneration(seed, completed, depth);
+    }
+    try {
+      if (typeof Worker === 'undefined' || typeof Blob === 'undefined')
+        throw new Error('no worker');
+      var srcRes = App.coreCall('coreWorkerSource', []);
+      var workerSrc = (!srcRes.missing && !srcRes.error && srcRes.value)
+        ? srcRes.value : null;
+      if (!workerSrc) throw new Error('no core worker source');
+      generationWorker = new Worker(URL.createObjectURL(
+        new Blob([workerSrc], { type: 'text/javascript' })));
+      showBusy(text);
+      generationWorker.onmessage = function (e) {
+        var data = e.data || {};
+        if (generationWorker) generationWorker.terminate();
+        generationWorker = null; hideBusy();
+        if (!data.ok) { App.toast('فشل الإكمال: ' + data.error, 'err'); return; }
+        done(data.result || {});
+      };
+      generationWorker.onerror = function () {
+        if (generationWorker) generationWorker.terminate();
+        generationWorker = null; hideBusy();
+        runWithBusy(text, function () {
+          var r = App.coreCall('waiveAndComplete', [S(), res, { seed: seed }]);
+          done(r.error ? null : r.value);
+        });
+      };
+      generationWorker.postMessage({ action: 'waive', state: S(),
+        result: res, seed: seed });
+    } catch (e) {
+      generationWorker = null;
+      runWithBusy(text, function () {
+        var r = App.coreCall('waiveAndComplete', [S(), res, { seed: seed }]);
+        done(r.error ? null : r.value);
+      });
+    }
+  }
+  function applyGeneration(seed, res, depth) {
+    if (retryState && res) {
+      var unp = (res.unplaced || []).reduce(function (a, u) {
+        return a + App.num(u.count, 1); }, 0);
+      var mandN = (res.mandatoryUnmet || []).reduce(function (a, v) {
+        return a + App.num(v.count); }, 0);
+      var score = unp * 100000 + mandN * 100 -
+        App.num(res.qualityOverall);
+      if (!retryState.best || score < retryState.best.score)
+        retryState.best = { seed: seed, result: res, score: score };
+      if (unp > 0 && Date.now() < retryState.until) {
+        retryState.attempt++;
+        doGenerate(seed + 7919, App.num(depth) + 1);
+        return;
+      }
+      var bestRetry = retryState.best;
+      retryState = null;
+      if (bestRetry && bestRetry.result !== res) {
+        seed = bestRetry.seed; res = bestRetry.result;
+      }
+    }
     // Mandatory constraint could not be executed (Mahmoud
     // 2026-12-25): say «لم أتمكن من تنفيذه» per constraint — how
     // many times it failed, on whom, and why — and let him choose
     // أوافق (approve this result) or أعد المحاولة (retry with a
     // new seed, current timetable untouched). Nothing is applied
     // before he chooses.
-    if (res && (res.mandatoryUnmet || []).length &&
+    if (res && (res.unplaced || []).length && !res._diagnosed &&
         !res._mandatoryApproved) {
+      // Name the obstacle constraint by trial waiver (never free
+      // days/delegation), in the worker, then show the dialog.
+      res._diagnosed = true;
+      try {
+        var srcD = App.coreCall('coreWorkerSource', []);
+        var wsrc = (!srcD.missing && !srcD.error && srcD.value)
+          ? srcD.value : null;
+        if (!wsrc) throw new Error('no worker source');
+        generationWorker = new Worker(URL.createObjectURL(
+          new Blob([wsrc], { type: 'text/javascript' })));
+        showBusy('جارٍ تشخيص القيد العائق عن الإكمال…');
+        generationWorker.onmessage = function (e) {
+          if (generationWorker) generationWorker.terminate();
+          generationWorker = null; hideBusy();
+          if (e.data && e.data.ok) res._blocker = e.data.result;
+          applyGeneration(seed, res, depth);
+        };
+        generationWorker.onerror = function () {
+          if (generationWorker) generationWorker.terminate();
+          generationWorker = null; hideBusy();
+          applyGeneration(seed, res, depth);
+        };
+        generationWorker.postMessage({ action: 'diagnose',
+          state: S(), result: res, seed: seed });
+        return;
+      } catch (e) { /* fall through to the dialog */ }
+    }
+    if (res && ((res.mandatoryUnmet || []).length ||
+        (res.unplaced || []).length) && !res._mandatoryApproved) {
       var repRes = App.coreCall('mandatoryFailureReport', [S(), res]);
       var report = (!repRes.missing && !repRes.error &&
         Array.isArray(repRes.value)) ? repRes.value : [];
@@ -4346,9 +4473,18 @@
       if (pendingBetter)
         modalActions.push({ label: 'عرض النسخة الجديدة الأفضل',
           value: 'fresh' });
+      var unplacedCount = (res.unplaced || []).reduce(
+        function (a, u) { return a + App.num(u.count, 1); }, 0);
       App.modal({
         title: '⛔ لم أتمكن من تنفيذ قيد إلزامي',
-        bodyHTML: report.map(function (r) {
+        bodyHTML: (unplacedCount
+            ? '<div class="alert warn">ناقص حصص عن الخطة: ' +
+              (res.cells || []).length + ' حصة موزعة، ناقص ' +
+              unplacedCount + '. التنازل يكمل كل الحصص.</div>' +
+            (res._blocker && res._blocker.message
+              ? '<div class="alert warn">' + esc(res._blocker.message) +
+                '</div>' : '') : '') +
+          report.map(function (r) {
             return '<div class="alert err">' + esc(r.short || r.label) +
               '<br>' + esc(r.reasonShort || '') + '</div>';
           }).join('') +
@@ -4359,13 +4495,17 @@
         actions: modalActions
       }).then(function (choice) {
         if (choice === 'approve') {
-          res._mandatoryApproved = true;
-          applyGeneration(seed, res);
+          // تنازل وإكمال completes EVERY lesson, violating the
+          // waived constraints (Mahmoud 2026-12-26) — never just
+          // accepts a 463-of-468 result.
+          doWaiveAndComplete(seed, res, depth);
         } else if (choice === 'fresh' && pendingBetter) {
-          applyGeneration(seed, pendingBetter.result);
+          applyGeneration(seed, pendingBetter.result, depth);
         } else if (choice === 'retry') {
-          App.toast('أعيد المحاولة ببذرة جديدة؛ الجدول الحالي كما هو.', 'warn');
-          doGenerate(seed + 7919);
+          App.toast('أعيد المحاولة ببحث أعمق حتى اكتمال الحصص أو دقيقة كاملة؛ الجدول الحالي كما هو.', 'warn');
+          retryState = { started: Date.now(), until: Date.now() + 60000,
+            attempt: 1, best: null };
+          doGenerate(seed + 7919, App.num(depth) + 1);
         } else {
           App.toast('لم تُعتمد النتيجة؛ الجدول الحالي كما هو.', 'warn');
         }
@@ -4529,9 +4669,10 @@
       fixedParts.push('7 حصص قبل جمعة غير ممتلئة ×' +
         progViol.heavyDayBeforeFriday);
     // Mahmoud 2026-12-26: result in one or two short lines.
-    App.toast((res.complete
-      ? '✅ جدول مكتمل: ' + App.cells().length + ' حصة.'
-      : '⚠️ جدول غير مكتمل: ' + App.cells().length + ' حصة موزعة.') +
+    var readyNow = timetableReadiness();
+    App.toast((readyNow && readyNow.headline
+      ? (readyNow.complete ? '✅ ' : '⚠️ ') + readyNow.headline + '.'
+      : '⚠️ ' + App.cells().length + ' حصة موزعة.') +
       (createdDraftName ? ' حُفظت مسودة: ' + createdDraftName + '.' : '') +
       (res.generationDiagnosis
         ? ' ⚠️ ' + res.generationDiagnosis.message +
@@ -4850,6 +4991,7 @@
     if (stale.stale) {
       if (redistCard) redistCard.hidden = true;
       var cbox = $('#editConflicts'); if (cbox) cbox.innerHTML = '';
+      var rbox0 = $('#editReadiness'); if (rbox0) rbox0.innerHTML = '';
       $('#editGrid').innerHTML = '<div class="alert info stale-edit-notice">' +
         'ℹ️ ' + esc(stale.notice) +
         '. الجدول المحفوظ لم يُحذف: راجعه في تبويب «عرض الجدول»، ' +
@@ -4865,6 +5007,15 @@
     renderEditMemoKey = memoKey;
     var conflictsNow = editConflicts();
     renderEditConflicts(conflictsNow);
+    // Step 6 must warn briefly when the saved timetable is short
+    // or has errors (Mahmoud 2026-12-26): count and type, one line.
+    var rbox = $('#editReadiness');
+    if (rbox) {
+      var ready6 = timetableReadiness();
+      rbox.innerHTML = ready6 && App.cells().length && !ready6.complete
+        ? '<div class="alert warn">⚠️ ' + esc(ready6.headline) + '.</div>'
+        : '';
+    }
     var periods = App.periodsArray(s);
     var stateCells = s.timetable.cells || [];
     var rows = App.teacherRowsData();
@@ -6077,6 +6228,15 @@
       App.toast('أُلغيت إعادة التوزيع؛ لم يتغير الجدول.');
     });
   }
+  // Selective redistribution folded until pressed (Mahmoud
+  // 2026-12-26).
+  $('#redistToggleBtn').addEventListener('click', function () {
+    var body = $('#redistBody');
+    body.hidden = !body.hidden;
+    this.setAttribute('aria-expanded', body.hidden ? 'false' : 'true');
+    this.textContent = '🔀 إعادة توزيع المختار ' +
+      (body.hidden ? '▸' : '▾');
+  });
   $('#redistRunBtn').addEventListener('click', function () {
     if (!App.cells().length) { App.toast('لا جدول مولّد بعد لإعادة توزيع حصصه.', 'warn'); return; }
     var teacherIds = App.$all('#redistTeachers input:checked').map(function (i) { return i.value; });

@@ -45,7 +45,7 @@
   api.coreWorkerSource = function () {
     return 'var TT=(' + factory.toString() + ')();' +
       'onmessage=function(e){try{postMessage({ok:true,' +
-      'result:TT.generateMulti(e.data.state,{seed:e.data.seed})});' +
+      'result:e.data.action==="waive"?TT.waiveAndComplete(e.data.state,e.data.result,{seed:e.data.seed}):e.data.action==="diagnose"?TT.diagnoseCompletionBlocker(e.data.state,e.data.result,{seed:e.data.seed}):TT.generateMulti(e.data.state,Object.assign({seed:e.data.seed},e.data.opts||{}))});' +
       '}catch(err){postMessage({ok:false,error:String(err&&' +
       'err.message||err)});}};';
   };
@@ -3783,8 +3783,6 @@
       // Reserve the homeroom lesson for the homeroom teacher (unless an
       // explicit pin already gave him one, or pinned him to zero).
       if (combo.homeroomTeacher && left > 0 &&
-          load[combo.homeroomTeacher.id] <
-            (metaById[String(combo.homeroomTeacher.id)] || {}).max &&
           !pinnedZero[String(combo.homeroomTeacher.id)] &&
           !entries.some(function (e) {
             return e.classId === combo.classId && e.subject === combo.subject &&
@@ -3804,7 +3802,8 @@
         var best = null;
         combo.matching.forEach(function (t) {
           if (pinnedZero[String(t.id)]) return; // explicitly moved away: never refill
-          if (load[t.id] >= (metaById[String(t.id)] || {}).max) return;
+          // Completion first (Mahmoud 2026-12-26): cap never clips
+          // a manual-section lesson; over-cap is named, not missing.
           if (!best || load[t.id] < load[best.id] ||
               (load[t.id] === load[best.id] &&
                seededTie(t, combo) < seededTie(best, combo))) best = t;
@@ -3814,7 +3813,7 @@
         load[best.id]++; left--;
       }
       if (left > 0)
-        addUnassigned(combo.classId, combo.subject, left, 'بلغ المعلمون المسندون الحد الأقصى للنصاب');
+        addUnassigned(combo.classId, combo.subject, left, 'لا معلم متاح لهذه الشعبة');
     });
 
     // Vacancy (سد الشاغر): allocations absorb unassigned lessons of the
@@ -6514,7 +6513,7 @@
       entries[ek].count += n;
       entries[ek].occurrences++;
       if (detail && wantDetails) {
-        if (entries[ek].details.length < 50) entries[ek].details.push(detail);
+        if (entries[ek].details.length < 1000) entries[ek].details.push(detail);
         else entries[ek].detailsTruncated = true;
       }
     }
@@ -7368,6 +7367,27 @@
     return parts.join(' — ');
   }
 
+  /* violationWhoShort(details) — Mahmoud 2026-12-26: short alerts,
+     but name EVERY teacher who failed with his days, never
+     an unnamed rest. Grouped by name: «فلان (الاثنين، الخميس)». */
+  function violationWhoShort(details) {
+    var order = [], byName = {};
+    arr(details).forEach(function (d) {
+      var who = d.name || (d.classLabel ? 'شعبة ' + d.classLabel : '');
+      if (!who) return;
+      if (!byName[who]) { byName[who] = []; order.push(who); }
+      if (d.dayName && byName[who].indexOf(d.dayName) < 0)
+        byName[who].push(d.dayName);
+    });
+    // Up to 10 named with days; above 10 the count only
+    // (Mahmoud 2026-12-26).
+    if (order.length > 10) return order.length + ' معلماً/شعبة';
+    return order.map(function (who) {
+      return who + (byName[who].length
+        ? ' (' + byName[who].join('، ') + ')' : '');
+    }).join('، ');
+  }
+
   /* mandatoryFailureReport(state, result) — Mahmoud 2026-12-25:
      when a mandatory constraint could not be executed, say so
      plainly per constraint: how many times it failed, on whom,
@@ -7425,13 +7445,9 @@
         : who.length;
       var occWord = occ === 1 ? 'موضع واحد'
         : occ === 2 ? 'موضعين' : occ + ' مواضع';
-      var shortWho = who.slice(0, 2).map(function (w) {
-        return w.split(' — ').slice(0, 2).join(' — ');
-      });
+      var shortWho = violationWhoShort(v.details);
       var short = 'القيد الإلزامي «' + v.label + '» أخفق في ' +
-        occWord + (shortWho.length
-          ? ': ' + shortWho.join('، ') +
-            (occ > 2 ? ' وغيرهما' : '') : '') + '.';
+        occWord + (shortWho ? ': ' + shortWho : '') + '.';
       var reasonShort = proven || jointHere
         ? 'مستحيل بالبيانات الحالية؛ غيّره إلى «إن أمكن» أو عدّل البيانات.'
         : 'تعذّر في هذه المحاولة؛ أعد المحاولة أو غيّره إلى «إن أمكن».';
@@ -7782,12 +7798,12 @@
       if (overIssues.length > ALERT_DETAIL_LIMIT)
         issues.push(alertSummaryLine('معلمون فوق نصابهم في الإسناد اليدوي',
           overIssues.length + ' معلماً', overIssues.length,
-          'شعبهم اليدوية أو حد نصابهم؛ عدّل الشعب بالاتفاق مع الإدارة أو ارفع حد النصاب'));
+          'ارفع حد النصاب أو عدّل الشعب'));
       else issues = issues.concat(overIssues);
       if (deficitIssues.length > ALERT_DETAIL_LIMIT)
         issues.push(alertSummaryLine('عجز إسناد غير مغطى',
           deficitTotal + ' حصة', deficitIssues.length,
-          'حصص بلا معلم مسند أو فوق حد النصاب؛ أسندها أو فعّل سد الشواغر من خطوة المعلمين'));
+          'أسندها أو فعّل سد الشواغر'));
       else issues = issues.concat(deficitIssues);
     } else if (step === 4) {
       // Saving constraints is judged only by whether the settings
@@ -7858,8 +7874,10 @@
      caused it, so he changes the cause instead of reading lessons. */
   var ALERT_DETAIL_LIMIT = 2;
   function alertSummaryLine(typeLabel, total, entries, cause) {
-    return typeLabel + ': ' + total + ' في ' + entries +
-      ' موضعاً — السبب: ' + cause;
+    // Mahmoud 2026-12-26: one short line; the cause is named once
+    // and briefly, never repeated per item.
+    return typeLabel + ': ' + total + ' في ' + entries + ' مواضع' +
+      (cause ? ' — ' + cause : '');
   }
   var CONFLICT_TYPE_LABELS = {
     'unknown-teacher': 'معلم غير معروف', 'unknown-class': 'شعبة غير معروفة',
@@ -7876,7 +7894,7 @@
     });
     return Object.keys(by).map(function (k) {
       return k + ' ×' + by[k];
-    }).join('، ') + '؛ صحّحها من العرض والتعديل أو بالتعديل التلقائي';
+    }).join('، ');
   }
 
   /*
@@ -7926,28 +7944,20 @@
     var extraCount = extra.reduce(function (a, x) { return a + x.count; }, 0);
     var issues = [];
     if (!cells.length) issues.push('لم يُولّد الجدول بعد');
-    var planCause = mandatory.length
-      ? 'القيود الإلزامية غير المنفذة أدناه منعت مطابقة الخطة؛ غيّر القيد المسبب إلى «إن أمكن» أو عدّل البيانات/القيود ثم أعد التوليد'
-      : conflicts.length
-        ? 'تعارضات الجدول أدناه؛ صحّحها ثم أعد التوليد'
-        : 'الجدول المعروض لا يطابق الخطة الحالية؛ أعد التوليد على الخطة الحالية أو عدّل خطة المواد في الخطوة 2';
+    var planCause = '';
     if (missing.length > ALERT_DETAIL_LIMIT)
-      issues.push(alertSummaryLine('ناقص عن الخطة الحالية',
+      issues.push(alertSummaryLine('ناقص عن الخطة',
         missingCount + ' حصة', missing.length, planCause));
     else missing.forEach(function (x) {
-      issues.push('ناقص عن الخطة الحالية: شعبة ' + classLabel(x.classId) +
-        ' مادة ' + x.subject + ' ينقصها ' + x.count +
-        (x.count === 1 ? ' حصة واحدة' : ' حصص') +
-        ' في الجدول المعروض');
+      issues.push('ناقص عن الخطة: شعبة ' + classLabel(x.classId) +
+        ' ' + x.subject + ' ×' + x.count);
     });
     if (extra.length > ALERT_DETAIL_LIMIT)
-      issues.push(alertSummaryLine('زائد عن الخطة الحالية',
+      issues.push(alertSummaryLine('زائد عن الخطة',
         extraCount + ' حصة', extra.length, planCause));
     else extra.forEach(function (x) {
-      issues.push('زائد عن الخطة الحالية: شعبة ' + classLabel(x.classId) +
-        ' مادة ' + x.subject + ' فيها ' + x.count +
-        (x.count === 1 ? ' حصة زائدة واحدة' : ' حصص زائدة') +
-        ' في الجدول المعروض');
+      issues.push('زائد عن الخطة: شعبة ' + classLabel(x.classId) +
+        ' ' + x.subject + ' ×' + x.count);
     });
     var provenImpossible = {};
     mandatoryImpossibility(state).forEach(function (p) {
@@ -7960,42 +7970,20 @@
       var proven = provenImpossible[v.key];
       var jointHere = jointImpossible && (v.key === 'fridayFill' ||
         v.key === 'minDailyFree') ? jointImpossible : null;
-      var cause = proven
-        ? 'مستحيل التنفيذ بالبيانات الحالية: ' + proven.cause +
-          '؛ غيّره إلى «إن أمكن» أو عدّل البيانات ثم أعد التوليد'
-        : jointHere
-          ? 'هذا القيد وحده ليس مستحيلاً مبرهناً، لكنه مع القيد ' +
-            'الآخر مستحيل معاً؛ غيّر أحدهما إلى «إن أمكن» أو عدّل البيانات'
-          : 'تعذّر تحقيقه في هذه المحاولة بالبيانات والقيود الحالية، وليس مستحيلاً مبرهناً؛ غيّره إلى «إن أمكن» أو عدّل البيانات/القيود المتعارضة معه ثم أعد التوليد';
-      if (jointHere)
-        cause += '؛ تعارض مشترك مبرهن: ' + jointHere.cause +
-          '، وترتيب السحب بين القيدين لا يلغي هذا الحد';
-      // مواضع = occurrences, never the capped details length;
-      // ×count = مجموع وحدات النقص.
       var places = v.occurrences != null ? v.occurrences
         : details.length;
-      if (details.length > ALERT_DETAIL_LIMIT)
-        issues.push(alertSummaryLine('قيد إلزامي غير منفذ: ' + v.label,
-          '×' + v.count, places || v.count, cause));
-      else
-        issues.push('قيد إلزامي غير منفذ: ' + v.label + ' ×' + v.count +
-          (details.length ? ' — ' + details.join('؛ ') : '') +
-          (proven || jointHere ? ' — السبب: ' + cause : ''));
+      issues.push('قيد إلزامي غير منفذ: ' + v.label + ' ×' + v.count +
+        ' في ' + places + ' مواضع' +
+        (proven || jointHere ? ' (مستحيل بالبيانات الحالية)' : ''));
     });
     if (conflicts.length > ALERT_DETAIL_LIMIT)
-      issues.push(alertSummaryLine('تعارضات في الجدول',
-        conflicts.length + ' تعارضاً', conflicts.length,
-        conflictCause(conflicts)));
-    else if (conflicts.length) issues.push(conflicts.length + ' تعارضات في الجدول: ' +
+      issues.push('تعارضات: ' + conflicts.length +
+        ' (' + conflictCause(conflicts) + ')');
+    else if (conflicts.length) issues.push('تعارضات: ' +
       conflicts.map(function (c) { return c.message; }).join('؛ '));
     var badTotals = cells.length ? totals.filter(function (t) { return !t.ok; }) : [];
     if (badTotals.length > ALERT_DETAIL_LIMIT)
-      issues.push(alertSummaryLine('مجاميع شعب غير سليمة',
-        badTotals.length + ' شعبة', badTotals.length,
-        (badTotals.some(function (t) { return t.duplicateSlots.length; })
-          ? 'حصتان في التوقيت نفسه وخانات فارغة في الجدول المعروض'
-          : 'مجموع حصص الشعبة لا يساوي حصص الأسبوع') +
-        '؛ أعد التوليد أو صحّح بالتعديل التلقائي'));
+      issues.push('مجاميع شعب غير سليمة: ' + badTotals.length + ' شعبة');
     else badTotals.forEach(function (t) {
       if (t.duplicateSlots.length)
         issues.push('شعبة ' + t.label + ' مجموعها ' + t.total + ' من ' + t.expected +
@@ -8009,13 +7997,44 @@
         issues.push('شعبة ' + t.label + ' مجموعها ' + t.total + ' من ' + t.expected);
     });
     if (planProblems.length > ALERT_DETAIL_LIMIT)
-      issues.push(alertSummaryLine('مجموع خطة لا يساوي حصص الأسبوع',
-        planProblems.length + ' شعبة', planProblems.length,
-        'خطة المواد في الخطوة 2؛ عدّلها حتى يساوي مجموع كل شعبة حصص الأسبوع'));
+      issues.push('مجموع خطة لا يساوي حصص الأسبوع: ' +
+        planProblems.length + ' شعبة');
     else planProblems.forEach(function (x) { issues.push(x); });
     var complete = cells.length > 0 && !missingCount && !extraCount &&
       !mandatory.length && !conflicts.length && !planProblems.length &&
       totals.every(function (t) { return t.ok; });
+    // Three states Mahmoud asked to tell apart (2026-12-26):
+    // missing lessons / all lessons with mandatory unmet / complete.
+    // Over-cap alone is named with the unmet constraints, not as a
+    // broken timetable: his 463 was cap clipping (29 and 26 over a
+    // 25 cap = 5 lessons), not a generation failure.
+    var expectedTotal = totals.reduce(function (a, t) {
+      return a + num(t.expected); }, 0);
+    var hardConflicts = conflicts.filter(function (c) {
+      return c.type !== 'max-load'; });
+    var overCap = conflicts.filter(function (c) {
+      return c.type === 'max-load'; });
+    var stateKind = !cells.length ? 'none'
+      : complete ? 'complete'
+      : (missingCount || extraCount || hardConflicts.length ||
+         planProblems.length) ? 'missing' : 'mandatory';
+    var headline = stateKind === 'none' ? 'لا جدول مولّد بعد'
+      : stateKind === 'complete'
+        ? 'مكتمل: ' + cells.length + ' من ' + expectedTotal + ' حصة'
+      : stateKind === 'missing'
+        ? 'ناقص حصص عن الخطة: ' + cells.length + ' من ' +
+          expectedTotal + ' حصة' +
+          (missingCount ? ' (ناقص ' + missingCount + ')' : '') +
+          (extraCount ? ' (زائد ' + extraCount + ')' : '') +
+          (hardConflicts.length
+            ? '، تعارضات ' + hardConflicts.length : '')
+        : 'كامل الحصص: ' + cells.length + ' من ' + expectedTotal +
+          ' حصة، مع قيود إلزامية غير منفذة: ' +
+          mandatory.map(function (v) {
+            return v.label + ' ×' + v.count; }).join('، ') +
+          (overCap.length
+            ? (mandatory.length ? '، ' : '') +
+              'تجاوز حد النصاب ×' + overCap.length : '');
     var staleInfo = generationStale(state);
     return { complete: complete, readyForExport: complete,
       needsRegeneration: cells.length > 0 && !complete,
@@ -8034,7 +8053,8 @@
                  (v.key === 'fridayFill' || v.key === 'minDailyFree'));
             });
           }) : []),
-      conflicts: conflicts,
+      conflicts: conflicts, stateKind: stateKind,
+      headline: headline, expectedTotal: expectedTotal,
       sectionTotals: totals,
       planProblems: planProblems, issues: issues };
   }
@@ -8340,7 +8360,7 @@
       list.forEach(function (u, i) {
         var anySlot = allSlots.some(function (s) { return !blocked(u.teacherId, u.subject, s.day, s.period); });
         if (!anySlot) trimmed.push({ unit: u, reason: 'شرط تفريغ يمنع الإسناد في جميع الحصص' });
-        else if (i >= max) trimmed.push({ unit: u, reason: 'تجاوز الحد الأقصى للنصاب للمعلم' });
+        // Completion first: over-cap units stay placeable.
         else units._keep = true, trimmed._x = 1, u._keep = true;
       });
     });
@@ -9093,7 +9113,7 @@
       if (mandBefore > 0 || optBefore > 0 || unplaced.length ||
           confBefore > 0) {
         var polished = annealOptimize(state, cells,
-          { seed: seed,
+          { seed: seed, feedbackAvoid: opts.feedbackAvoid,
             ms: opts.polishMs != null ? opts.polishMs
               : (unplaced.length || confBefore > 0 ||
                  mandBefore > 0 ? 7000 : 3500) });
@@ -9494,15 +9514,15 @@
       // triple in one day, and 7 Mon-Thu before a full Friday.
       fridayRepeat: 3600, tripleDay: 15000, adjacentRepeat: 3200,
       heavyBeforeFriday: 3000,
-      spread: priW('subjectSpread', 1000, 20),
+      spread: priW('subjectSpread', 9000, 20),
       dayBalanceMand: 0,
-      sport: priW('sportLate', 1000, 12),
+      sport: priW('sportLate', 9000, 12),
       minFree: priW('minDailyFree', 10000, 30),
-      idealBalance: priW('idealDayBalance', 2500, 140),
-      twoSpread: priW('twoLessonSpread', 1000, 15),
-      timeFair: priW('subjectTimeFairness', 1000, 15),
-      double: priW('doubleLesson', 1000, 25),
-      homeroom: priW('homeroomLessons', 1000, 40)
+      idealBalance: priW('idealDayBalance', 9000, 140),
+      twoSpread: priW('twoLessonSpread', 9000, 15),
+      timeFair: priW('subjectTimeFairness', 9000, 15),
+      double: priW('doubleLesson', 9000, 25),
+      homeroom: priW('homeroomLessons', 9000, 40)
     };
     var mcCons = consByKey.maxConsecutive;
     var mcEnabled = !!(mcCons && mcCons.enabled);
@@ -9611,8 +9631,21 @@
       return -Math.min(tsExcess[ts], tsForced[ts]) *
         (W.noRepeat - W.noRepeatNecessity);
     }
+    // Feedback between attempts (Mahmoud 2026-12-26): teacher-days
+    // that carried a mandatory violation in an earlier candidate
+    // cost a little more in the next, so attempts learn instead
+    // of repeating the same failure. Light: one small array.
+    var feedbackAvoid = new Float64Array(NT * 5);
+    if (opts.feedbackAvoid)
+      Object.keys(opts.feedbackAvoid).forEach(function (k) {
+        var parts = k.split('|');
+        var ti = teacherIdx[parts[0]];
+        if (ti != null) feedbackAvoid[ti * 5 + num(parts[1])] +=
+          num(opts.feedbackAvoid[k]);
+      });
     function tDayCost(t, d) {
-      var cost = 0, run = 0;
+      var cost = feedbackAvoid[t * 5 + d] * 250 *
+        tDayCount[t * 5 + d], run = 0;
       function flush(runLen) {
         if (!runLen) return;
         if (mcEnabled) {
@@ -10247,9 +10280,8 @@
     }
     function proven(key, label, count, cause) {
       out.push({ key: key, label: label, count: count, cause: cause,
-        message: 'هذا القيد مستحيل التنفيذ بالبيانات الحالية: «' +
-          label + '» — السبب: ' + cause +
-          '. غيّره إلى «إن أمكن» أو عدّل البيانات، ثم أعد التوليد.' });
+        message: '«' + label + '» مستحيل: ' + cause +
+          '. غيّره إلى «إن أمكن».' });
     }
     function mandatoryCons(key) {
       var c = consByKey[key];
@@ -10270,9 +10302,7 @@
         teacherId: teacher.id,
         count: teacherTotals[tid] - free, cause: teacher.name,
         message: teacher.name + ': نصابه ' + teacherTotals[tid] +
-          ' حصة والمتاح له بعد التفريغ ' + free +
-          ' خانة فقط، فستبقى ' + (teacherTotals[tid] - free) +
-          ' حصص بلا توزيع مهما كان التوليد. خفّف تفريغه أو قلّل شعبه.' });
+          ' والمتاح بعد التفريغ ' + free + ' خانة.' });
     });
     var csAvailCauses = [], csAvailMax = 0;
     Object.keys(classSubject).forEach(function (ck) {
@@ -10292,8 +10322,7 @@
     if (csAvailCauses.length) out.push({
       key: 'availability', label: 'خانات المعلم المتاحة',
       count: csAvailMax, cause: csAvailCauses.join('؛ '),
-      message: 'حصص لا يمكن توزيعها بالخانات المتاحة: ' +
-        csAvailCauses.join('؛ ') + '. خفّف التفريغ أو عدّل الشعب.' });
+      message: 'خانات غير كافية: ' + csAvailCauses.join('؛ ') + '.' });
     Object.keys(subjectTotals).forEach(function (subj) {
       var capacity = 0, names = [];
       Object.keys(byTeacherSubject).forEach(function (k) {
@@ -10312,10 +10341,8 @@
         count: subjectTotals[subj] - capacity,
         cause: subj + ': ' + subjectTotals[subj] + ' حصة وسعة معلميها (' +
           names.join('، ') + ') بعد التفريغ ' + capacity,
-        message: 'مادة ' + subj + ' تحتاج ' + subjectTotals[subj] +
-          ' حصة وسعة معلميها مجتمعين بعد التفريغ ' + capacity +
-          ' خانة، فستبقى ' + (subjectTotals[subj] - capacity) +
-          ' حصص بلا توزيع. خفّف التفريغ أو أضف معلماً للمادة.' });
+        message: subj + ': تحتاج ' + subjectTotals[subj] +
+          ' حصة وسعة معلميها بعد التفريغ ' + capacity + '.' });
     });
     Object.keys(classTotals).forEach(function (cid) {
       if (classTotals[cid] > weekSlots) out.push({
@@ -10323,10 +10350,8 @@
         count: classTotals[cid] - weekSlots,
         cause: 'شعبة ' + classLabel(cid) + ': ' + classTotals[cid] +
           ' حصة مطلوبة والأسبوع ' + weekSlots + ' خانة',
-        message: 'شعبة ' + classLabel(cid) + ' مطلوب لها ' +
-          classTotals[cid] + ' حصة والأسبوع كله ' + weekSlots +
-          ' خانة، فستبقى ' + (classTotals[cid] - weekSlots) +
-          ' حصص بلا توزيع. صحّح خطة المواد.' });
+        message: 'شعبة ' + classLabel(cid) + ': مطلوب ' +
+          classTotals[cid] + ' حصة والأسبوع ' + weekSlots + ' خانة.' });
     });
     // --- No-repeat, counting the double-lesson exemption in the
     // capacity (item 3): each chosen-double section may repeat
@@ -10743,9 +10768,8 @@
       if (total > max) overloaded.push({
         teacherId: t.id, name: t.name, total: total, max: max,
         excess: total - max,
-        message: 'نصاب ' + t.name + ' من شعبه اليدوية ' + total +
-          ' وحده الأقصى ' + max + '، فستبقى ' + (total - max) +
-          ' حصص بلا توزيع. ارفع حده الفردي من خطوة المعلمين أو عدّل شعبه.'
+        message: t.name + ': نصابه ' + total + ' وحده ' + max +
+          '، سيوزع كاملاً ويظهر تجاوز الحد. ارفع حده الفردي.'
       });
     });
     return { impossible: mandatoryImpossibility(state),
@@ -10784,10 +10808,8 @@
         });
         if (totals[tid] > 0 && totals[tid] === allowed) warnings.push({
           key: 'sportLate', teacherId: teacher.id,
-          message: teacher.name + ': حصص الرياضة ' + totals[tid] +
-            ' بقدر الخانات المسموحة بعيداً عن آخر اليوم تماماً (' +
-            allowed + ')، فلا هامش أمام حد الحصص المتتالية؛ قد ' +
-            'يتعذّر الجمع بين القيدين وإن لم يكن أيٌّ منهما مستحيلاً وحده.' });
+          message: teacher.name + ': رياضة ' + totals[tid] +
+            ' بقدر الخانات المسموحة تماماً، بلا هامش.' });
       });
     }
     return warnings;
@@ -11964,7 +11986,7 @@
     var baseCells = opts.baseCells || cellsOf(state);
     var hasBase = arr(baseCells).some(function (c) { return c && !c.formal; });
     var baseSeed = opts.seed != null ? num(opts.seed) : 42;
-    var results = [], summaries = [];
+    var results = [], summaries = [], feedbackAvoid = {};
     for (var i = 0; i < wanted; i++) {
       var candOpts = clone(opts);
       delete candOpts.candidates;
@@ -11991,6 +12013,8 @@
         candOpts.fresh = true;
       if (candOpts.attempts == null && lessonCount > 360)
         candOpts.attempts = 8;
+      if (Object.keys(feedbackAvoid).length)
+        candOpts.feedbackAvoid = feedbackAvoid;
       var result = generate(state, candOpts);
       var summary = generationCandidateSummary(state, result, baseCells);
       summary.candidate = i + 1;
@@ -11998,6 +12022,18 @@
         : repairRetry ? 'repair-retry'
         : i === 0 && hasBase && !opts.fresh ? 'repair-or-best' : 'fresh';
       results.push(result); summaries.push(summary);
+      // Learn from this candidate: its mandatory-violation
+      // teacher-days (presence-type failures excluded — avoiding
+      // Friday would make those worse) steer the next attempt.
+      arr(result.mandatoryUnmet).forEach(function (v) {
+        if (v.key === 'fridayFill' || v.key === 'minDailyFree' ||
+            v.key === 'homeroomLessons') return;
+        arr(v.details).forEach(function (d) {
+          if (d.teacherId == null || d.day == null) return;
+          var k = String(d.teacherId) + '|' + d.day;
+          feedbackAvoid[k] = Math.min(3, (feedbackAvoid[k] || 0) + 1);
+        });
+      });
       // A perfect mandatory result with excellent quality need not
       // burn the remaining copies on a school-sized timetable.
       if (summary.mandatory === 0 && summary.unplaced === 0 &&
@@ -12069,6 +12105,121 @@
         });
       });
     return best;
+  }
+
+  /* waiveAndComplete(state, result, opts) — Mahmoud 2026-12-26:
+     «تنازل وإكمال» must COMPLETE every lesson, even violating the
+     waived constraints; it must not leave 463 of 468. His missing
+     5 were cap clipping in requiredLessons (social studies 29 and
+     PE 26 over a 25 cap), so the waiver pass demotes only the
+     failed mandatory constraints to إن أمكن and raises caps in a
+     CLONE to the manual-section load, then regenerates least-harm
+     from the waived result. The real state is untouched: caps and
+     priorities stay as he set them, and the violations are named
+     against the original state, briefly. Lessons with no teacher
+     at all stay honestly unplaced. */
+  function waiveAndComplete(state, result, opts) {
+    opts = opts || {};
+    var waivedKeys = [];
+    arr(result && result.mandatoryUnmet).forEach(function (v) {
+      if (waivedKeys.indexOf(v.key) < 0) waivedKeys.push(v.key);
+    });
+    var relaxed = clone(state || {});
+    if (!relaxed.config) relaxed.config = {};
+    relaxed.config.constraints = constraintsOf(relaxed).map(function (c) {
+      if (waivedKeys.indexOf(c.key) < 0) return c;
+      var d = clone(c);
+      if (d.priority === 'mandatory') d.priority = 'optional';
+      if (d.firstLimitPriority === 'mandatory')
+        d.firstLimitPriority = 'optional';
+      if (d.secondLimitPriority === 'mandatory')
+        d.secondLimitPriority = 'optional';
+      return d;
+    });
+    var loads = teacherLoads(state);
+    var overCap = [];
+    relaxed.teachers = teachersOf(relaxed).map(function (t) {
+      var l = loads[String(t.id)] || {};
+      var deserved = num(l.assignmentTotal != null
+        ? l.assignmentTotal : l.total) + num(l.deficit);
+      var max = effectiveMax(state, t);
+      if (deserved <= max) return t;
+      overCap.push({ teacherId: t.id, name: t.name,
+        total: deserved, max: max });
+      var d = clone(t); d.maxLoad = deserved; return d;
+    });
+    var baseCells = arr(result && result.cells);
+    relaxed.timetable = clone(relaxed.timetable || {});
+    relaxed.timetable.cells = clone(baseCells);
+    var completed = generateMulti(relaxed, {
+      seed: opts.seed != null ? num(opts.seed) : 42,
+      baseCells: baseCells });
+    delete completed.pendingFreshAlternative;
+    completed.constraintViolations =
+      constraintViolations(state, completed.cells);
+    completed.mandatoryUnmet = completed.constraintViolations
+      .filter(function (v) { return v.priority === 'mandatory'; });
+    completed.conflicts = validateCells(state, completed.cells);
+    completed.complete = !arr(completed.unplaced).length &&
+      !completed.conflicts.length && !completed.mandatoryUnmet.length;
+    completed.lessonsComplete = !arr(completed.unplaced).length;
+    completed.waivedKeys = waivedKeys;
+    completed.overCapTeachers = overCap;
+    completed._mandatoryApproved = true;
+    completed.impossibleConstraints = mandatoryImpossibility(state)
+      .filter(function (p) {
+        return completed.mandatoryUnmet.some(function (v) {
+          return v.key === p.key ||
+            (p.key === 'fridayFill+minDailyFree' &&
+             (v.key === 'fridayFill' || v.key === 'minDailyFree'));
+        });
+      });
+    return completed;
+  }
+
+  /* diagnoseCompletionBlocker(state, result, opts) — Mahmoud
+     2026-12-26: when lessons stay unplaced, trial-waive each
+     mandatory constraint ONE at a time and regenerate; the one
+     whose waiver completes the timetable is the obstacle, named
+     briefly. Free days / delegation are never waived or touched. */
+  function diagnoseCompletionBlocker(state, result, opts) {
+    opts = opts || {};
+    var unplaced = arr(result && result.unplaced).reduce(
+      function (a, u) { return a + num(u.count, 1); }, 0);
+    if (!unplaced) return null;
+    var mand = constraintsOf(state).filter(function (c) {
+      return c.enabled && (c.priority === 'mandatory' ||
+        c.firstLimitPriority === 'mandatory' ||
+        c.secondLimitPriority === 'mandatory');
+    });
+    for (var i = 0; i < mand.length; i++) {
+      var trial = clone(state || {});
+      trial.config = trial.config || {};
+      trial.config.constraints = constraintsOf(trial).map(function (c) {
+        if (c.key !== mand[i].key) return c;
+        var d = clone(c);
+        if (d.priority === 'mandatory') d.priority = 'optional';
+        if (d.firstLimitPriority === 'mandatory')
+          d.firstLimitPriority = 'optional';
+        if (d.secondLimitPriority === 'mandatory')
+          d.secondLimitPriority = 'optional';
+        return d;
+      });
+      trial.timetable = clone(trial.timetable || {});
+      trial.timetable.cells = [];
+      var r = generateMulti(trial, {
+        seed: opts.seed != null ? num(opts.seed) : 42,
+        candidates: 1, attempts: 4, fresh: true });
+      var left = arr(r.unplaced).reduce(function (a, u) {
+        return a + num(u.count, 1); }, 0);
+      if (!left)
+        return { key: mand[i].key, label: mand[i].label,
+          message: 'القيد العائق عن الإكمال: ' + mand[i].label +
+            ' — بتنازله اكتملت الحصص في التجربة.' };
+    }
+    return { key: null, label: null,
+      message: 'لم يكمل التنازل عن أي قيد إلزامي وحده الحصص؛ ' +
+        'العائق غالباً تفريغ الأيام أو غياب معلم مسند.' };
   }
 
   /* ---------- نسخ احتياطية للجدول + إعادة توزيع مختار ---------- */
@@ -16151,6 +16302,7 @@
     fridayShortfallScore: fridayShortfallScore,
     fridayFillRepair: fridayFillRepair,
     mandatoryFailureReport: mandatoryFailureReport,
+    violationWhoShort: violationWhoShort,
     changedFromBaseCount: changedFromBaseCount,
     fallbackBeatsRepair: fallbackBeatsRepair,
     repeatExcess: repeatExcess,
@@ -16161,6 +16313,8 @@
     freeConditionEditDays: freeConditionEditDays,
     freeDayIsFull: freeDayIsFull,
     generate: generate, generateMulti: generateMulti,
+    waiveAndComplete: waiveAndComplete,
+    diagnoseCompletionBlocker: diagnoseCompletionBlocker,
     annealOptimize: annealOptimize,
     mandatoryImpossibility: mandatoryImpossibility,
     mandatoryProvenBound: mandatoryProvenBound,

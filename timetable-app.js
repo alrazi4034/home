@@ -15,7 +15,7 @@
   // razi-build meta in timetable.html. Drafts are stamped with it so
   // an update can clean what an older build left behind instead of
   // Mahmoud clearing the cache by hand (2026-12-24).
-  var APP_BUILD = '20261226c';
+  var APP_BUILD = '20261226d';
   // «جرّب بنقرة واحدة» (Mahmoud 2026-12-23): the page reloaded in a
   // hidden iframe with ?selftest=1 runs on school-sized dummy data
   // only. It must never read the real draft, never write localStorage
@@ -2628,10 +2628,14 @@
         q('.modal h3') &&
         q('.modal h3').textContent.indexOf('إضافة تفريغ') >= 0 &&
         !!q('.modal #freeScope') && !!q('.modal #freeReason'));
-      check('الأقسام قائمة اختيار متعدد عند اختيار أقسام',
-        q('#freeScope').value === 'depts' &&
-        qa('.free-target-check').length > 0);
+      check('النطاق الافتراضي معلم والأقسام لا تظهر قبل اختيارها',
+        q('#freeScope').value === 'teacher' &&
+        qa('.free-target-check').length === 0);
       var scopeSel = q('#freeScope');
+      scopeSel.value = 'depts';
+      scopeSel.dispatchEvent(new w.Event('change', { bubbles: true }));
+      check('الأقسام قائمة اختيار متعدد عند اختيار أقسام',
+        qa('.free-target-check').length > 0);
       scopeSel.value = 'teacher';
       scopeSel.dispatchEvent(new w.Event('change', { bubbles: true }));
       var deptsHiddenForTeacher = qa('.free-target-check').length === 0;
@@ -2855,6 +2859,13 @@
         // Step 6 grid redraws after generation: one row per teacher
         // and section totals summing to the generated cells.
         click(q('#wizardNextBtn'));
+        check('إعادة توزيع المختار مطوية حتى الضغط',
+          q('#redistBody') && q('#redistBody').hidden &&
+          !!q('#redistToggleBtn'));
+        click(q('#redistToggleBtn'));
+        check('الضغط يظهر إعادة توزيع المختار',
+          q('#redistBody') && !q('#redistBody').hidden);
+        click(q('#redistToggleBtn'));
         var editRows = qa('#editGrid tbody tr').length;
         function displayedTotalsSum() {
           return qa('#editGrid .edit-totals-table tbody td').reduce(
