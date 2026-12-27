@@ -15092,7 +15092,11 @@
   // ---------- absence / cover machinery ----------
   function eventMatchesCtx(ev, ctx) {
     if (!ctx) return true;
-    if (ctx.date && ev.date && ev.date !== ctx.date) return false;
+    // The date is authoritative: a record saved under an older
+    // week identity (before the school calendar was linked) must
+    // not vanish from its own date (Mahmoud 2026-12-27: two
+    // absent teachers showed «حصص تحتاج توزيعاً: 0»).
+    if (ctx.date && ev.date) return ev.date === ctx.date;
     if (ctx.weekId != null && ev.weekId != null && String(ev.weekId) !== String(ctx.weekId)) return false;
     return true;
   }
@@ -15529,7 +15533,10 @@
     ctx = ctx || {};
     var absence = absenceOf(state);
     var records = ctx.records || absence.records.filter(function (r) {
-      if (ctx.date && r.date && r.date !== ctx.date) return false;
+      // Same rule as eventMatchesCtx: the date decides, so a
+      // stale weekId/day on an old record cannot zero the count
+      // of lessons needing distribution on that date.
+      if (ctx.date && r.date) return r.date === ctx.date;
       if (ctx.weekId != null && r.weekId != null && String(r.weekId) !== String(ctx.weekId)) return false;
       if (ctx.day != null && r.day !== ctx.day) return false;
       return true;
@@ -18509,6 +18516,7 @@
     draftWriteDecision: draftWriteDecision,
     printFitFontPx: printFitFontPx,
     proposeCovers: proposeCovers, absencePlan: absencePlan,
+    collectCoverNeeds: collectCoverNeeds,
     eligibleCoverPlan: eligibleCoverPlan,
     applyCoverQuotas: applyCoverQuotas,
     parseSchoolCalendar: parseSchoolCalendar,

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="razi-build" content="20261227e">
+<meta name="razi-build" content="20261227f">
 <script>
 /* Self-update guard (Mahmoud 2026-12-24): he must never clear the
    cache by hand to receive a new build. The HTML itself is the one
@@ -44,7 +44,7 @@
 <title>إدارة الجدول المدرسي — مدرسة الرازي</title>
 <link rel="icon" type="image/png" href="./school_logo.png?v=20261223">
 <link rel="apple-touch-icon" href="./school_logo.png?v=20261223">
-<link rel="stylesheet" href="./timetable-ui.css?v=20261227e">
+<link rel="stylesheet" href="./timetable-ui.css?v=20261227f">
 </head>
 <body>
 <header class="app-header" id="appHeader"></header>
@@ -210,23 +210,19 @@
       ومعلمو الاحتياط يظهرون أخيراً دائماً. الحصة بلا بديل صالح تظهر «تحتاج قراراً» ولا تُخفى،
       ولا يُعتمد شيء إلا بموافقتك بعد المعاينة وفحص التعارض الأخير.</p>
       <div class="btn-row no-print">
-        <button type="button" class="btn" id="eligibleBtn" title="تحديد المؤهلين للاحتياط اليوم وحصصهم الفارغة وكم حصة يشيل كل واحد">🧑‍🏫 تحديد المؤهلين للاحتياط اليوم</button>
         <button type="button" class="btn primary" id="proposeBtn" title="اقتراح بديل لكل حصة متأثرة بالغياب">💡 اقتراح الاحتياط</button>
         <button type="button" class="btn" id="reshapeBtn" title="إعادة توزيع حصص اليوم كلها بعدالة أكبر (معاينة قبل الاعتماد)">🔀 إعادة تشكيل اليوم</button>
         <span class="spacer"></span>
         <button type="button" class="btn primary" id="approveCoversBtn" title="اعتماد البدائل المختارة وحفظها أحداثاً في المسودة" disabled>✅ اعتماد الاحتياط المختار</button>
       </div>
-      <div id="eligiblePanel"></div>
       <div class="btn-row no-print" role="radiogroup" aria-label="طريقة عرض توزيع الاحتياط">
         <b>طريقة العرض:</b>
         <label><input type="radio" name="coverViewMode" value="list" checked> العرض التفصيلي</label>
         <label><input type="radio" name="coverViewMode" value="visual"> العرض البصري</label>
-        <label><input type="radio" name="coverViewMode" value="summary"> العرض الملخص</label>
-        <span class="muted">في العرض البصري اضغط حصة المعلم الغائب فتُضاء خلايا المرشحين بحسب الأولوية، واضغط مرشحاً مضاءً لتعيينه. الملخص أفقي بأعمدة الحصص، جاهز للقطة شاشة.</span>
+        <span class="muted">في العرض البصري يظهر الغائب وحصصه التي تحتاج توزيعاً أو تبديلاً فقط، وفي كل خلية المعلم الذي يغطي الحصة؛ اضغط الحصة لاختيار البديل من المرشحين مرتبين بالأولوية.</span>
       </div>
       <div id="proposalsPanel"><div class="empty">سجّل الغياب والإلغاءات ثم اضغط «اقتراح الاحتياط».</div></div>
       <div id="visualPanel" hidden></div>
-      <div id="summaryPanel" hidden></div>
     </div>
 
     <div class="card">
@@ -717,10 +713,10 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="./datalink.js?v=20261227e"></script>
-<script src="./timetable-core.js?v=20261227e"></script>
-<script src="./timetable-app.js?v=20261227e"></script>
-<script src="./qrcode-lib.js?v=20261227e"></script>
+<script src="./datalink.js?v=20261227f"></script>
+<script src="./timetable-core.js?v=20261227f"></script>
+<script src="./timetable-app.js?v=20261227f"></script>
+<script src="./qrcode-lib.js?v=20261227f"></script>
 <script>
 (function () {
   'use strict';
@@ -7973,12 +7969,10 @@
   var coverViewMode = 'list';
   try {
     var savedMode = localStorage.getItem('razi-cover-view-mode');
-    coverViewMode = ['visual', 'summary'].indexOf(savedMode) >= 0
+    coverViewMode = savedMode === 'visual'
       ? savedMode : 'list';
   } catch (e) {}
   var visualSelected = null; // proposal index selected in the visual grid
-  var eligiblePlan = null; // eligible teachers + quotas for the day
-  var eligibleKey = '';
 
   /* ---------- reserve sub-tabs (daily / reports) ---------- */
   App.$all('[data-reserve-tab]').forEach(function (btn) {
@@ -8017,7 +8011,6 @@
     var d = App.dayIndexOfDate(this.value);
     if (d != null) $('#viewDaySelect').value = String(d);
     proposals = null; visualSelected = null;
-    eligiblePlan = null; eligibleKey = '';
     renderAll();
   });
   // Folded absence / cancelled / day-view screens with a summary
@@ -8167,17 +8160,27 @@
       : '<div class="empty">لا إلغاءات لهذا التاريخ.</div>';
     // Summary strips on the folded screens: absent teachers and
     // lessons still needing distribution.
-    var needsCount = 0;
+    var needsCount = 0, needsTotal = 0;
     if (c.day != null) {
       var needsR = App.coreCall('collectCoverNeeds', [s,
         { date: c.date, weekId: c.weekId, day: c.day }]);
       if (!needsR.missing && !needsR.error && needsR.value)
         needsCount = (needsR.value.needs || []).length;
+      // Total needing distribution before approved covers are
+      // subtracted, so the strip never reads «2 absent, 0
+      // lessons» after approval while the day plainly had
+      // lessons to distribute (Mahmoud 2026-12-27).
+      var totalR = App.coreCall('collectCoverNeeds', [s,
+        { date: c.date, weekId: c.weekId, day: c.day, events: [] }]);
+      if (!totalR.missing && !totalR.error && totalR.value)
+        needsTotal = (totalR.value.needs || []).length;
     }
+    var needsLabel = 'حصص تحتاج توزيعاً: ' + needsTotal +
+      (needsTotal !== needsCount
+        ? ' • المتبقي: ' + needsCount : '');
     var absSummary = $('#absSummary');
     if (absSummary) absSummary.textContent =
-      'الغائبون: ' + records.length +
-      ' • حصص تحتاج توزيعاً: ' + needsCount;
+      'الغائبون: ' + records.length + ' • ' + needsLabel;
     var cancelSummary = $('#cancelSummary');
     if (cancelSummary) {
       var cancelledLessons = {};
@@ -8187,8 +8190,7 @@
         });
       });
       cancelSummary.textContent =
-        'الغائبون: ' + records.length +
-        ' • حصص تحتاج توزيعاً: ' + needsCount +
+        'الغائبون: ' + records.length + ' • ' + needsLabel +
         ' • ملغاة: ' + Object.keys(cancelledLessons).length;
     }
   }
@@ -8273,7 +8275,7 @@
         });
       }
     }, 'absence');
-    proposals = null; eligiblePlan = null;
+    proposals = null;
     $('#absFormWrap').hidden = true;
     $('#showAbsFormBtn').hidden = false;
     App.toast(mergedAbsence ? 'حُدّث سجل الغياب الموجود دون تكرار. اضغط «اقتراح الاحتياط».' : 'سُجّل الغياب في المسودة. اضغط «اقتراح الاحتياط».');
@@ -8313,7 +8315,7 @@
         });
       });
     }, 'cancellation');
-    proposals = null; eligiblePlan = null;
+    proposals = null;
     $('#cancelFormWrap').hidden = true;
     $('#showCancelFormBtn').hidden = false;
     App.toast('سُجّل الإلغاء. الحصص الملغاة لن تُطلب تغطيتها ولن تُحتسب احتياطاً.');
@@ -8328,7 +8330,7 @@
         return ids.indexOf(String(x.id)) < 0;
       });
     }, 'cancellation');
-    proposals = null; eligiblePlan = null;
+    proposals = null;
   });
 
   /* ---------- إعلام واتساب + QR ---------- */
@@ -8466,6 +8468,11 @@
           esc(candidateDetails(x)) + '</span></button>';
       }).join('') + '</div></div>';
   }
+  /* Detailed cover table (Mahmoud 2026-12-27): first column is
+     the absent teacher and his subject in one merged cell, with
+     one row per lesson to distribute beside it — period, section,
+     substitute, then actions. Repeated period numbers inside a
+     group merge into one cell too. */
   function renderProposals() {
     var panel = $('#proposalsPanel');
     $('#approveCoversBtn').disabled = !(proposals && proposals.length);
@@ -8477,17 +8484,32 @@
       panel.innerHTML = '<div class="alert ok">لا حصص متأثرة بالغياب تحتاج تغطية في هذا اليوم (أو كلها ملغاة/مغطاة أصلاً).</div>';
       return;
     }
-    // One short «إجراءات» icon column; the substitute column is
-    // enlarged and the nomination reason shortened (2026-12-27).
-    panel.innerHTML = '<div class="table-wrap"><table class="cover-proposals">' +
-      '<colgroup><col style="width:52px"><col style="width:58px">' +
-      '<col style="width:76px"><col style="width:15%">' +
-      '<col class="col-substitute"><col class="col-actions"></colgroup>' +
-      '<thead><tr>' +
-      '<th>الحصة</th><th>الشعبة</th><th class="start">المادة</th><th class="start">الغائب</th>' +
-      '<th class="start">البديل المقترح (مرتب بالأولوية)</th><th>إجراءات</th>' +
-      '</tr></thead><tbody>' +
-      proposals.map(function (p, i) {
+    var groups = [], byAbsent = {};
+    proposals.forEach(function (p, i) {
+      var key = String(p.absentTeacherId);
+      if (!byAbsent[key]) {
+        byAbsent[key] = { absentTeacherId: p.absentTeacherId,
+          subjects: [], items: [] };
+        groups.push(byAbsent[key]);
+      }
+      if (p.subject && byAbsent[key].subjects.indexOf(p.subject) < 0)
+        byAbsent[key].subjects.push(p.subject);
+      byAbsent[key].items.push({ p: p, i: i });
+    });
+    groups.forEach(function (g) {
+      g.items.sort(function (a, b) {
+        return a.p.period - b.p.period ||
+          String(a.p.classId).localeCompare(String(b.p.classId));
+      });
+    });
+    groups.sort(function (a, b) {
+      return a.items[0].p.period - b.items[0].p.period ||
+        String(App.teacherName(a.absentTeacherId))
+          .localeCompare(String(App.teacherName(b.absentTeacherId)));
+    });
+    var rowsHTML = groups.map(function (g) {
+      return g.items.map(function (item, gi) {
+        var p = item.p, i = item.i;
         var subs = availableSubs(i);
         var chosen = chosenOf(p);
         var chosenSub = subs.filter(function (x) { return String(x.teacherId) === String(chosen); })[0] ||
@@ -8497,12 +8519,37 @@
         });
         var rowCls = p.needsDecision || !subs.length ? 'needs-decision'
           : (chosenSub && chosenSub.exceptional ? 'exceptional' : '');
+        var teacherCell = '';
+        if (gi === 0) {
+          var methods = [];
+          g.items.forEach(function (x) {
+            var m = x.p.method === 'smartSwap' ? 'تبديل ذكي' : 'توزيع';
+            if (methods.indexOf(m) < 0) methods.push(m);
+          });
+          teacherCell = '<td class="start absent-merged" rowspan="' +
+            g.items.length + '"><b>' +
+            esc(App.teacherName(g.absentTeacherId)) + '</b>' +
+            '<span class="absent-subject">' +
+            esc(g.subjects.map(function (sub) {
+              return App.subjectAbbreviation(sub);
+            }).join('، ')) + '</span>' +
+            methods.map(function (m) {
+              return '<span class="badge info">' + esc(m) + '</span>';
+            }).join(' ') + '</td>';
+        }
+        // Merge a repeated period number inside the group.
+        var periodCell = '';
+        if (gi === 0 || g.items[gi - 1].p.period !== p.period) {
+          var span = 1;
+          while (gi + span < g.items.length &&
+              g.items[gi + span].p.period === p.period) span++;
+          periodCell = '<td' + (span > 1
+            ? ' rowspan="' + span + '" class="period-merged"' : '') +
+            '>' + p.period + '</td>';
+        }
         return '<tr class="' + rowCls + '" data-proposal-row="' + i + '">' +
-          '<td>' + p.period + '</td><td>' + esc(App.classLabel(p.classId)) + '</td>' +
-          '<td class="start" title="' + esc(p.subject) + '">' + esc(App.subjectAbbreviation(p.subject)) + '</td>' +
-          '<td class="start">' + esc(App.teacherName(p.absentTeacherId)) +
-            '<br><span class="badge info">' +
-            (p.method === 'smartSwap' ? 'تبديل ذكي' : 'توزيع') + '</span></td>' +
+          teacherCell + periodCell +
+          '<td>' + esc(App.classLabel(p.classId)) + '</td>' +
           '<td class="start">' +
             candidatePickerHTML(p, i, subs, chosen, chosenSub) +
             '<span class="cover-reason-short">' +
@@ -8520,7 +8567,18 @@
             '<button type="button" class="btn small" data-cross-swap="' + i +
             '" title="تبديل مع حصة في يوم آخر من الأسبوع نفسه" aria-label="تبديل يوم آخر">↔️</button>' +
           '</div></td></tr>';
-      }).join('') + '</tbody></table></div>' +
+      }).join('');
+    }).join('');
+    panel.innerHTML = '<div class="table-wrap"><table class="cover-proposals">' +
+      '<colgroup><col style="width:16%"><col style="width:52px">' +
+      '<col style="width:58px"><col class="col-substitute">' +
+      '<col class="col-actions"></colgroup>' +
+      '<thead><tr>' +
+      '<th class="start">المعلم الغائب ومادته</th><th>الحصة</th>' +
+      '<th>الشعبة</th>' +
+      '<th class="start">المعلم البديل (مرتب بالأولوية)</th>' +
+      '<th>إجراءات</th>' +
+      '</tr></thead><tbody>' + rowsHTML + '</tbody></table></div>' +
       '<p class="muted">غيّر البديل من القائمة المرتبة إن لزم، أو جرّب التبديل الذكي/تبديل يوم آخر من عمود الإجراءات، ثم اعتمد.</p>';
   }
   $('#proposalsPanel').addEventListener('click', function (e) {
@@ -8540,7 +8598,7 @@
     if (pick && proposals) {
       proposals[Number(pick.dataset.candidatePick)].chosenTeacherId =
         pick.dataset.teacherId;
-      renderProposals(); renderVisual(); renderSummary();
+      renderProposals(); renderVisual();
       return;
     }
     var reasonBtn = e.target.closest('[data-reason]');
@@ -8569,118 +8627,19 @@
         m.hidden = true;
       });
   });
-  /* Eligible cover teachers before the proposal (2026-12-27):
-     free periods, most free first, suggested quotas, countdown;
-     reducing one quota hands the lesson to the most suitable
-     other teacher until the distribution is complete. */
-  function renderEligible() {
-    var panel = $('#eligiblePanel');
-    if (!panel) return;
-    if (!eligiblePlan) { panel.innerHTML = ''; return; }
-    var plan = eligiblePlan;
-    panel.innerHTML = '<div class="eligible-panel">' +
-      '<div class="eligible-head"><span>🧑‍🏫 المؤهلون للاحتياط اليوم: ' +
-      plan.teachers.length + '</span>' +
-      '<span>حصص تحتاج تغطية: ' + plan.totalNeeds + '</span>' +
-      '<span class="eligible-countdown" id="eligibleCountdown">' +
-      'المتبقي للتوزيع: ' + plan.remaining + '</span></div>' +
-      (plan.totalNeeds
-        ? '<p class="muted">مرتبون بالأكثر حصصاً فارغة أولاً. العدد المقترح ' +
-          'لكل واحد ذكي بالأعدل إجمالاً؛ إن نقصت من واحد ذهبت الحصة ' +
-          'للأنسب غيره حتى نهاية التوزيع، ثم اضغط «اقتراح الاحتياط» ' +
-          'فيُبنى على هذه الحصص.</p>' +
-          '<div class="table-wrap"><table class="eligible-table"><thead><tr>' +
-          '<th class="start">المعلم</th><th class="start">حصصه الفارغة</th>' +
-          '<th>احتياط الأسبوع/الشهر</th><th>كم حصة يشيل</th></tr></thead><tbody>' +
-          plan.teachers.map(function (t) {
-            return '<tr><td class="start"><b>' + esc(t.name) + '</b>' +
-              (t.subjects && t.subjects.length
-                ? '<br><small class="muted">' +
-                  esc(App.subjectAbbreviations(t.subjects).join('، ')) +
-                  '</small>' : '') +
-              (t.exceptional
-                ? '<br><span class="badge warn">⚠️ ضرورة: ' +
-                  esc((t.necessityReasons || []).join('، ')) + '</span>' : '') +
-              (t.isReserveTeacher ? '<br><small class="muted">معلم احتياط</small>' : '') +
-              (t.isGroupTeacher ? '<br><small class="muted">معلم مجموعة — لا يُقترح تلقائياً</small>' : '') +
-              '</td><td class="start">' +
-              (t.freePeriods.length
-                ? t.freePeriods.join('، ') + ' (' + t.freeCount + ')'
-                : '—') +
-              '<br><small class="muted">مؤهل للحصص: ' +
-              (t.eligiblePeriods.join('، ') || '—') + '</small></td>' +
-              '<td>' + (t.coversThisWeek || 0) + ' / ' +
-              (t.coversThisMonth || 0) + '</td>' +
-              '<td><span class="quota-stepper">' +
-              '<button type="button" data-quota-dec="' + esc(t.teacherId) +
-              '" aria-label="إنقاص حصة من ' + esc(t.name) + '">−</button>' +
-              '<b>' + t.quota + '</b>' +
-              '<button type="button" data-quota-inc="' + esc(t.teacherId) +
-              '" aria-label="زيادة حصة على ' + esc(t.name) + '">+</button>' +
-              '</span><br><small class="muted">من ' + t.capacity +
-              ' ممكنة</small></td></tr>';
-          }).join('') + '</tbody></table></div>' +
-          (plan.unassigned.length
-            ? '<div class="alert err">⚠️ ' + plan.unassigned.length +
-              ' حصة بلا مؤهل أصلاً — تحتاج قراراً.</div>' : '') +
-          (plan.relaxed.length
-            ? '<div class="alert warn">⚠️ ' + plan.relaxed.length +
-              ' حصة أُسندت خارج الحصص المحددة لتعذر التوقيت، للأنسب المتاح.</div>' : '')
-        : '<div class="alert ok">لا حصص تحتاج تغطية في هذا اليوم.</div>') +
-      '</div>';
-  }
-  function computeEligible(quotas, reducedId, increasedId) {
-    var c = ctx();
-    if (c.day == null) {
-      App.toast('اختر يوماً دراسياً أولاً.', 'warn'); return null;
-    }
-    var r = App.coreCall('eligibleCoverPlan', [S(), {
-      date: c.date, weekId: c.weekId, day: c.day
-    }, { quotas: quotas || null, reducedId: reducedId || null,
-      increasedId: increasedId || null }]);
-    if (r.missing || r.error || !r.value || !r.value.ok) {
-      App.toast('تعذّر تحديد المؤهلين: ' +
-        (r.error ? r.error.message : 'الوحدة الأساسية غير محمّلة'), 'err');
-      return null;
-    }
-    eligiblePlan = r.value;
-    eligibleKey = c.date + '|' + c.weekId;
-    renderEligible();
-    return eligiblePlan;
-  }
-  $('#eligibleBtn').addEventListener('click', function () {
-    var plan = computeEligible(null);
-    if (plan) App.toast(plan.totalNeeds
-      ? 'المؤهلون ' + plan.teachers.length + '، والحصص المراد توزيعها ' +
-        plan.totalNeeds + '، والمتبقي ' + plan.remaining + '.'
-      : 'لا حصص تحتاج تغطية في هذا اليوم.');
-  });
-  $('#eligiblePanel').addEventListener('click', function (e) {
-    var dec = e.target.closest('[data-quota-dec]');
-    var inc = e.target.closest('[data-quota-inc]');
-    if ((!dec && !inc) || !eligiblePlan) return;
-    var id = dec ? dec.dataset.quotaDec : inc.dataset.quotaInc;
-    var quotas = Object.assign({}, eligiblePlan.quotas);
-    quotas[id] = Math.max(0, (quotas[id] || 0) + (dec ? -1 : 1));
-    computeEligible(quotas, dec ? id : null, inc ? id : null);
-  });
   $('#proposeBtn').addEventListener('click', function () {
     var c = ctx();
     if (c.day == null) { App.toast('اختر يوماً دراسياً أولاً.', 'warn'); return; }
     var methodEl = document.querySelector('input[name=absMethod]:checked');
-    var assignments = eligiblePlan &&
-      eligibleKey === c.date + '|' + c.weekId
-      ? eligiblePlan.assignments : null;
     var r = App.coreCall('absencePlan', [S(), { date: c.date, weekId: c.weekId, day: c.day,
-      method: methodEl ? methodEl.value : 'distribution',
-      coverAssignments: assignments }]);
+      method: methodEl ? methodEl.value : 'distribution' }]);
     if (r.missing || r.error) {
       App.toast('تعذّر اقتراح الاحتياط: ' + (r.error ? r.error.message : 'الوحدة الأساسية غير محمّلة'), 'err');
       return;
     }
     proposals = App.asArray(r.value);
     proposalsKey = c.date + '|' + c.weekId;
-    renderProposals(); renderVisual(); renderSummary();
+    renderProposals(); renderVisual();
     var needDecision = proposals.filter(function (p) { return p.needsDecision; }).length;
     App.toast(proposals.length
       ? 'اقتُرحت تغطية ' + proposals.length + ' حصة' + (needDecision ? '، منها ' + needDecision + ' تحتاج قراراً.' : '.')
@@ -9100,9 +9059,7 @@
     var methodEl = document.querySelector('input[name=absMethod]:checked');
     var r = App.coreCall('absencePlan', [S(), { date: c.date, weekId: c.weekId, day: c.day,
       method: methodEl ? methodEl.value : 'distribution',
-      coverAssignments: eligiblePlan &&
-        eligibleKey === c.date + '|' + c.weekId
-        ? eligiblePlan.assignments : null }]);
+ }]);
     if (r.missing || r.error) {
       App.toast('تعذّر اقتراح الاحتياط: ' + (r.error ? r.error.message : 'الوحدة الأساسية غير محمّلة'), 'err');
       return false;
@@ -9115,277 +9072,192 @@
     App.$all('input[name=coverViewMode]').forEach(function (r) { r.checked = r.value === coverViewMode; });
     $('#proposalsPanel').hidden = coverViewMode !== 'list';
     $('#visualPanel').hidden = coverViewMode !== 'visual';
-    var sumPanel = $('#summaryPanel');
-    if (sumPanel) sumPanel.hidden = coverViewMode !== 'summary';
   }
   App.$all('input[name=coverViewMode]').forEach(function (r) {
     r.addEventListener('change', function () {
       coverViewMode = this.value;
       try { localStorage.setItem('razi-cover-view-mode', coverViewMode); } catch (e) {}
       applyCoverViewMode();
-      renderVisual(); renderSummary();
+      renderVisual();
     });
   });
-  /* العرض الملخص (Mahmoud 2026-12-27): horizontal, period
-     columns, only the sections whose cover was distributed —
-     clean enough to screenshot as a notice to the teachers. */
-  function renderSummary() {
-    applyCoverViewMode();
-    var panel = $('#summaryPanel');
-    if (!panel || coverViewMode !== 'summary') return;
-    var c = ctx(), s = S();
-    if (c.day == null) {
-      panel.innerHTML = '<div class="empty">اختر يوماً دراسياً لعرض الملخص.</div>';
-      return;
+  /* Visual cover view (Mahmoud 2026-12-27): only the absent
+     teacher and his lessons that need distribution or swapping;
+     period columns named by lesson only, no clock times; each
+     cell names the section and the teacher covering it. Pressing
+     a lesson lists the candidates under the grid, in priority
+     order, to assign. */
+  function visualNeeds(c, s) {
+    var rows = [], seen = {};
+    function push(row) {
+      var k = String(row.absentTeacherId) + ':' + row.period + ':' +
+        String(row.classId);
+      if (seen[k]) return;
+      seen[k] = 1; rows.push(row);
     }
-    var periods = App.periodsArray(s)[c.day] || 8;
-    var rows = [];
-    (proposals || []).forEach(function (p) {
-      var chosen = chosenOf(p);
-      rows.push({ period: p.period, classId: p.classId,
-        subject: p.subject, absentTeacherId: p.absentTeacherId,
-        coverTeacherId: chosen, approved: false,
-        method: p.method });
+    (proposals || []).forEach(function (p, idx) {
+      push({ absentTeacherId: p.absentTeacherId, period: p.period,
+        classId: p.classId, subject: p.subject, method: p.method,
+        proposalIndex: idx, coverTeacherId: chosenOf(p),
+        approved: false, needsDecision: !!p.needsDecision });
     });
-    if (!rows.length) {
-      (s.absence.events || []).filter(function (ev) {
-        return String(ev.weekId) === String(c.weekId) &&
-          ev.day === c.day && (ev.type === 'cover' || ev.type === 'swap');
-      }).forEach(function (ev) {
-        rows.push({ period: ev.period, classId: ev.classId,
-          subject: ev.subject, absentTeacherId: ev.absentTeacherId,
-          coverTeacherId: ev.coverTeacherId, approved: true,
-          method: ev.type === 'swap' ? 'smartSwap' : 'distribution' });
+    if (!proposals) {
+      var needsR = App.coreCall('collectCoverNeeds', [s,
+        { date: c.date, weekId: c.weekId, day: c.day }]);
+      var needs = (!needsR.missing && !needsR.error && needsR.value)
+        ? (needsR.value.needs || []) : [];
+      needs.forEach(function (n) {
+        var rec = (s.absence.records || []).filter(function (r) {
+          return r.date === c.date &&
+            String(r.teacherId) === String(n.absentTeacherId);
+        })[0];
+        push({ absentTeacherId: n.absentTeacherId, period: n.period,
+          classId: n.classId, subject: n.subject,
+          method: rec && rec.method === 'smartSwap'
+            ? 'smartSwap' : 'distribution',
+          proposalIndex: null, coverTeacherId: null,
+          approved: false, needsDecision: false });
       });
     }
-    var classIds = [];
-    rows.forEach(function (r) {
-      if (classIds.indexOf(String(r.classId)) < 0)
-        classIds.push(String(r.classId));
+    (s.absence.events || []).filter(function (ev) {
+      return ev.date === c.date && ev.day === c.day &&
+        (ev.type === 'cover' || ev.type === 'swap');
+    }).forEach(function (ev) {
+      push({ absentTeacherId: ev.absentTeacherId, period: ev.period,
+        classId: ev.classId, subject: ev.subject,
+        method: ev.type === 'swap' ? 'smartSwap' : 'distribution',
+        proposalIndex: null, coverTeacherId: ev.coverTeacherId,
+        approved: true, needsDecision: false });
     });
-    classIds.sort();
-    var head = '<tr><th class="start">الشعبة</th>' +
-      Array.from({ length: periods }, function (_, i) {
-        return '<th>الحصة ' + (i + 1) + '<span class="ptime">' +
-          esc(App.periodTimeLabel(s, c.day, i + 1)) + '</span></th>';
-      }).join('') + '</tr>';
-    var body = classIds.map(function (cid) {
-      var tds = Array.from({ length: periods }, function (_, i) {
-        var per = i + 1;
-        var r = rows.filter(function (x) {
-          return String(x.classId) === cid && x.period === per;
-        })[0];
-        if (!r) return '<td class="cell empty-cell">—</td>';
-        return '<td class="cover-cell">' +
-          '<span class="sum-section">' +
-          esc(r.coverTeacherId
-            ? App.shortTeacherName(App.teacherName(r.coverTeacherId))
-            : 'تحتاج قراراً') + '</span>' +
-          '<span class="sum-detail">' +
-          esc(App.subjectAbbreviation(r.subject || '')) +
-          ' • بدل ' +
-          esc(App.shortTeacherName(App.teacherName(r.absentTeacherId))) +
-          (r.method === 'smartSwap' ? ' • تبديل ذكي' : '') +
-          '</span></td>';
-      }).join('');
-      return '<tr><th class="start' + App.gradeClass(cid) + '">' +
-        esc(App.classLabel(cid)) + '</th>' + tds + '</tr>';
-    }).join('');
-    panel.innerHTML = '<div class="cover-summary">' +
-      '<h3>🧑‍🏫 توزيع الاحتياط — ' + esc(App.dayName(c.day)) + ' ' +
-      esc(c.date) + ' — ' + esc(c.weekLabel || c.weekId) + '</h3>' +
-      (rows.length
-        ? '<div class="table-wrap"><table class="cover-summary-table">' +
-          '<thead>' + head + '</thead><tbody>' + body +
-          '</tbody></table></div>' +
-          '<p class="muted">' +
-          (rows.some(function (r) { return r.approved; })
-            ? 'توزيعات معتمدة لليوم.'
-            : 'توزيعات مقترحة — تُعتمد بزر «اعتماد الاحتياط المختار».') +
-          ' الملخص جاهز للقطة شاشة لإعلام المعلمين المكلفين.</p>'
-        : '<div class="empty">لا توزيعات احتياط لهذا اليوم بعد. ' +
-          'سجّل الغياب ثم اضغط «اقتراح الاحتياط».</div>') +
-      '</div>';
+    rows.sort(function (a, b) {
+      return String(App.teacherName(a.absentTeacherId))
+          .localeCompare(String(App.teacherName(b.absentTeacherId))) ||
+        a.period - b.period ||
+        String(a.classId).localeCompare(String(b.classId));
+    });
+    return rows;
   }
   function renderVisual() {
     applyCoverViewMode();
     var panel = $('#visualPanel');
     if (coverViewMode !== 'visual') return;
     var c = ctx(), s = S();
-    if (c.day == null) { panel.innerHTML = '<div class="empty">اختر يوماً دراسياً لعرض الجدول الكامل.</div>'; return; }
-    if (!App.cells().length) { panel.innerHTML = '<div class="empty">لا جدول أساسي مولّد بعد؛ ولّده من صفحة الجدول أولاً.</div>'; return; }
+    if (c.day == null) {
+      panel.innerHTML = '<div class="empty">اختر يوماً دراسياً للعرض البصري.</div>';
+      return;
+    }
     var periods = App.periodsArray(s)[c.day] || 8;
-    var teachers = App.sortTeachersForDisplay(s.teachers);
-    var cellMap = {}, formalMap = {};
-    App.cells().forEach(function (cell) {
-      if (cell.day !== c.day) return;
-      var k = String(cell.teacherId) + ':' + cell.period;
-      if (cell.formal) formalMap[k] = cell; else cellMap[k] = cell;
-    });
-    // absent lessons needing cover -> proposal index (once proposals exist)
-    var needIndex = {};
-    (proposals || []).forEach(function (p, i) {
-      needIndex[String(p.absentTeacherId) + ':' + p.period + ':' + String(p.classId)] = i;
-    });
-    var absentSet = {};
-    (s.absence.records || []).filter(function (r) { return r.date === c.date; }).forEach(function (r) {
-      var ps = (r.periods === 'all' || !(r.periods || []).length)
-        ? Array.from({ length: periods }, function (_, i) { return i + 1; }) : r.periods;
-      ps.forEach(function (per) { absentSet[String(r.teacherId) + ':' + per] = 1; });
-    });
-    var approvedCover = {};
-    (s.absence.events || []).filter(function (ev) {
-      return String(ev.weekId) === String(c.weekId);
-    }).forEach(function (ev) {
-      var stepsR = App.coreCall('eventSteps', [ev]);
-      var steps = (!stepsR.missing && !stepsR.error &&
-        Array.isArray(stepsR.value)) ? stepsR.value : [];
-      steps.forEach(function (st) {
-        if (st.day === c.day)
-          approvedCover[String(st.teacherId) + ':' + st.period] = {
-            classId: st.classId, subject: st.subject,
-            absentTeacherId: ev.absentTeacherId, approved: true };
-      });
-    });
-    // Proposed/chosen cover, shown in the cover colour but not
-    // claimed approved (Mahmoud 2026-12-27).
-    var proposedCover = {};
-    (proposals || []).forEach(function (p) {
-      var stepsR = App.coreCall('proposalSteps', [p]);
-      var steps = (!stepsR.missing && !stepsR.error &&
-        Array.isArray(stepsR.value)) ? stepsR.value : [];
-      steps.forEach(function (st) {
-        if (st.day === c.day)
-          proposedCover[String(st.teacherId) + ':' + st.period] = {
-            classId: st.classId, subject: st.subject || p.subject,
-            absentTeacherId: p.absentTeacherId, approved: false };
-      });
-    });
-    // candidates for the selected absent lesson
-    var sel = (proposals && visualSelected != null && proposals[visualSelected]) ? visualSelected : null;
-    var eligibleMap = {}, ineligibleMap = {};
-    if (sel != null) {
-      var vr = App.coreCall('visualCoverCandidates', [s, { date: c.date, weekId: c.weekId }, proposals, sel]);
-      if (!vr.missing && !vr.error && vr.value) {
-        (vr.value.eligible || []).forEach(function (x) { eligibleMap[String(x.teacherId)] = x; });
-        (vr.value.ineligible || []).forEach(function (x) { ineligibleMap[String(x.teacherId)] = x; });
-      }
+    var rows = visualNeeds(c, s);
+    if (!rows.length) {
+      panel.innerHTML = '<div class="empty">لا غائب له حصص تحتاج توزيعاً أو تبديلاً في هذا اليوم. سجّل الغياب أولاً.</div>';
+      return;
     }
-    var selP = sel != null ? proposals[sel] : null;
-    var chainTag = {};
-    if (selP && selP.swapEvent) {
-      var pStepsR = App.coreCall('proposalSteps', [selP]);
-      ((!pStepsR.missing && !pStepsR.error &&
-        Array.isArray(pStepsR.value)) ? pStepsR.value : [])
-        .forEach(function (st) {
-          if (st.day === c.day)
-            chainTag[String(st.teacherId) + ':' + st.period] = st;
-        });
-    }
-    var head = '<tr><th class="start">المعلم</th>' + Array.from({ length: periods }, function (_, i) {
-      return '<th>الحصة ' + (i + 1) + '<span class="ptime">' + esc(App.periodTimeLabel(s, c.day, i + 1)) + '</span></th>';
-    }).join('') + '</tr>';
-    var body = teachers.map(function (t) {
+    var absentIds = [];
+    rows.forEach(function (r) {
+      if (absentIds.indexOf(String(r.absentTeacherId)) < 0)
+        absentIds.push(String(r.absentTeacherId));
+    });
+    var head = '<tr><th class="start">المعلم الغائب ومادته</th>' +
+      Array.from({ length: periods }, function (_, i) {
+        return '<th>الحصة ' + (i + 1) + '</th>';
+      }).join('') + '</tr>';
+    var body = absentIds.map(function (absentId) {
+      var mine = rows.filter(function (r) {
+        return String(r.absentTeacherId) === absentId;
+      });
+      var subjects = [];
+      mine.forEach(function (r) {
+        if (r.subject && subjects.indexOf(r.subject) < 0)
+          subjects.push(r.subject);
+      });
       var tds = Array.from({ length: periods }, function (_, i) {
-        var per = i + 1, k = String(t.id) + ':' + per;
-        var cell = cellMap[k], formal = formalMap[k];
-        var isAbsent = !!absentSet[k];
-        var nIdx = cell ? needIndex[String(t.id) + ':' + per + ':' + String(cell.classId)] : undefined;
-        var classes = 'cell visual-cell', title = '', inner = '', attrs = '';
-        if (cell) {
-          classes += App.gradeClass(cell.classId);
-          // Section name only inside: the subject is known from
-          // the teacher row (Mahmoud 2026-12-27).
-          inner = '<span class="visual-section" title="' +
-            esc(cell.subject) + '">' +
-            esc(App.classLabel(cell.classId)) + '</span>';
-          title = cell.subject + ' — شعبة ' + App.classLabel(cell.classId);
-        } else {
-          classes += ' empty-cell';
-          var free = App.freeInfoAt(t.id, c.day, per, null);
-          if (free) {
-            classes += ' free-cell';
-            inner = '<span class="free-label">' + esc(free.label) + '</span>';
-            title = 'تفريغ: ' + free.label;
-            attrs = ' style="background:' + free.bg + ';border-top:3px solid ' + free.strong + ';color:' + free.ink + '"';
-          } else inner = '<span class="who">—</span>';
-        }
-        if (formal) inner += '<span class="who">📌 ' + esc(App.classLabel(formal.classId)) + '</span>';
-        var coverHere = approvedCover[k] || proposedCover[k];
-        if (coverHere && !cell) {
-          classes = classes.replace(' empty-cell', '') + ' cover-assigned';
-          inner = '<span class="visual-section">احتياط ' +
-            esc(App.classLabel(coverHere.classId)) + '</span>' +
-            '<span class="cover-tag">بدل ' +
-            esc(App.shortTeacherName(
-              App.teacherName(coverHere.absentTeacherId))) +
-            (coverHere.approved ? '' : ' — مقترح') + '</span>';
-          title = 'احتياط شعبة ' + App.classLabel(coverHere.classId) +
-            ' — ' + (coverHere.subject || '') + ' — بدل ' +
-            App.teacherName(coverHere.absentTeacherId) +
-            (coverHere.approved ? ' (معتمد)' : ' (مقترح لم يُعتمد بعد)');
-        }
-        if (chainTag[k])
-          inner += '<span class="need-tag">🔀 سلسلة: يغطي شعبة ' +
-            esc(App.classLabel(chainTag[k].classId)) + '</span>';
-        if (isAbsent && cell) {
-          classes += ' absent-need' + (nIdx != null && nIdx === sel ? ' selected-need' : '');
-          var chosenName = nIdx != null && proposals[nIdx] && chosenOf(proposals[nIdx])
-            ? App.teacherName(chosenOf(proposals[nIdx])) : '';
-          inner += '<span class="need-tag">🚫 غائب' + (chosenName ? ' ← ' + esc(chosenName) : ' — اضغط للتوزيع') + '</span>';
-          title = 'حصة غائب: ' + title + (chosenName ? ' — البديل المختار: ' + chosenName : ' — اضغط لعرض المرشحين');
-          attrs += ' data-visual-need="' + (nIdx != null ? nIdx : '') + '" data-absent-teacher="' + esc(t.id) +
-            '" data-absent-period="' + per + '" data-absent-class="' + esc(cell.classId) + '" role="button" tabindex="0"';
-        }
-        // candidate highlighting at the selected lesson's period
-        if (selP && per === selP.period && String(t.id) !== String(selP.absentTeacherId)) {
-          var cand = eligibleMap[String(t.id)];
-          if (cand) {
-            var isChosen = String(chosenOf(selP)) === String(t.id);
-            classes += ' candidate' + (isChosen ? ' candidate-chosen' : '');
-            inner += '<span class="cand-tag">' + (isChosen ? '✅ البديل المختار' : '⭐ أولوية ' + cand.priority) +
-              '<br>' + esc(cand.loadLabel || '') + '</span>';
-            title = 'مرشح أولوية ' + cand.priority + ' — ' + (cand.loadLabel || '') + ' — ' + (cand.reason || '') +
-              (isChosen ? '' : ' — اضغط للتعيين');
-            attrs += ' data-visual-candidate="' + esc(t.id) + '" role="button" tabindex="0"';
-          } else if (ineligibleMap[String(t.id)]) {
-            classes += ' ineligible';
-            title = ineligibleMap[String(t.id)].reason;
-            // Reason stays in the title; the cell stays small.
-          }
-        }
-        return '<td class="' + classes + '" title="' + esc(title) + '"' + attrs + '>' + inner + '</td>';
+        var per = i + 1;
+        var r = mine.filter(function (x) { return x.period === per; })[0];
+        if (!r) return '<td class="cell empty-cell">—</td>';
+        var selected = r.proposalIndex != null &&
+          r.proposalIndex === visualSelected;
+        var coverName = r.coverTeacherId
+          ? App.teacherName(r.coverTeacherId) : '';
+        var cls = 'cell visual-cell absent-need' +
+          (selected ? ' selected-need' : '') +
+          (r.coverTeacherId ? ' cover-assigned' : '');
+        var inner = '<span class="visual-section">' +
+          esc(App.classLabel(r.classId)) + '</span>' +
+          '<span class="cover-tag">' +
+          (coverName
+            ? 'يغطيها: ' + esc(coverName) +
+              (r.approved ? ' (معتمد)' : ' (مقترح)')
+            : (r.needsDecision
+              ? 'تحتاج قراراً — لا بديل صالح'
+              : 'اضغط لاختيار من يغطيها')) +
+          '</span>' +
+          '<span class="need-tag">' +
+          (r.method === 'smartSwap' ? '🔀 تبديل ذكي' : 'توزيع') +
+          '</span>';
+        var attrs = r.approved ? ''
+          : ' data-visual-need="' +
+            (r.proposalIndex != null ? r.proposalIndex : '') +
+            '" data-absent-teacher="' + esc(absentId) +
+            '" data-absent-period="' + per +
+            '" data-absent-class="' + esc(r.classId) +
+            '" role="button" tabindex="0"';
+        return '<td class="' + cls + '" title="' +
+          esc((r.subject || '') + ' — شعبة ' +
+            App.classLabel(r.classId) +
+            (coverName ? ' — يغطيها ' + coverName : '')) +
+          '"' + attrs + '>' + inner + '</td>';
       }).join('');
       return '<tr><td class="day-head start">' +
         '<span class="visual-teacher">' +
-        esc(App.displayTeacherName(t)) + '</span>' +
+        esc(App.teacherName(absentId)) + '</span>' +
         '<span class="visual-subject">' +
-        esc(App.subjectAbbreviations(t.subjects || []).join('، ')) +
-        '</span></td>' + tds + '</tr>';
+        esc(subjects.map(function (sub) {
+          return App.subjectAbbreviation(sub);
+        }).join('، ')) + '</span></td>' + tds + '</tr>';
     }).join('');
     var detail = '';
+    var selP = (proposals && visualSelected != null)
+      ? proposals[visualSelected] : null;
     if (selP) {
       var chosen = chosenOf(selP);
-      detail = '<div class="visual-detail"><b>الحصة المختارة:</b> ' + esc(App.dayName(selP.day)) +
-        '، الحصة ' + selP.period + ' (' + esc(App.periodTimeLabel(s, selP.day, selP.period)) + ')، شعبة ' +
-        esc(App.classLabel(selP.classId)) + '، ' + esc(selP.subject) + '، الغائب: ' +
+      var subs = availableSubs(visualSelected);
+      detail = '<div class="visual-detail"><b>الحصة المختارة:</b> ' +
+        esc(App.dayName(selP.day)) + '، الحصة ' + selP.period +
+        '، شعبة ' + esc(App.classLabel(selP.classId)) + '، ' +
+        esc(selP.subject) + '، الغائب: ' +
         esc(App.teacherName(selP.absentTeacherId)) +
-        (chosen ? ' — البديل: <b>' + esc(App.teacherName(chosen)) + '</b>' : ' — لا بديل مختار بعد') +
-        '<div class="btn-row no-print">' + whatsappButtonsHTML(selP, sel, chosen) +
-        ' <button type="button" class="btn small" data-swap="' + sel + '">🔀 تبديل ذكي</button>' +
-        ' <button type="button" class="btn small" data-cross-swap="' + sel + '">↔️ تبديل يوم آخر</button>' +
+        (chosen ? ' — يغطيها: <b>' + esc(App.teacherName(chosen)) +
+          '</b>' : ' — لم يُختر من يغطيها بعد') +
+        '<div class="visual-candidates">' +
+        (subs.length ? subs.map(function (x, xi) {
+          var isChosen = String(x.teacherId) === String(chosen);
+          return '<button type="button" class="btn small' +
+            (isChosen ? ' primary' : '') +
+            '" data-visual-candidate="' + esc(x.teacherId) +
+            '" title="' + esc(x.reason || '') + '">' +
+            (isChosen ? '✅ ' : '⭐ ' + (xi + 1) + '. ') +
+            esc(x.name || App.teacherName(x.teacherId)) +
+            (x.loadLabel ? ' — ' + esc(x.loadLabel) : '') +
+            '</button>';
+        }).join(' ')
+        : '<span class="badge err">تحتاج قراراً — لا بديل صالح</span>') +
+        '</div>' +
+        '<div class="btn-row no-print">' +
+        whatsappButtonsHTML(selP, visualSelected, chosen) +
+        ' <button type="button" class="btn small" data-swap="' +
+        visualSelected + '">🔀 تبديل ذكي</button>' +
+        ' <button type="button" class="btn small" data-cross-swap="' +
+        visualSelected + '">↔️ تبديل يوم آخر</button>' +
         (chosen ? ' <button type="button" class="btn small danger" data-visual-clear="1">إلغاء التعيين</button>' : '') +
-        '</div><p class="muted">الخلايا المضيئة ⭐ هي المرشحون المؤهلون مرتبين بالأولوية؛ اضغط مرشحاً لتعيينه. ' +
-        'المعيّن لشعبة أخرى في الحصة نفسها يظهر باهتاً ولا يمكن تعيينه مرتين. بعد التعيين اعتمد بزر «اعتماد الاحتياط المختار».</p></div>';
+        '</div><p class="muted">المرشحون مرتبون بالأولوية؛ اضغط اسماً لتعيينه، ثم اعتمد بزر «اعتماد الاحتياط المختار».</p></div>';
     } else {
-      detail = '<p class="muted">اضغط حصة معلم غائب (🚫) في الجدول فتُضاء خلايا المرشحين المؤهلين بحسب الأولوية مع عدد حصص كل مرشح.</p>';
+      detail = '<p class="muted">اضغط حصة غائب في الجدول لاختيار المعلم الذي يغطيها من المرشحين مرتبين بالأولوية.</p>';
     }
     panel.innerHTML = detail +
-      '<div class="legend"><span><span class="sw" style="background:#fee2e2;border:2px solid #dc2626"></span>حصة غائب</span>' +
-      '<span><span class="sw" style="background:#dcfce7;border:2px solid #16a34a"></span>مرشح مؤهل (بالأولوية)</span>' +
-      '<span><span class="sw" style="background:#f1f5f9"></span>غير مؤهل (السبب عند التمرير)</span></div>' +
-      '<div class="table-wrap"><table class="tt-grid visual-cover"><thead>' + head + '</thead><tbody>' + body +
-      '</tbody></table></div>' + App.freeLegendHTML();
+      '<div class="legend"><span><span class="sw" style="background:#fee2e2;border:2px solid #dc2626"></span>حصة غائب تحتاج توزيعاً أو تبديلاً</span>' +
+      '<span><span class="sw" style="background:#fde68a"></span>حصة يغطيها بديل</span></div>' +
+      '<div class="table-wrap"><table class="tt-grid visual-cover"><thead>' +
+      head + '</thead><tbody>' + body + '</tbody></table></div>';
   }
   $('#visualPanel').addEventListener('click', function (e) {
     var qrBtn = e.target.closest('[data-qr]');
@@ -9407,14 +9279,14 @@
     if (cross) { proposeSwapFor(Number(cross.dataset.crossSwap), true); return; }
     if (e.target.closest('[data-visual-clear]') && proposals && visualSelected != null) {
       proposals[visualSelected].chosenTeacherId = '';
-      renderProposals(); renderVisual(); renderSummary();
+      renderProposals(); renderVisual();
       return;
     }
-    var candCell = e.target.closest('[data-visual-candidate]');
-    if (candCell && proposals && visualSelected != null) {
-      proposals[visualSelected].chosenTeacherId = candCell.dataset.visualCandidate;
-      renderProposals(); renderVisual(); renderSummary();
-      App.toast('عُيّن ' + App.teacherName(candCell.dataset.visualCandidate) + ' بديلاً؛ اعتمد بزر «اعتماد الاحتياط المختار».');
+    var candBtn = e.target.closest('[data-visual-candidate]');
+    if (candBtn && proposals && visualSelected != null) {
+      proposals[visualSelected].chosenTeacherId = candBtn.dataset.visualCandidate;
+      renderProposals(); renderVisual();
+      App.toast('عُيّن ' + App.teacherName(candBtn.dataset.visualCandidate) + ' ليغطي الحصة؛ اعتمد بزر «اعتماد الاحتياط المختار».');
       return;
     }
     var needCell = e.target.closest('[data-visual-need]');
@@ -9430,7 +9302,7 @@
       }
       if (idx < 0) { App.toast('هذه الحصة مغطاة أو ملغاة أصلاً؛ لا تحتاج توزيع احتياط.', 'warn'); return; }
       visualSelected = idx;
-      renderProposals(); renderVisual(); renderSummary();
+      renderProposals(); renderVisual();
     }
   });
 
@@ -9445,18 +9317,13 @@
     // computed against the old state and must be re-proposed.
     if (label) {
       proposals = null; visualSelected = null;
-      eligiblePlan = null; eligibleKey = '';
     }
     if (!reserveVisible()) { reserveDirty = true; return; }
     reserveDirty = false;
     renderForms();
     if (proposals && proposalsKey !== ctx().date + '|' + ctx().weekId) proposals = null;
-    if (eligiblePlan && eligibleKey !== ctx().date + '|' + ctx().weekId)
-      eligiblePlan = null;
-    renderEligible();
     renderProposals();
     renderVisual();
-    renderSummary();
     renderEvents();
     renderDayView();
     renderReport();

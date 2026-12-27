@@ -15,7 +15,7 @@
   // razi-build meta in timetable.html. Drafts are stamped with it so
   // an update can clean what an older build left behind instead of
   // Mahmoud clearing the cache by hand (2026-12-24).
-  var APP_BUILD = '20261227e';
+  var APP_BUILD = '20261227f';
   // «جرّب بنقرة واحدة» (Mahmoud 2026-12-23): the page reloaded in a
   // hidden iframe with ?selftest=1 runs on school-sized dummy data
   // only. It must never read the real draft, never write localStorage
@@ -3109,7 +3109,7 @@
           click(q('#mainTabs .tab-btn[data-tab="reserve"]'));
           // Bundle 2026-12-27 evening: week identity closed,
           // folded absence/cancelled/day view, register forms
-          // reveal then hide, eligible quotas, three cover modes.
+          // reveal then hide, two cover modes (detailed/visual).
           var monday = new Date();
           monday.setDate(monday.getDate() +
             ((8 - monday.getDay()) % 7 || 7));
@@ -3136,27 +3136,23 @@
             !q('#cancel78Btn') &&
             (q('#panel-reserve') || {}).textContent
               .indexOf('حصتا 7–8') < 0);
-          click(q('#eligibleBtn'));
-          check('تحديد المؤهلين يعرض العداد والحصص الفارغة',
-            (q('#eligiblePanel') || {}).textContent
-              .indexOf('المتبقي للتوزيع') >= 0);
+          check('لا جدول تحديد مؤهلين ولا عرض ملخص',
+            !q('#eligibleBtn') && !q('#eligiblePanel') &&
+            !qa('input[name=coverViewMode]').some(function (r) {
+              return r.value === 'summary';
+            }) && !q('#summaryPanel'));
           click(q('#proposeBtn'));
           check('زر اقتراح الاحتياط يعمل ويعرض نتيجة',
             !!q('#proposalsPanel') &&
             q('#proposalsPanel').textContent.trim().length > 0);
-          var sumRadio = qa('input[name=coverViewMode]').filter(
-            function (r) { return r.value === 'summary'; })[0];
-          click(sumRadio);
-          check('العرض الملخص أفقي بأعمدة الحصص',
-            !q('#summaryPanel').hidden &&
-            (q('#summaryPanel') || {}).textContent
-              .indexOf('توزيع الاحتياط') >= 0);
           var visRadio = qa('input[name=coverViewMode]').filter(
             function (r) { return r.value === 'visual'; })[0];
           click(visRadio);
-          check('العرض البصري يعمل بخانات الشعبة فقط',
+          check('العرض البصري للغائب وحصصه فقط بأعمدة الحصص دون توقيت',
             !q('#visualPanel').hidden &&
-            qa('#visualPanel .visual-section').length > 0);
+            (q('#visualPanel') || {}).textContent
+              .indexOf('الحصة 1') >= 0 &&
+            qa('#visualPanel .ptime').length === 0);
           var listRadio = qa('input[name=coverViewMode]').filter(
             function (r) { return r.value === 'list'; })[0];
           click(listRadio);
