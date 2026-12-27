@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="razi-build" content="20261227g">
+<meta name="razi-build" content="20261227h">
 <script>
 /* Self-update guard (Mahmoud 2026-12-24): he must never clear the
    cache by hand to receive a new build. The HTML itself is the one
@@ -44,7 +44,7 @@
 <title>إدارة الجدول المدرسي — مدرسة الرازي</title>
 <link rel="icon" type="image/png" href="./school_logo.png?v=20261223">
 <link rel="apple-touch-icon" href="./school_logo.png?v=20261223">
-<link rel="stylesheet" href="./timetable-ui.css?v=20261227g">
+<link rel="stylesheet" href="./timetable-ui.css?v=20261227h">
 </head>
 <body>
 <header class="app-header" id="appHeader"></header>
@@ -134,11 +134,11 @@
         <button type="button" class="fold-strip" id="absFoldBtn" aria-expanded="false">
           <h2>🚫 الغياب</h2><span class="fold-summary" id="absSummary"></span>
           <span aria-hidden="true">▸</span></button>
+        <div class="btn-row no-print"><button type="button" class="btn primary" id="openCancelBtn" style="font-size:1.05rem;padding:.6rem 1.2rem" title="الحصص الملغاة تفتح في نافذة أعلى الغياب">✂️ الحصص الملغاة <span class="fold-summary" id="cancelSummary"></span></button></div>
         <div class="fold-body" id="absBody" hidden>
         <p class="muted">المعلمون الغائبون وحصصهم المتأثرة أو يوم كامل. طريقة كل حصة (توزيع أو تبديل) تُختار تحت الحصة في جدول اقتراح الاحتياط.</p>
         <div id="absList"></div>
-        <div class="btn-row"><button type="button" class="btn primary" id="showAbsFormBtn">➕ تسجيل الغياب</button>
-        <button type="button" class="btn" id="openCancelBtn" title="الحصص الملغاة تفتح في نافذة أعلى الغياب">✂️ الحصص الملغاة <span class="fold-summary" id="cancelSummary"></span></button></div>
+        <div class="btn-row"><button type="button" class="btn primary" id="showAbsFormBtn">➕ تسجيل الغياب</button></div>
         <div id="absFormWrap" hidden>
         <h3>إضافة غائب</h3>
         <div class="field"><label for="absTeacher">المعلم الغائب</label><select id="absTeacher"></select></div>
@@ -197,7 +197,7 @@
       <p class="muted">أولوية الاحتياط «الأعدل إجمالاً»: توازن احتياط الأسبوع والشهر وكثافة اليوم والنصاب الفعّال معاً،
       والمنتدبون بكثافة جداولهم لا بنصابهم. يُستبعد الغائبون والمشغولون في التوقيت نفسه والمنتدب فيه ومن في يوم تفريغ كامل،
       وتفريغ اجتماع القسم والمنسقين لا يمنع الاحتياط. معلم الحصة الملغاة في التوقيت نفسه أولاً،
-      ومن عنده جسر أو سلسلة طويلة أو احتياط ثانٍ في اليوم أو بلغ الحد الأقصى لا يُقترح إلا لضرورة معلّمة استثنائية،
+      ومن عنده جسر أو سلسلة طويلة أو لديه حصة احتياط اليوم أو بلغ الحد الأقصى لا يُقترح إلا لضرورة معلّمة، والمناوبات لا تعيق الاحتياط: مناوب الفسحة يُقترح مع تنبيه،
       ومعلمو الاحتياط يظهرون أخيراً دائماً. الحصة بلا بديل صالح تظهر «تحتاج قراراً» ولا تُخفى،
       ولا يُعتمد شيء إلا بموافقتك بعد المعاينة وفحص التعارض الأخير.</p>
       <div class="btn-row no-print">
@@ -270,61 +270,66 @@
       </div>
   </section>
 
-  <!-- ===== المناوبات ===== -->
+  <!-- ===== المناوبات: خطوات كالجدول الأساسي (محمود 2026-12-27) ===== -->
   <section class="tab-panel" id="panel-duties">
     <div class="card">
       <h2>📌 المناوبات</h2>
-      <p class="muted">جدول لكل فترة: الصفوف الأماكن والأعمدة الأيام. عدّل المناوبين
-      والأماكن والفترات من الزرين في الأعلى، ثم «ملء بالمعلمين» يملأ الشواغر فقط
-      دون تغيير المناوبين الدائمين أو التعيين اليدوي، مراعياً الحد العام والفردي
-      والمحذوفين من قائمة المناوبين وتعارض الفسحات مع الحصص.</p>
       <nav class="tabs no-print duties-subtabs" aria-label="أقسام المناوبات">
         <button type="button" class="tab-btn active" data-duties-tab="main">📌 مناوبات الفترات</button>
         <button type="button" class="tab-btn" data-duties-tab="buses">🚌 مناوبات الحافلات</button>
       </nav>
       <div class="duties-subpanel active" id="subpanel-duties-main">
-      <div class="form-grid">
-        <div class="field"><label>التوزيع التلقائي</label>
-          <label class="checks"><input type="checkbox" id="dutiesFairByLoad" checked> توزيع عادل بحسب كثافة الحصص على أيام الدوام لا النصاب وحده (بسبب التفريغات): الأعلى كثافة مناوبات أقل، وقليل الكثافة يغطي النواقص، والحد الأقصى يُحسب تلقائياً</label></div>
+      <nav class="wizard-track no-print" aria-label="خطوات"><ol class="wizard-track-steps"><li><button type="button" class="wizard-node" data-duty-step="1"><span class="wizard-node-dot">1</span><span class="wizard-node-label">المناوبون</span></button></li><li><button type="button" class="wizard-node" data-duty-step="2"><span class="wizard-node-dot">2</span><span class="wizard-node-label">الأماكن والفترات</span></button></li><li><button type="button" class="wizard-node" data-duty-step="3"><span class="wizard-node-dot">3</span><span class="wizard-node-label">التوزيع</span></button></li><li><button type="button" class="wizard-node" data-duty-step="4"><span class="wizard-node-dot">4</span><span class="wizard-node-label">العرض والتعديل</span></button></li></ol><div class="wizard-nav no-print"><button type="button" class="btn" id="dutyPrevBtn">▶ السابق</button><span class="wizard-nav-current" id="dutyNavCurrent"></span><button type="button" class="btn primary" id="dutyNextBtn">التالي ◀</button></div></nav>
+      <div class="duty-step" data-duty-step-panel="1"><div id="dutiesRosterStep"></div></div>
+      <div class="duty-step" data-duty-step-panel="2" hidden><div id="dutiesPlacesStep"></div></div>
+      <div class="duty-step" data-duty-step-panel="3" hidden>
+        <p class="muted">حدّد المناوبين الدائمين أولاً، ثم «توزيع المتبقي» يوزع البقية بالعدل بحسب كثافة الحصص، ويخلط المناوبة الصباحية والفسحة فلا أحد كله فسحات أو كله صباحية. خيارات التغيير مرتبة بالأولوية، ومن عنده تعارض أو حدّه لا يكفي أيام الثابت لا يظهر في القائمة؛ ارفع حدّه من خطوة المناوبين.</p>
+        <div class="form-grid"><div class="field"><label>التوزيع التلقائي</label>
+          <label class="checks"><input type="checkbox" id="dutiesFairByLoad" checked> توزيع عادل بحسب كثافة الحصص على أيام الدوام لا النصاب وحده</label></div></div>
+        <div id="dutiesFixedStep"></div>
+        <div class="btn-row no-print">
+          <button type="button" class="btn primary" id="dutiesAutoBtn">👥 توزيع المتبقي</button>
+          <button type="button" class="btn" id="dutiesClearBtn">مسح التعيينات</button>
+        </div>
       </div>
-      <div class="btn-row no-print">
-        <button type="button" class="btn" id="dutiesRosterBtn">👥 المناوبون</button>
-        <button type="button" class="btn" id="dutiesPlacesBtn">📍 جدول الأماكن والفترات</button>
-        <button type="button" class="btn primary" id="dutiesAutoBtn">👥 ملء بالمعلمين (الشواغر فقط)</button>
-        <button type="button" class="btn" id="dutiesClearBtn">مسح التعيينات</button>
-        <span class="spacer"></span>
-        <button type="button" class="btn" id="dutiesPrintBtn">🖨️ طباعة المناوبات A4 بالطول</button>
-        <button type="button" class="btn primary" id="dutiesPrintOnePageBtn">🖨️ طباعة الكل في صفحة واحدة</button>
+      <div class="duty-step" data-duty-step-panel="4" hidden>
+        <div class="btn-row no-print"><span class="spacer"></span>
+          <button type="button" class="btn" id="dutiesPrintBtn">🖨️ طباعة المناوبات A4 بالطول</button>
+          <button type="button" class="btn primary" id="dutiesPrintOnePageBtn">🖨️ طباعة الكل في صفحة واحدة</button>
+        </div>
+        <div class="field no-print"><label for="dutiesPrintNotes">تعليمات عامة تظهر في الطباعة</label>
+          <textarea id="dutiesPrintNotes" rows="2" style="width:100%" placeholder="مثال: الفسحة الثانية جميع من لديهم الحصة السادسة سيخرجونها"></textarea></div>
+        <div id="dutiesTable"></div>
+        <div id="dutiesCounts"></div>
       </div>
-      <div class="field no-print">
-        <label for="dutiesPrintNotes">تعليمات عامة تظهر في الطباعة</label>
-        <textarea id="dutiesPrintNotes" rows="2" style="width:100%"
-          placeholder="مثال: الفسحة الثانية جميع من لديهم الحصة السادسة سيخرجونها"></textarea>
-      </div>
-      <div id="dutiesTable"></div>
-      <div id="dutiesCounts"></div>
       </div>
       <div class="duties-subpanel" id="subpanel-duties-buses" hidden>
-        <p class="muted">حدّد عدد الحافلات أولاً، وأضف أماكن المداخل
-        والمخارج بجانب الحافلات من «إضافة مكان» وعيّن مناوبيها بنفسك
-        (مناوباً أو أكثر لكل مكان)، واختر مناوبي الحافلات يدوياً من
-        قائمة المناوبين، ثم «توزيع آلي» يوزع بقية الحافلات على
-        المعلمين المؤهلين للمناوبة ممن لديهم الحصة الأخيرة ذلك اليوم
-        (الثامنة الاثنين–الخميس والرابعة الجمعة): كل معلم حافلة أو حافلتين
-        متتاليتين أو أكثر بحسب عدد المؤهلين وعدد الحافلات، مع تثبيت المعلم
-        على حافلاته نفسها في أيامه قدر الإمكان. التعيين اليدوي
-        ومناوبو الأماكن لا يمسهما التوزيع الآلي.</p>
-        <div class="btn-row no-print">
+      <nav class="wizard-track no-print" aria-label="خطوات"><ol class="wizard-track-steps"><li><button type="button" class="wizard-node" data-bus-step="1"><span class="wizard-node-dot">1</span><span class="wizard-node-label">مناوبو الحافلات</span></button></li><li><button type="button" class="wizard-node" data-bus-step="2"><span class="wizard-node-dot">2</span><span class="wizard-node-label">الإعدادات والأماكن</span></button></li><li><button type="button" class="wizard-node" data-bus-step="3"><span class="wizard-node-dot">3</span><span class="wizard-node-label">التوزيع والعرض والتعديل</span></button></li></ol><div class="wizard-nav no-print"><button type="button" class="btn" id="busPrevBtn">▶ السابق</button><span class="wizard-nav-current" id="busNavCurrent"></span><button type="button" class="btn primary" id="busNextBtn">التالي ◀</button></div></nav>
+      <div class="duty-step" data-bus-step-panel="1"><div id="busRosterStep"></div></div>
+      <div class="duty-step" data-bus-step-panel="2" hidden>
+        <div class="form-grid">
           <div class="field"><label for="busCount">عدد الحافلات</label>
             <input type="number" id="busCount" min="0" max="200" style="width:90px"></div>
-          <button type="button" class="btn primary" id="busAutoBtn">🚌 توزيع آلي على أصحاب الحصة الأخيرة</button>
+          <div class="field"><label>خيارات التوزيع</label>
+            <label class="checks"><input type="checkbox" id="busLastPeriodOnly"> معلمو الحصة الأخيرة فقط</label>
+            <label class="checks"><input type="checkbox" id="busExcludeReserve"> استبعاد معلمي الاحتياط</label>
+            <label class="checks"><input type="radio" name="busPerMonitor" value="one"> مناوب لكل حافلة (حافلة واحدة لكل مناوب)</label>
+            <label class="checks"><input type="radio" name="busPerMonitor" value="multiple"> مناوب لأكثر من حافلة عند الحاجة</label>
+          </div>
+        </div>
+        <div class="btn-row no-print"><button type="button" class="btn" id="addBusSupervisorBtn">➕ إضافة مكان</button></div>
+        <div id="busSupervisors"></div>
+      </div>
+      <div class="duty-step" data-bus-step-panel="3" hidden>
+        <div class="btn-row no-print">
+          <button type="button" class="btn primary" id="busAutoBtn">🚌 توزيع الحافلات</button>
           <button type="button" class="btn" id="busClearAutoBtn">مسح التوزيع الآلي (يبقى اليدوي)</button>
-          <button type="button" class="btn" id="addBusSupervisorBtn">➕ إضافة مكان</button>
           <span class="spacer"></span>
           <button type="button" class="btn" id="dutiesPrintOnePageBtn2">🖨️ طباعة الكل في صفحة واحدة</button>
         </div>
-        <div id="busSupervisors"></div>
         <div id="busTable"></div>
+        <div id="busCounts"></div>
+      </div>
       </div>
     </div>
   </section>
@@ -709,10 +714,10 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="./datalink.js?v=20261227g"></script>
-<script src="./timetable-core.js?v=20261227g"></script>
-<script src="./timetable-app.js?v=20261227g"></script>
-<script src="./qrcode-lib.js?v=20261227g"></script>
+<script src="./datalink.js?v=20261227h"></script>
+<script src="./timetable-core.js?v=20261227h"></script>
+<script src="./timetable-app.js?v=20261227h"></script>
+<script src="./qrcode-lib.js?v=20261227h"></script>
 <script>
 (function () {
   'use strict';
@@ -6885,8 +6890,36 @@
   /* ---------- المناوبات: جدول لكل فترة + نافذتا المناوبين والأماكن ----------
    * Page shows only the per-period duty tables (Mahmoud 2026-12-22);
    * roster and places/periods edit in popups from the top buttons. */
-  var lastDutyCounts = {}, lastDutyLimits = {}, dutyPopup = null;
+  var lastDutyCounts = {}, lastDutyLimits = {};
   function dutyPeopleList() { return App.dutyPeople(S()); }
+  var dutyStep = 1, busStep = 1;
+  function busPeopleList() {
+    var r = App.coreCall('busDutyPeople', [S()]);
+    return (!r.missing && !r.error && Array.isArray(r.value))
+      ? r.value : dutyPeopleList();
+  }
+  function showDutySteps() {
+    App.$all('[data-duty-step-panel]').forEach(function (el) {
+      el.hidden = Number(el.dataset.dutyStepPanel) !== dutyStep;
+    });
+    App.$all('[data-duty-step]').forEach(function (btn) {
+      btn.classList.toggle('done', Number(btn.dataset.dutyStep) < dutyStep);
+      btn.classList.toggle('current', Number(btn.dataset.dutyStep) === dutyStep);
+    });
+    var labels = ['المناوبون', 'الأماكن والفترات', 'التوزيع', 'العرض والتعديل'];
+    var cur = $('#dutyNavCurrent');
+    if (cur) cur.textContent = 'الخطوة ' + dutyStep + ' من 4: ' + labels[dutyStep - 1];
+    App.$all('[data-bus-step-panel]').forEach(function (el) {
+      el.hidden = Number(el.dataset.busStepPanel) !== busStep;
+    });
+    App.$all('[data-bus-step]').forEach(function (btn) {
+      btn.classList.toggle('done', Number(btn.dataset.busStep) < busStep);
+      btn.classList.toggle('current', Number(btn.dataset.busStep) === busStep);
+    });
+    var blabels = ['مناوبو الحافلات', 'الإعدادات والأماكن', 'التوزيع والعرض والتعديل'];
+    var bcur = $('#busNavCurrent');
+    if (bcur) bcur.textContent = 'الخطوة ' + busStep + ' من 3: ' + blabels[busStep - 1];
+  }
   function populateDutyOptions(select) {
     if (!select || select.dataset.populated) return;
     var cur = select.value;
@@ -6894,7 +6927,7 @@
     // this break are not shown in the manual picker at all.
     var parts = String(select.dataset.dutyAssign || '').split(':');
     var optRes = App.coreCall('dutyManualOptions',
-      [S(), Number(parts[2]), parts[0], cur]);
+      [S(), Number(parts[2]), parts[0], cur, parts[1]]);
     var people = (!optRes.missing && !optRes.error &&
       Array.isArray(optRes.value)) ? optRes.value : dutyPeopleList();
     select.innerHTML = '<option value="">—</option>' + people.map(function (tc) {
@@ -6925,9 +6958,10 @@
     if (cur && !people.some(function (tc) {
       return String(tc.id) === String(cur);
     })) {
-      var curPerson = dutyPeopleList().filter(function (tc) {
-        return String(tc.id) === String(cur);
-      })[0];
+      var curPerson = dutyPeopleList().concat(busPeopleList())
+        .filter(function (tc) {
+          return String(tc.id) === String(cur);
+        })[0];
       if (curPerson) people = [curPerson].concat(people);
     }
     return (includeLater ? '<option value="">يُختار لاحقاً من المعلمين</option>'
@@ -6939,53 +6973,82 @@
         (tc.sandwiched ? ' — حصة قبلها وبعدها' : '') + '</option>';
     }).join('');
   }
+  function rosterCardsHTML(people, exempt, counts, scope, duties, sug) {
+    function card(tc, isExempt) {
+      var lim = duties.teacherLimits[tc.id] || {};
+      var suggested = sug ? sug.byId[tc.id] : null;
+      return '<div class="duty-roster-card' + (isExempt ? ' exempt' : '') +
+        '" title="' + esc(tc.name) + '"><b>' +
+        esc(App.shortTeacherName(tc.name)) + '</b>' +
+        '<span class="muted">' + esc(tc.role || '') + ' • ' +
+        (counts[tc.id] || 0) + (scope === 'bus' ? ' حافلة' : ' مناوبة') +
+        '</span>' +
+        (scope === 'main' && !isExempt
+          ? '<label class="muted">حد فردي <input type="number" min="0" max="25" style="width:64px" data-duty-limit="' +
+            esc(tc.id) + '" value="' + (lim.max == null ? '' : lim.max) +
+            '" placeholder="العام"></label>' +
+            (suggested == null ? '' : '<span class="muted">مقترح: ' +
+              suggested + '</span>')
+          : '') +
+        (isExempt
+          ? '<button type="button" class="btn small" data-' + scope +
+            '-restore="' + esc(tc.id) + '">↩️ إعادة</button>'
+          : '<button type="button" class="btn small danger" data-' + scope +
+            '-exempt="' + esc(tc.id) + '">إعفاء</button>') +
+        '</div>';
+    }
+    return '<div class="duty-roster-cards">' +
+      people.map(function (tc) { return card(tc, false); }).join('') +
+      '</div><h3>المعفيون (' + exempt.length + ')</h3>' +
+      (exempt.length
+        ? '<div class="duty-roster-cards exempt-area">' +
+          exempt.map(function (tc) { return card(tc, true); }).join('') +
+          '</div>'
+        : '<p class="muted">لا معفيين؛ زر «إعفاء» ينقل المناوب إلى هنا ويمكن إعادته.</p>');
+  }
   function rosterHTML(duties, counts) {
     var people = dutyPeopleList();
+    var exRes = App.coreCall('dutyExemptPeople', [S(), 'main']);
+    var exempt = (!exRes.missing && !exRes.error && Array.isArray(exRes.value))
+      ? exRes.value : [];
     var sugRes = App.coreCall('dutySuggestedLimits', [S()]);
     var sug = (!sugRes.missing && !sugRes.error && sugRes.value)
       ? sugRes.value : { need: 0, byId: {} };
-    var removedNames = (duties.rosterRemovedIds || []).map(function (id) {
-      var t = S().teachers.filter(function (x) {
-        return String(x.id) === String(id);
-      })[0];
-      return t ? t.name : null;
-    }).filter(Boolean);
     return '<div class="duty-roster-head"><b>عدد المناوبين: ' +
-      people.length + '</b>' +
-      '<span class="muted">الحاجة الأسبوعية: ' + sug.need + ' مناوبة. ' +
-      'الإعفاء يكون بحذف المناوب من القائمة.</span></div>' +
+      people.length + '</b><span class="muted">الحاجة الأسبوعية: ' +
+      sug.need + ' مناوبة.</span></div>' +
       '<div class="duty-add-row" style="margin:0 0 .7rem">' +
       '<div class="field"><label for="dutiesGeneralLimit">الحد العام للمناوبين</label>' +
       '<input type="number" id="dutiesGeneralLimit" min="0" max="25" style="width:80px" value="' +
       (duties.maxPerTeacher == null ? '' : duties.maxPerTeacher) + '"></div>' +
-      '<button type="button" class="btn small" id="applyDutySuggestedBtn" ' +
-      'title="حد فردي مقترح لكل مناوب بحسب الحاجة وكثافة حصصه على أيام دوامه">تطبيق الحدود المقترحة</button>' +
-      '</div>' +
-      '<div class="table-wrap"><table class="duties-grid duty-popup-table"><thead><tr>' +
-      '<th class="start">المناوب</th><th>المناوبات الحالية</th>' +
-      '<th>حد فردي (فارغ = العام)</th><th>حد مقترح</th><th></th></tr></thead><tbody>' +
-      people.map(function (tc) {
-        var lim = duties.teacherLimits[tc.id] || {};
-        var suggested = sug.byId[tc.id];
-        return '<tr><th class="start" title="' + esc(tc.name) + '">' +
-          esc(App.shortTeacherName(tc.name)) + '</th>' +
-          '<td>' + (counts[tc.id] || 0) + '</td>' +
-          '<td><input type="number" min="0" max="25" style="width:80px" data-duty-limit="' +
-          esc(tc.id) + '" value="' + (lim.max == null ? '' : lim.max) + '"></td>' +
-          '<td>' + (suggested == null ? '—' : suggested) + '</td>' +
-          '<td>' +
-          '<button type="button" class="btn small danger" data-duty-remove="' +
-          esc(tc.id) + '" title="حذف من قائمة المناوبين (إعفاء)">🗑️ حذف</button>' +
-          '</td></tr>';
-      }).join('') + '</tbody></table></div>' +
-      '<div class="duty-add-row">' +
-      '<div class="field"><label for="newExtraName">إضافة مناوب</label>' +
-      '<input type="text" id="newExtraName" list="removedDutyNames" ' +
-      'placeholder="أي اسم: إدارة، ضابط سلامة، معلم آخر…">' +
-      '<datalist id="removedDutyNames">' + removedNames.map(function (n) {
-        return '<option value="' + esc(n) + '"></option>';
-      }).join('') + '</datalist></div>' +
+      '<button type="button" class="btn small" id="applyDutySuggestedBtn">تطبيق الحدود المقترحة</button></div>' +
+      rosterCardsHTML(people, exempt, counts, 'main', duties, sug) +
+      '<div class="duty-add-row"><div class="field">' +
+      '<label for="newExtraName">إضافة مناوب جديد</label>' +
+      '<input type="text" id="newExtraName" placeholder="أي اسم: إدارة، ضابط سلامة، معلم آخر…"></div>' +
       '<button type="button" class="btn small" id="addExtraBtn">➕ إضافة مناوب</button></div>';
+  }
+  function busRosterHTML(duties) {
+    var pplRes = App.coreCall('busDutyPeople', [S()]);
+    var people = (!pplRes.missing && !pplRes.error && Array.isArray(pplRes.value))
+      ? pplRes.value : dutyPeopleList();
+    var exRes = App.coreCall('dutyExemptPeople', [S(), 'bus']);
+    var exempt = (!exRes.missing && !exRes.error && Array.isArray(exRes.value))
+      ? exRes.value : [];
+    var counts = {};
+    Object.keys(duties.buses.assignments).forEach(function (bus) {
+      Object.keys(duties.buses.assignments[bus]).forEach(function (day) {
+        var id = duties.buses.assignments[bus][day];
+        if (id) counts[id] = (counts[id] || 0) + 1;
+      });
+    });
+    return '<div class="duty-roster-head"><b>عدد مناوبي الحافلات: ' +
+      people.length + '</b><span class="muted">قائمة منفصلة عن مناوبي الفترات.</span></div>' +
+      rosterCardsHTML(people, exempt, counts, 'bus', duties, null) +
+      '<div class="duty-add-row"><div class="field">' +
+      '<label for="newBusExtraName">إضافة مناوب حافلات جديد</label>' +
+      '<input type="text" id="newBusExtraName" placeholder="أي اسم"></div>' +
+      '<button type="button" class="btn small" id="addBusExtraBtn">➕ إضافة مناوب</button></div>';
   }
   function placesHTML(duties) {
     // Places frozen at the top (Mahmoud 2026-12-25): scrolling
@@ -7009,9 +7072,6 @@
       '</div></div>';
     html += duties.periods.map(function (per) {
       var places = App.dutyPlacesForPeriod(duties, per.id);
-      var fixedRes = App.coreCall('dutyFixedOptions', [S(), per.id, null]);
-      var fixedPeople = (!fixedRes.missing && !fixedRes.error &&
-        Array.isArray(fixedRes.value)) ? fixedRes.value : null;
       var inPeriod = {};
       places.forEach(function (pl) { inPeriod[String(pl.id)] = 1; });
       var available = duties.places.filter(function (pl) {
@@ -7022,7 +7082,7 @@
         ' <button type="button" class="btn small danger" data-period-del="' + esc(per.id) +
         '" title="حذف الفترة">🗑️ حذف الفترة</button></h3>' +
         '<div class="table-wrap"><table class="duties-grid duty-popup-table"><thead><tr>' +
-        '<th class="start">المكان</th><th>العدد المطلوب</th><th>المناوب الدائم</th>' +
+        '<th class="start">المكان</th><th>العدد المطلوب</th>' +
         '<th></th></tr></thead><tbody>' +
         (places.length ? places.map(function (pl) {
           return '<tr><td class="start"><input type="text" data-place-name="' +
@@ -7030,17 +7090,9 @@
             '" aria-label="اسم المكان" style="min-width:140px"></td>' +
             '<td><input type="number" min="0" max="10" style="width:70px" data-period-place-required="' +
             esc(per.id) + ':' + esc(pl.id) + '" value="' + pl.required + '"></td>' +
-            '<td>' + (pl.required ? '' : '<span class="muted">لا خانات</span>') + Array.from({ length: pl.required },
-              function (_, k) {
-                return '<select data-period-place-fixed="' + esc(per.id) +
-                  ':' + esc(pl.id) + ':' + k +
-                  '" aria-label="المناوب الدائم ' + (k + 1) + '">' +
-                  personOptions((pl.fixedTeacherIds || [])[k], null, true,
-                    fixedPeople) + '</select>';
-              }).join(' ') + '</td>' +
             '<td><button type="button" class="btn small danger" data-period-place-del="' +
             esc(per.id) + ':' + esc(pl.id) + '" title="حذف المكان من هذه الفترة">🗑️</button></td></tr>';
-        }).join('') : '<tr><td colspan="4" class="muted">فترة فارغة؛ اسحب مكاناً إليها أو أضفه من أسفل هذا الجدول.</td></tr>') +
+        }).join('') : '<tr><td colspan="3" class="muted">فترة فارغة؛ اسحب مكاناً إليها أو أضفه من أسفل هذا الجدول.</td></tr>') +
         '</tbody></table></div>' +
         '<div class="duty-add-row">' +
         '<div class="field"><label>إضافة مكان إلى «' + esc(per.name) + '»</label>' +
@@ -7072,6 +7124,29 @@
       '<button type="button" class="btn small" id="addPeriodBtn">➕ إضافة فترة</button></div>';
     return html;
   }
+  function fixedHTML(duties) {
+    return '<h3>المناوبون الدائمون</h3>' + duties.periods.map(function (per) {
+      var places = App.dutyPlacesForPeriod(duties, per.id);
+      if (!places.length) return '';
+      return '<div class="duty-period-block"><h3>' + esc(per.name) + '</h3>' +
+        '<div class="table-wrap"><table class="duties-grid"><thead><tr>' +
+        '<th class="start">المكان</th><th>المناوب الدائم</th></tr></thead><tbody>' +
+        places.map(function (pl) {
+          return '<tr><th class="start">' + esc(pl.name) + '</th><td>' +
+            (pl.required ? Array.from({ length: pl.required }, function (_, k) {
+              var cur = (pl.fixedTeacherIds || [])[k];
+              var fr = App.coreCall('dutyFixedOptions',
+                [S(), per.id, cur || null, pl.id]);
+              var opts = (!fr.missing && !fr.error && Array.isArray(fr.value))
+                ? fr.value : dutyPeopleList();
+              return '<select data-period-place-fixed="' + esc(per.id) + ':' +
+                esc(pl.id) + ':' + k + '" aria-label="المناوب الدائم">' +
+                personOptions(cur, lastDutyCounts, true, opts) + '</select>';
+            }).join(' ') : '<span class="muted">لا خانات</span>') +
+            '</td></tr>';
+        }).join('') + '</tbody></table></div></div>';
+    }).join('');
+  }
   function populateBusOptions(select) {
     if (!select || select.dataset.populated) return;
     var cur = select.value;
@@ -7088,7 +7163,12 @@
           (busCounts[row.days[day]] || 0) + 1;
       });
     });
-    select.innerHTML = personOptions(cur, busCounts, false);
+    var busOpts = dutiesNow.buses.options || {};
+    var busPeople = busPeopleList().filter(function (tc) {
+      return !busOpts.excludeReserve || tc.role !== 'معلم احتياط' ||
+        String(tc.id) === String(cur);
+    });
+    select.innerHTML = personOptions(cur, busCounts, false, busPeople);
     select.value = cur;
     select.dataset.populated = '1';
   }
@@ -7096,7 +7176,7 @@
     var countEl = $('#busCount');
     if (countEl && document.activeElement !== countEl)
       countEl.value = duties.buses.count;
-    var people = dutyPeopleList();
+    var people = busPeopleList();
     function nameOf(id) {
       var p = people.filter(function (tc) {
         return String(tc.id) === String(id);
@@ -7110,11 +7190,11 @@
         '" aria-label="اسم المكان" style="width:130px"></th>' +
         '<td><select data-bus-supervisor="' + ri + ':all" ' +
         'aria-label="مناوب المكان كل الأيام">' +
-        personOptions(row.all, null, false) + '</select></td>' +
+        personOptions(row.all, null, false, people) + '</select></td>' +
         App.days().map(function (d) {
           return '<td><select data-bus-supervisor="' + ri + ':' + d.index +
             '" aria-label="مناوب المكان ' + esc(d.name) + '">' +
-            personOptions(row.days[d.index], null, false) +
+            personOptions(row.days[d.index], null, false, people) +
             '</select></td>';
         }).join('') +
         '<td><button type="button" class="btn small danger" ' +
@@ -7159,6 +7239,28 @@
       '</tbody></table></div>' +
       '<p class="muted">الخانة المؤطرة تعيين يدوي منك، والتوزيع الآلي ' +
       'يوزع البقية فقط.</p>';
+    var bo = duties.buses.options || {};
+    var lp = $('#busLastPeriodOnly'), er = $('#busExcludeReserve');
+    if (lp) lp.checked = bo.lastPeriodOnly !== false;
+    if (er) er.checked = !!bo.excludeReserve;
+    App.$all('input[name="busPerMonitor"]').forEach(function (r) {
+      r.checked = r.value === (bo.busesPerMonitor || 'multiple');
+    });
+    var bc = {};
+    Object.keys(duties.buses.assignments).forEach(function (bus) {
+      Object.keys(duties.buses.assignments[bus]).forEach(function (day) {
+        var id = duties.buses.assignments[bus][day];
+        if (id) bc[id] = (bc[id] || 0) + 1;
+      });
+    });
+    var bcEl = $('#busCounts');
+    if (bcEl) bcEl.innerHTML = '<h3>مجموع حافلات كل مناوب</h3>' +
+      '<div class="table-wrap"><table class="duties-grid"><thead><tr>' +
+      '<th class="start">المناوب</th><th>المجموع</th></tr></thead><tbody>' +
+      people.map(function (tc) {
+        return '<tr><th class="start">' + esc(App.shortTeacherName(tc.name)) +
+          '</th><td><b>' + (bc[tc.id] || 0) + '</b></td></tr>';
+      }).join('') + '</tbody></table></div>';
   }
   function renderDuties() {
     var duties = App.dutiesOf(S());
@@ -7208,66 +7310,53 @@
         (rows || '<tr><td colspan="6" class="muted">لا أماكن لهذه الفترة بعد؛ أضفها من «جدول الأماكن والفترات».</td></tr>') +
         '</tbody></table></div></div>';
     }).join('');
+    $('#dutiesRosterStep').innerHTML = rosterHTML(duties, counts);
+    $('#dutiesPlacesStep').innerHTML = placesHTML(duties);
+    $('#dutiesFixedStep').innerHTML = fixedHTML(duties);
+    $('#busRosterStep').innerHTML = busRosterHTML(duties);
+    showDutySteps();
     var summaryRes = App.coreCall('dutySummary', [S()]);
     var summary = (!summaryRes.missing && !summaryRes.error &&
       Array.isArray(summaryRes.value)) ? summaryRes.value : [];
     $('#dutiesCounts').innerHTML = '<h3>ملخص مناوبات كل معلم</h3>' +
       '<div class="table-wrap"><table class="duties-grid"><thead><tr>' +
-      '<th class="start">المناوب</th><th>صباح</th><th>فسحات</th><th>فسحة ثانية</th>' +
-      '<th>المجموع</th><th>الحد</th></tr></thead><tbody>' +
+      '<th class="start">المناوب</th><th>النصاب</th><th>صباح</th><th>فسحات</th>' +
+      '<th>فسحة ثانية</th><th>المجموع</th><th>الحد</th><th>تنبيهات</th>' +
+      '</tr></thead><tbody>' +
       summary.map(function (r) {
         return '<tr><th class="start" title="' + esc(r.name) + '">' +
           esc(App.shortTeacherName(r.name)) +
-          '</th><td>' + r.morning + '</td><td>' + r.breaks + '</td><td>' + r.prayer +
+          '</th><td>' + (r.load == null ? '—' : r.load) + '</td><td>' +
+          r.morning + '</td><td>' + r.breaks + '</td><td>' + r.prayer +
           '</td><td><b>' + r.total + '</b></td><td>' +
-          (r.limit == null ? '—' : r.limit) + '</td></tr>';
+          (r.limit == null ? '—' : r.limit) + '</td><td class="start">' +
+          esc((r.alerts || []).join('؛ ')) + '</td></tr>';
       }).join('') + '</tbody></table></div>';
-    if (dutyPopup && dutyPopup.root && dutyPopup.root.isConnected) {
-      dutyPopup.root.innerHTML = dutyPopup.kind === 'roster'
-        ? rosterHTML(duties, counts) : placesHTML(duties);
-    }
   }
-  function openDutyPopup(kind) {
-    var duties = App.dutiesOf(S());
-    var counts = dutyCountsOf(duties);
-    // حفظ يثبت والإغلاق بلا تثبيت ما لم يحفظ (Mahmoud 2026-12-25):
-    // edits preview live, «💾 حفظ» commits them, closing without
-    // saving restores the duties as they were at the last save.
-    var snapshot = JSON.stringify(App.dutiesOf(S()));
-    if (App.holdDraftState) App.holdDraftState(JSON.stringify(S()));
-    App.modal({
-      title: kind === 'roster' ? '👥 المناوبون' : '📍 جدول الأماكن والفترات',
-      bodyHTML: '<div id="dutyPopupBody"></div>' +
-        '<div class="btn-row" style="margin-top:1rem">' +
-        '<button type="button" class="btn primary" id="dutyPopupSaveBtn">💾 حفظ</button>' +
-        '</div>', wide: true,
-      actions: [{ label: 'إغلاق', kind: 'primary', value: 'close' }],
-      onOpen: function (root) {
-        var body = root.querySelector('#dutyPopupBody');
-        dutyPopup = { kind: kind, root: body };
-        body.innerHTML = kind === 'roster' ? rosterHTML(duties, counts) : placesHTML(duties);
-        root.querySelector('#dutyPopupSaveBtn')
-          .addEventListener('click', function () {
-            snapshot = JSON.stringify(App.dutiesOf(S()));
-            if (App.holdDraftState)
-              App.holdDraftState(JSON.stringify(S()));
-            App.toast('حُفظت المناوبات.');
-          });
-      }
-    }).then(function () {
-      dutyPopup = null;
-      if (App.releaseDraftHold) App.releaseDraftHold();
-      if (JSON.stringify(App.dutiesOf(S())) !== snapshot) {
-        App.update(function (s) {
-          s.duties = JSON.parse(snapshot);
-        }, 'duties');
-        App.toast('أُغلق دون حفظ؛ رجعت المناوبات كما كانت قبل التعديلات غير المحفوظة.', 'warn');
-      }
-      renderDuties();
+  App.$all('[data-duty-step]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      dutyStep = Number(btn.dataset.dutyStep); showDutySteps();
+      if (window.RaziScrollPageToTop) window.RaziScrollPageToTop();
     });
-  }
-  $('#dutiesRosterBtn').addEventListener('click', function () { openDutyPopup('roster'); });
-  $('#dutiesPlacesBtn').addEventListener('click', function () { openDutyPopup('places'); });
+  });
+  App.$all('[data-bus-step]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      busStep = Number(btn.dataset.busStep); showDutySteps();
+      if (window.RaziScrollPageToTop) window.RaziScrollPageToTop();
+    });
+  });
+  $('#dutyPrevBtn').addEventListener('click', function () {
+    dutyStep = Math.max(1, dutyStep - 1); showDutySteps();
+  });
+  $('#dutyNextBtn').addEventListener('click', function () {
+    dutyStep = Math.min(4, dutyStep + 1); showDutySteps();
+  });
+  $('#busPrevBtn').addEventListener('click', function () {
+    busStep = Math.max(1, busStep - 1); showDutySteps();
+  });
+  $('#busNextBtn').addEventListener('click', function () {
+    busStep = Math.min(3, busStep + 1); showDutySteps();
+  });
   document.addEventListener('focusin', function (e) {
     if (e.target.dataset && e.target.dataset.busAssign) populateBusOptions(e.target);
     if (e.target.dataset && e.target.dataset.dutyAssign) populateDutyOptions(e.target);
@@ -7342,6 +7431,21 @@
               same = false;
           row.all = same ? first : null;
         }
+      }, 'duties');
+      return;
+    }
+    if (e.target.id === 'busLastPeriodOnly' ||
+        e.target.id === 'busExcludeReserve' ||
+        e.target.name === 'busPerMonitor') {
+      App.update(function (s) {
+        s.duties = App.dutiesOf(s);
+        s.duties.buses.options = s.duties.buses.options || {};
+        if (e.target.id === 'busLastPeriodOnly')
+          s.duties.buses.options.lastPeriodOnly = e.target.checked;
+        if (e.target.id === 'busExcludeReserve')
+          s.duties.buses.options.excludeReserve = e.target.checked;
+        if (e.target.name === 'busPerMonitor')
+          s.duties.buses.options.busesPerMonitor = e.target.value;
       }, 'duties');
       return;
     }
@@ -7490,6 +7594,81 @@
   document.addEventListener('click', function (e) {
     var btn = e.target.closest ? e.target.closest('button') : null;
     if (!btn) return;
+    var dsx = btn.dataset || {};
+    if (dsx.mainRestore || dsx.busRestore) {
+      var restoreId = dsx.mainRestore || dsx.busRestore;
+      var restoreBus = !!dsx.busRestore;
+      App.update(function (s) {
+        s.duties = App.dutiesOf(s);
+        if (restoreBus)
+          s.duties.buses.rosterRemovedIds =
+            (s.duties.buses.rosterRemovedIds || []).filter(function (id) {
+              return String(id) !== restoreId;
+            });
+        else {
+          s.duties.rosterRemovedIds =
+            (s.duties.rosterRemovedIds || []).filter(function (id) {
+              return String(id) !== restoreId;
+            });
+          if (s.duties.teacherLimits[restoreId])
+            s.duties.teacherLimits[restoreId].exempt = false;
+        }
+      }, 'duties');
+      return;
+    }
+    if (dsx.busExempt) {
+      var busExemptId = dsx.busExempt;
+      App.update(function (s) {
+        s.duties = App.dutiesOf(s);
+        s.duties.buses.rosterRemovedIds =
+          s.duties.buses.rosterRemovedIds || [];
+        if (s.duties.buses.rosterRemovedIds.map(String)
+            .indexOf(busExemptId) < 0)
+          s.duties.buses.rosterRemovedIds.push(busExemptId);
+        s.duties.buses.supervisors.forEach(function (row) {
+          if (String(row.all) === busExemptId) row.all = null;
+          Object.keys(row.days).forEach(function (day) {
+            if (String(row.days[day]) === busExemptId) row.days[day] = null;
+          });
+        });
+        Object.keys(s.duties.buses.assignments).forEach(function (bus) {
+          Object.keys(s.duties.buses.assignments[bus]).forEach(function (day) {
+            if (String(s.duties.buses.assignments[bus][day]) === busExemptId) {
+              delete s.duties.buses.assignments[bus][day];
+              if (s.duties.buses.manual[bus])
+                delete s.duties.buses.manual[bus][day];
+            }
+          });
+        });
+      }, 'duties');
+      return;
+    }
+    if (btn.id === 'addBusExtraBtn') {
+      var busNameEl = document.getElementById('newBusExtraName');
+      var busName = busNameEl ? busNameEl.value.trim() : '';
+      if (!busName) { App.toast('أدخل اسم المناوب أولاً.', 'warn'); return; }
+      if (busPeopleList().some(function (tc) { return tc.name === busName; })) {
+        App.toast(busName + ' موجود أصلاً في قائمة مناوبي الحافلات.', 'warn');
+        return;
+      }
+      App.update(function (s) {
+        s.duties = App.dutiesOf(s);
+        var removed = s.teachers.concat(s.duties.extraPeople)
+          .filter(function (t) { return t.name === busName; })[0];
+        if (removed) {
+          s.duties.buses.rosterRemovedIds =
+            (s.duties.buses.rosterRemovedIds || []).filter(function (id) {
+              return String(id) !== String(removed.id);
+            });
+        } else {
+          var nid = App.uid('extra');
+          s.duties.extraPeople.push({ id: nid, name: busName, role: '' });
+          s.duties.rosterRemovedIds = s.duties.rosterRemovedIds || [];
+          s.duties.rosterRemovedIds.push(nid); // bus list only
+        }
+      }, 'duties');
+      return;
+    }
     if (btn.id === 'addBusSupervisorBtn') {
       var placeName = window.prompt('اسم المكان (مدخل/مخرج بجانب الحافلات):', '');
       if (placeName == null) return;
@@ -7556,8 +7735,21 @@
       }
       App.update(function (s) {
         s.duties = App.dutiesOf(s);
-        s.duties.extraPeople.push({ id: App.uid('extra'), name: name,
-          role: '' });
+        var removedExtra = s.duties.extraPeople.filter(function (x) {
+          return x.name === name;
+        })[0];
+        if (removedExtra) {
+          s.duties.rosterRemovedIds =
+            (s.duties.rosterRemovedIds || []).filter(function (id) {
+              return String(id) !== String(removedExtra.id);
+            });
+        } else {
+          var nid2 = App.uid('extra');
+          s.duties.extraPeople.push({ id: nid2, name: name, role: '' });
+          s.duties.buses.rosterRemovedIds =
+            s.duties.buses.rosterRemovedIds || [];
+          s.duties.buses.rosterRemovedIds.push(nid2); // main list only
+        }
       }, 'duties');
       return;
     }
@@ -7676,15 +7868,12 @@
       });
       return;
     }
-    if (ds0.dutyRemove) {
-      var removeId = ds0.dutyRemove;
+    if (ds0.mainExempt) {
+      var removeId = ds0.mainExempt;
       App.update(function (s) {
         s.duties = App.dutiesOf(s);
         // Deletion from the roster is the exemption: assignments and
         // permanent posts of the deleted person are cleared with him.
-        s.duties.extraPeople = s.duties.extraPeople.filter(function (x) {
-          return String(x.id) !== removeId;
-        });
         s.duties.rosterRemovedIds = s.duties.rosterRemovedIds || [];
         if (s.duties.rosterRemovedIds.map(String).indexOf(removeId) < 0)
           s.duties.rosterRemovedIds.push(removeId);
@@ -7704,23 +7893,6 @@
                   return String(x) !== removeId;
                 });
             });
-          });
-        });
-        // Bus duties too: deletion from the roster is exemption
-        // from every duty, buses and general supervisor included.
-        s.duties.buses.supervisors.forEach(function (row) {
-          if (String(row.all) === removeId) row.all = null;
-          Object.keys(row.days).forEach(function (day) {
-            if (String(row.days[day]) === removeId) row.days[day] = null;
-          });
-        });
-        Object.keys(s.duties.buses.assignments).forEach(function (bus) {
-          Object.keys(s.duties.buses.assignments[bus]).forEach(function (day) {
-            if (String(s.duties.buses.assignments[bus][day]) === removeId) {
-              delete s.duties.buses.assignments[bus][day];
-              if (s.duties.buses.manual[bus])
-                delete s.duties.buses.manual[bus][day];
-            }
           });
         });
       }, 'duties');
@@ -7857,11 +8029,11 @@
       s.duties.buses.assignments = res.value.assignments;
       s.duties.buses.manual = res.value.manual;
     }, 'duties');
-    App.toast('🚌 وُزعت الحافلات على أصحاب الحصة الأخيرة دون مس ' +
+    App.toast('🚌 وُزعت الحافلات بحسب خياراتك دون مس ' +
       'التعيين اليدوي أو مناوبو الأماكن' +
       (res.value.unfilled.length
         ? '؛ بقي ' + res.value.unfilled.length +
-          ' موضع حافلة بلا مناوب مؤهل بحصة أخيرة ذلك اليوم.'
+          ' موضع حافلة بلا مناوب مؤهل ذلك اليوم.'
         : '.'));
   });
   $('#busClearAutoBtn').addEventListener('click', function () {
@@ -8125,7 +8297,7 @@
     var records = (s.absence.records || []).filter(function (r) { return r.date === c.date; });
     $('#absList').innerHTML = records.length
       ? '<div class="table-wrap"><table><thead><tr><th class="start">المعلم الغائب</th><th>الغياب</th>' +
-        '<th class="start">حصصه المتأثرة</th><th class="start">سبب الغياب</th><th></th></tr></thead><tbody>' +
+        '<th class="start">حصصه المتأثرة</th><th class="start">سبب الغياب</th><th class="start">إجراءات</th></tr></thead><tbody>' +
         records.map(function (r) {
           var affected = App.cells().filter(function (cell) {
             return cell.day === c.day && String(cell.teacherId) === String(r.teacherId) &&
@@ -8135,12 +8307,23 @@
             (r.periods === 'all' ? 'يوم كامل' : 'الحصص ' + (r.periods || []).join('، ')) + '</td>' +
             '<td class="start">' + (affected.length
               ? affected.map(function (cell) {
-                  return 'حصة ' + cell.period + ': ' + esc(App.classLabel(cell.classId)) +
-                    ' ' + esc(App.subjectAbbreviation(cell.subject));
-                }).join('؛ ')
+                  var gc = App.gradeColor(cell.classId) || {};
+                  return '<span class="affected-chip" style="background:' +
+                    (gc.bg || '#fff') + ';border:2px solid ' +
+                    (gc.strong || 'var(--line)') + '">' + cell.period +
+                    ': ' + esc(App.classLabel(cell.classId)) + '</span>';
+                }).join(' ')
               : '<span class="muted">لا حصص في الجدول</span>') + '</td>' +
             '<td class="start">' + esc(r.reason || '—') + '</td>' +
-            '<td><button type="button" class="btn small danger" data-abs-del="' + esc(r.id) + '" title="حذف سجل الغياب">🗑️</button></td></tr>';
+            '<td class="start"><select data-abs-method-all="' +
+            esc(r.teacherId) + '" aria-label="طريقة حصص الغائب">' +
+            '<option value="">طريقة الكل…</option>' +
+            '<option value="distribution">توزيع الكل</option>' +
+            '<option value="smartSwap">تبديل الكل</option>' +
+            '<option value="smartSwap">تبديل ذكي للكل</option>' +
+            '<option value="crossSwap">تبديل مع يوم آخر</option>' +
+            '<option value="customize">تخصيص حصة حصة</option></select> ' +
+            '<button type="button" class="btn small danger" data-abs-del="' + esc(r.id) + '" title="حذف سجل الغياب">🗑️</button></td></tr>';
         }).join('') + '</tbody></table></div>'
       : '<div class="empty">لا غياب مسجل لهذا التاريخ. اضغط «تسجيل الغياب» لإضافة غائب.</div>';
 
@@ -8298,6 +8481,24 @@
     $('#showAbsFormBtn').hidden = false;
     App.toast(mergedAbsence ? 'حُدّث سجل الغياب الموجود دون تكرار. اضغط «اقتراح الاحتياط».' : 'سُجّل الغياب في المسودة. اضغط «اقتراح الاحتياط».');
   });
+  $('#absList').addEventListener('change', function (e) {
+    var sel = e.target.closest('[data-abs-method-all]');
+    if (!sel || !sel.value) return;
+    var c = ctx(), tid = sel.dataset.absMethodAll;
+    if (sel.value === 'customize') {
+      App.toast('خصّص كل حصة من زر الطريقة تحت رقمها في جدول الاقتراح.');
+      runPropose();
+      return;
+    }
+    App.cells().filter(function (cell) {
+      return cell.day === c.day &&
+        String(cell.teacherId) === String(tid) && !cell.formal;
+    }).forEach(function (cell) {
+      lessonMethods[String(tid) + '|' + cell.period + '|' +
+        cell.classId] = sel.value;
+    });
+    runPropose();
+  });
   $('#absList').addEventListener('click', function (e) {
     var btn = e.target.closest('[data-abs-del]'); if (!btn) return;
     App.update(function (s) {
@@ -8425,6 +8626,7 @@
     if (x.isReserveTeacher) parts.push('معلم احتياط');
     if (x.isGroupTeacher) parts.push('معلم مجموعة — آخر المقترحين' +
       (x.groupWarning ? ' ⚠️ ' + x.groupWarning : ''));
+    if (x.dutyAlert) parts.push('⚠️ ' + x.dutyAlert);
     if (x.exceptional) parts.push('⚠️ ضرورة: ' +
       ((x.necessityReasons || []).join('، ') || 'حالة استثنائية'));
     return parts.join(' • ');
@@ -8458,8 +8660,15 @@
       '<span class="cand-details">' + esc(chosenDetails) + '</span>' +
       '</button>' +
       '<div class="candidate-menu" data-candidate-menu="' + i +
-      '" role="listbox" hidden>' +
-      '<button type="button" class="candidate-option' +
+      '" role="listbox" hidden></div></div>';
+  }
+  /* Light proposal table (Mahmoud 2026-12-27): candidate menus
+     build lazily on first open instead of every row building
+     every candidate (and his day shapes) up front. */
+  function candidateMenuHTML(i) {
+    var p = proposals[i], subs = availableSubs(i);
+    var chosen = chosenOf(p);
+    return '<button type="button" class="candidate-option' +
       (!chosen ? ' selected' : '') + '" data-candidate-pick="' + i +
       '" data-teacher-id="" role="option">' +
       '<span class="cand-name">— بلا اختيار (إلغاء التعيين) —</span></button>' +
@@ -8474,13 +8683,16 @@
           '<span class="cand-details">' +
           esc(candidateDetails(x)) + '</span>' +
           dayShapesHTML(x.teacherId, p.day) + '</button>';
-      }).join('') + '</div></div>';
+      }).join('');
   }
   /* Substitute's day as shapes under the dropdown (Mahmoud
      2026-12-27): first from the right is period 1, 🔴 busy,
      ⚪ free, 🆗 cover. */
+  var shapesCache = {};
   function dayShapesHTML(teacherId, day) {
     if (!teacherId) return '';
+    var cacheKey = teacherId + '|' + day;
+    if (shapesCache[cacheKey]) return shapesCache[cacheKey];
     var c = ctx(), s = S();
     var periods = App.periodsArray(s)[day] || 8;
     var busy = {}, cover = {};
@@ -8518,10 +8730,13 @@
         cover[q.period] = 1;
     });
     var shapes = [];
+    var numbered = ['1️⃣','2️⃣','3️⃣','4️⃣','5️⃣','6️⃣','7️⃣','8️⃣'];
     for (var per = 1; per <= periods; per++)
-      shapes.push(cover[per] ? '🆗' : busy[per] ? '🔴' : '⚪');
-    return '<span class="day-shapes" dir="rtl" title="جدول البديل اليوم: الأولى من اليمين الحصة 1 — 🔴 مشغول، ⚪ فراغ، 🆗 احتياط">' +
+      shapes.push(cover[per] ? '🆗'
+        : busy[per] ? (numbered[per - 1] || per) : '🆓');
+    shapesCache[cacheKey] = '<span class="day-shapes" dir="rtl" title="جدول البديل اليوم: الأولى من اليمين الحصة 1 — المشغولة برقمها 1️⃣2️⃣، 🆓 فارغة، 🆗 احتياط">' +
       shapes.join('') + '</span>';
+    return shapesCache[cacheKey];
   }
   /* Detailed cover table (Mahmoud 2026-12-27): first column is
      the absent teacher and his subject in one merged cell, with
@@ -8530,7 +8745,7 @@
      group merge into one cell too. */
   function approvedProposals() {
     var c = ctx();
-    return (S().absence.events || []).filter(function (ev) {
+    var own = (S().absence.events || []).filter(function (ev) {
       return ev.date === c.date && ev.day === c.day &&
         (ev.type === 'cover' || ev.type === 'swap');
     }).map(function (ev) {
@@ -8543,8 +8758,32 @@
         chosenTeacherId: ev.coverTeacherId, substitutes: [],
         approved: true, eventId: ev.id, reason: '' };
     });
+    // Cross-day swap rolls over a full 5-school-day cycle
+    // (Mahmoud 2026-12-27): it appears in the distribution
+    // table on the day it rolls to, even into next week.
+    var incoming = (S().absence.events || []).filter(function (ev) {
+      if (ev.type !== 'swap' || !ev.swapWith ||
+          ev.swapWith.day === ev.day || !ev.date) return false;
+      var steps = (ev.swapWith.day - ev.day + 5) % 5 || 5;
+      var d = new Date(ev.date + 'T12:00:00');
+      while (steps > 0) {
+        d.setDate(d.getDate() + 1);
+        if (d.getDay() >= 1 && d.getDay() <= 5) steps--;
+      }
+      return d.toISOString().slice(0, 10) === c.date;
+    }).map(function (ev) {
+      return { day: c.day, period: ev.swapWith.period,
+        classId: ev.swapWith.classId, subject: ev.swapWith.subject,
+        absentTeacherId: ev.swapWith.teacherId,
+        method: 'distribution',
+        proposedTeacherId: ev.absentTeacherId,
+        chosenTeacherId: ev.absentTeacherId, substitutes: [],
+        approved: true, eventId: ev.id, reason: 'تبديل مرحّل' };
+    });
+    return own.concat(incoming);
   }
   function renderProposals() {
+    shapesCache = {};
     var panel = $('#proposalsPanel');
     var exclBtn = $('#excludeReserveBtn');
     if (exclBtn) {
@@ -8593,22 +8832,34 @@
         String(App.teacherName(a.absentTeacherId))
           .localeCompare(String(App.teacherName(b.absentTeacherId)));
     });
-    var rowsHTML = groups.map(function (g) {
-      return g.items.map(function (item, gi) {
+    function rowsFor(category) {
+     return groups.map(function (g) {
+      var items = g.items.filter(function (item) {
+        var m = item.p.method || 'distribution';
+        return category === 'distribution'
+          ? m === 'distribution' : m !== 'distribution';
+      });
+      return items.map(function (item, gi) {
         var p = item.p, i = item.i;
         var subs = locked ? [] : availableSubs(i);
         var chosen = chosenOf(p);
         var chosenSub = subs.filter(function (x) { return String(x.teacherId) === String(chosen); })[0] ||
           (p.substitutes || []).filter(function (x) { return String(x.teacherId) === String(chosen); })[0];
-        var chosenTwiceToday = !!chosen && list.some(function (q, qi) {
-          return qi !== i && q.day === p.day && String(chosenOf(q)) === String(chosen);
-        });
+        var chosenOthersToday = chosen ? list.filter(function (q, qi) {
+          return qi !== i && q.day === p.day &&
+            String(chosenOf(q)) === String(chosen);
+        }).length : 0;
+        var chosenTodayLabel = chosenOthersToday === 1
+          ? 'لديه حصة احتياط اليوم'
+          : chosenOthersToday === 2 ? 'لديه حصتان احتياط اليوم'
+          : chosenOthersToday > 2
+            ? 'لديه ' + chosenOthersToday + ' حصص احتياط اليوم' : '';
         var rowCls = p.needsDecision || !subs.length ? 'needs-decision'
           : (chosenSub && chosenSub.exceptional ? 'exceptional' : '');
         var teacherCell = '';
         if (gi === 0) {
           teacherCell = '<td class="start absent-merged" rowspan="' +
-            g.items.length + '"><b>' +
+            items.length + '"><b>' +
             esc(App.teacherName(g.absentTeacherId)) + '</b>' +
             '<span class="absent-subject">' +
             esc(g.subjects.map(function (sub) {
@@ -8639,7 +8890,11 @@
             dayShapesHTML(chosen, p.day) +
             '<span class="cover-reason-short">' +
             esc(locked ? '' : shortReason(p, chosenSub)) + '</span>' +
-            (chosenTwiceToday ? '<span class="badge warn">⚠️ احتياط ثانٍ اليوم — لضرورة فقط</span>' : '') +
+            (chosenTodayLabel ? '<span class="badge warn">⚠️ ' +
+              chosenTodayLabel + '</span>' : '') +
+            (chosenSub && chosenSub.dutyAlert
+              ? '<span class="badge warn">⚠️ ' +
+                esc(chosenSub.dutyAlert) + '</span>' : '') +
             (chosenSub && chosenSub.groupWarning ? '<span class="badge err">⚠️ ' + esc(chosenSub.groupWarning) + '</span>' : '') +
           '</td>' +
           '<td><div class="cover-actions">' +
@@ -8653,8 +8908,13 @@
                 whatsappChainHTML(p)) +
           '</div></td></tr>';
       }).join('');
-    }).join('');
-    panel.innerHTML = '<div class="table-wrap fit-wrap"><table class="cover-proposals fit-screen">' +
+     }).join('');
+    }
+    function proposalTableHTML(category, title) {
+      var rows = rowsFor(category);
+      if (!rows) return '';
+      return '<h3>' + title + '</h3>' +
+      '<div class="table-wrap fit-wrap"><table class="cover-proposals fit-screen">' +
       '<colgroup><col style="width:16%"><col style="width:52px">' +
       '<col style="width:58px"><col class="col-substitute">' +
       '<col class="col-actions"></colgroup>' +
@@ -8663,12 +8923,35 @@
       '<th>الشعبة</th>' +
       '<th class="start">المعلم البديل (مرتب بالأولوية)</th>' +
       '<th>إجراءات</th>' +
-      '</tr></thead><tbody>' + rowsHTML + '</tbody></table></div>' +
+      '</tr></thead><tbody>' + rows + '</tbody></table></div>';
+    }
+    panel.innerHTML = (locked ? '' :
+      '<div class="btn-row no-print" role="group" aria-label="طريقة حصص الغائب">' +
+      '<b>حصص الغائب:</b>' +
+      '<button type="button" class="btn small" data-bulk-method="distribution">توزيع الكل</button>' +
+      '<button type="button" class="btn small" data-bulk-method="smartSwap">تبديل الكل</button>' +
+      '<button type="button" class="btn small" data-bulk-method="crossSwap">تبديل لأيام قادمة</button>' +
+      '<button type="button" class="btn small" data-bulk-method="customize">تخصيص: بعضهم توزيع وبعضهم تبديل</button>' +
+      '</div>') +
+      proposalTableHTML('distribution', 'جدول التوزيع') +
+      proposalTableHTML('swap', 'جدول التبديل المقترح') +
       (locked
         ? '<p class="muted">🔒 هذا الاحتياط معتمد ومقفل؛ اضغط ✏️ تعديل المعتمد أعلى الجدول لتعديله.</p>'
         : '<p class="muted">الطريقة تحت الحصة: توزيع افتراضياً، وضغطة تبديل، وضغطة تبديل ليوم آخر، وضغطة ترجع توزيع. غيّر البديل من القائمة المرتبة إن لزم ثم اعتمد.</p>');
   }
   $('#proposalsPanel').addEventListener('click', function (e) {
+    var bulk = e.target.closest('[data-bulk-method]');
+    if (bulk && proposals) {
+      if (bulk.dataset.bulkMethod === 'customize') {
+        App.toast('خصّص كل حصة من زر الطريقة تحت رقمها: توزيع أو تبديل أو تبديل ليوم آخر.');
+        return;
+      }
+      proposals.forEach(function (p) {
+        lessonMethods[methodKey(p)] = bulk.dataset.bulkMethod;
+      });
+      runPropose();
+      return;
+    }
     var cycle = e.target.closest('[data-method-cycle]');
     if (cycle && proposals) {
       var cp = proposals[Number(cycle.dataset.methodCycle)];
@@ -8702,6 +8985,9 @@
       App.$all('[data-candidate-menu]').forEach(function (m) {
         m.hidden = true;
       });
+      if (menu && willOpen && !menu.innerHTML)
+        menu.innerHTML = candidateMenuHTML(
+          Number(toggle.dataset.candidateToggle));
       if (menu) menu.hidden = !willOpen;
       toggle.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
       return;

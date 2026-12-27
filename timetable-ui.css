@@ -1046,3 +1046,13 @@ table.day-fit td.cell{min-width:0;height:auto;padding:.25em .3em}
 table.day-fit td.day-head{padding:.25em .4em}
 td.net-pos{background:#dcfce7;color:#166534;font-weight:900}
 td.net-neg{background:#fee2e2;color:#991b1b;font-weight:900}
+/* Duties steps + interactive rosters (Mahmoud 2026-12-27) */
+.duty-roster-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:.5rem;margin:.5rem 0}
+.duty-roster-card{border:1px solid var(--line);border-radius:.6rem;padding:.5rem;display:flex;flex-direction:column;gap:.3rem;background:#fff}
+.duty-roster-card b{line-height:1.3}
+.duty-roster-card.exempt{opacity:.75;background:#f8fafc}
+.duty-roster-cards.exempt-area{border:1px dashed var(--line);border-radius:.6rem;padding:.5rem}
+.wizard-node.current{color:var(--teal-dark)}
+.wizard-node.current .wizard-node-dot{background:var(--teal);color:#fff}
+
+.affected-chip{display:inline-block;border-radius:.45rem;padding:.12em .5em;margin:.12em;font-weight:800;white-space:nowrap}

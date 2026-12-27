@@ -15,7 +15,7 @@
   // razi-build meta in timetable.html. Drafts are stamped with it so
   // an update can clean what an older build left behind instead of
   // Mahmoud clearing the cache by hand (2026-12-24).
-  var APP_BUILD = '20261227g';
+  var APP_BUILD = '20261227h';
   // «جرّب بنقرة واحدة» (Mahmoud 2026-12-23): the page reloaded in a
   // hidden iframe with ?selftest=1 runs on school-sized dummy data
   // only. It must never read the real draft, never write localStorage
@@ -3150,13 +3150,17 @@
           check('زر اقتراح الاحتياط يعمل ويعرض نتيجة',
             !!q('#proposalsPanel') &&
             q('#proposalsPanel').textContent.trim().length > 0);
+          check('توزيع الكل وتبديل الكل ولأيام قادمة وتخصيص وجدولا التوزيع والتبديل',
+            qa('[data-bulk-method]').length === 4 &&
+            (q('#proposalsPanel') || {}).textContent
+              .indexOf('جدول التوزيع') >= 0);
           check('طريقة تحت الحصة توزيع افتراضياً وأشكال جدول البديل وزر استبعاد معلمي الاحتياط',
             !!q('#excludeReserveBtn') &&
             (!qa('[data-method-cycle]').length ||
               qa('[data-method-cycle]')[0].textContent
                 .indexOf('توزيع') >= 0) &&
             (!qa('.day-shapes').length ||
-              /🔴|⚪|🆗/.test(qa('.day-shapes')[0].textContent)));
+              /1️⃣|🆓|🆗/.test(qa('.day-shapes')[0].textContent)));
           var cycleBtn = q('[data-method-cycle]');
           if (cycleBtn) {
             click(cycleBtn);
@@ -3209,55 +3213,47 @@
           click(listRadio);
           click(q('#mainTabs .tab-btn[data-tab="duties"]'));
 
-          // Roster popup: no include/auto ticks (2026-12-25) —
-          // everyone on the roster auto-fills, deletion exempts.
-          click(q('#dutiesRosterBtn'));
-          var rosterText = (q('.modal') || {}).textContent || '';
-          check('زرا حفظ وإغلاق في نافذة المناوبين',
-            !!q('#dutyPopupSaveBtn'));
-          check('لا تيكات إدراج أو توزيع تلقائي في المناوبين',
-            rosterText.indexOf('يدخل التوزيع التلقائي') < 0 &&
-            rosterText.indexOf('إدراج معلمي المجموعة') < 0 &&
-            rosterText.indexOf('إدراج معلمي الاحتياط') < 0 &&
-            qa('[data-duty-remove]').length > 0);
-          var rosterClose = qa('.modal-actions .btn');
-          click(rosterClose[rosterClose.length - 1]);
-
-          // Places popup (Mahmoud 2026-12-25): places frozen at
-          // the top, small chips, «➕ إضافة مكان جديد» chip beside
-          // the last place, delete button on every place.
-          click(q('#dutiesPlacesBtn'));
+          // Duties steps (Mahmoud 2026-12-27): roster cards with
+          // exempt/restore, places without fixed, fixed in the
+          // distribution step, separate bus steps/options.
+          click(q('[data-duty-step="1"]'));
+          check('خطوة المناوبين مربعات ومعفيون أسفل',
+            qa('#dutiesRosterStep .duty-roster-card').length > 0 &&
+            qa('[data-main-exempt]').length > 0 &&
+            (q('#dutiesRosterStep') || {}).textContent
+              .indexOf('المعفيون') >= 0);
+          click(q('[data-main-exempt]'));
+          check('إعفاء ينقل للمعفيين ويمكن إعادته',
+            qa('[data-main-restore]').length > 0);
+          click(q('[data-main-restore]'));
+          click(q('[data-duty-step="2"]'));
           var freeze = q('.duty-places-freeze');
           var chips = qa('.duty-place-chip');
           var addChip = q('#addSchoolPlaceBtn');
-          check('الأماكن مثبتة في الأعلى وأزرارها صغيرة',
+          check('الأماكن مثبتة في الأعلى وبلا مناوب دائم في جدولها',
             !!freeze && chips.length > 1 &&
             addChip && chips[chips.length - 1] === addChip &&
-            addChip.textContent.indexOf('إضافة مكان جديد') >= 0);
+            qa('#dutiesPlacesStep [data-period-place-fixed]').length === 0);
           check('لكل مكان زر حذف',
-            qa('[data-place-delete]').length ===
-              chips.length - 1);
-          check('زرا حفظ وإغلاق في نافذة الأماكن',
-            !!q('#dutyPopupSaveBtn'));
+            qa('[data-place-delete]').length === chips.length - 1);
           var reqInput = q('[data-period-place-required]');
           if (reqInput) {
             reqInput.value = '2';
             reqInput.dispatchEvent(new w.Event('change',
               { bubbles: true }));
           }
-          var fixedSelects = qa('[data-period-place-fixed]').filter(
-            function (sel) {
+          click(q('[data-duty-step="3"]'));
+          var fixedSelects = qa('#dutiesFixedStep [data-period-place-fixed]')
+            .filter(function (sel) {
               return sel.dataset.periodPlaceFixed.indexOf(
                 reqInput.dataset.periodPlaceRequired + ':') === 0;
             });
-          check('العدد المطلوب 2 يعطي منسدلتي مناوب دائم',
-            fixedSelects.length === 2);
-          click(q('#dutyPopupSaveBtn'));
-          var placesBefore = (A.state.duties.places || []).length;
-          click(addChip);
+          check('الدائمون في خطوة التوزيع والعدد 2 يعطي منسدلتين',
+            fixedSelects.length === 2 && !!q('#dutiesAutoBtn'));
+          click(q('[data-duty-step="2"]'));
+          click(q('#addSchoolPlaceBtn'));
           var placeNameInput = q('#newSchoolPlaceName');
-          check('ضغط إضافة مكان جديد يطلب الاسم',
-            !!placeNameInput);
+          check('ضغط إضافة مكان جديد يطلب الاسم', !!placeNameInput);
           if (placeNameInput) placeNameInput.value = 'مكان تجربة';
           var addPlaceActions = qa('.modal-actions .btn');
           click(addPlaceActions[addPlaceActions.length - 2]);
@@ -3265,12 +3261,21 @@
           check('زر حذف المكان يطلب تأكيداً',
             (q('.modal') || {}).textContent.indexOf('حذف مكان') >= 0);
           var delActions = qa('.modal-actions .btn');
-          click(delActions[delActions.length - 1]); // إلغاء الحذف
-          click(q('#dutyPopupSaveBtn')); // حفظ يثبت المكان الجديد
-          var closeActions = qa('.modal-actions .btn');
-          click(closeActions[closeActions.length - 1]);
-          // Bus places: «إضافة مكان» asks the place name, then a
-          // row with that name and supervisor selects appears.
+          click(delActions[delActions.length - 1]);
+          click(q('[data-duty-step="4"]'));
+          check('العرض والتعديل فيه المجموع بجانب النصاب وتنبيهات',
+            (q('#dutiesCounts') || {}).textContent.indexOf('النصاب') >= 0 &&
+            (q('#dutiesCounts') || {}).textContent.indexOf('تنبيهات') >= 0);
+          // Bus steps: separate roster, options, distribution.
+          click(q('[data-duties-tab="buses"]'));
+          click(q('[data-bus-step="1"]'));
+          check('للحافلات قائمة مناوبين منفصلة بمربعات ومعفيين',
+            qa('#busRosterStep .duty-roster-card').length > 0 &&
+            qa('[data-bus-exempt]').length > 0);
+          click(q('[data-bus-step="2"]'));
+          check('خيارات الحافلات: حصة أخيرة واستبعاد احتياط وواحدة أو أكثر',
+            !!q('#busLastPeriodOnly') && !!q('#busExcludeReserve') &&
+            qa('input[name=busPerMonitor]').length === 2);
           var realPrompt = w.prompt;
           w.prompt = function () { return 'المدخل الرئيسي'; };
           click(q('#addBusSupervisorBtn'));
@@ -3278,9 +3283,10 @@
           var busPlaceInput = qa('[data-bus-place-name]').filter(
             function (inp) { return inp.value === 'المدخل الرئيسي'; })[0];
           check('إضافة مكان حافلات تطلب الاسم وتعيّن مناوبه',
-            !!busPlaceInput &&
-            q('#addBusSupervisorBtn').textContent
-              .indexOf('إضافة مكان') >= 0);
+            !!busPlaceInput);
+          click(q('[data-bus-step="3"]'));
+          check('توزيع الحافلات وعرضها في خطوتها',
+            !!q('#busAutoBtn') && !!q('#busTable'));
 
           return wait(200).then(function () {
             check('المكان الجديد أُضيف بجانب آخر مكان',
