@@ -8092,7 +8092,25 @@
               addClass(g, c.classId, c.day, c.period);
             }
           });
+        } else if (v.key === 'idealDayBalance' && d.teacherId != null) {
+          // Detail carries dayLoads, no day/period: without this
+          // branch the group shaded nothing and error
+          // redistribution selecting it alone had no focus cells
+          // and failed instantly without searching (audit
+          // 2026-12-27, same class as empty-Friday). Shade the
+          // teacher's heaviest Mon–Thu days, like stacking.
+          addTeacher(g, d.teacherId);
+          var maxIdeal = Math.max.apply(null,
+            arr(d.dayLoads).map(function (x) { return x.load; }));
+          arr(d.dayLoads).forEach(function (x) {
+            if (x.load !== maxIdeal) return;
+            cells.forEach(function (c) {
+              if (String(c.teacherId) === String(d.teacherId) &&
+                  c.day === x.day) addCell(g, c.teacherId, c.day, c.period);
+            });
+          });
         } else {
+          if (d.teacherId != null) addTeacher(g, d.teacherId);
           if (d.teacherId != null && d.day != null && d.period != null)
             addCell(g, d.teacherId, d.day, d.period);
           if (d.classId != null && d.day != null && d.period != null) {
@@ -13128,11 +13146,25 @@
           decreases: t.decreases,
           increases: t.increases.map(function (inc) {
             var entry = afterTradeMap[inc.key + '|' + inc.priority];
+            // «Who» names only the newly worsened positions, not
+            // the first ten pre-existing offenders: the old list
+            // blamed teachers the move never touched and, past
+            // ten existing violations, could cut off the teacher
+            // actually hit (audit 2026-12-27).
+            var beforeEntry = afterSafeMap[inc.key + '|' + inc.priority];
+            var seenBefore = {};
+            arr(beforeEntry && beforeEntry.details)
+              .map(formatViolationDetail).filter(Boolean)
+              .forEach(function (w) { seenBefore[w] = (seenBefore[w] || 0) + 1; });
+            var whoNew = entry ? arr(entry.details)
+              .map(formatViolationDetail).filter(Boolean)
+              .filter(function (w) {
+                if (seenBefore[w] > 0) { seenBefore[w]--; return false; }
+                return true;
+              }) : [];
             return Object.assign({}, inc, {
               higherPriority: inc.importance > maxDecImportance,
-              who: entry ? arr(entry.details)
-                .map(formatViolationDetail).filter(Boolean)
-                .slice(0, 10) : []
+              who: whoNew.slice(0, 10)
             });
           }),
           after: summary(afterTradeMap)

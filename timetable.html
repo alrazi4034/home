@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="razi-build" content="20261227a">
+<meta name="razi-build" content="20261227b">
 <script>
 /* Self-update guard (Mahmoud 2026-12-24): he must never clear the
    cache by hand to receive a new build. The HTML itself is the one
@@ -44,7 +44,7 @@
 <title>إدارة الجدول المدرسي — مدرسة الرازي</title>
 <link rel="icon" type="image/png" href="./school_logo.png?v=20261223">
 <link rel="apple-touch-icon" href="./school_logo.png?v=20261223">
-<link rel="stylesheet" href="./timetable-ui.css?v=20261227a">
+<link rel="stylesheet" href="./timetable-ui.css?v=20261227b">
 </head>
 <body>
 <header class="app-header" id="appHeader"></header>
@@ -693,10 +693,10 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="./datalink.js?v=20261227a"></script>
-<script src="./timetable-core.js?v=20261227a"></script>
-<script src="./timetable-app.js?v=20261227a"></script>
-<script src="./qrcode-lib.js?v=20261227a"></script>
+<script src="./datalink.js?v=20261227b"></script>
+<script src="./timetable-core.js?v=20261227b"></script>
+<script src="./timetable-app.js?v=20261227b"></script>
+<script src="./qrcode-lib.js?v=20261227b"></script>
 <script>
 (function () {
   'use strict';
@@ -4793,10 +4793,27 @@
      fixed by violating another constraint is named with its
      priority and who it hits, and he chooses before execution —
      never applied silently. */
+  var errorRedistBusy = false;
   function openErrorRedistModal() {
+    // Search takes seconds on a full school (audit 2026-12-27:
+    // 0.7–6.4s on desktop over his fixture): show the busy
+    // indicator like the drag proposal does, and never queue a
+    // second search/modal from a double tap while one runs.
+    if (errorRedistBusy) return;
+    errorRedistBusy = true;
+    runWithBusy('جارٍ البحث عن إصلاح آمن للأخطاء…', function () {
+      try { openErrorRedistModalInner(); }
+      finally { errorRedistBusy = false; }
+    });
+  }
+  function openErrorRedistModalInner() {
     var checked = highlightGroups().filter(function (g) {
       return highlightOn[g.key] && g.count;
     }).map(function (g) { return g.key; });
+    // Snapshot for the stale guard at apply time, mirroring the
+    // drag proposal: a newer timetable (another tab) must never
+    // be silently overwritten by this proposal's cells.
+    var openCellsKey = JSON.stringify(S().timetable.cells || []);
     var r = App.coreCall('redistributeErrors', [S(),
       { groupKeys: checked }]);
     if (r.missing || r.error || !r.value || !r.value.ok) {
@@ -4850,7 +4867,9 @@
               ? '<br><span class="muted">' +
                 inc.who.map(esc).join('؛ ') + '</span>' : '') +
             '</li>';
-        }).join('') + '</ul>لن ينفذ هذا إلا باختيارك «اعتماد مع المخالفة المسماة».</div>';
+        }).join('') + '</ul>الأخطاء المختارة بعد هذا التبديل:<ul>' +
+        targetLines(res.before, res.tradeoff.after) +
+        '</ul>لن ينفذ هذا إلا باختيارك «اعتماد مع المخالفة المسماة».</div>';
     } else if (res.remainingTarget > 0) {
       body += '<div class="alert warn">بقي ' +
         occWord(res.remainingTarget) +
@@ -4884,6 +4903,11 @@
     App.modal({ title: '🔀 إعادة توزيع الأخطاء', bodyHTML: body,
       wide: true, actions: actions }).then(function (choice) {
       if (!choice) return;
+      if (JSON.stringify(S().timetable.cells || []) !== openCellsKey) {
+        App.toast('⛔ تغيّرت البيانات (ربما من تبويب آخر) أثناء فتح الاقتراح؛ أُلغي التطبيق حتى لا يُستبدل الجدول الأحدث. أعد إعادة التوزيع من الجدول الحالي.', 'err');
+        renderHighlightMenu(); applyHighlights();
+        return;
+      }
       var cells = choice === 'safe' ? res.safe.cells
         : res.tradeoff.cells;
       var beforeConf = App.coreCall('timetableConflicts', [S()]);
