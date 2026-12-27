@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="razi-build" content="20261227b">
+<meta name="razi-build" content="20261227c">
 <script>
 /* Self-update guard (Mahmoud 2026-12-24): he must never clear the
    cache by hand to receive a new build. The HTML itself is the one
@@ -44,7 +44,7 @@
 <title>إدارة الجدول المدرسي — مدرسة الرازي</title>
 <link rel="icon" type="image/png" href="./school_logo.png?v=20261223">
 <link rel="apple-touch-icon" href="./school_logo.png?v=20261223">
-<link rel="stylesheet" href="./timetable-ui.css?v=20261227b">
+<link rel="stylesheet" href="./timetable-ui.css?v=20261227c">
 </head>
 <body>
 <header class="app-header" id="appHeader"></header>
@@ -693,10 +693,10 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="./datalink.js?v=20261227b"></script>
-<script src="./timetable-core.js?v=20261227b"></script>
-<script src="./timetable-app.js?v=20261227b"></script>
-<script src="./qrcode-lib.js?v=20261227b"></script>
+<script src="./datalink.js?v=20261227c"></script>
+<script src="./timetable-core.js?v=20261227c"></script>
+<script src="./timetable-app.js?v=20261227c"></script>
+<script src="./qrcode-lib.js?v=20261227c"></script>
 <script>
 (function () {
   'use strict';
@@ -906,7 +906,13 @@
   }
   function renderWizardHeads() {
     App.$all('[data-wizard-body]').forEach(function (body) {
-      body.hidden = !wizardOpen[Number(body.dataset.wizardBody)];
+      var open = !!wizardOpen[Number(body.dataset.wizardBody)];
+      body.hidden = !open;
+      // Mahmoud 2026-12-27: removing the folded steps left their
+      // bordered containers as stray lines/divisions on the page.
+      // A closed step's whole container leaves the layout.
+      var stepBox = body.closest ? body.closest('.wizard-step') : null;
+      if (stepBox) stepBox.hidden = !open;
     });
     // Mahmoud 2026-12-26: the six steps live ONLY in the top track;
     // no foldable step heads. Navigation is the round stations or
@@ -3640,7 +3646,7 @@
     // short sentence, small parameter dropdowns beside the words,
     // and every priority selector on that same line. No general
     // priority for maxConsecutive — each limit his. fridayFill is a
-    // relative density classification with one general priority.
+    // Friday priority order with one general priority.
     // Full explanation lives behind the show/hide button only.
     function constraintLineHTML(c) {
       if (c.key === 'maxConsecutive')
@@ -3653,8 +3659,7 @@
           priSelect('secondLimitPriority', c.secondLimitPriority,
             'أولوية الحد الثاني');
       if (c.key === 'fridayFill')
-        return '<b>أولوية تعبئة الجمعة للأعلى كثافة:</b> الأعلى 4 · ' +
-          'المتوسطون 3 · الأقل 2 أو 1' + generalPriSelect(c);
+        return '<b>أولوية تعبئة الجمعة للأعلى كثافة:</b> الأولى 4 (نصاب 26+ أو كثافة أيام طويلة فوق 5.5 مع تفريغ أيام كاملة) · مادة 7 ثلاث · مادة 6 حصتان · بقية المعلمين حصة' + generalPriSelect(c);
       if (c.key === 'minDailyFree')
         return '<b>أقل فراغ في اليوم عدا الجمعة:</b>' +
           numSelect('value', c.value, [1, 2, 3],
@@ -3696,6 +3701,9 @@
               esc(x) + '</label>';
           }).join('') + '</span></details>' + generalPriSelect(c);
       }
+      if (c.key === 'idealDayBalance')
+        return '<b>توزيع مثالي عدا الجمعة:</b> فارق 1 أو 2 بين أعلى وأقل يوم مقبول، وتقليله أفضل' +
+          generalPriSelect(c);
       var shortLabels = {
         subjectSpread: 'انتشار المادة على أيام الأسبوع',
         twoLessonSpread: 'تباعد أيام مواد الحصتين بين الشعب',
@@ -4427,8 +4435,48 @@
           (res.mandatoryUnmet || []).reduce(function (a, v) {
             return a + App.num(v.count);
           }, 0) ? res.pendingFreshAlternative : null;
+      // Gradual concession (Mahmoud 2026-12-27): each failed
+      // mandatory constraint carries its own priority options in
+      // this window, so he can concede one at a time and try
+      // again instead of waiving everything at once. A failed
+      // mandatory constraint is never ignored whole either:
+      // «تنازل وإكمال» implements it mitigated as far as
+      // possible (core _mitigated weight).
+      var consNowRes = App.coreCall('constraintsOf', [S()]);
+      var consNow = (!consNowRes.missing && !consNowRes.error &&
+        Array.isArray(consNowRes.value)) ? consNowRes.value : [];
+      var consByKeyNow = {};
+      consNow.forEach(function (c) { consByKeyNow[c.key] = c; });
+      var gradualChoices = {};
+      function priOptions(current) {
+        return [['mandatory', 'إبقاؤه إلزامياً'],
+          ['optional', 'تخفيفه إلى إن أمكن'],
+          ['off', 'عدم تطبيقه']].map(function (x) {
+          return '<option value="' + x[0] + '"' +
+            (current === x[0] ? ' selected' : '') + '>' + x[1] +
+            '</option>';
+        }).join('');
+      }
+      function gradualSelectHTML(r) {
+        var c = consByKeyNow[r.key];
+        if (!c) return '';
+        if (r.key === 'maxConsecutive')
+          return '<div class="gradual-concession">الحد الأول ' +
+            c.value + ' <select data-gradual-key="maxConsecutive" ' +
+            'data-gradual-field="firstLimitPriority">' +
+            priOptions(c.firstLimitPriority) + '</select> الحد الثاني ' +
+            c.optionalValue + ' <select data-gradual-key="maxConsecutive" ' +
+            'data-gradual-field="secondLimitPriority">' +
+            priOptions(c.secondLimitPriority) + '</select></div>';
+        return '<div class="gradual-concession"><select ' +
+          'data-gradual-key="' + esc(r.key) + '" ' +
+          'data-gradual-field="priority">' +
+          priOptions(c.priority) + '</select></div>';
+      }
       var modalActions = [
         { label: 'تنازل وإكمال', kind: 'primary', value: 'approve' },
+        { label: 'طبّق التغييرات المختارة وأعد التوليد',
+          value: 'gradual' },
         { label: 'أعد المحاولة', value: 'retry' }
       ];
       if (pendingBetter)
@@ -4447,19 +4495,72 @@
                 '</div>' : '') : '') +
           report.map(function (r) {
             return '<div class="alert err">' + esc(r.short || r.label) +
-              '<br>' + esc(r.reasonShort || '') + '</div>';
+              '<br>' + esc(r.reasonShort || '') +
+              gradualSelectHTML(r) + '</div>';
           }).join('') +
+          '<p class="muted">غيّر قيداً واحداً أو أكثر ثم طبّق ' +
+          'التغييرات المختارة وأعد التوليد، بدل التنازل عن الكل. ' +
+          'وحتى مع التنازل يبقى القيد منفذاً مخففاً قدر الإمكان، ' +
+          'لا متجاهلاً كلياً.</p>' +
           (pendingBetter
             ? '<p>توجد نسخة من الصفر مخالفاتها أقل (' +
               pendingBetter.mandatory + ') لكنها تغيّر ' +
               pendingBetter.changedFromBase + ' خانة.</p>' : ''),
-        actions: modalActions
+        actions: modalActions,
+        onOpen: function (root) {
+          App.$all('[data-gradual-key]', root).forEach(function (sel) {
+            var record = function () {
+              gradualChoices[sel.dataset.gradualKey + '|' +
+                sel.dataset.gradualField] = sel.value;
+            };
+            record();
+            sel.addEventListener('change', record);
+          });
+        }
       }).then(function (choice) {
         if (choice === 'approve') {
           // تنازل وإكمال completes EVERY lesson, violating the
           // waived constraints (Mahmoud 2026-12-26) — never just
           // accepts a 463-of-468 result.
           doWaiveAndComplete(seed, res, depth);
+        } else if (choice === 'gradual') {
+          var changedGradual = [];
+          App.update(function (s) {
+            s.config = s.config || {};
+            var list = Array.isArray(s.config.constraints)
+              ? s.config.constraints : [];
+            // Materialise every constraint so the chosen change
+            // lands on a real entry even if it was a default.
+            var fullRes = App.coreCall('constraintsOf', [s]);
+            var full = (!fullRes.missing && !fullRes.error &&
+              Array.isArray(fullRes.value)) ? fullRes.value : list;
+            s.config.constraints = full.map(function (c) {
+              var d = Object.assign({}, c);
+              delete d._mitigated; delete d._firstMitigated;
+              delete d._secondMitigated;
+              ['priority', 'firstLimitPriority',
+                'secondLimitPriority'].forEach(function (field) {
+                var v = gradualChoices[c.key + '|' + field];
+                if (v && d[field] !== v) {
+                  d[field] = v;
+                  changedGradual.push(c.label);
+                }
+              });
+              if (c.key !== 'maxConsecutive')
+                d.enabled = d.priority !== 'off';
+              return d;
+            });
+          }, 'constraints');
+          wizardDirty[4] = false; wizardSnapshot(4);
+          if (typeof renderConstraints === 'function')
+            renderConstraints();
+          renderWizardHeads();
+          App.toast(changedGradual.length
+            ? 'طبّقت التغييرات المختارة (' +
+              changedGradual.join('، ') + ') وأعيد التوليد للتجربة؛ ' +
+              'الجدول الحالي كما هو حتى تعتمد النتيجة.'
+            : 'لم تغيّر أي قيد؛ أعيد التوليد كما هو.', 'warn');
+          doGenerate(seed + 7919, App.num(depth) + 1);
         } else if (choice === 'fresh' && pendingBetter) {
           applyGeneration(seed, pendingBetter.result, depth);
         } else if (choice === 'retry') {
@@ -4740,6 +4841,56 @@
           esc(g.label) + ' <span class="badge ' +
           (g.count ? (g.priority === 'mandatory' ? 'err' : 'warn') : 'ok') +
           '">' + g.count + '</span></label>';
+      }).join('') + '</div>' + highlightSummaryHTML(groups);
+  }
+  /* Mahmoud 2026-12-27: beside the red boxes on the cells, a box
+     naming who is affected — subject, section or teacher — with a
+     brief comment saying what the error is, since cells alone
+     were unclear. */
+  function highlightDetailLine(d) {
+    var teacherName = d.name || '';
+    if (!teacherName && d.teacherId != null) {
+      var t = (S().teachers || []).filter(function (x) {
+        return String(x.id) === String(d.teacherId);
+      })[0];
+      teacherName = t ? t.name : '';
+    }
+    var parts = [];
+    if (d.subject) parts.push(d.subject);
+    if (d.classLabel) parts.push('شعبة ' + d.classLabel);
+    else if (d.classId) parts.push('شعبة ' + App.classLabel(d.classId));
+    if (teacherName) parts.push(teacherName);
+    if (d.dayName) parts.push(d.dayName);
+    if (d.count != null && d.weekly != null)
+      parts.push(d.count + ' حصص في اليوم من ' + d.weekly + ' أسبوعياً');
+    if (d.run != null) parts.push('سلسلة ' + d.run + ' متتالية');
+    if (d.range != null) parts.push('فارق أيامه ' + d.range);
+    if (d.want != null)
+      parts.push('جمعة ' + d.friday + ' من ' + d.want +
+        (d.categoryLabel ? ' (' + d.categoryLabel + ')' : ''));
+    if (d.dayLoads && d.dayLoads.length)
+      parts.push(d.dayLoads.map(function (x) {
+        return x.dayName + ' ' + x.load;
+      }).join('، '));
+    return parts.join(' — ');
+  }
+  function highlightSummaryHTML(groups) {
+    var active = groups.filter(function (g) {
+      return highlightOn[g.key] && g.count;
+    });
+    if (!active.length) return '';
+    return '<div class="highlight-summary" id="highlightSummary">' +
+      active.map(function (g) {
+        var seen = {}, lines = [];
+        (g.details || []).forEach(function (d) {
+          var line = highlightDetailLine(d);
+          if (line && !seen[line]) { seen[line] = 1; lines.push(line); }
+        });
+        return '<h4>' + esc(g.label) + ' (' + g.count + ')</h4>' +
+          (g.note ? '<div class="hl-note">' + esc(g.note) + '</div>' : '') +
+          (lines.length ? '<ul>' + lines.map(function (line) {
+            return '<li>' + esc(line) + '</li>';
+          }).join('') + '</ul>' : '');
       }).join('') + '</div>';
   }
   function applyHighlights() {

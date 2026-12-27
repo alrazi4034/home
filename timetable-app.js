@@ -15,7 +15,7 @@
   // razi-build meta in timetable.html. Drafts are stamped with it so
   // an update can clean what an older build left behind instead of
   // Mahmoud clearing the cache by hand (2026-12-24).
-  var APP_BUILD = '20261227b';
+  var APP_BUILD = '20261227c';
   // «جرّب بنقرة واحدة» (Mahmoud 2026-12-23): the page reloaded in a
   // hidden iframe with ?selftest=1 runs on school-sized dummy data
   // only. It must never read the real draft, never write localStorage
@@ -2690,6 +2690,10 @@
       check('الخطوات في الشريط العلوي فقط بلا مطويات',
         qa('[data-wizard-head]').length === 0 &&
         qa('[data-wizard-track]').length === 6);
+      check('حاويات الخطوات المغلقة مخفية بلا خطوط أو تقسيمات',
+        qa('.wizard-step').filter(function (b) {
+          return !b.hidden;
+        }).length === 1);
       check('زر التالي معطّل في الخطوة الأخيرة',
         q('#wizardNextBtn') && q('#wizardNextBtn').disabled);
       click(q('#wizardPrevBtn'));
