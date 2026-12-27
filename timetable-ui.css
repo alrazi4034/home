@@ -970,3 +970,79 @@ table.edit-teacher-rows thead .edit-score-col{z-index:6;background:var(--teal)}
   .grid-scroll .table-wrap,.grid-scroll .teacher-rows-wrap,.grid-scroll .edit-full-wrap{overflow:visible;max-height:none}
   .grid-scroll table.edit-teacher-rows{min-width:0}
 }
+
+/* --- 2026-12-27 bundle (Mahmoud) --- */
+/* Grade colour in the section label + column headers only */
+.tt-grid th.grade-5,.tt-grid td.day-head.grade-5{background:#C6E7D2;color:#14532d;border-top:3px solid #2F6B4F}
+.tt-grid th.grade-6,.tt-grid td.day-head.grade-6{background:#C3DBF2;color:#1e3a5f;border-top:3px solid #3B6FA0}
+.tt-grid th.grade-7,.tt-grid td.day-head.grade-7{background:#FBF3D9;color:#713f12;border-top:3px solid #C9A227}
+.tt-grid th.grade-8,.tt-grid td.day-head.grade-8{background:#F5E3E3;color:#7f1d1d;border-top:3px solid #A13A3A}
+/* Folded absence / cancelled / day-view summary strips */
+.fold-strip{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap;width:100%;
+  background:none;border:0;padding:.2rem 0;cursor:pointer;font:inherit;text-align:right}
+.fold-strip h2{margin:0}
+.fold-summary{font-weight:800;color:var(--teal-dark);background:var(--teal-soft);
+  border-radius:999px;padding:.15em .8em}
+.fold-body[hidden]{display:none}
+/* Multi-line candidate dropdown: name, details smaller underneath */
+.candidate-picker{position:relative;min-width:210px}
+.candidate-btn{width:100%;text-align:right;background:#fff;border:1.5px solid var(--line);
+  border-radius:9px;padding:.35em .6em;cursor:pointer;font:inherit;line-height:1.45}
+.candidate-btn .cand-name{font-weight:800;display:block;white-space:normal}
+.candidate-btn .cand-details{display:block;font-size:.74rem;color:var(--muted);
+  white-space:normal;font-weight:500}
+.candidate-menu{position:absolute;inset-inline-start:0;top:calc(100% + .3rem);
+  min-width:min(340px,86vw);max-height:320px;overflow:auto;background:#fff;
+  border:1.5px solid var(--teal);border-radius:12px;
+  box-shadow:0 14px 36px rgba(0,0,0,.25);z-index:90;padding:.35rem}
+.candidate-menu[hidden]{display:none}
+.candidate-option{display:block;width:100%;text-align:right;background:#fff;border:0;
+  border-radius:9px;padding:.45em .6em;cursor:pointer;font:inherit;line-height:1.5}
+.candidate-option:hover,.candidate-option:focus{background:var(--teal-soft)}
+.candidate-option .cand-name{font-weight:800;display:block;white-space:normal}
+.candidate-option .cand-details{display:block;font-size:.76rem;color:var(--muted);
+  white-space:normal;font-weight:500}
+.candidate-option.selected{outline:2px solid var(--teal)}
+/* Reserve proposal: wide substitute column, short actions column */
+table.cover-proposals{table-layout:fixed;width:100%}
+table.cover-proposals th,table.cover-proposals td{padding:.3em .35em;overflow-wrap:break-word}
+table.cover-proposals .col-substitute{width:34%}
+table.cover-proposals .col-actions{width:92px}
+.cover-actions{display:flex;flex-wrap:wrap;gap:.25rem;justify-content:center}
+.cover-actions .btn{padding:.22em .45em;font-size:.85rem;line-height:1.2}
+.cover-reason-short{font-size:.78rem;color:var(--muted);display:block;margin-top:.2rem}
+/* Eligible cover teachers + quotas */
+.eligible-panel{border:2px solid var(--teal);border-radius:12px;
+  padding:.7rem .9rem;margin:.7rem 0;background:#fbfcfd}
+.eligible-head{display:flex;gap:1rem;flex-wrap:wrap;align-items:center;font-weight:800}
+.eligible-countdown{font-size:1.25rem;color:var(--teal-dark);
+  background:var(--teal-soft);border-radius:999px;padding:.1em .8em}
+table.eligible-table{table-layout:fixed;width:100%;font-size:.86rem}
+table.eligible-table th,table.eligible-table td{padding:.3em .4em}
+.quota-stepper{display:inline-flex;align-items:center;gap:.35rem}
+.quota-stepper button{width:1.7rem;height:1.7rem;border-radius:50%;
+  border:1.5px solid var(--teal);background:#fff;font-weight:900;cursor:pointer}
+.quota-stepper b{min-width:1.4rem;text-align:center;font-size:1.05rem}
+/* Visual cover: smaller name/subject with spacing, smaller table,
+   section-only inner cells, cover lessons in another colour */
+table.visual-cover{font-size:.8rem}
+table.visual-cover td.visual-cell{height:40px;padding:.2em .3em}
+table.visual-cover .visual-teacher{font-size:.82rem;font-weight:800;display:block;line-height:1.35}
+table.visual-cover .visual-subject{font-size:.72rem;color:var(--muted);
+  display:block;margin-top:.25rem;line-height:1.35}
+table.visual-cover .visual-section{font-weight:800;font-size:.9rem}
+table.visual-cover td.cover-assigned{background:#fde68a!important;color:#92400e}
+table.visual-cover .cover-tag{display:block;font-size:.72rem;font-weight:900;color:#92400e}
+/* Summary cover view: horizontal, period columns, screenshot-clean */
+.cover-summary{background:#fff;border:2px solid var(--teal);border-radius:12px;
+  padding:.8rem .9rem;margin:.6rem 0}
+.cover-summary h3{margin:.1rem 0 .6rem;color:var(--teal-dark)}
+table.cover-summary-table{table-layout:fixed;width:100%;font-size:.86rem}
+table.cover-summary-table th,table.cover-summary-table td{padding:.35em .4em}
+table.cover-summary-table td.cover-cell{background:#fde68a;color:#92400e;font-weight:700}
+table.cover-summary-table .sum-section{font-weight:900;display:block}
+table.cover-summary-table .sum-detail{display:block;font-size:.74rem;color:#475569;font-weight:500}
+/* Lesson click: move / swap choice */
+.lesson-choice{display:grid;grid-template-columns:1fr 1fr;gap:.8rem;margin:.7rem 0}
+.lesson-choice button{font-size:1.05rem;padding:.9rem .6rem}
+@media(max-width:560px){.lesson-choice{grid-template-columns:1fr}}

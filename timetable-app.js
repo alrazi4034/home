@@ -15,7 +15,7 @@
   // razi-build meta in timetable.html. Drafts are stamped with it so
   // an update can clean what an older build left behind instead of
   // Mahmoud clearing the cache by hand (2026-12-24).
-  var APP_BUILD = '20261227c';
+  var APP_BUILD = '20261227e';
   // «جرّب بنقرة واحدة» (Mahmoud 2026-12-23): the page reloaded in a
   // hidden iframe with ?selftest=1 runs on school-sized dummy data
   // only. It must never read the real draft, never write localStorage
@@ -133,6 +133,18 @@
     firstThu.setUTCDate(firstThu.getUTCDate() - fDay + 3);
     var week = 1 + Math.round((d - firstThu) / (7 * 24 * 3600 * 1000));
     return d.getUTCFullYear() + '-W' + String(week).padStart(2, '0');
+  }
+
+  /* Week identity (Mahmoud 2026-12-27): academic year + term +
+     week number from بيانات المدرسة when the import found them,
+     otherwise the ISO week as before. Never shown as a field. */
+  function weekIdentityOfDate(iso) {
+    var date = iso || todayISO();
+    var r = coreCall('weekIdentity', [App.state, date]);
+    if (!r.missing && !r.error && r.value && r.value.weekId)
+      return r.value;
+    var w = weekIdOfDate(date);
+    return { weekId: w, label: 'الأسبوع ' + w, source: 'iso' };
   }
 
   /* ---------------- TT core access + adapters ----------------
@@ -1251,6 +1263,10 @@
       });
       // Also scan raw grid for a 'صفوف المدرسة' label cell + neighbouring value.
       var grid = window.XLSX.utils.sheet_to_json(wb.Sheets[infoSheet], { header: 1, defval: '' });
+      // The whole calendar grid travels with the import so the
+      // core can find academic year / term / week number wherever
+      // the sheet keeps them (Mahmoud 2026-12-27).
+      schoolInfo.calendarRows = grid;
       grid.forEach(function (row) {
         row.forEach(function (cell, ci) {
           if (String(cell).indexOf('صفوف المدرسة') >= 0 && schoolInfo['صفوف المدرسة'] == null) {
@@ -1262,7 +1278,8 @@
       });
     }
     App.portal = { workbook: wb, sheetName: sheetName, teacherRows: teacherRows, headers: headers, aoa: aoa, fileName: fileName || 'بيانات المدرسة.xlsx', handle: handle || null };
-    return { schoolInfo: schoolInfo, teacherRows: teacherRows };
+    return { schoolInfo: schoolInfo, teacherRows: teacherRows,
+      importDate: todayISO() };
   }
 
   function mergePortalData(data, replaceManualSections, pre) {
@@ -1492,6 +1509,10 @@
       // load. Any foreign cells an older import left in this state
       // are dropped here too; a generated timetable stays untouched.
       coreCall('dropForeignImportedCells', [s]);
+      // Week identity source: present in the file -> use it;
+      // absent -> clear, so numbering falls back to ISO as now.
+      if (data && data.schoolInfo)
+        s.schoolCalendar = parsed.schoolCalendar || null;
       if (s.meta) delete s.meta.dummy;
     }, 'portal-import');
     var mappings = asArray(parsed.subjectMappings).filter(function (m) {
@@ -1527,7 +1548,12 @@
           ' — سجلاتهم باقية بمعرّفهم؛ إن كانوا هم أنفسهم بأسماء ' +
           'معدّلة فأعد الاستيراد واربطهم يدوياً من نافذة الربط.'
         : '');
-    toast('استُوردت بيانات البوابة: ' + classes.length + ' شعبة و' + teachers.length + ' معلماً (بياناتهم وموادهم وشعبهم وريادتهم فقط). إعدادات الجدول الحالية محفوظة.' + ignoredNote + unmatchedNote +
+    var calNote = parsed.schoolCalendar
+      ? ' هوية الأسبوع من ملف بيانات المدرسة: العام ' +
+        parsed.schoolCalendar.academicYear + '، ' +
+        parsed.schoolCalendar.termLabel + '.'
+      : '';
+    toast('استُوردت بيانات البوابة: ' + classes.length + ' شعبة و' + teachers.length + ' معلماً (بياناتهم وموادهم وشعبهم وريادتهم فقط). إعدادات الجدول الحالية محفوظة.' + calNote + ignoredNote + unmatchedNote +
       (keptManual.length
         ? ' بقيت الشعب اليدوية كما هي لـ: ' + keptManual.join('، ') + '.'
         : ' شعب كل معلم كما هي في البوابة.') + mappingNote + sugNote);
@@ -1885,10 +1911,26 @@
     // and carry an optional extra note beside it in the print header.
     var showDate = !headerOpts || headerOpts.showDate !== false;
     var headerNote = String((headerOpts && headerOpts.note) || '').trim();
+    // Saved-timetable naming (Mahmoud 2026-12-27): name, optional
+    // comment and the print label activation-date + number from
+    // 01, from the step-6 save; headerOpts may override.
+    var savedTt = s.timetable || {};
+    var printName = String((headerOpts && headerOpts.name) ||
+      savedTt.name || '').trim();
+    var printRef = String((headerOpts && headerOpts.printRef) ||
+      (savedTt.activationDate === dateLabel ? savedTt.printRef : '') ||
+      '').trim();
+    if (!printRef && showDate) {
+      var pr = coreCall('printRefLabel', [dateLabel, 1]);
+      printRef = (!pr.missing && !pr.error && pr.value) || '';
+    }
     function head(title, subtitle) {
-      var dateBox = (showDate || headerNote)
+      var dateBox = (showDate || headerNote || printName)
         ? '<div class="p-date">' +
-          (showDate ? 'تاريخ التفعيل: <b>' + esc(dateLabel) + '</b>' : '') +
+          (printName ? '<b>' + esc(printName) + '</b><br>' : '') +
+          (showDate ? 'تاريخ التفعيل: <b>' + esc(dateLabel) + '</b>' +
+            (printRef ? '<br>رقم الطباعة: <b>' + esc(printRef) + '</b>' : '')
+            : '') +
           (headerNote ? '<div class="p-note">' + esc(headerNote) + '</div>' : '') +
           '</div>'
         : '';
@@ -2327,12 +2369,18 @@
     var saved = {};
     try { saved = JSON.parse(localStorage.getItem('razi-print-header') || '{}') || {}; }
     catch (e) { saved = {}; }
+    var savedTt = App.state.timetable || {};
     var headerOpts = {
       showDate: saved.showDate !== false,
-      note: String(saved.note || '')
+      note: String(saved.note != null && saved.note !== ''
+        ? saved.note : (savedTt.comment || '')),
+      name: String(savedTt.name || ''),
+      printRef: String(savedTt.printRef || '')
     };
-    var chosenDate = /^\d{4}-\d{2}-\d{2}$/.test(saved.date || '')
-      ? saved.date : todayISO();
+    var chosenDate = /^\d{4}-\d{2}-\d{2}$/.test(savedTt.activationDate || '')
+      ? savedTt.activationDate
+      : /^\d{4}-\d{2}-\d{2}$/.test(saved.date || '')
+        ? saved.date : todayISO();
     var body = '<div class="field"><label>' +
       '<input type="checkbox" id="printShowDate"' +
       (headerOpts.showDate ? ' checked' : '') + '> إظهار تاريخ التفعيل</label></div>' +
@@ -2342,6 +2390,13 @@
       '<div class="field"><label for="printHeaderNote">ملاحظة إضافية مع التاريخ (اختيارية)</label>' +
       '<input type="text" id="printHeaderNote" maxlength="120" value="' +
       esc(headerOpts.note) + '" placeholder="مثال: يعمل به من بداية الفصل الثاني"></div>' +
+      (headerOpts.name
+        ? '<div class="alert info">الجدول المحفوظ: <b>' +
+          esc(headerOpts.name) + '</b>' +
+          (headerOpts.printRef
+            ? ' — رقم الطباعة <b>' + esc(headerOpts.printRef) + '</b>'
+            : '') + '</div>'
+        : '') +
       '<p class="muted">اختر نوع الطباعة. تُبنى صفحة طباعة مصممة مستقلة بشعار المدرسة، ' +
       'وليست طباعة لصفحة الويب. جداول الصفوف والمعلمين: صفحة A4 أفقية لكل صف/معلم.</p>';
     function saveHeader() {
@@ -2991,6 +3046,31 @@
         click(hlBtn);
         check('قائمة تظليل الأخطاء في الخطوة 6 تفتح وتغلق', hlOpen &&
           hlBtn.getAttribute('aria-expanded') === 'false');
+        // Bundle 2026-12-27 evening: quality in step 6, lesson
+        // click move/swap window, save name/comment/date prompt.
+        check('مؤشر تقييم الجدول في العرض والتعديل',
+          q('#editQuality') &&
+          q('#editQuality').textContent.trim().length > 0);
+        click(qa('#editGrid [data-drag-cell]')[0]);
+        return waitFor(function () {
+          return q('.modal') &&
+            q('.modal').textContent.indexOf('تغيير مكانها') >= 0;
+        }, 30000).then(function () {
+        var lessonModal = (q('.modal') || {}).textContent || '';
+        check('الضغط على حصة يخيّر تغيير مكانها أو تبديلها',
+          lessonModal.indexOf('تغيير مكانها') >= 0 &&
+          lessonModal.indexOf('تبديلها') >= 0);
+        var lessonActions = qa('.modal-actions .btn');
+        click(lessonActions[lessonActions.length - 1]);
+        click(q('[data-wizard-save="6"]'));
+        var saveModal = (q('.modal') || {}).textContent || '';
+        check('حفظ الخطوة 6 يسأل الاسم والتعليق وتاريخ التفعيل',
+          saveModal.indexOf('حفظ الجدول') >= 0 &&
+          !!q('#saveTtName') && !!q('#saveTtComment') &&
+          !!q('#saveTtDate') &&
+          (q('#saveTtPrintRef') || {}).textContent.indexOf('-01') >= 0);
+        var saveActions = qa('.modal-actions .btn');
+        click(saveActions[saveActions.length - 1]);
 
         // View tab grid, with no highlight button/menu left there.
         click(q('#mainTabs .tab-btn[data-tab="view"]'));
@@ -2999,6 +3079,20 @@
         check('لا زر تظليل في جدول العرض',
           !q('#panel-view #highlightMenuBtn') &&
           !q('#panel-view #highlightMenu'));
+        check('لا مؤشر تقييم في تبويب عرض الجدول',
+          !q('#viewQuality'));
+        var vm = q('#viewMode');
+        vm.value = 'class';
+        vm.dispatchEvent(new w.Event('change', { bubbles: true }));
+        check('أخضر 5/1 في الخلية والرؤوس لا خلايا الحصص',
+          !!q('#panel-view th.grade-5') &&
+          qa('#panel-view td.day-head').some(function (td) {
+            return td.textContent.trim() === '5/1' &&
+              td.className.indexOf('grade-5') >= 0;
+          }) &&
+          qa('#panel-view td.cell.grade-5').length === 0);
+        vm.value = 'teacherRows';
+        vm.dispatchEvent(new w.Event('change', { bubbles: true }));
 
         // Duties auto-fill button responds and fills something.
         click(q('#mainTabs .tab-btn[data-tab="duties"]'));
@@ -3013,10 +3107,59 @@
             !!q('#busTable') &&
             q('#busTable').textContent.trim().length > 0);
           click(q('#mainTabs .tab-btn[data-tab="reserve"]'));
+          // Bundle 2026-12-27 evening: week identity closed,
+          // folded absence/cancelled/day view, register forms
+          // reveal then hide, eligible quotas, three cover modes.
+          var monday = new Date();
+          monday.setDate(monday.getDate() +
+            ((8 - monday.getDay()) % 7 || 7));
+          var absDate = q('#absDate');
+          absDate.value = monday.toISOString().slice(0, 10);
+          absDate.dispatchEvent(new w.Event('change',
+            { bubbles: true }));
+          check('معرف الأسبوع مغلق لا يظهر كفراغ',
+            !q('#dayWeek') &&
+            (q('#weekIdentityLabel') || {}).textContent.trim().length > 0);
+          check('الغياب والحصص الملغاة وعرض اليوم مطوية',
+            q('#absBody').hidden && q('#cancelBody').hidden &&
+            q('#dayViewBody').hidden &&
+            (q('#absSummary') || {}).textContent.indexOf('غائب') >= 0);
+          click(q('#absFoldBtn'));
+          click(q('#showAbsFormBtn'));
+          var absFormShown = !q('#absFormWrap').hidden;
+          click(q('#hideAbsFormBtn'));
+          check('تسجيل الغياب يظهر الإدخالات ثم تختفي',
+            absFormShown && q('#absFormWrap').hidden &&
+            !q('#showAbsFormBtn').hidden);
+          click(q('#cancelFoldBtn'));
+          check('لا خيار 7-8 في الحصص الملغاة',
+            !q('#cancel78Btn') &&
+            (q('#panel-reserve') || {}).textContent
+              .indexOf('حصتا 7–8') < 0);
+          click(q('#eligibleBtn'));
+          check('تحديد المؤهلين يعرض العداد والحصص الفارغة',
+            (q('#eligiblePanel') || {}).textContent
+              .indexOf('المتبقي للتوزيع') >= 0);
           click(q('#proposeBtn'));
           check('زر اقتراح الاحتياط يعمل ويعرض نتيجة',
             !!q('#proposalsPanel') &&
             q('#proposalsPanel').textContent.trim().length > 0);
+          var sumRadio = qa('input[name=coverViewMode]').filter(
+            function (r) { return r.value === 'summary'; })[0];
+          click(sumRadio);
+          check('العرض الملخص أفقي بأعمدة الحصص',
+            !q('#summaryPanel').hidden &&
+            (q('#summaryPanel') || {}).textContent
+              .indexOf('توزيع الاحتياط') >= 0);
+          var visRadio = qa('input[name=coverViewMode]').filter(
+            function (r) { return r.value === 'visual'; })[0];
+          click(visRadio);
+          check('العرض البصري يعمل بخانات الشعبة فقط',
+            !q('#visualPanel').hidden &&
+            qa('#visualPanel .visual-section').length > 0);
+          var listRadio = qa('input[name=coverViewMode]').filter(
+            function (r) { return r.value === 'list'; })[0];
+          click(listRadio);
           click(q('#mainTabs .tab-btn[data-tab="duties"]'));
 
           // Roster popup: no include/auto ticks (2026-12-25) —
@@ -3131,6 +3274,7 @@
             });
           });
           });
+        });
         });
       });
     }).catch(function (e) {
@@ -3307,8 +3451,18 @@
   function gridHTML(opts) {
     var periods = periodsArray(App.state);
     var maxP = Math.max.apply(null, periods);
-    var head = '<tr><th class="start">' + esc(opts.corner || '') + '</th><th>اليوم</th>' +
-      Array.from({ length: maxP }, function (_, i) { return '<th>الحصة ' + (i + 1) + '</th>'; }).join('') + '</tr>';
+    // Grade colour (Mahmoud 2026-12-27, photo): in the section
+    // label cell alone (5/1, no word «شعبة») and in the column
+    // headers — never filling the lesson cells.
+    var singleGrade = opts.rows.length === 1 && opts.rows[0].classId
+      ? gradeClass(opts.rows[0].classId) : '';
+    var head = '<tr><th class="start' + singleGrade + '">' +
+      esc(opts.corner || '') + '</th><th class="' +
+      singleGrade.trim() + '">اليوم</th>' +
+      Array.from({ length: maxP }, function (_, i) {
+        return '<th class="' + singleGrade.trim() + '">الحصة ' +
+          (i + 1) + '</th>';
+      }).join('') + '</tr>';
     // Rows are per entity; each entity spans all days as sub-rows,
     // with the day shown in the first column of each sub-row group
     // via opts.dayLabel when provided.
@@ -3316,7 +3470,9 @@
     opts.rows.forEach(function (row) {
       DAY_DEFS.forEach(function (d, di) {
         html += '<tr>';
-        if (di === 0) html += '<td class="day-head" rowspan="' + DAY_DEFS.length + '">' + esc(row.label) + '</td>';
+        if (di === 0) html += '<td class="day-head' +
+          (row.classId ? gradeClass(row.classId) : '') +
+          '" rowspan="' + DAY_DEFS.length + '">' + esc(row.label) + '</td>';
         html += '<td class="day-head day-sep">' + esc(d.name) + '</td>';
         for (var p = 1; p <= maxP; p++) {
           if (p > periods[di]) { html += '<td class="cell empty-cell day-sep-row">—</td>'; continue; }
@@ -3346,7 +3502,9 @@
     if (!cell) return emptyFreeCellHTML(opts.free);
     var free = opts.free || freeInfoAt(cell.teacherId, cell.day, cell.period, cell.subject);
     if (free && (free.visible === false || !free.label)) free = null;
-    var cls = 'cell' + (free ? ' free-cell' : gradeClass(cell.classId)) + (cell.formal ? ' formal' : '') + (cell.status ? ' ' + cell.status : '');
+    // Lesson cells stay neutral; the grade colour lives in the
+    // section label and column headers (Mahmoud 2026-12-27).
+    var cls = 'cell' + (free ? ' free-cell' : '') + (cell.formal ? ' formal' : '') + (cell.status ? ' ' + cell.status : '');
     var attrs = opts.attrs ? ' ' + opts.attrs : '';
     var who = opts.who != null ? opts.who : displayTeacherName(cell.teacherId);
     var extra = cell.status === 'cover' ? ' (احتياط)' : cell.status === 'swap' ? ' (تبديل)' : cell.status === 'cancel' ? ' (ملغاة)' : '';
@@ -3409,7 +3567,8 @@
   App.$ = $; App.$all = $all; App.esc = esc; App.clone = clone; App.uid = uid;
   App.num = num; App.isObj = isObj; App.asArray = asArray; App.splitList = splitList;
   App.fmtTime = fmtTime; App.todayISO = todayISO; App.dayIndexOfDate = dayIndexOfDate;
-  App.weekIdOfDate = weekIdOfDate; App.days = days; App.dayKey = dayKey; App.dayName = dayName;
+  App.weekIdOfDate = weekIdOfDate;
+  App.weekIdentityOfDate = weekIdentityOfDate; App.days = days; App.dayKey = dayKey; App.dayName = dayName;
   App.classLabel = classLabel; App.classIdOf = classIdOf;
   App.normalizeClass = normalizeClass; App.classInfo = classInfo; App.normalizeTeacher = normalizeTeacher;
   App.normalizeCells = normalizeCells; App.normalizeCell = normalizeCell;

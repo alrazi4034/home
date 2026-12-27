@@ -3317,6 +3317,7 @@
       loadAdjustments: {},
       timetable: { cells: [], generatedAt: null, complete: false, unplaced: [], seed: null, manuallyEdited: false },
       timetableBackups: [],
+      schoolCalendar: null,
       absence: { records: [], cancellations: [], events: [] },
       timing: defaultTiming(),
       duties: defaultDuties()
@@ -6293,10 +6294,14 @@
                 shortDay, b.period)) return;
             if (tB && isFreeBlocked(state, tB, b.subject,
                 a.day, a.period)) return;
-            var gain = fridayShortfallWeight(ta) -
-              (tb && (friCount[String(b.teacherId)] || 0) <=
-                Math.min(tb.want, num(ppd[shortDay]))
-                ? fridayShortfallWeight(tb) : 0);
+            var gain = fridayShortfallWeight(ta,
+                friCount[String(a.teacherId)] || 0) -
+              (tb ? fridayShortfallWeight(tb,
+                Math.max(0,
+                  (friCount[String(b.teacherId)] || 0) - 1)) *
+                ((friCount[String(b.teacherId)] || 0) <=
+                  Math.min(tb.want, num(ppd[shortDay])) ? 1 : 0.3)
+                : 0);
             if (gain <= changedPenalty) return;
             if (!best || gain > best.gain)
               best = { ai: ai, bi: bi, gain: gain };
@@ -6334,7 +6339,18 @@
         .filter(function (v) { return v.priority === 'mandatory'; })
         .reduce(function (a, v) { return a + v.count; }, 0);
     }
-    var baseScore = programmingRuleViolations(state, cells).score;
+    // Friday shortfall counts in the acceptance score: this
+    // phase runs after fridayFillRepair and used to steal a
+    // first-priority teacher's Friday lesson for a 5/week
+    // subject's daily presence (prog gain 60, Friday cost
+    // unpriced), undoing the Friday fill (audit 2026-12-27).
+    // At scale 1 a tier-1 Friday lesson (~190-418) outweighs
+    // daily-5 (60) and daily-6 (110) but not daily-7 (420).
+    function dailyScore(list) {
+      return programmingRuleViolations(state, list).score +
+        fridayShortfallScore(state, list);
+    }
+    var baseScore = dailyScore(cells);
     var baseMand = mandatoryCount(cells);
     var baseConf = validateCells(state, cells).length;
     for (var swapN = 0; swapN < maxSwaps; swapN++) {
@@ -6385,7 +6401,7 @@
             var ad = a.day, ap = a.period;
             a.day = b.day; a.period = b.period;
             b.day = ad; b.period = ap;
-            var score = programmingRuleViolations(state, cells).score;
+            var score = dailyScore(cells);
             var mand = null, conf = null;
             if (score < baseScore - changedPenalty &&
                 (!best || score < best.score)) {
@@ -9111,7 +9127,8 @@
         if (consByKey.idealDayBalance && slot.day !== shortDay) {
           var meanI = 0, nI = 0;
           for (var di = 0; di < 5; di++)
-            if (di !== shortDay && num(ppdArr[di]) > 0) {
+            if (di !== shortDay && num(ppdArr[di]) > 0 &&
+                ((teacherTargets[u.teacherId] || [])[di] || 0) > 0) {
               meanI += (teacherTargets[u.teacherId] || [])[di] || 0;
               nI++;
             }
@@ -9512,7 +9529,8 @@
                 fridayMarginalSum(fw, load, want) *
                 (fw.priority === 'mandatory' ? 20
                   : (consByKey.fridayFill &&
-                      consByKey.fridayFill._mitigated) ? 6 : 1.5);
+                      consByKey.fridayFill._mitigated) ? 10
+                  : fw.tier === 1 ? 10 : 1.5);
               else score += fridayMarginalSum(fw, load,
                 num(ppdArr[day])) * 0.45;
             } else {
@@ -9625,7 +9643,7 @@
         return v.priority !== 'mandatory';
       }).reduce(function (a, v) { return a + v.count; }, 0);
       var progBefore = programmingRuleViolations(state, cells).score +
-        fridayShortfallScore(state, cells);
+        fridayShortfallScore(state, cells) * 4;
       var confBefore = validateCells(state, cells).length;
       // Polish even when only «إن أمكن» violations remain: stopping
       // at the first valid grid left hundreds of avoidable optional
@@ -9649,7 +9667,7 @@
             .reduce(function (a, v) { return a + v.count; }, 0);
           var polishedProg =
             programmingRuleViolations(state, polished.cells).score +
-            fridayShortfallScore(state, polished.cells);
+            fridayShortfallScore(state, polished.cells) * 4;
           var better = polished.conflicts < confBefore ||
             (polished.conflicts === confBefore &&
              (polishedUnplaced < beforeUnplaced ||
@@ -9925,8 +9943,14 @@
     // idealDayBalance constraint Mahmoud sets the priority of.
     var idealMean = teacherTargets.map(function (targets) {
       var vals = [];
+      // Attending long days only: a delegated teacher's freed
+      // days carry target 0 and diluted the mean (15 lessons
+      // Mon+Thu+Fri read mean 2.75, not 5.5), so the ideal
+      // term pushed his attending days down toward a mean he
+      // can never meet (audit 2026-12-27).
       for (var d = 0; d < 5; d++)
-        if (d !== shortDay && num(ppd[d]) > 0) vals.push(targets[d] || 0);
+        if (d !== shortDay && num(ppd[d]) > 0 &&
+            (targets[d] || 0) > 0) vals.push(targets[d] || 0);
       return vals.length
         ? vals.reduce(function (a, b) { return a + b; }, 0) / vals.length
         : 0;
@@ -10242,11 +10266,24 @@
         if (fw) {
           var want = Math.min(fw.want, num(ppd[d]));
           if (load < want)
+            // First Friday priority (load 26+ / dense delegated)
+            // is priced above a 5/week subject's daily presence
+            // (900): at the old optional factor 1.5 his 3rd/4th
+            // Friday lesson cost only ~399/285, so daily-5
+            // teachers took his Friday slots and a 26-load PE
+            // teacher ended on 1-3 Friday lessons although the
+            // wants sum (46) fits Friday capacity (52) — pricing,
+            // not impossibility (audit 2026-12-27). Factor 10
+            // puts his marginals at ~4180/3420/2660/1900: above
+            // daily-5 and daily-6, below daily-7 (6000), so 4 is
+            // tried first and 3 then 2 remain priced, never a
+            // whole ignore.
             cost += fridayMarginalSum(fw, load, want) *
               (fw.priority === 'mandatory'
                 ? 10 * mandatoryScale
                 : (consByKey.fridayFill &&
-                    consByKey.fridayFill._mitigated) ? 6 : 1.5);
+                    consByKey.fridayFill._mitigated) ? 10
+                : fw.tier === 1 ? 10 : 1.5);
           else cost += fridayMarginalSum(fw, load, num(ppd[d])) *
             0.45;
         }
@@ -11660,7 +11697,13 @@
       var sport = mandatoryOn('sportLate');
       if (sport) list.forEach(function (c) {
         var canon = canonicalSubject(c.subject);
+        // Long days only, as in constraintViolations and the
+        // annealer: Friday (4 periods) is exempt, otherwise
+        // repair counted Friday PE periods 3-4 as mandatory
+        // violations and capped PE Friday at 2 (audit
+        // 2026-12-27).
         if (canon === 'التربية الرياضية' &&
+            num(ppd[c.day]) >= 6 &&
             c.period > num(ppd[c.day]) - num(sport.value, 2)) count++;
       });
       var dbl = mandatoryOn('doubleLesson');
@@ -12479,8 +12522,13 @@
       conflicts: arr(result && result.conflicts).length,
       programming: programmingRuleViolations(state,
         arr(result && result.cells)).score,
+      // x4: on the programming-score scale a tier-1 teacher's
+      // 4th Friday lesson (~190) must outweigh the daily-5
+      // Friday presence it displaces (60, or 290 with a repeat),
+      // or generateMulti discards the copy that fills him
+      // (audit 2026-12-27).
       fridayShortfall: fridayShortfallScore(state,
-        arr(result && result.cells)),
+        arr(result && result.cells)) * 4,
       quality: quality.overall,
       effectiveQuality: Math.round((quality.overall -
         (generationModeOf(state) === 'fresh' ? 0
@@ -12823,6 +12871,31 @@
     }).sort().join(';');
   }
   function backupsOf(state) { return arr(state && state.timetableBackups); }
+  /* Print naming (Mahmoud 2026-12-27): a saved timetable is named
+     at print by its activation date plus a number starting at 01
+     for that date (2026-12-28-01, then -02 …). The number is
+     derived from the saved timetables already carrying that
+     activation date, so old timetable.json files without the
+     fields simply start at 01 and nothing breaks. */
+  function printRefLabel(activationDate, number) {
+    var d = String(activationDate || '').trim();
+    var n = Math.max(1, Math.floor(num(number, 1)));
+    return (d ? d + '-' : '') + String(n).padStart(2, '0');
+  }
+  function nextPrintRef(state, activationDate) {
+    var date = String(activationDate || '').trim();
+    var max = 0;
+    backupsOf(state).forEach(function (b) {
+      if (b && String(b.activationDate || '') === date)
+        max = Math.max(max, Math.floor(num(b.printNumber)));
+    });
+    var tt = (state && state.timetable) || {};
+    if (String(tt.activationDate || '') === date)
+      max = Math.max(max, Math.floor(num(tt.printNumber)));
+    var number = max + 1;
+    return { activationDate: date, number: number,
+      label: printRefLabel(date, number) };
+  }
   function nextBackupRef(state, now) {
     var d = now ? new Date(now) : new Date();
     var stamp = d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') +
@@ -12862,7 +12935,8 @@
   function createTimetableBackup(state, opts) {
     opts = opts || {};
     var cells = cellsOf(state);
-    var kind = opts.kind === 'generation' ? 'generation' : 'full';
+    var kind = opts.kind === 'generation' ? 'generation'
+      : opts.kind === 'saved' ? 'saved' : 'full';
     if (kind === 'generation' && !cells.length)
       return { ok: false, error: 'لا جدول مولّد لحفظ نسخة احتياطية منه بعد.' };
     var now = opts.now ? new Date(opts.now) : new Date();
@@ -12877,8 +12951,15 @@
       ref: ref, kind: kind,
       name: opts.name || (kind === 'generation'
         ? 'مسودة توليد ' + dateLabel + ' رقم ' + number
+        : kind === 'saved' ? 'جدول محفوظ ' + dateLabel
         : 'نسخة احتياطية شاملة ' + dateLabel + ' رقم ' + number),
-      note: String(opts.note || ''),
+      note: String(opts.note != null ? opts.note : (opts.comment || '')),
+      comment: String(opts.comment != null ? opts.comment : (opts.note || '')),
+      activationDate: opts.activationDate || null,
+      printNumber: opts.printNumber != null
+        ? Math.max(1, Math.floor(num(opts.printNumber, 1))) : null,
+      printRef: opts.printRef || (opts.activationDate
+        ? printRefLabel(opts.activationDate, opts.printNumber || 1) : null),
       savedAt: now.toISOString(),
       cells: clone(cells),
       unplaced: clone(arr(tt.unplaced)),
@@ -12989,6 +13070,10 @@
       previousQuality: prev.quality || null,
       quality: b.qualityOverall != null ? { overall: b.qualityOverall } : null,
       restoredFrom: b.ref, draftName: b.name || '', draftNote: b.note || '',
+      name: b.name || '', comment: b.comment || b.note || '',
+      activationDate: b.activationDate || null,
+      printNumber: b.printNumber != null ? b.printNumber : null,
+      printRef: b.printRef || null,
       generationFingerprint: b.generationFingerprint || null,
       mode: b.mode || null, periodsPerDay: b.periodsPerDay || null
     } };
@@ -13617,6 +13702,10 @@
       });
       var conflicts = validateCells(state, proposed.concat(formalCells(state)));
       if (conflicts.length) continue;
+      // «اقتراح آخر» (Mahmoud 2026-12-27): never hand back the
+      // identical scenario he already saw.
+      if (opts.excludeSignature &&
+          cellsSignature(proposed) === opts.excludeSignature) continue;
       var diff = timetableDiff(all, proposed);
       var qState = clone(state); qState.timetable = clone(state.timetable || {});
       qState.timetable.cells = proposed;
@@ -13630,6 +13719,10 @@
       return { ok: false, noChange: true, error: 'لا توزيع مختلف ممكن للمختارين في الأيام المختارة مع تثبيت بقية الجدول: ' +
         'حصصهم محصورة في توقيتاتها الحالية. أضف معلمين آخرين يشاركونهم الشعب نفسها أو أياماً أخرى ثم أعد المحاولة. لم يتغير شيء.' };
     }
+    if (!best && opts.excludeSignature) {
+      return { ok: false, noOther: true, error: 'لا اقتراح آخر مختلف عن المعروض ' +
+        'للمختارين في الأيام المختارة؛ المعروض هو الوحيد السليم. لم يتغير شيء.' };
+    }
     if (!best) {
       return { ok: false, error: 'تعذّرت إعادة توزيع الحصص المختارة دون كسر قيود الجدول ' +
         '(تعارض معلم/شعبة أو شرط تفريغ) مع تثبيت بقية الجدول. جرّب إضافة يوم آخر أو معلم آخر، ولم يتغير شيء.' };
@@ -13637,7 +13730,8 @@
     return { ok: true, cells: best.cells, changed: best.diff.changed,
       changeCount: best.diff.changeCount, changedKeys: best.diff.changedKeys,
       qualityBefore: qualityBefore, qualityAfter: best.qualityAfter,
-      teacherIds: teacherIds, days: days };
+      teacherIds: teacherIds, days: days,
+      signature: cellsSignature(best.cells) };
   }
 
 
@@ -14818,7 +14912,16 @@
       return b.score - a.score ||
         (a.maxLoad ? a.load / a.maxLoad : 9) - (b.maxLoad ? b.load / b.maxLoad : 9) ||
         a.maxRun - b.maxRun;
-    }).slice(0, 8);
+    });
+    // «اقتراح آخر»: a variant rotates the partner shortlist and
+    // perturbs swap choice deterministically, so the next
+    // scenario genuinely differs instead of repeating the first.
+    var variant = Math.max(0, Math.floor(num(opts.variant)));
+    if (variant && partners.length > 1) {
+      var rot = variant % partners.length;
+      partners = partners.slice(rot).concat(partners.slice(0, rot));
+    }
+    partners = partners.slice(0, 8);
     var partnerIds = {};
     partners.forEach(function (x) { partnerIds[x.id] = x; });
 
@@ -14873,6 +14976,12 @@
           // starting comfort is penalised extra.
           var delta = 3 * (tAfter - curTarget) + 2 * (pAfter - pBefore) - 1 -
             Math.max(0, targetBefore.score - pAfter) * 0.5;
+          if (variant) {
+            var h = 0, pk = pairKey + '|' + variant;
+            for (var hi = 0; hi < pk.length; hi++)
+              h = ((h * 31) + pk.charCodeAt(hi)) >>> 0;
+            delta += (h % 1000) / 1000 * 6 - 3;
+          }
           if (!bestSwap || delta > bestSwap.delta)
             bestSwap = { a: a, b: b, delta: delta, tAfter: tAfter,
               pBefore: pBefore, pAfter: pAfter, pairKey: pairKey };
@@ -14971,6 +15080,7 @@
       days: Object.keys(involvedDays).map(Number).sort(function (x, y) { return x - y; }),
       autoPartners: partners.filter(function (x) { return involved.indexOf(x.id) >= 0; }),
       problemDays: problemDays,
+      signature: cellsSignature(proposed),
       summary: {
         targetId: targetId, targetName: teacherName(state, targetId),
         targetScoreBefore: targetBefore.score, targetScoreAfter: targetAfter.score,
@@ -15574,7 +15684,8 @@
     distribution.forEach(function (p) { p.method = methodFor(p); });
     if (!distribution.some(function (p) {
       return p.method === 'smartSwap';
-    })) return distribution;
+    })) return applyCoverQuotas(state, distribution, ctx,
+      ctx.coverAssignments);
     // Seed working events with the distribution choices FIRST:
     // a swap must never reassign a teacher already chosen by
     // distribution at the same slot (mixed plan double-booking).
@@ -15631,7 +15742,327 @@
         swapWith: swap.swapWith, chain: swap.chain || null,
         reason: swap.reason };
     });
-    return refreshProposalSubstitutes(state, plan, ctx);
+    return applyCoverQuotas(state,
+      refreshProposalSubstitutes(state, plan, ctx), ctx,
+      ctx.coverAssignments);
+  }
+
+  /* ---------- eligible cover teachers + quotas ----------
+   * Mahmoud 2026-12-27: before «اقتراح الاحتياط», a button
+   * determines who is eligible to cover that day, how many
+   * lessons need covering (countdown while quotas are set),
+   * each eligible teacher's free periods (most free first) and
+   * a smart suggestion of how many lessons each should take.
+   * Reducing one teacher's quota hands the freed lesson to the
+   * most suitable other teacher, until the whole distribution
+   * is complete. Eligibility uses the same reserve rules
+   * (rankInternal with the necessity tier named, group teachers
+   * never auto-suggested); capacity is distinct periods, since
+   * nobody covers two sections in one period. */
+  function eligibleCoverPlan(state, ctx, opts) {
+    ctx = ctx || {}; opts = opts || {};
+    var absence = absenceOf(state);
+    var collected = collectCoverNeeds(state, ctx);
+    var needs = collected.needs;
+    var events = ctx.events || absence.events;
+    var cancellations = ctx.cancellations || absence.cancellations;
+    var ppd = configOf(state).periodsPerDay;
+    var dayPeriods = Math.max(0, num(ppd[ctx.day]));
+    var byTeacher = {};
+    var candidatesByNeed = needs.map(function (need) {
+      var cands = rankInternal(state, {
+        date: ctx.date, weekId: ctx.weekId, day: need.day,
+        period: need.period, classId: need.classId,
+        subject: need.subject, absentIds: need.absentIds,
+        events: events, cancellations: cancellations
+      }, true);
+      cands.forEach(function (cand) {
+        var id = String(cand.teacherId);
+        if (!byTeacher[id]) {
+          var t = teacherById(state, id) || {};
+          byTeacher[id] = {
+            teacherId: cand.teacherId,
+            name: cand.name || teacherName(state, id),
+            subjects: arr(t.subjects).slice(),
+            eligiblePeriods: {}, needIndexes: [],
+            fairTotal: 0, fairCount: 0,
+            exceptional: false, necessityReasons: [],
+            isReserveTeacher: !!cand.isReserveTeacher,
+            isGroupTeacher: !!cand.isGroupTeacher,
+            groupWarning: cand.groupWarning || '',
+            coversThisWeek: cand.coversThisWeek,
+            coversThisMonth: cand.coversThisMonth,
+            loadLabel: cand.loadLabel || ''
+          };
+        }
+        var row = byTeacher[id];
+        row.eligiblePeriods[need.period] = 1;
+        row.needIndexes.push(needs.indexOf(need));
+        row.fairTotal += num(cand.fairScore); row.fairCount++;
+        if (cand.exceptional) {
+          row.exceptional = true;
+          arr(cand.necessityReasons).forEach(function (r) {
+            if (row.necessityReasons.indexOf(r) < 0)
+              row.necessityReasons.push(r);
+          });
+        }
+      });
+      return cands;
+    });
+    // Free periods that day: not teaching, not already covering,
+    // not absent, not delegated / full free day.
+    var absentToday = {};
+    arr(absence.records).forEach(function (r) {
+      if (!eventMatchesCtx(r, ctx) || r.day !== ctx.day) return;
+      var ps = r.periods === 'all' || !arr(r.periods).length
+        ? Array.from({ length: dayPeriods }, function (_, i) { return i + 1; })
+        : arr(r.periods);
+      ps.forEach(function (per) {
+        absentToday[String(r.teacherId) + ':' + per] = 1;
+      });
+    });
+    Object.keys(byTeacher).forEach(function (id) {
+      var row = byTeacher[id];
+      var t = teacherById(state, id);
+      row.freePeriods = [];
+      for (var per = 1; per <= dayPeriods; per++) {
+        var occ = slotOccupancy(state, ctx.day, per, events,
+          cancellations, ctx);
+        if (occ.busy[id]) continue;
+        if (absentToday[id + ':' + per]) continue;
+        if (t && isCoverBlocked(state, t, null, ctx.day, per)) continue;
+        row.freePeriods.push(per);
+      }
+      row.freeCount = row.freePeriods.length;
+      row.capacity = Object.keys(row.eligiblePeriods).length;
+      row.fairScore = row.fairCount
+        ? Math.round(row.fairTotal / row.fairCount * 10) / 10 : 999;
+      delete row.fairTotal; delete row.fairCount;
+      row.eligiblePeriods = Object.keys(row.eligiblePeriods)
+        .map(Number).sort(function (a, b) { return a - b; });
+    });
+    var teachers = Object.keys(byTeacher).map(function (id) {
+      return byTeacher[id];
+    }).sort(function (a, b) {
+      // Display priority: most free periods first (his words),
+      // then the fairest, group/reserve teachers last.
+      if (!!a.isGroupTeacher !== !!b.isGroupTeacher)
+        return a.isGroupTeacher ? 1 : -1;
+      if (!!a.isReserveTeacher !== !!b.isReserveTeacher)
+        return a.isReserveTeacher ? 1 : -1;
+      return b.freeCount - a.freeCount ||
+        a.fairScore - b.fairScore ||
+        String(a.name).localeCompare(String(b.name));
+    });
+    function suitability(row, quotas) {
+      // Lower is more suitable for one more lesson.
+      return (row.isGroupTeacher ? 1000 : 0) +
+        (row.isReserveTeacher ? 100 : 0) +
+        (row.exceptional ? 40 : 0) +
+        row.fairScore + num(quotas[String(row.teacherId)]) * 8 -
+        row.freeCount * 1.5;
+    }
+    function assignWithQuotas(quotas) {
+      var remaining = {};
+      Object.keys(quotas).forEach(function (id) {
+        remaining[id] = Math.max(0, Math.floor(num(quotas[id])));
+      });
+      var usedAtPeriod = {}, assignments = [], unassigned = [];
+      var order = needs.map(function (need, i) { return i; })
+        .sort(function (a, b) {
+          return candidatesByNeed[a].length - candidatesByNeed[b].length ||
+            needs[a].period - needs[b].period;
+        });
+      order.forEach(function (ni) {
+        var need = needs[ni];
+        var options = candidatesByNeed[ni].filter(function (cand) {
+          var id = String(cand.teacherId);
+          return remaining[id] > 0 &&
+            !usedAtPeriod[id + ':' + need.period];
+        }).sort(function (a, b) {
+          var ra = byTeacher[String(a.teacherId)];
+          var rb = byTeacher[String(b.teacherId)];
+          return suitability(ra, quotas) - suitability(rb, quotas) ||
+            num(a.fairScore) - num(b.fairScore);
+        });
+        if (!options.length) { unassigned.push(ni); return; }
+        var chosen = options[0];
+        remaining[String(chosen.teacherId)]--;
+        usedAtPeriod[String(chosen.teacherId) + ':' + need.period] = 1;
+        assignments.push({
+          needIndex: ni, day: need.day, period: need.period,
+          classId: need.classId, subject: need.subject,
+          absentTeacherId: need.absentTeacherId,
+          teacherId: chosen.teacherId,
+          exceptional: !!chosen.exceptional,
+          necessityReasons: chosen.necessityReasons || []
+        });
+      });
+      assignments.sort(function (a, b) {
+        return a.period - b.period ||
+          String(a.classId).localeCompare(String(b.classId));
+      });
+      return { assignments: assignments, unassigned: unassigned };
+    }
+    // Suggested quotas: greedily assign every need to the most
+    // suitable eligible teacher (capacity = distinct periods),
+    // then read the quotas off the assignment.
+    var fullQuotas = {};
+    teachers.forEach(function (row) {
+      fullQuotas[String(row.teacherId)] = row.isGroupTeacher
+        ? 0 : row.capacity;
+    });
+    var suggested = assignWithQuotas(fullQuotas);
+    var quotas = {};
+    teachers.forEach(function (row) { quotas[String(row.teacherId)] = 0; });
+    suggested.assignments.forEach(function (a) {
+      quotas[String(a.teacherId)]++;
+    });
+    // Manual quotas: clip to capacity, then rebalance to the
+    // number of needs. A reduced teacher (opts.reducedId) does
+    // not immediately regain the freed lesson; it goes to the
+    // most suitable other teacher. An increased teacher takes
+    // from the least suitable others. Countdown = needs still
+    // without quota after rebalancing (0 when complete).
+    if (opts.quotas) {
+      quotas = {};
+      teachers.forEach(function (row) {
+        var id = String(row.teacherId);
+        quotas[id] = Math.max(0, Math.min(row.capacity,
+          Math.floor(num(opts.quotas[id]))));
+      });
+      var total = Object.keys(quotas).reduce(function (sum, id) {
+        return sum + quotas[id];
+      }, 0);
+      var guard = 0;
+      while (total < needs.length && guard++ < 500) {
+        var addable = teachers.filter(function (row) {
+          return !row.isGroupTeacher &&
+            quotas[String(row.teacherId)] < row.capacity &&
+            String(row.teacherId) !== String(opts.reducedId || '');
+        }).sort(function (a, b) {
+          return suitability(a, quotas) - suitability(b, quotas);
+        });
+        if (!addable.length) break;
+        quotas[String(addable[0].teacherId)]++; total++;
+      }
+      guard = 0;
+      while (total > needs.length && guard++ < 500) {
+        var removable = teachers.filter(function (row) {
+          return quotas[String(row.teacherId)] > 0 &&
+            String(row.teacherId) !== String(opts.increasedId || '');
+        }).sort(function (a, b) {
+          return suitability(b, quotas) - suitability(a, quotas);
+        });
+        if (!removable.length) break;
+        quotas[String(removable[0].teacherId)]--; total--;
+      }
+    }
+    var result = assignWithQuotas(quotas);
+    // Quotas can be period-infeasible (two needs, one period);
+    // relax to the most suitable teacher with a free slot and
+    // name it, rather than leaving a lesson uncovered silently.
+    var relaxed = [];
+    if (result.unassigned.length) {
+      var usedAt = {};
+      result.assignments.forEach(function (a) {
+        usedAt[String(a.teacherId) + ':' + a.period] = 1;
+      });
+      result.unassigned.slice().forEach(function (ni) {
+        var need = needs[ni];
+        var options = candidatesByNeed[ni].filter(function (cand) {
+          return !cand.isGroupTeacher &&
+            !usedAt[String(cand.teacherId) + ':' + need.period];
+        }).sort(function (a, b) {
+          return suitability(byTeacher[String(a.teacherId)], quotas) -
+            suitability(byTeacher[String(b.teacherId)], quotas);
+        });
+        if (!options.length) return;
+        var chosen = options[0];
+        usedAt[String(chosen.teacherId) + ':' + need.period] = 1;
+        result.assignments.push({
+          needIndex: ni, day: need.day, period: need.period,
+          classId: need.classId, subject: need.subject,
+          absentTeacherId: need.absentTeacherId,
+          teacherId: chosen.teacherId, quotaRelaxed: true,
+          exceptional: !!chosen.exceptional,
+          necessityReasons: chosen.necessityReasons || []
+        });
+        relaxed.push(ni);
+        result.unassigned = result.unassigned.filter(function (x) {
+          return x !== ni;
+        });
+      });
+      result.assignments.sort(function (a, b) {
+        return a.period - b.period ||
+          String(a.classId).localeCompare(String(b.classId));
+      });
+    }
+    var assignedQuotas = {};
+    result.assignments.forEach(function (a) {
+      assignedQuotas[String(a.teacherId)] =
+        (assignedQuotas[String(a.teacherId)] || 0) + 1;
+    });
+    teachers.forEach(function (row) {
+      row.quota = quotas[String(row.teacherId)] || 0;
+      row.assigned = assignedQuotas[String(row.teacherId)] || 0;
+    });
+    var quotaTotal = Object.keys(quotas).reduce(function (sum, id) {
+      return sum + quotas[id];
+    }, 0);
+    return {
+      ok: true, day: ctx.day, date: ctx.date || null,
+      weekId: ctx.weekId != null ? ctx.weekId : null,
+      totalNeeds: needs.length, needs: needs,
+      teachers: teachers, quotas: quotas, quotaTotal: quotaTotal,
+      remaining: Math.max(0, needs.length - quotaTotal),
+      assignments: result.assignments,
+      unassigned: result.unassigned, relaxed: relaxed
+    };
+  }
+  /* Apply quota assignments to distribution proposals: the
+     chosen teacher becomes the quota teacher (added to the
+     substitutes list when the necessity tier hid him), smart
+     swaps are left alone. */
+  function applyCoverQuotas(state, plan, ctx, assignments) {
+    if (!arr(assignments).length) return plan;
+    var byKey = {};
+    assignments.forEach(function (a) {
+      byKey[a.day + ':' + a.period + ':' + String(a.classId)] = a;
+    });
+    plan.forEach(function (p) {
+      if (p.method === 'smartSwap') return;
+      var a = byKey[p.day + ':' + p.period + ':' + String(p.classId)];
+      if (!a) return;
+      p.chosenTeacherId = a.teacherId;
+      p.quotaApplied = true;
+      p.quotaRelaxed = !!a.quotaRelaxed;
+      p.needsDecision = false;
+      if (!arr(p.substitutes).some(function (x) {
+        return String(x.teacherId) === String(a.teacherId);
+      })) {
+        var fresh = rankInternal(state, {
+          date: ctx.date, weekId: ctx.weekId, day: p.day,
+          period: p.period, classId: p.classId, subject: p.subject,
+          absentIds: p.absentIds,
+          events: ctx.events || absenceOf(state).events,
+          cancellations: ctx.cancellations ||
+            absenceOf(state).cancellations
+        }, true).filter(function (x) {
+          return String(x.teacherId) === String(a.teacherId);
+        })[0];
+        if (fresh) p.substitutes = [fresh].concat(arr(p.substitutes));
+      }
+      var sub = arr(p.substitutes).filter(function (x) {
+        return String(x.teacherId) === String(a.teacherId);
+      })[0];
+      if (sub) {
+        p.exceptional = !!sub.exceptional;
+        p.necessityReasons = sub.necessityReasons || [];
+        p.reason = sub.reason;
+      }
+    });
+    return plan;
   }
 
   // ---------- proposal choice exclusion (no double assignment) ----------
@@ -17545,6 +17976,170 @@
       })
     };
   }
+  /* ---------- week identity from بيانات المدرسة ----------
+   * Mahmoud 2026-12-27: the reserve day's week identity is
+   * academic year + term + week number, taken from the school
+   * data file when present; when it is not, weeks keep the
+   * current ISO numbering (2026-W51). The identity field itself
+   * is never shown. Parsing is defensive: labels are matched in
+   * the calendar sheet's key/value pairs and raw grid, Arabic
+   * digits and Excel serial dates included. A current week
+   * number is anchored to the import date; a term-start date
+   * needs no anchor. Anything incomplete returns null and the
+   * ISO fallback applies — old records keep their weekId. */
+  function latinDigits(v) {
+    return String(v == null ? '' : v)
+      .replace(/[٠-٩]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'.indexOf(d); })
+      .replace(/[۰-۹]/g, function (d) { return '۰۱۲۳۴۵۶۷۸۹'.indexOf(d); });
+  }
+  function isoWeekId(dateISO) {
+    var p = String(dateISO || '').split('-');
+    if (p.length !== 3) return null;
+    var d = new Date(Date.UTC(Number(p[0]), Number(p[1]) - 1, Number(p[2])));
+    if (isNaN(d.getTime())) return null;
+    var dayNum = (d.getUTCDay() + 6) % 7;
+    d.setUTCDate(d.getUTCDate() - dayNum + 3);
+    var firstThu = new Date(Date.UTC(d.getUTCFullYear(), 0, 4));
+    var fDay = (firstThu.getUTCDay() + 6) % 7;
+    firstThu.setUTCDate(firstThu.getUTCDate() - fDay + 3);
+    var week = 1 + Math.round((d - firstThu) / (7 * 24 * 3600 * 1000));
+    return d.getUTCFullYear() + '-W' + String(week).padStart(2, '0');
+  }
+  function mondayOfISO(dateISO) {
+    var p = String(dateISO || '').split('-');
+    if (p.length !== 3) return null;
+    var d = new Date(Date.UTC(Number(p[0]), Number(p[1]) - 1, Number(p[2])));
+    if (isNaN(d.getTime())) return null;
+    d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+    return d;
+  }
+  function parseCalendarDate(v) {
+    if (v == null || v === '') return null;
+    if (typeof v === 'number' && v > 20000 && v < 80000) {
+      var serial = new Date(Date.UTC(1899, 11, 30) + Math.floor(v) * 86400000);
+      return serial.toISOString().slice(0, 10);
+    }
+    var s = latinDigits(v).trim();
+    var m = s.match(/(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+    if (m) return m[1] + '-' + String(Number(m[2])).padStart(2, '0') +
+      '-' + String(Number(m[3])).padStart(2, '0');
+    m = s.match(/(\d{1,2})[-/](\d{1,2})[-/](\d{4})/);
+    if (m) return m[3] + '-' + String(Number(m[2])).padStart(2, '0') +
+      '-' + String(Number(m[1])).padStart(2, '0');
+    return null;
+  }
+  function parseSchoolCalendar(schoolInfo, opts) {
+    opts = opts || {};
+    var pairs = [];
+    function addPair(label, value) {
+      if (label == null || value == null || value === '') return;
+      pairs.push([latinDigits(label).trim(), value]);
+    }
+    if (schoolInfo && typeof schoolInfo === 'object') {
+      Object.keys(schoolInfo).forEach(function (k) {
+        if (k === 'calendarRows') return;
+        addPair(k, schoolInfo[k]);
+      });
+      arr(schoolInfo.calendarRows).forEach(function (row, ri, grid) {
+        arr(row).forEach(function (cell, ci) {
+          if (cell == null || cell === '') return;
+          addPair(cell, row[ci + 1]);
+          addPair(cell, row[ci - 1]);
+          if (grid[ri + 1]) addPair(cell, grid[ri + 1][ci]);
+          // A combined cell like «الفصل الأول — الأسبوع 12» or
+          // «العام الدراسي 2026/2027» carries label and value together.
+          addPair(cell, cell);
+        });
+      });
+    }
+    var year = null, term = null, week = null, termStart = null;
+    pairs.forEach(function (pair) {
+      var label = pair[0], raw = pair[1];
+      var value = latinDigits(raw).trim();
+      if (!year && /(العام الدراسي|السنة الدراسية|العام الأكاديمي|academic year)/i.test(label)) {
+        var ym = value.match(/(\d{4})\s*[/\-–]\s*(\d{4})/) ||
+          value.match(/(\d{4})/);
+        if (ym) year = ym[2] ? ym[1] + '/' + ym[2] : ym[1];
+      }
+      if (!term && /(الفصل الدراسي|الترم|term)/i.test(label) ||
+          (!term && /^الفصل$/.test(label))) {
+        if (/الأول|الاول|first/i.test(value) || /(^|\D)1(\D|$)/.test(value)) term = 1;
+        else if (/الثاني|second/i.test(value) || /(^|\D)2(\D|$)/.test(value)) term = 2;
+        else if (/الثالث|third/i.test(value) || /(^|\D)3(\D|$)/.test(value)) term = 3;
+      }
+      if (!week && /(رقم الأسبوع|الأسبوع الدراسي|الأسبوع الحالي|week)/i.test(label)) {
+        var wm = value.match(/(\d{1,2})/);
+        if (wm && Number(wm[1]) >= 1 && Number(wm[1]) <= 60)
+          week = Number(wm[1]);
+      }
+      if (!termStart &&
+          /(بداية الفصل|بدء الفصل|أول يوم|بداية العام|بدء العام|تاريخ البداية|term start)/i.test(label)) {
+        termStart = parseCalendarDate(raw) || parseCalendarDate(value);
+      }
+    });
+    // Combined labels anywhere in the pairs (year/term/week in one cell).
+    if (!year || !term || !week) {
+      pairs.forEach(function (pair) {
+        var text = pair[0] + ' ' + latinDigits(pair[1]);
+        if (!year) {
+          var ym = text.match(/(\d{4})\s*[/\-–]\s*(\d{4})/);
+          if (ym && /(عام|سنة|دراسي)/.test(text)) year = ym[1] + '/' + ym[2];
+        }
+        if (!term && /الفصل\s*(الأول|الاول)/.test(text)) term = 1;
+        if (!term && /الفصل\s*الثاني/.test(text)) term = 2;
+        if (!term && /الفصل\s*الثالث/.test(text)) term = 3;
+        if (!week) {
+          var wm = text.match(/الأسبوع\s*(?:رقم\s*)?(\d{1,2})/);
+          if (wm && Number(wm[1]) >= 1 && Number(wm[1]) <= 60)
+            week = Number(wm[1]);
+        }
+      });
+    }
+    if (!year || !term || (!week && !termStart)) return null;
+    return {
+      academicYear: year, term: term,
+      termLabel: term === 1 ? 'الفصل الأول'
+        : term === 2 ? 'الفصل الثاني' : 'الفصل الثالث',
+      weekNumber: week || null,
+      weekAnchorDate: week
+        ? (parseCalendarDate(opts.anchorDate) ||
+           new Date().toISOString().slice(0, 10)) : null,
+      termStartDate: termStart || null,
+      source: 'portal'
+    };
+  }
+  function weekIdentity(stateOrCalendar, dateISO) {
+    var cal = stateOrCalendar && stateOrCalendar.schoolCalendar
+      ? stateOrCalendar.schoolCalendar : stateOrCalendar;
+    var date = parseCalendarDate(dateISO) ||
+      new Date().toISOString().slice(0, 10);
+    if (cal && cal.academicYear && cal.term &&
+        (cal.termStartDate || (cal.weekNumber && cal.weekAnchorDate))) {
+      var monday = mondayOfISO(date);
+      var base = mondayOfISO(cal.termStartDate || cal.weekAnchorDate);
+      if (monday && base) {
+        var diff = Math.round((monday - base) / (7 * 86400000));
+        var week = cal.termStartDate ? diff + 1
+          : Math.floor(num(cal.weekNumber)) + diff;
+        if (week >= 1 && week <= 60) {
+          return {
+            weekId: cal.academicYear + '-T' + cal.term + '-W' +
+              String(week).padStart(2, '0'),
+            label: 'العام ' + cal.academicYear + ' — ' +
+              (cal.termLabel || ('الفصل ' + cal.term)) +
+              ' — الأسبوع ' + week,
+            academicYear: cal.academicYear, term: cal.term,
+            weekNumber: week, source: 'portal'
+          };
+        }
+      }
+    }
+    var iso = isoWeekId(date);
+    return { weekId: iso, label: 'الأسبوع ' + iso,
+      academicYear: null, term: null,
+      weekNumber: iso ? Number(iso.slice(-2)) : null, source: 'iso' };
+  }
+
   function parsePortalData(input) {
     input = input || {};
     var schoolInfo = input.schoolInfo || {};
@@ -17606,6 +18201,8 @@
     classes.sort();
     return {
       classes: classes, teachers: teachers, cells: [],
+      schoolCalendar: parseSchoolCalendar(schoolInfo,
+        { anchorDate: input.importDate }),
       subjectMappings: subjectMappings,
       ignoredTimetableCells: ignoredTimetableCells,
       timetable: { cells: [], generatedAt: null, complete: false, unplaced: [] }
@@ -17912,6 +18509,11 @@
     draftWriteDecision: draftWriteDecision,
     printFitFontPx: printFitFontPx,
     proposeCovers: proposeCovers, absencePlan: absencePlan,
+    eligibleCoverPlan: eligibleCoverPlan,
+    applyCoverQuotas: applyCoverQuotas,
+    parseSchoolCalendar: parseSchoolCalendar,
+    weekIdentity: weekIdentity, isoWeekId: isoWeekId,
+    nextPrintRef: nextPrintRef, printRefLabel: printRefLabel,
     proposeSwap: proposeSwap,
     proposeCrossDaySwap: proposeCrossDaySwap,
     reshapeDay: reshapeDay,
