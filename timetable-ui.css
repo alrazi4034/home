@@ -1030,3 +1030,19 @@ table.visual-cover .cover-tag{display:block;font-size:.72rem;font-weight:900;col
 .lesson-choice{display:grid;grid-template-columns:1fr 1fr;gap:.8rem;margin:.7rem 0}
 .lesson-choice button{font-size:1.05rem;padding:.9rem .6rem}
 @media(max-width:560px){.lesson-choice{grid-template-columns:1fr}}
+/* Bundle 2026-12-27 night: method under period, day shapes,
+   locked approved, fit one screen, report net colours */
+td.period-cell{font-weight:900;vertical-align:top}
+.method-cycle{display:block;margin:.25rem auto 0;font-size:.72rem;padding:.15em .5em;white-space:nowrap}
+.method-label{display:block;font-size:.72rem;color:var(--muted);font-weight:700;margin-top:.25rem;white-space:nowrap}
+.day-shapes{display:block;font-size:.95rem;letter-spacing:.12em;line-height:1.5;margin-top:.15rem;white-space:nowrap}
+.candidate-option .day-shapes{font-size:.85rem}
+.badge.ok{background:#dcfce7;color:#166534}
+.fit-wrap{max-height:calc(100dvh - 190px);overflow:auto}
+table.fit-screen{width:100%}
+table.cover-proposals.fit-screen td{padding:.22em .35em}
+table.day-fit{font-size:clamp(10px,1.7vh,15px)}
+table.day-fit td.cell{min-width:0;height:auto;padding:.25em .3em}
+table.day-fit td.day-head{padding:.25em .4em}
+td.net-pos{background:#dcfce7;color:#166534;font-weight:900}
+td.net-neg{background:#fee2e2;color:#991b1b;font-weight:900}

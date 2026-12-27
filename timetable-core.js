@@ -15357,6 +15357,11 @@
     var candidates = [];
     teachersOf(state).forEach(function (t) {
       if (absent[String(t.id)]) return;
+      // «استبعاد معلمي الاحتياط» toggle above the proposal table
+      // (Mahmoud 2026-12-27): when on, reserve teachers are not
+      // proposed at all; off, they appear last as before.
+      if (ctx.excludeReserveTeachers &&
+          teacherTypeOf(t) === 'reserve') return;
       if (occ.busy[t.id]) return;                       // real lesson / approved cover / swap
       if (isCoverBlocked(state, t, ctx.subject, ctx.day, ctx.period)) return;
       // formal lesson at this slot does NOT block (by design);
@@ -15592,7 +15597,9 @@
       rankInternal(state, {
         date: ctx.date, weekId: ctx.weekId, day: p.day,
         period: p.period, classId: p.classId, subject: p.subject,
-        absentIds: p.absentIds, events: others,
+        absentIds: p.absentIds,
+        excludeReserveTeachers: !!ctx.excludeReserveTeachers,
+        events: others,
         cancellations: ctx.cancellations || absence.cancellations
       }, true).forEach(function (x) { fresh[String(x.teacherId)] = x; });
       p.substitutes = p.substitutes.map(function (x) {
@@ -15629,6 +15636,7 @@
       var substitutes = rankSubstitutes(state, {
         date: ctx.date, weekId: ctx.weekId, day: need.day, period: need.period,
         classId: need.classId, subject: need.subject, absentIds: need.absentIds,
+        excludeReserveTeachers: !!ctx.excludeReserveTeachers,
         events: ctx.events || absence.events,
         cancellations: ctx.cancellations || absence.cancellations
       });
@@ -15637,6 +15645,7 @@
       var sequenced = rankSubstitutes(state, {
         date: ctx.date, weekId: ctx.weekId, day: need.day, period: need.period,
         classId: need.classId, subject: need.subject, absentIds: need.absentIds,
+        excludeReserveTeachers: !!ctx.excludeReserveTeachers,
         events: workingEvents, cancellations: ctx.cancellations || absence.cancellations
       });
       var proposed = sequenced.filter(function (x) { return !x.isGroupTeacher; })[0] || null;
@@ -15677,6 +15686,19 @@
       return r.day === ctx.day && eventMatchesCtx(r, ctx);
     });
     function methodFor(need) {
+      // Per-lesson method chosen under the period in the proposal
+      // table (Mahmoud 2026-12-27): distribution by default, one
+      // press smart swap, another cross-day swap, another back
+      // to distribution. When the UI sends lessonMethods, lessons
+      // without an entry are distribution, whatever an old absence
+      // record stored.
+      var key = String(need.absentTeacherId) + '|' + need.period +
+        '|' + String(need.classId);
+      if (ctx.lessonMethods) {
+        var lm = ctx.lessonMethods[key];
+        return lm === 'smartSwap' || lm === 'crossSwap'
+          ? lm : 'distribution';
+      }
       // Duplicate records: the record naming this period wins
       // over a whole-day record, so method can differ per lesson.
       var mine = records.filter(function (r) {
@@ -15690,7 +15712,7 @@
     }
     distribution.forEach(function (p) { p.method = methodFor(p); });
     if (!distribution.some(function (p) {
-      return p.method === 'smartSwap';
+      return p.method === 'smartSwap' || p.method === 'crossSwap';
     })) return applyCoverQuotas(state, distribution, ctx,
       ctx.coverAssignments);
     // Seed working events with the distribution choices FIRST:
@@ -15711,13 +15733,17 @@
       });
     });
     var plan = distribution.map(function (need) {
-      if (need.method !== 'smartSwap') return need;
-      var swap = proposeSwap(state, {
+      if (need.method !== 'smartSwap' &&
+          need.method !== 'crossSwap') return need;
+      var swapFn = need.method === 'crossSwap'
+        ? proposeCrossDaySwap : proposeSwap;
+      var swap = swapFn(state, {
         date: ctx.date, weekId: ctx.weekId, day: need.day,
         period: need.period, classId: need.classId,
         subject: need.subject,
         absentTeacherId: need.absentTeacherId,
         absentIds: need.absentIds, events: workingEvents,
+        excludeReserveTeachers: !!ctx.excludeReserveTeachers,
         cancellations: ctx.cancellations || absenceOf(state).cancellations
       });
       if (!swap || !swap.ok) {
@@ -15725,7 +15751,7 @@
           period: need.period, classId: need.classId,
           subject: need.subject,
           absentTeacherId: need.absentTeacherId,
-          absentIds: need.absentIds, method: 'smartSwap',
+          absentIds: need.absentIds, method: need.method,
           substitutes: need.substitutes, proposedTeacherId: null,
           exceptional: false, needsDecision: true, swapEvent: null,
           reason: (swap && swap.reason) ||
@@ -15736,7 +15762,7 @@
         period: need.period, classId: need.classId,
         subject: need.subject,
         absentTeacherId: need.absentTeacherId,
-        absentIds: need.absentIds, method: 'smartSwap',
+        absentIds: need.absentIds, method: need.method,
         substitutes: [{ teacherId: swap.coverTeacherId,
           name: teacherName(state, swap.coverTeacherId),
           reason: swap.reason,
@@ -16754,6 +16780,8 @@
     var busyTeachers = teachersOf(state).filter(function (t) {
       var b = occ.busy[t.id];
       return b && b.kind === 'lesson' && !isGroupTeacher(t) &&
+        !(ctx.excludeReserveTeachers &&
+          teacherTypeOf(t) === 'reserve') &&
         absentIds.map(String).indexOf(String(t.id)) < 0 &&
         String(b.classId) !== String(ctx.classId) &&
         !occ.coveredClasses[String(b.classId)] &&
@@ -17024,6 +17052,18 @@
   }
 
   // ---------- reports & day view ----------
+  function rangeInRange(ev, range) {
+    range = range || {};
+    if (range.fromDate || range.toDate) {
+      if (!ev.date) return false;
+      if (range.fromDate && String(ev.date) < String(range.fromDate)) return false;
+      if (range.toDate && String(ev.date) > String(range.toDate)) return false;
+      return true;
+    }
+    return weekInRange(ev.weekId,
+      range.fromWeek != null ? range.fromWeek : range.from,
+      range.toWeek != null ? range.toWeek : range.to);
+  }
   function weekInRange(weekId, fromWeek, toWeek) {
     if (weekId == null) return fromWeek == null && toWeek == null;
     if (fromWeek != null && String(weekId) < String(fromWeek)) return false;
@@ -17042,20 +17082,31 @@
     range = range || {};
     var fromWeek = range.fromWeek != null ? range.fromWeek : range.from;
     var toWeek = range.toWeek != null ? range.toWeek : range.to;
+    // Period by dates (Mahmoud 2026-12-27): from/to date fields or
+    // a preset dropdown, never weekId text boxes. Date range wins
+    // when present; week range stays for old callers/tests.
+    var fromDate = range.fromDate || null;
+    var toDate = range.toDate || null;
+    function inRange(ev) { return rangeInRange(ev, range); }
+    var loads = teacherLoads(state);
     var byTeacher = {};
     teachersOf(state).forEach(function (t) {
-      byTeacher[t.id] = { teacherId: t.id, name: t.name, coversGiven: 0, coversReceived: 0, swaps: 0, cancels: 0 };
+      byTeacher[t.id] = { teacherId: t.id, name: t.name,
+        baseLoad: loads[t.id] ? loads[t.id].total : 0,
+        coversGiven: 0, coversReceived: 0, swaps: 0, cancels: 0 };
     });
     function ensure(id) {
       if (id == null) return null;
-      if (!byTeacher[id]) byTeacher[id] = { teacherId: id, name: teacherName(state, id), coversGiven: 0, coversReceived: 0, swaps: 0, cancels: 0 };
+      if (!byTeacher[id]) byTeacher[id] = { teacherId: id, name: teacherName(state, id),
+        baseLoad: loads[id] ? loads[id].total : 0,
+        coversGiven: 0, coversReceived: 0, swaps: 0, cancels: 0 };
       return byTeacher[id];
     }
     var totals = { covers: 0, swaps: 0, cancels: 0 };
     var cancelKeys = {};
     var absence = absenceOf(state);
     absence.events.forEach(function (ev) {
-      if (!weekInRange(ev.weekId, fromWeek, toWeek)) return;
+      if (!inRange(ev)) return;
       if (ev.type === 'cover') {
         totals.covers++;
         var g = ensure(ev.coverTeacherId); if (g) g.coversGiven++;
@@ -17086,7 +17137,7 @@
       }
     });
     absence.cancellations.forEach(function (cn) {
-      if (!weekInRange(cn.weekId, fromWeek, toWeek)) return;
+      if (!inRange(cn)) return;
       arr(cn.periods).forEach(function (period) {
         var k = [cn.weekId || cn.date || '', cn.day, period, cn.classId].join('|');
         if (cancelKeys[k]) return;
@@ -17097,6 +17148,13 @@
         var row = lesson && ensure(lesson.teacherId);
         if (row) row.cancels++;
       });
+    });
+    // Net and result (Mahmoud 2026-12-27): load 20, covered 5,
+    // covered-for 2 -> net +3, result 23 with his timetable.
+    Object.keys(byTeacher).forEach(function (id) {
+      var row = byTeacher[id];
+      row.net = row.coversGiven - row.coversReceived;
+      row.resultLoad = row.baseLoad + row.net;
     });
     return { byTeacher: byTeacher, teachers: Object.keys(byTeacher).map(function (id) { return byTeacher[id]; }), totals: totals };
   }
@@ -17594,7 +17652,7 @@
     var toWeek = range.toWeek != null ? range.toWeek : range.to;
     var rows = [['التاريخ', 'الأسبوع', 'اليوم', 'الحصة', 'الشعبة', 'المادة', 'النوع', 'المعلم الغائب', 'المعلم البديل', 'ملاحظة']];
     absenceOf(state).events.forEach(function (ev) {
-      if (!weekInRange(ev.weekId, fromWeek, toWeek)) return;
+      if (!rangeInRange(ev, range)) return;
       var typeAr = ev.type === 'cover' ? 'احتياط' : ev.type === 'swap' ? 'تبديل' : 'إلغاء';
       var coverId = ev.coverTeacherId != null ? ev.coverTeacherId : (ev.swapWith && ev.swapWith.teacherId);
       rows.push([
@@ -17789,11 +17847,15 @@
   }
   function reserveSheets(state, range) {
     var report = coverReport(state, range || {});
-    var sheet = [['المعلم', 'احتياط غطّاه', 'احتياط غُطي عنه', 'تبديل', 'إلغاء']];
+    var sheet = [['المعلم', 'نصابه', 'غطّى', 'غُطي عنه',
+      'المحصلة', 'الناتج مع جدوله', 'تبديل', 'إلغاء']];
     report.teachers.forEach(function (t) {
-      sheet.push([t.name, t.coversGiven, t.coversReceived, t.swaps, t.cancels]);
+      sheet.push([t.name, t.baseLoad, t.coversGiven,
+        t.coversReceived, t.net, t.resultLoad, t.swaps, t.cancels]);
     });
-    sheet.push(['الإجمالي', report.totals.covers, report.totals.covers, report.totals.swaps, report.totals.cancels]);
+    sheet.push(['الإجمالي', '', report.totals.covers,
+      report.totals.covers, 0, '', report.totals.swaps,
+      report.totals.cancels]);
     return { 'تقرير الاحتياط': sheet, 'سجل الاحتياط والتبديل': eventLogRows(state, range || {}) };
   }
 

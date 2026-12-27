@@ -15,7 +15,7 @@
   // razi-build meta in timetable.html. Drafts are stamped with it so
   // an update can clean what an older build left behind instead of
   // Mahmoud clearing the cache by hand (2026-12-24).
-  var APP_BUILD = '20261227f';
+  var APP_BUILD = '20261227g';
   // «جرّب بنقرة واحدة» (Mahmoud 2026-12-23): the page reloaded in a
   // hidden iframe with ?selftest=1 runs on school-sized dummy data
   // only. It must never read the real draft, never write localStorage
@@ -3113,16 +3113,18 @@
           var monday = new Date();
           monday.setDate(monday.getDate() +
             ((8 - monday.getDay()) % 7 || 7));
-          var absDate = q('#absDate');
+          var absDate = q('#dayDate');
           absDate.value = monday.toISOString().slice(0, 10);
           absDate.dispatchEvent(new w.Event('change',
             { bubbles: true }));
           check('معرف الأسبوع مغلق لا يظهر كفراغ',
             !q('#dayWeek') &&
             (q('#weekIdentityLabel') || {}).textContent.trim().length > 0);
-          check('الغياب والحصص الملغاة وعرض اليوم مطوية',
-            q('#absBody').hidden && q('#cancelBody').hidden &&
-            q('#dayViewBody').hidden &&
+          check('الغياب بعرض الصفحة وعرض اليوم مطوي ولا طريقة في جدول الغياب',
+            q('#absBody').hidden && q('#dayViewBody').hidden &&
+            !q('#cancelFoldBtn') && !!q('#openCancelBtn') &&
+            !qa('input[name=absMethod]').length &&
+            !qa('[data-abs-method]').length &&
             (q('#absSummary') || {}).textContent.indexOf('غائب') >= 0);
           click(q('#absFoldBtn'));
           click(q('#showAbsFormBtn'));
@@ -3131,11 +3133,14 @@
           check('تسجيل الغياب يظهر الإدخالات ثم تختفي',
             absFormShown && q('#absFormWrap').hidden &&
             !q('#showAbsFormBtn').hidden);
-          click(q('#cancelFoldBtn'));
-          check('لا خيار 7-8 في الحصص الملغاة',
+          click(q('#openCancelBtn'));
+          check('الحصص الملغاة زر يفتح نافذة أعلى الغياب ولا خيار 7-8',
+            !!q('.modal #cancelBody') &&
             !q('#cancel78Btn') &&
-            (q('#panel-reserve') || {}).textContent
+            (q('.modal') || {}).textContent
               .indexOf('حصتا 7–8') < 0);
+          var cancelClose = qa('.modal-actions .btn');
+          click(cancelClose[cancelClose.length - 1]);
           check('لا جدول تحديد مؤهلين ولا عرض ملخص',
             !q('#eligibleBtn') && !q('#eligiblePanel') &&
             !qa('input[name=coverViewMode]').some(function (r) {
@@ -3145,6 +3150,52 @@
           check('زر اقتراح الاحتياط يعمل ويعرض نتيجة',
             !!q('#proposalsPanel') &&
             q('#proposalsPanel').textContent.trim().length > 0);
+          check('طريقة تحت الحصة توزيع افتراضياً وأشكال جدول البديل وزر استبعاد معلمي الاحتياط',
+            !!q('#excludeReserveBtn') &&
+            (!qa('[data-method-cycle]').length ||
+              qa('[data-method-cycle]')[0].textContent
+                .indexOf('توزيع') >= 0) &&
+            (!qa('.day-shapes').length ||
+              /🔴|⚪|🆗/.test(qa('.day-shapes')[0].textContent)));
+          var cycleBtn = q('[data-method-cycle]');
+          if (cycleBtn) {
+            click(cycleBtn);
+            check('ضغطة الطريقة تتحول تبديل',
+              (q('[data-method-cycle]') || {}).textContent
+                .indexOf('تبديل') >= 0);
+            click(q('[data-method-cycle]'));
+            check('ضغطة ثانية تبديل ليوم آخر',
+              (q('[data-method-cycle]') || {}).textContent
+                .indexOf('ليوم آخر') >= 0);
+            click(q('[data-method-cycle]'));
+            check('ضغطة ثالثة ترجع توزيع',
+              (q('[data-method-cycle]') || {}).textContent
+                .indexOf('توزيع') >= 0);
+          }
+          click(q('#excludeReserveBtn'));
+          check('استبعاد معلمي الاحتياط يفعّل ويعطّل',
+            q('#excludeReserveBtn').getAttribute('aria-pressed') === 'true');
+          click(q('#excludeReserveBtn'));
+          check('لا أحداث معتمدة كجدول منفصل',
+            !q('#eventsList') &&
+            (q('#panel-reserve') || {}).textContent
+              .indexOf('الأحداث المعتمدة لهذا الأسبوع') < 0);
+          var repTab = qa('[data-reserve-tab]').filter(function (b) {
+            return b.dataset.reserveTab === 'reports';
+          })[0];
+          click(repTab);
+          check('تقرير الاحتياط بمنسدلة وتاريخين لا فراغات معرف أسبوع والمدة يميناً',
+            !!q('#repPreset') && !!q('#repFromDate') &&
+            !!q('#repToDate') && !q('#repFrom') &&
+            (q('#reportPanel .kpi .lbl') || {}).textContent === 'المدة' &&
+            (q('#reportPanel') || {}).textContent
+              .indexOf('المحصلة') >= 0 &&
+            (q('#reportPanel') || {}).textContent
+              .indexOf('الناتج مع جدوله') >= 0);
+          var dailyTab = qa('[data-reserve-tab]').filter(function (b) {
+            return b.dataset.reserveTab === 'daily';
+          })[0];
+          click(dailyTab);
           var visRadio = qa('input[name=coverViewMode]').filter(
             function (r) { return r.value === 'visual'; })[0];
           click(visRadio);
