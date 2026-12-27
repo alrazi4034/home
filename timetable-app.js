@@ -15,7 +15,7 @@
   // razi-build meta in timetable.html. Drafts are stamped with it so
   // an update can clean what an older build left behind instead of
   // Mahmoud clearing the cache by hand (2026-12-24).
-  var APP_BUILD = '20261227h';
+  var APP_BUILD = '20261227i';
   // «جرّب بنقرة واحدة» (Mahmoud 2026-12-23): the page reloaded in a
   // hidden iframe with ?selftest=1 runs on school-sized dummy data
   // only. It must never read the real draft, never write localStorage
@@ -3133,6 +3133,12 @@
           check('تسجيل الغياب يظهر الإدخالات ثم تختفي',
             absFormShown && q('#absFormWrap').hidden &&
             !q('#showAbsFormBtn').hidden);
+          check('تبويب توزيع الاحتياط واليوم قبل التاريخ وزر ملغاة خفيف أعلى الغياب',
+            (q('[data-tab="reserve"]') || {}).textContent
+              .indexOf('توزيع الاحتياط') >= 0 &&
+            (q('[data-tab="reserve"]') || {}).textContent
+              .indexOf('والتقارير') < 0 &&
+            !!q('.cancel-light-btn') && !q('#cancelSummary'));
           click(q('#openCancelBtn'));
           check('الحصص الملغاة زر يفتح نافذة أعلى الغياب ولا خيار 7-8',
             !!q('.modal #cancelBody') &&
@@ -3203,11 +3209,17 @@
           var visRadio = qa('input[name=coverViewMode]').filter(
             function (r) { return r.value === 'visual'; })[0];
           click(visRadio);
-          check('العرض البصري للغائب وحصصه فقط بأعمدة الحصص دون توقيت',
+          check('العرض المختصر للغائب وحصصه فقط بأعمدة الحصص دون توقيت',
             !q('#visualPanel').hidden &&
             (q('#visualPanel') || {}).textContent
               .indexOf('الحصة 1') >= 0 &&
             qa('#visualPanel .ptime').length === 0);
+          var fullRadio = qa('input[name=coverViewMode]').filter(
+            function (r) { return r.value === 'full'; })[0];
+          click(fullRadio);
+          check('الجدول كامل يعرض كل المعلمين والحصص المحتاجة رمادية',
+            !!fullRadio && !q('#fullPanel').hidden &&
+            (q('#fullPanel') || {}).textContent.indexOf('الحصة 1') >= 0);
           var listRadio = qa('input[name=coverViewMode]').filter(
             function (r) { return r.value === 'list'; })[0];
           click(listRadio);
@@ -3249,7 +3261,15 @@
                 reqInput.dataset.periodPlaceRequired + ':') === 0;
             });
           check('الدائمون في خطوة التوزيع والعدد 2 يعطي منسدلتين',
-            fixedSelects.length === 2 && !!q('#dutiesAutoBtn'));
+            fixedSelects.length === 2 && !!q('#dutiesAutoBtn') &&
+            !!q('#dutyTrackFill'));
+          if (fixedSelects[0]) {
+            fixedSelects[0].dispatchEvent(new w.Event('focusin',
+              { bubbles: true }));
+            check('منسدلة الدائم فيها كل المرشحين وكم مناوبة لديهم',
+              fixedSelects[0].options.length > 2 &&
+              /\[\d+\]/.test(fixedSelects[0].textContent));
+          }
           click(q('[data-duty-step="2"]'));
           click(q('#addSchoolPlaceBtn'));
           var placeNameInput = q('#newSchoolPlaceName');

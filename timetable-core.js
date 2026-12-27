@@ -2497,15 +2497,21 @@
    * distribution step: conflict on any day, overlapping duty, or a
    * limit too small for the fixed days keeps him out of the list. */
   function dutyFixedOptions(state, periodId, currentId, placeId) {
+    /* Mahmoud 2026-12-27: the fixed-duty dropdown shows EVERY
+       roster candidate with his name and how many duties he has —
+       never only the two who pass every filter. Conflict / limit
+       problems ride along as a warning note; choosing him still
+       goes through validateFixedDutyAssignment. Ordered by the
+       same priority as change options. */
     var duties = dutiesOf(state), counts = dutyCounts(duties);
     var kind = dutyKindOfPeriod(duties, periodId);
     var validDays = 0;
     for (var d0 = 0; d0 < CONFIG.DAYS.length; d0++)
       if (dutyPeriodTimeOf(duties.periods, state, periodId, d0))
         validDays++;
-    return dutyPeople(state).filter(function (tc) {
-      if (String(tc.id) === String(currentId == null ? '' : currentId))
-        return true;
+    return dutyPeople(state).map(function (tc) {
+      var out = Object.assign({}, tc);
+      var notes = [];
       var limit = teacherDutyLimit(duties, tc.id);
       var already = 0;
       if (placeId) for (var dd = 0; dd < CONFIG.DAYS.length; dd++)
@@ -2513,24 +2519,24 @@
             .map(String).indexOf(String(tc.id)) >= 0) already++;
       if (limit != null &&
           (counts[tc.id] || 0) + validDays - already > limit)
-        return false;
+        notes.push(limit === 0 ? 'حدّه صفر'
+          : 'حدّه ' + limit + ' لا يكفي أيام الثابت');
+      out.sandwiched = false;
+      var conflict = false;
       for (var day = 0; day < CONFIG.DAYS.length; day++) {
         if (!dutyPeriodTimeOf(duties.periods, state, periodId, day))
           continue;
-        if (dutyConflict(state, tc.id, day, periodId)) return false;
-        if (dutyOverlapAssignment(duties, state, tc.id, day, periodId,
-            placeId ? { periodId: periodId, placeId: placeId } : null))
-          return false;
-      }
-      return true;
-    }).map(function (tc) {
-      var out = Object.assign({}, tc);
-      out.sandwiched = false;
-      for (var day = 0; day < CONFIG.DAYS.length; day++)
         if (dutySandwichedOf(duties, state, tc.id, day, periodId))
           out.sandwiched = true;
+        if (dutyConflict(state, tc.id, day, periodId) ||
+            dutyOverlapAssignment(duties, state, tc.id, day, periodId,
+              placeId ? { periodId: periodId, placeId: placeId } : null))
+          conflict = true;
+      }
+      if (conflict) notes.push('عنده تعارض');
+      out.note = notes.length ? '⚠️ ' + notes.join('، ') : '';
       out.count = counts[tc.id] || 0;
-      out.limit = teacherDutyLimit(duties, tc.id);
+      out.limit = limit;
       out.current = String(tc.id) ===
         String(currentId == null ? '' : currentId);
       return out;
@@ -15923,6 +15929,7 @@
         subject: need.subject,
         absentTeacherId: need.absentTeacherId,
         absentIds: need.absentIds, events: workingEvents,
+        swapScope: ctx.swapScope || null,
         excludeReserveTeachers: !!ctx.excludeReserveTeachers,
         cancellations: ctx.cancellations || absenceOf(state).cancellations
       });
@@ -16921,6 +16928,34 @@
    * optionally D takes C's lesson. Returns a proposal {ok:true,...,event}
    * or {ok:false, proposal:null, reason}.
    */
+  /* Swap scope (Mahmoud 2026-12-27): counterpart lesson for the
+     same grade (نفس الصف), same band 5+6 / 7+8 (نفس المرحلة),
+     or anywhere (عام, the default). */
+  function swapScopeAllows(ctx, classId, state) {
+    var scope = ctx && ctx.swapScope;
+    if (!scope || scope === 'general') return true;
+    /* الجدول كامل (Mahmoud 2026-12-28): swap only within the
+       same section, or within the sections the absent teacher
+       himself teaches — nothing outside that scope. */
+    if (scope === 'section')
+      return String(classId) === String(ctx.classId);
+    if (scope === 'differentSection')
+      return String(classId) !== String(ctx.classId);
+    if (scope === 'teacherClasses') {
+      var t = state && ctx.absentTeacherId != null
+        ? teacherById(state, ctx.absentTeacherId) : null;
+      var mine = t ? arr(t.classes).map(String)
+        : arr(ctx.absentTeacherClasses).map(String);
+      return mine.indexOf(String(classId)) >= 0;
+    }
+    var g = String(classId == null ? '' : classId).charAt(0);
+    var mine = String(ctx.classId == null ? '' : ctx.classId).charAt(0);
+    if (!g || !mine) return true;
+    if (scope === 'grade') return g === mine;
+    if (scope === 'band')
+      return (g <= '6') === (mine <= '6');
+    return true;
+  }
   function proposeSwap(state, ctx) {
     ctx = ctx || {};
     var absence = absenceOf(state);
@@ -16949,6 +16984,7 @@
           if (absentPeriods && absentPeriods !== 'all' && absentPeriods[bl.period]) continue;
           var occT = slotOccupancy(state, ctx.day, bl.period, events, cancellations, ctx);
           if (occT.busy[ctx.absentTeacherId]) continue;
+          if (!swapScopeAllows(ctx, bl.classId, state)) continue;
           if (occT.cancelledClasses[String(bl.classId)]) continue;
           if (occT.coveredClasses[String(bl.classId)]) continue;
           if (isAbsentAt(state, ctx, bId, ctx.day, bl.period)) continue;
@@ -16975,6 +17011,7 @@
           teacherTypeOf(t) === 'reserve') &&
         absentIds.map(String).indexOf(String(t.id)) < 0 &&
         String(b.classId) !== String(ctx.classId) &&
+        swapScopeAllows(ctx, b.classId, state) &&
         !occ.coveredClasses[String(b.classId)] &&
         !occ.cancelledClasses[String(b.classId)] &&
         !isCoverBlocked(state, t, ctx.subject, ctx.day, ctx.period);
@@ -17013,6 +17050,7 @@
           String(t.id) !== String(B2.id) &&
           absentIds.map(String).indexOf(String(t.id)) < 0 &&
           String(b.classId) !== String(ctx.classId) && String(b.classId) !== String(b2Lesson.classId) &&
+          swapScopeAllows(ctx, b.classId, state) &&
           !occ.coveredClasses[String(b.classId)] &&
           !occ.cancelledClasses[String(b.classId)] &&
           !isCoverBlocked(state, t, b2Lesson.subject, ctx.day, ctx.period);
@@ -17060,6 +17098,7 @@
     freeNow.forEach(function (cand, candIdx) {
       cellsOf(state).forEach(function (c) {
         if (c.formal || String(c.teacherId) !== String(cand.teacherId) || c.day === ctx.day) return;
+        if (!swapScopeAllows(ctx, c.classId, state)) return;
         var occT = slotOccupancy(state, c.day, c.period, events, cancellations, { weekId: ctx.weekId });
         if (occT.busy[ctx.absentTeacherId]) return;
         if (occT.cancelledClasses[String(c.classId)]) return;
@@ -17275,6 +17314,21 @@
    * never once per affected day. Cancels are distinct from covers and are
    * de-duplicated between cancel events and cancellation records.
    */
+  /* A lesson cancelled after its cover was approved (Mahmoud
+     2026-12-27: period 8 cancelled for the whole school) must not
+     keep counting as covered: the cover event stays stored (so
+     un-cancelling restores it) but reports and day view treat the
+     lesson as cancelled, never as covered. */
+  function lessonCancelled(absence, date, weekId, day, period, classId) {
+    return arr(absence && absence.cancellations).some(function (cn) {
+      if (date && cn.date) { if (cn.date !== date) return false; }
+      else if (weekId != null && cn.weekId != null &&
+          String(cn.weekId) !== String(weekId)) return false;
+      return Number(cn.day) === Number(day) &&
+        String(cn.classId) === String(classId) &&
+        arr(cn.periods).map(Number).indexOf(Number(period)) >= 0;
+    });
+  }
   function coverReport(state, range) {
     range = range || {};
     var fromWeek = range.fromWeek != null ? range.fromWeek : range.from;
@@ -17304,6 +17358,9 @@
     var absence = absenceOf(state);
     absence.events.forEach(function (ev) {
       if (!inRange(ev)) return;
+      if ((ev.type === 'cover' || ev.type === 'swap') &&
+          lessonCancelled(absence, ev.date, ev.weekId, ev.day,
+            ev.period, ev.classId)) return;
       if (ev.type === 'cover') {
         totals.covers++;
         var g = ensure(ev.coverTeacherId); if (g) g.coversGiven++;
@@ -17432,7 +17489,11 @@
         if (cn.day !== day) return;
         arr(cn.periods).forEach(function (period) {
           var r = findRow(period, cn.classId);
-          if (r && r.status === 'normal') { r.status = 'cancel'; r.note = 'حصة ملغاة'; }
+          if (r && !r.formal) {
+            r.status = 'cancel'; r.note = 'حصة ملغاة';
+            r.coverTeacherId = null;
+            r.teacherId = r.originalTeacherId;
+          }
         });
       });
     }
@@ -18281,6 +18342,10 @@
   }
   function parseCalendarDate(v) {
     if (v == null || v === '') return null;
+    if (v instanceof Date && !isNaN(v.getTime()))
+      return v.getFullYear() + '-' +
+        String(v.getMonth() + 1).padStart(2, '0') + '-' +
+        String(v.getDate()).padStart(2, '0');
     if (typeof v === 'number' && v > 20000 && v < 80000) {
       var serial = new Date(Date.UTC(1899, 11, 30) + Math.floor(v) * 86400000);
       return serial.toISOString().slice(0, 10);
@@ -18296,6 +18361,58 @@
   }
   function parseSchoolCalendar(schoolInfo, opts) {
     opts = opts || {};
+    /* Mahmoud's بيانات المدرسة calendar sheet (2026-12-27 photo):
+       «بيانات الفصول» with three term column-pairs side by side —
+       header row repeats «الفصل الدراسي | تاريخ البداية», and each
+       row under a pair is «الأسبوع N | <start date>». Term order is
+       the pair order (1, 2, 3). The academic year sits in the
+       school-info rows above («العام الدراسي 2026-2027»). */
+    var gridTerms = [];
+    var gridYear = null;
+    if (schoolInfo && Array.isArray(schoolInfo.calendarRows)) {
+      var grid = schoolInfo.calendarRows;
+      grid.forEach(function (row) {
+        arr(row).forEach(function (cell, ci) {
+          var text = latinDigits(cell == null ? '' : cell).trim();
+          if (!gridYear && /العام الدراسي|السنة الدراسية/.test(text)) {
+            var ym = (text + ' ' + latinDigits(row[ci + 1] == null
+              ? '' : row[ci + 1]) + ' ' +
+              latinDigits(row[ci - 1] == null ? '' : row[ci - 1]))
+              .match(/(\d{4})\s*[/\-–]\s*(\d{4})/);
+            if (ym) gridYear = ym[1] + '/' + ym[2];
+          }
+        });
+      });
+      var headerRow = -1, pairCols = [];
+      grid.forEach(function (row, ri) {
+        if (headerRow >= 0) return;
+        var cols = [];
+        arr(row).forEach(function (cell, ci) {
+          if (/تاريخ البداية/.test(latinDigits(cell == null ? '' : cell)))
+            cols.push(ci);
+        });
+        if (cols.length) { headerRow = ri; pairCols = cols; }
+      });
+      if (headerRow >= 0) {
+        pairCols.forEach(function (dateCol, ti) {
+          var weeks = [];
+          for (var ri = headerRow + 1; ri < grid.length; ri++) {
+            var row = arr(grid[ri]);
+            var label = latinDigits(row[dateCol - 1] == null
+              ? '' : row[dateCol - 1]).trim();
+            var wm = label.match(/الأسبوع\s*(\d{1,2})/);
+            var start = parseCalendarDate(row[dateCol]);
+            if (wm && start)
+              weeks.push({ week: Number(wm[1]), startDate: start });
+          }
+          weeks.sort(function (a, b) {
+            return a.startDate < b.startDate ? -1 : 1;
+          });
+          if (weeks.length)
+            gridTerms.push({ term: ti + 1, weeks: weeks });
+        });
+      }
+    }
     var pairs = [];
     function addPair(label, value) {
       if (label == null || value == null || value === '') return;
@@ -18361,6 +18478,16 @@
         }
       });
     }
+    if (gridTerms.length) {
+      var gy = gridYear || year;
+      if (gy) return {
+        academicYear: gy, term: gridTerms[0].term,
+        termLabel: 'الفصل الأول', weekNumber: null,
+        weekAnchorDate: null,
+        termStartDate: gridTerms[0].weeks[0].startDate,
+        terms: gridTerms, source: 'portal'
+      };
+    }
     if (!year || !term || (!week && !termStart)) return null;
     return {
       academicYear: year, term: term,
@@ -18379,6 +18506,30 @@
       ? stateOrCalendar.schoolCalendar : stateOrCalendar;
     var date = parseCalendarDate(dateISO) ||
       new Date().toISOString().slice(0, 10);
+    if (cal && cal.academicYear && Array.isArray(cal.terms) &&
+        cal.terms.length) {
+      var bestTerm = null, bestWeek = null;
+      cal.terms.forEach(function (t) {
+        arr(t.weeks).forEach(function (w) {
+          if (w.startDate <= date &&
+              (!bestWeek || w.startDate > bestWeek.startDate)) {
+            bestTerm = t; bestWeek = w;
+          }
+        });
+      });
+      if (bestTerm && bestWeek) {
+        var tLabel = bestTerm.term === 1 ? 'الفصل الأول'
+          : bestTerm.term === 2 ? 'الفصل الثاني' : 'الفصل الثالث';
+        return {
+          weekId: cal.academicYear + '-T' + bestTerm.term + '-W' +
+            String(bestWeek.week).padStart(2, '0'),
+          label: 'العام ' + cal.academicYear + ' — ' + tLabel +
+            ' — الأسبوع ' + bestWeek.week,
+          academicYear: cal.academicYear, term: bestTerm.term,
+          weekNumber: bestWeek.week, source: 'portal'
+        };
+      }
+    }
     if (cal && cal.academicYear && cal.term &&
         (cal.termStartDate || (cal.weekNumber && cal.weekAnchorDate))) {
       var monday = mondayOfISO(date);
@@ -18778,6 +18929,7 @@
     printFitFontPx: printFitFontPx,
     proposeCovers: proposeCovers, absencePlan: absencePlan,
     collectCoverNeeds: collectCoverNeeds,
+    lessonCancelled: lessonCancelled,
     eligibleCoverPlan: eligibleCoverPlan,
     applyCoverQuotas: applyCoverQuotas,
     parseSchoolCalendar: parseSchoolCalendar,
