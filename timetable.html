@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="razi-build" content="20261226h">
+<meta name="razi-build" content="20261227a">
 <script>
 /* Self-update guard (Mahmoud 2026-12-24): he must never clear the
    cache by hand to receive a new build. The HTML itself is the one
@@ -44,7 +44,7 @@
 <title>إدارة الجدول المدرسي — مدرسة الرازي</title>
 <link rel="icon" type="image/png" href="./school_logo.png?v=20261223">
 <link rel="apple-touch-icon" href="./school_logo.png?v=20261223">
-<link rel="stylesheet" href="./timetable-ui.css?v=20261226h">
+<link rel="stylesheet" href="./timetable-ui.css?v=20261227a">
 </head>
 <body>
 <header class="app-header" id="appHeader"></header>
@@ -619,9 +619,11 @@
       <div id="mandatoryPanel"></div>
       <div id="genQuality"></div>
       <div id="unplacedPanel"></div>
-      <h3>مسودات جداول التوليد</h3>
+      <button type="button" class="btn" id="genDraftsToggleBtn" aria-expanded="false">🗄️ مسودات جداول التوليد ▸</button>
+      <div id="genDraftsBody" hidden>
       <p class="muted">كل توليد يُحفظ مسودة باسم تاريخ توليده ورقمه مع ملاحظة تذكير؛ ارجع لأي مسودة في أي وقت واستعدها.</p>
       <div id="generationDraftList"></div>
+      </div>
     </div>
         <div class="btn-row no-print" data-wizard-actions="5"></div>
       </div>
@@ -665,11 +667,13 @@
       </div>
     </div>
     <div class="card" id="backupCard">
-      <h2>🗄️ مسودات جداول التوليد</h2>
+      <button type="button" class="btn" id="draftsToggleBtn" aria-expanded="false">🗄️ مسودات جداول التوليد ▸</button>
+      <div id="draftsBody" hidden>
       <p class="muted">كل توليد يُحفظ تلقائياً مسودة باسم تاريخ توليده ورقمه مع ملاحظة تذكير،
       وتُحفظ المسودات داخل <code>timetable.json</code> مع درجة مؤشر الجودة والبذرة، واستعد أي مسودة في أي وقت.
       النسخة الاحتياطية الشاملة التي تعيد كل شيء في الإعدادات العامة.</p>
       <div id="backupList"></div>
+      </div>
     </div>
         <div class="btn-row no-print" data-wizard-actions="6"></div>
       </div>
@@ -689,10 +693,10 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="./datalink.js?v=20261226h"></script>
-<script src="./timetable-core.js?v=20261226h"></script>
-<script src="./timetable-app.js?v=20261226h"></script>
-<script src="./qrcode-lib.js?v=20261226h"></script>
+<script src="./datalink.js?v=20261227a"></script>
+<script src="./timetable-core.js?v=20261227a"></script>
+<script src="./timetable-app.js?v=20261227a"></script>
+<script src="./qrcode-lib.js?v=20261227a"></script>
 <script>
 (function () {
   'use strict';
@@ -3640,11 +3644,11 @@
     // Full explanation lives behind the show/hide button only.
     function constraintLineHTML(c) {
       if (c.key === 'maxConsecutive')
-        return '<b>سلاسل متتالية:</b> الأول' +
-          numSelect('value', c.value, [3, 4], 'الحد الأول لأطول سلسلة') +
+        return '<b>حد الحصص المتتالية للمعلم:</b> الأول' +
+          numSelect('value', c.value, [3, 4, 5], 'الحد الأول لأطول سلسلة') +
           priSelect('firstLimitPriority', c.firstLimitPriority,
             'أولوية الحد الأول') + '، الثاني' +
-          numSelect('optionalValue', c.optionalValue, [2, 3, 4],
+          numSelect('optionalValue', c.optionalValue, [2, 3, 4, 5],
             'الحد الثاني لأطول سلسلة') +
           priSelect('secondLimitPriority', c.secondLimitPriority,
             'أولوية الحد الثاني');
@@ -4726,7 +4730,9 @@
     box.innerHTML = '<div class="highlight-menu-head"><b>🔍 تظليل أخطاء القيود على الجدول</b>' +
       '<label><input type="checkbox" id="highlightAll"' +
       (allOn ? ' checked' : '') + '> إظهار الكل</label>' +
-      '<span class="muted">التظليل للمراجعة فقط ولا يغيّر الجدول.</span></div>' +
+      '<button type="button" class="btn small primary" id="highlightRedistBtn" ' +
+      'title="إعادة توزيع الأخطاء المظللة بتبديلات: ما يصلح دون مخالفة قيد آخر يعرض للاعتماد، وما لا يصلح إلا بمخالفة قيد آخر ينبهك بها ويخيرك قبل التنفيذ">🔀 إعادة توزيع الأخطاء</button>' +
+      '<span class="muted">التظليل للمراجعة فقط ولا يغيّر الجدول. إعادة التوزيع تعمل على الأنواع المؤشرة، أو كل الأخطاء إن لم تؤشر نوعاً.</span></div>' +
       '<div class="highlight-menu-items">' + groups.map(function (g) {
         return '<label class="highlight-item"><input type="checkbox" ' +
           'data-highlight-key="' + esc(g.key) + '"' +
@@ -4780,6 +4786,141 @@
       highlightOn[key] = e.target.checked;
       renderHighlightMenu(); applyHighlights();
     }
+  });
+  /* «إعادة توزيع الأخطاء» from the highlight menu (Mahmoud
+     2026-12-27): safe fixes (no other constraint violated) are
+     offered for approval; a remaining error that can only be
+     fixed by violating another constraint is named with its
+     priority and who it hits, and he chooses before execution —
+     never applied silently. */
+  function openErrorRedistModal() {
+    var checked = highlightGroups().filter(function (g) {
+      return highlightOn[g.key] && g.count;
+    }).map(function (g) { return g.key; });
+    var r = App.coreCall('redistributeErrors', [S(),
+      { groupKeys: checked }]);
+    if (r.missing || r.error || !r.value || !r.value.ok) {
+      App.toast('⛔ ' + ((r.value && r.value.error) ||
+        'تعذّرت إعادة توزيع الأخطاء. لم يتغير شيء.'), 'err');
+      return;
+    }
+    var res = r.value;
+    function occWord(n) {
+      return n === 1 ? 'موضع واحد' : n === 2 ? 'موضعين' : n + ' مواضع';
+    }
+    function targetLines(before, after) {
+      var afterBy = {};
+      after.forEach(function (e) {
+        afterBy[e.key + '|' + e.priority] = e;
+      });
+      return before.filter(function (e) { return e.target; })
+        .map(function (e) {
+          var a = afterBy[e.key + '|' + e.priority];
+          return '<li>«' + esc(e.label) + '» (' +
+            esc(e.priorityLabel) + '): ' + occWord(e.occurrences) +
+            ' ← <b>' + occWord(a ? a.occurrences : 0) + '</b></li>';
+        }).join('');
+    }
+    var body = '<div class="alert info"><b>الأخطاء المختارة قبل ← بعد الإصلاح الآمن</b> ' +
+      '(الجودة ' + res.qualityBefore + ' ← ' + res.qualityAfterSafe +
+      '/100):<ul>' + targetLines(res.before, res.afterSafe) +
+      '</ul></div>';
+    if (res.safe.changeCount) {
+      body += '<div class="alert ok">✅ يصلح ' +
+        'دون مخالفة أي قيد آخر (' + res.safe.changeCount +
+        ' تبديلاً):<ul>' + res.safe.steps.map(function (s) {
+          return '<li>' + esc(s) + '</li>';
+        }).join('') + '</ul></div>';
+    } else {
+      body += '<div class="alert warn">لا إصلاح آمناً دون مخالفة قيد آخر.</div>';
+    }
+    if (res.tradeoff) {
+      body += '<div class="alert err">⚠️ <b>تنبيه قبل التنفيذ:</b> ' +
+        'بقي ' + occWord(res.remainingTarget) +
+        ' لا يصلح إلا بمخالفة قيد آخر. التبديل المقترح: ' +
+        esc(res.tradeoff.step) + '<br>المخالفة التي ستقع:<ul>' +
+        res.tradeoff.increases.map(function (inc) {
+          return '<li>«' + esc(inc.label) + '» (' +
+            esc(inc.priorityLabel) + ')' +
+            (inc.higherPriority
+              ? ' — <b>أولويته أكبر من الخطأ الذي يصلحه</b>' : '') +
+            ': ' + occWord(inc.occBefore) + ' ← <b>' +
+            occWord(inc.occAfter) + '</b>' +
+            (inc.who && inc.who.length
+              ? '<br><span class="muted">' +
+                inc.who.map(esc).join('؛ ') + '</span>' : '') +
+            '</li>';
+        }).join('') + '</ul>لن ينفذ هذا إلا باختيارك «اعتماد مع المخالفة المسماة».</div>';
+    } else if (res.remainingTarget > 0) {
+      body += '<div class="alert warn">بقي ' +
+        occWord(res.remainingTarget) +
+        ' لم يجد البرنامج تبديلاً يصلحه، ولو بمخالفة قيد آخر.</div>';
+    } else {
+      body += '<div class="alert ok">✅ تختفي الأخطاء المختارة كلها.</div>';
+    }
+    var stripCells = res.safe.changeCount ? res.safe.cells
+      : res.tradeoff.cells;
+    var stripChanges = res.safe.changeCount ? res.safe.changes
+      : res.tradeoff.changes;
+    var stripIds = res.safe.changeCount
+      ? res.safe.involvedTeacherIds : res.tradeoff.involvedTeacherIds;
+    var stripScores = res.safe.changeCount ? res.safe.teacherScores
+      : res.tradeoff.teacherScores;
+    body += '<h4>قبل</h4>' + teacherStripsHTML(
+        S().timetable.cells || [], stripIds, stripChanges, 'before',
+        stripScores) +
+      '<h4>' + (res.safe.changeCount
+        ? 'بعد الإصلاح الآمن' : 'بعد التبديل مع المخالفة') + '</h4>' +
+      teacherStripsHTML(stripCells, stripIds, stripChanges, 'after',
+        stripScores);
+    var actions = [];
+    if (res.safe.changeCount)
+      actions.push({ label: '✅ اعتماد الإصلاح الآمن فقط',
+        kind: 'primary', value: 'safe' });
+    if (res.tradeoff)
+      actions.push({ label: '⚠️ اعتماد مع المخالفة المسماة',
+        value: 'tradeoff' });
+    actions.push({ label: 'إلغاء دون تغيير', value: null });
+    App.modal({ title: '🔀 إعادة توزيع الأخطاء', bodyHTML: body,
+      wide: true, actions: actions }).then(function (choice) {
+      if (!choice) return;
+      var cells = choice === 'safe' ? res.safe.cells
+        : res.tradeoff.cells;
+      var beforeConf = App.coreCall('timetableConflicts', [S()]);
+      var probe = App.clone(S());
+      probe.timetable = probe.timetable || {};
+      probe.timetable.cells = cells;
+      var afterConf = App.coreCall('timetableConflicts', [probe]);
+      var bN = (!beforeConf.missing && !beforeConf.error &&
+        Array.isArray(beforeConf.value)) ? beforeConf.value.length : 0;
+      var aN = (!afterConf.missing && !afterConf.error &&
+        Array.isArray(afterConf.value)) ? afterConf.value.length : 0;
+      if (aN > bN) {
+        App.toast('⛔ رُفضت إعادة التوزيع عند التطبيق: تخلق تعارضاً خاطئاً جديداً. لم يتغير شيء.', 'err');
+        return;
+      }
+      applyProposalCells(cells, choice === 'safe'
+        ? '✅ اعتُمد الإصلاح الآمن دون مخالفة قيد آخر. اضغط «حفظ» في هذه الخطوة، أو «تراجع».'
+        : '⚠️ اعتُمد التبديل مع المخالفة المسماة كما اخترت. اضغط «حفظ» في هذه الخطوة، أو «تراجع».');
+      renderHighlightMenu(); applyHighlights();
+    });
+  }
+  document.addEventListener('click', function (e) {
+    if (e.target.closest && e.target.closest('#highlightRedistBtn'))
+      openErrorRedistModal();
+    // Generation drafts folded until pressed (Mahmoud 2026-12-27),
+    // in step 5 and step 6 alike.
+    [['#draftsToggleBtn', '#draftsBody'],
+     ['#genDraftsToggleBtn', '#genDraftsBody']].forEach(function (pair) {
+      var btn = e.target.closest && e.target.closest(pair[0]);
+      if (!btn) return;
+      var bodyEl = $(pair[1]);
+      if (!bodyEl) return;
+      bodyEl.hidden = !bodyEl.hidden;
+      btn.setAttribute('aria-expanded', bodyEl.hidden ? 'false' : 'true');
+      btn.textContent = '🗄️ مسودات جداول التوليد ' +
+        (bodyEl.hidden ? '▸' : '▾');
+    });
   });
   var renderViewMemoKey = '';
   function renderView() {

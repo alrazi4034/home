@@ -15,7 +15,7 @@
   // razi-build meta in timetable.html. Drafts are stamped with it so
   // an update can clean what an older build left behind instead of
   // Mahmoud clearing the cache by hand (2026-12-24).
-  var APP_BUILD = '20261226h';
+  var APP_BUILD = '20261227a';
   // «جرّب بنقرة واحدة» (Mahmoud 2026-12-23): the page reloaded in a
   // hidden iframe with ?selftest=1 runs on school-sized dummy data
   // only. It must never read the real draft, never write localStorage
@@ -2949,6 +2949,13 @@
         check('الضغط يظهر إعادة توزيع المختار',
           q('#redistBody') && !q('#redistBody').hidden);
         click(q('#redistToggleBtn'));
+        check('مسودات جداول التوليد مطوية حتى الضغط',
+          q('#draftsBody') && q('#draftsBody').hidden &&
+          !!q('#draftsToggleBtn'));
+        click(q('#draftsToggleBtn'));
+        check('الضغط يظهر مسودات جداول التوليد',
+          q('#draftsBody') && !q('#draftsBody').hidden);
+        click(q('#draftsToggleBtn'));
         var editRows = qa('#editGrid tbody tr').length;
         function displayedTotalsSum() {
           return qa('#editGrid .edit-totals-table tbody td').reduce(
@@ -2976,7 +2983,7 @@
         var hlBtn = q('[data-wizard-body="6"] #highlightMenuBtn');
         click(hlBtn);
         var hlOpen = hlBtn && hlBtn.getAttribute('aria-expanded') === 'true' &&
-          !q('#highlightMenu').hidden;
+          !q('#highlightMenu').hidden && !!q('#highlightRedistBtn');
         click(hlBtn);
         check('قائمة تظليل الأخطاء في الخطوة 6 تفتح وتغلق', hlOpen &&
           hlBtn.getAttribute('aria-expanded') === 'false');
