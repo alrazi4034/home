@@ -31,11 +31,6 @@ code{background:#eef2f5;padding:.05em .35em;border-radius:5px;direction:ltr;unic
 .header-titles h1{color:#fff;font-size:1.3rem;margin:0}
 .header-titles .subtitle{opacity:.88;font-size:.88rem}
 .header-actions{display:flex;gap:.4rem;flex-wrap:wrap;align-items:center}
-.hdr-dropdown{position:relative}
-.hdr-menu{position:absolute;inset-inline-start:0;top:calc(100% + .35rem);min-width:250px;background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.22);padding:.35rem;z-index:60;display:flex;flex-direction:column;gap:.15rem}
-.hdr-menu[hidden]{display:none}
-.hdr-menu-item{display:flex;align-items:center;gap:.45em;width:100%;text-align:start;padding:.5em .7em;border:0;border-radius:8px;background:transparent;color:var(--ink);font:inherit;font-weight:600;cursor:pointer}
-.hdr-menu-item:hover,.hdr-menu-item:focus{background:#eef2f5}
 .status-badges{display:flex;gap:.4rem;flex-wrap:wrap;max-width:1500px;margin:.55rem auto 0}
 .badge{display:inline-flex;align-items:center;gap:.35em;padding:.18em .7em;border-radius:999px;font-size:.8rem;font-weight:600;border:1px solid transparent;background:#eef2f5;color:#334155}
 .badge.admin{background:#fde68a;color:#92400e;border-color:#f59e0b}
@@ -327,10 +322,19 @@ table.visual-cover td.ineligible{opacity:.45}
 @media(max-width:900px){.timing-groups{grid-template-columns:1fr}}
 .duties-grid select{max-width:150px}
 .safety-badge{background:#fef3c7;border:1px solid #f59e0b;border-radius:6px;padding:1px 6px;font-size:.8em;font-weight:700}
-/* Status badges in header: quiet paper-like text, not buttons */
-.status-badges{gap:.2rem 1.1rem}
+/* Status badges in header: quiet text; link chips are the one
+   clickable exception, like the portal متصل/غير متصل button */
+.status-badges{gap:.2rem 1.1rem;align-items:center}
 .status-badges .badge{background:none!important;border:none!important;border-radius:0;
   padding:0;font-size:.72rem;font-weight:400;color:rgba(255,255,255,.72);box-shadow:none}
+.status-badges .link-chip{cursor:pointer;font:inherit;font-size:.78rem;font-weight:700;
+  color:#fff;border:1px solid rgba(255,255,255,.45)!important;border-radius:999px;
+  padding:.16em .75em;background:rgba(255,255,255,.14)!important}
+.status-badges .link-chip.ok{background:rgba(34,197,94,.35)!important}
+.status-badges .link-chip.err{background:rgba(220,38,38,.4)!important}
+.status-badges .link-chip.quiet{font-weight:400;color:rgba(255,255,255,.8)}
+.status-badges .link-chip:hover,.status-badges .link-chip:focus{filter:brightness(1.25)}
+.link-dot.on{color:#4ade80}.link-dot.off{color:#f87171}
 .quality-panel{border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin:10px 0;background:#fbfcfd}
 .quality-head{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
 .quality-toggle{width:100%;background:none;border:0;padding:4px 2px;cursor:pointer;font:inherit;text-align:right;color:inherit}

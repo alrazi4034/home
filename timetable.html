@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="razi-build" content="20261228a">
+<meta name="razi-build" content="20261228c">
 <script>
 /* Self-update guard (Mahmoud 2026-12-24): he must never clear the
    cache by hand to receive a new build. The HTML itself is the one
@@ -44,7 +44,7 @@
 <title>إدارة الجدول المدرسي — مدرسة الرازي</title>
 <link rel="icon" type="image/png" href="./school_logo.png?v=20261223">
 <link rel="apple-touch-icon" href="./school_logo.png?v=20261223">
-<link rel="stylesheet" href="./timetable-ui.css?v=20261228a">
+<link rel="stylesheet" href="./timetable-ui.css?v=20261228c">
 </head>
 <body>
 <header class="app-header" id="appHeader"></header>
@@ -285,7 +285,7 @@
       <div class="duty-step" data-duty-step-panel="1"><div id="dutiesRosterStep"></div></div>
       <div class="duty-step" data-duty-step-panel="2" hidden><div id="dutiesPlacesStep"></div></div>
       <div class="duty-step" data-duty-step-panel="3" hidden>
-        <p class="muted">حدّد المناوبين الدائمين أولاً، ثم «توزيع المتبقي» يوزع البقية بالعدل بحسب كثافة الحصص، ويخلط المناوبة الصباحية والفسحة فلا أحد كله فسحات أو كله صباحية. خيارات التغيير مرتبة بالأولوية، ومن عنده تعارض أو حدّه لا يكفي أيام الثابت لا يظهر في القائمة؛ ارفع حدّه من خطوة المناوبين.</p>
+        <p class="muted">حدّد المناوبين الدائمين أولاً، ثم «توزيع المتبقي» يوزع البقية بالعدل بحسب كثافة الحصص، ويخلط المناوبة الصباحية والفسحة فلا أحد كله فسحات أو كله صباحية. خيارات التغيير مرتبة بالأولوية وفيها كل المرشحين وعدد مناوباتهم، ومن عنده تعارض أو حدّ لا يكفي أيام الثابت يظهر معه تنبيه؛ اختيارك إياه دائماً يرفع حدّه بما يكفي أيامه.</p>
         <div class="form-grid"><div class="field"><label>التوزيع التلقائي</label>
           <label class="checks"><input type="checkbox" id="dutiesFairByLoad" checked> توزيع عادل بحسب كثافة الحصص على أيام الدوام لا النصاب وحده</label></div></div>
         <div id="dutiesFixedStep"></div>
@@ -716,10 +716,10 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="./datalink.js?v=20261228a"></script>
-<script src="./timetable-core.js?v=20261228a"></script>
-<script src="./timetable-app.js?v=20261228a"></script>
-<script src="./qrcode-lib.js?v=20261228a"></script>
+<script src="./datalink.js?v=20261228c"></script>
+<script src="./timetable-core.js?v=20261228c"></script>
+<script src="./timetable-app.js?v=20261228c"></script>
+<script src="./qrcode-lib.js?v=20261228c"></script>
 <script>
 (function () {
   'use strict';
@@ -7149,6 +7149,8 @@
        then «توزيع المتبقي». Options build lazily on focus (all
        roster candidates, name + duty count) so rendering this
        step stays light. */
+    var peopleById = {};
+    dutyPeopleList().forEach(function (tc) { peopleById[tc.id] = tc; });
     return '<h3>جدول المناوبات العام — اختر المناوبين الدائمين</h3>' +
       duties.periods.map(function (per) {
       var places = App.dutyPlacesForPeriod(duties, per.id);
@@ -7160,9 +7162,7 @@
           return '<tr><th class="start">' + esc(pl.name) + '</th><td>' +
             (pl.required ? Array.from({ length: pl.required }, function (_, k) {
               var cur = (pl.fixedTeacherIds || [])[k];
-              var curPerson = cur ? dutyPeopleList().filter(function (tc) {
-                return String(tc.id) === String(cur);
-              })[0] : null;
+              var curPerson = cur ? peopleById[cur] : null;
               return '<select data-period-place-fixed="' + esc(per.id) + ':' +
                 esc(pl.id) + ':' + k + '" aria-label="المناوب الدائم">' +
                 '<option value="">يُختار لاحقاً من المعلمين</option>' +
@@ -7213,6 +7213,13 @@
     select.value = cur;
     select.dataset.populated = '1';
   }
+  function populateBusSupervisorOptions(select) {
+    if (!select || select.dataset.populated) return;
+    var cur = select.value;
+    select.innerHTML = personOptions(cur, null, false, busPeopleList());
+    select.value = cur;
+    select.dataset.populated = '1';
+  }
   function renderBusDuties(duties) {
     /* Light rendering (Mahmoud 2026-12-27, slowness priority):
        only the visible bus step is rebuilt. */
@@ -7227,18 +7234,27 @@
       })[0];
       return p ? p.name : '';
     }
-    var supRows = duties.buses.supervisors.map(function (row, ri) {
+    /* Supervisor dropdowns lazy like the bus cells (2026-12-28
+       audit): full candidate lists in every row/day, rebuilt even
+       on step 3 where they are hidden, kept this page slow. */
+    function supOptions(cur) {
+      return '<option value="">—</option>' + (cur
+        ? '<option value="' + esc(cur) + '" selected>' +
+          esc(App.shortTeacherName(nameOf(cur))) + '</option>' : '');
+    }
+    var supRows = busStep !== 2 ? '' :
+      duties.buses.supervisors.map(function (row, ri) {
       return '<tr><th class="start"><input type="text" ' +
         'data-bus-place-name="' + ri + '" value="' +
         esc(row.name || 'المشرف العام') +
         '" aria-label="اسم المكان" style="width:130px"></th>' +
         '<td><select data-bus-supervisor="' + ri + ':all" ' +
         'aria-label="مناوب المكان كل الأيام">' +
-        personOptions(row.all, null, false, people) + '</select></td>' +
+        supOptions(row.all) + '</select></td>' +
         App.days().map(function (d) {
           return '<td><select data-bus-supervisor="' + ri + ':' + d.index +
             '" aria-label="مناوب المكان ' + esc(d.name) + '">' +
-            personOptions(row.days[d.index], null, false, people) +
+            supOptions(row.days[d.index]) +
             '</select></td>';
         }).join('') +
         '<td><button type="button" class="btn small danger" ' +
@@ -7256,9 +7272,12 @@
         'وأضف المكان نفسه مرة أخرى لمناوب ثانٍ. تعبئة «كل الأيام» ' +
         'تعمم على الأيام كلها، وإن اختلفوا عبّئ كل يوم يدوياً.</td></tr>') +
       '</tbody></table></div>';
-    var viewRes = App.coreCall('busDutyView', [S()]);
-    var view = (!viewRes.missing && !viewRes.error && viewRes.value)
-      ? viewRes.value : { count: duties.buses.count, rows: [] };
+    var view = { count: duties.buses.count, rows: [] };
+    if (busStep === 3) {
+      var viewRes = App.coreCall('busDutyView', [S()]);
+      if (!viewRes.missing && !viewRes.error && viewRes.value)
+        view = viewRes.value;
+    }
     if (busStep === 3) $('#busTable').innerHTML =
       '<div class="table-wrap"><table class="duties-grid"><thead><tr>' +
       '<th class="start">الحافلة</th>' +
@@ -7343,10 +7362,10 @@
       showDutySteps();
       return;
     }
+    var peopleById4 = {};
+    dutyPeopleList().forEach(function (tc) { peopleById4[tc.id] = tc; });
     function teacherOptions(cur) {
-      var curPerson = cur ? dutyPeopleList().filter(function (tc) {
-        return String(tc.id) === String(cur);
-      })[0] : null;
+      var curPerson = cur ? peopleById4[cur] : null;
       return '<option value="">—</option>' + (curPerson
         ? '<option value="' + esc(curPerson.id) + '" selected>' +
           esc(App.shortTeacherName(curPerson.name)) + ' [' + (counts[curPerson.id] || 0) + ']</option>'
@@ -7425,6 +7444,7 @@
   });
   document.addEventListener('focusin', function (e) {
     if (e.target.dataset && e.target.dataset.busAssign) populateBusOptions(e.target);
+    if (e.target.dataset && e.target.dataset.busSupervisor) populateBusSupervisorOptions(e.target);
     if (e.target.dataset && e.target.dataset.dutyAssign) populateDutyOptions(e.target);
     if (e.target.dataset && e.target.dataset.periodPlaceFixed) populateFixedOptions(e.target);
   });
@@ -7598,6 +7618,7 @@
       }, 'duties');
       return;
     }
+    var fixedRequiredLimit = null;
     if (ds.periodPlaceFixed && e.target.value) {
       var fkey = ds.periodPlaceFixed.split(':');
       var fv = App.coreCall('validateFixedDutyAssignment',
@@ -7609,9 +7630,11 @@
         renderDuties();
         return;
       }
+      fixedRequiredLimit = fv.value.requiredLimit || null;
       if (fv.value.warnings.length)
         setTimeout(function () {
-          App.toast('⚠️ ' + fv.value.warnings[0], 'warn');
+          App.toast('⚠️ ' + fv.value.warnings[
+            fv.value.warnings.length - 1], 'warn');
         }, 0);
     }
     if (ds.periodPlaceRequired || ds.periodPlaceFixed) {
@@ -7653,6 +7676,13 @@
           else entry.fixedTeacherIds.splice(slotIdx, 1);
           entry.fixedTeacherIds = entry.fixedTeacherIds.filter(
             function (id, i, all) { return id && all.indexOf(id) === i; });
+          if (e.target.value && fixedRequiredLimit) {
+            var limCur = s.duties.teacherLimits[e.target.value] ||
+              { max: null, exempt: false };
+            if (limCur.max == null || limCur.max < fixedRequiredLimit)
+              limCur.max = fixedRequiredLimit;
+            s.duties.teacherLimits[e.target.value] = limCur;
+          }
         }
         entry.fixedTeacherId = entry.fixedTeacherIds[0] || null;
       }, 'duties');
@@ -8258,6 +8288,33 @@
     if (savedScope === 'grade' || savedScope === 'band' ||
         savedScope === 'general') swapScope = savedScope;
   } catch (e) {}
+  /* Re-proposing (editing a covered lesson, distribution button,
+     approving one swap) rebuilds proposals and used to drop manual
+     candidate choices on the OTHER lessons silently (2026-12-28
+     audit, same defect fixed that morning in الجدول كامل). */
+  function snapshotManualChoices() {
+    var snap = {};
+    (proposals || []).forEach(function (q) {
+      if (q.chosenTeacherId !== undefined)
+        snap[methodKey(q)] = q.chosenTeacherId;
+    });
+    return snap;
+  }
+  function restoreManualChoices(snap) {
+    var lost = 0;
+    (proposals || []).forEach(function (q) {
+      var mk = methodKey(q);
+      if (!Object.prototype.hasOwnProperty.call(snap, mk)) return;
+      var mc = snap[mk];
+      if (!mc || (q.substitutes || []).some(function (x) {
+        return String(x.teacherId) === String(mc);
+      })) q.chosenTeacherId = mc;
+      else lost++;
+    });
+    if (lost) App.toast('⚠️ اختيارك اليدوي في ' + lost +
+      ' حصة لم يعد متاحاً؛ راجع المقترح الجديد قبل الاعتماد.', 'warn');
+    return lost;
+  }
   function methodLabel(m) {
     return m === 'smartSwap' ? '🔀 تبديل'
       : m === 'crossSwap' ? '↔️ تبديل ليوم آخر' : 'توزيع';
@@ -9319,9 +9376,15 @@
         swapWith: prop.swapWith || null, chain: prop.chain || null
       };
       if (!validateEventsOrToast([ev])) return;
+      var snapSwap = snapshotManualChoices();
       var added = addEvents([ev]);
       proposals = null;
       renderAll();
+      if (!proposals) ensureProposals();
+      if (proposals && !proposals.length &&
+          approvedProposals().length) proposals = null;
+      restoreManualChoices(snapSwap);
+      renderProposals(); renderVisual(); renderFull();
       App.toast(added ? 'اعتُمد التبديل وحُفظ في المسودة، ويظهر في يوميه.' : 'هذا الحدث معتمد أصلاً؛ لم يُكرَّر.', added ? '' : 'warn');
     });
   }
@@ -9866,7 +9929,10 @@
         proposals && visualSelected != null) {
       lessonMethods[methodKey(proposals[visualSelected])] =
         'distribution';
+      var snapDist = snapshotManualChoices();
       runPropose();
+      restoreManualChoices(snapDist);
+      renderProposals(); renderVisual();
       return;
     }
     var swap = e.target.closest('[data-swap]');
@@ -9894,16 +9960,26 @@
         var aTeacher = needCell.dataset.absentTeacher;
         var aPeriod = Number(needCell.dataset.absentPeriod);
         var aClass = needCell.dataset.absentClass;
+        var evNow = (S().absence.events || []).filter(function (x) {
+          return String(x.id) === evId;
+        })[0];
         App.confirm('تعديل حصة مغطاة',
           '<p>إلغاء اعتماد هذه التغطية واختيار بديل أو طريقة ' +
-          'أخرى لها؟</p>', 'تعديل').then(function (ok) {
+          'أخرى لها؟ اختياراتك اليدوية في بقية الحصص تبقى.</p>',
+          'تعديل').then(function (ok) {
           if (!ok) return;
+          var snapEdit = snapshotManualChoices();
+          if (evNow) lessonMethods[methodKey(evNow)] =
+            evNow.type === 'swap'
+              ? (evNow.swapWith && evNow.swapWith.day !== evNow.day
+                ? 'crossSwap' : 'smartSwap') : 'distribution';
           App.update(function (s) {
             s.absence.events = (s.absence.events || []).filter(
               function (x) { return String(x.id) !== evId; });
           }, 'events');
           proposals = null;
           if (!ensureProposals()) { renderAll(); return; }
+          restoreManualChoices(snapEdit);
           visualSelected = proposals.findIndex(function (p) {
             return String(p.absentTeacherId) === String(aTeacher) &&
               p.period === aPeriod &&

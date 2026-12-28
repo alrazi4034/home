@@ -15,7 +15,7 @@
   // razi-build meta in timetable.html. Drafts are stamped with it so
   // an update can clean what an older build left behind instead of
   // Mahmoud clearing the cache by hand (2026-12-24).
-  var APP_BUILD = '20261228a';
+  var APP_BUILD = '20261228c';
   // «جرّب بنقرة واحدة» (Mahmoud 2026-12-23): the page reloaded in a
   // hidden iframe with ?selftest=1 runs on school-sized dummy data
   // only. It must never read the real draft, never write localStorage
@@ -751,7 +751,8 @@
 
   var App = {
     state: null,
-    meta: { draftSavedAt: null, draftBaseSavedAt: null, draftConflict: false, fileName: null, fileMeta: null, fileWrittenAt: null, linked: false },
+    meta: { draftSavedAt: null, draftBaseSavedAt: null, draftConflict: false, fileName: null, fileMeta: null, fileWrittenAt: null, linked: false,
+      jsonPermission: null, portalLinked: false, portalFileName: null, portalNeedsGesture: false },
     listeners: [],
     portal: { workbook: null, teacherRows: null, headers: null, fileName: null },
     onChange: function (fn) { App.listeners.push(fn); },
@@ -1053,6 +1054,7 @@
   function rememberHandle(handle, meta) {
     jsonHandle = handle;
     App.meta.linked = !!handle;
+    App.meta.jsonPermission = handle ? 'granted' : null;
     App.meta.fileName = handle ? handle.name : App.meta.fileName;
     if (meta) App.meta.fileMeta = meta;
     if (handle) idbSet(IDB_KEY, { handle: handle, meta: App.meta.fileMeta }).catch(function () { /* non-fatal */ });
@@ -1065,13 +1067,132 @@
         App.meta.linked = true;
         App.meta.fileName = rec.handle.name || App.meta.fileName;
         if (!App.meta.fileMeta && rec.meta) App.meta.fileMeta = rec.meta;
+        // Permanent link, like the portal programs: check the stored
+        // permission without prompting; a click on the indicator is
+        // the gesture that asks Allow again when it has lapsed.
+        var q = rec.handle.queryPermission
+          ? rec.handle.queryPermission({ mode: 'readwrite' })
+          : Promise.resolve('granted');
+        return q.then(function (perm) {
+          App.meta.jsonPermission = perm;
+          renderStatus();
+          if (perm === 'granted') return autoLoadJsonFile();
+          return false;
+        }).catch(function () { renderStatus(); return false; });
       }
       renderStatus();
-    }).catch(function () { /* no stored handle */ });
+      return false;
+    }).catch(function () { /* no stored handle */ return false; });
   }
 
-  var FSA_UNSUPPORTED_MSG = 'هذا المتصفح لا يدعم ربط ملف محلي مباشرة (File System Access). ' +
-    'المسودة محفوظة محلياً في المتصفح، ويمكنك تنزيل ملف timetable.json ورفعه يدوياً بدلاً من الربط. لم يُكتب أي ملف.';
+  // Auto-read timetable.json on entry when already permitted: load
+  // it only when it is newer than the local draft, never overwrite
+  // newer local work silently.
+  function autoLoadJsonFile() {
+    if (!jsonHandle) return Promise.resolve(false);
+    return jsonHandle.getFile().then(function (file) {
+      if (!file || !file.size) { renderStatus(); return false; }
+      return file.text().then(function (text) {
+        var parsed;
+        try { parsed = JSON.parse(text); } catch (e) { return false; }
+        var incoming = ensureShape(parsed.state || parsed);
+        var fileAt = incoming.updatedAt ? new Date(incoming.updatedAt) : null;
+        var draftAt = App.meta.draftSavedAt ? new Date(App.meta.draftSavedAt)
+          : (App.state && App.state.updatedAt ? new Date(App.state.updatedAt) : null);
+        App.meta.fileMeta = fileMetaOf(file);
+        if (fileAt && (!draftAt || fileAt > draftAt)) {
+          App.replaceState(incoming, 'auto-load-file');
+          App.state.updatedAt = incoming.updatedAt; // keep file time
+          saveDraft(true);
+          toast('متصل بملف ' + file.name + ' وقرأته تلقائياً (أحدث من المسودة).');
+          renderStatus();
+          return true;
+        }
+        renderStatus();
+        return false;
+      });
+    }).catch(function () { renderStatus(); return false; });
+  }
+
+  // Pressing the timetable.json indicator: no file yet -> choose
+  // create or link existing; linked -> Allow again if needed, then
+  // load / save / change file.
+  function chooseJsonFile() {
+    if (!fsaSupported()) {
+      return modal({
+        title: 'ربط timetable.json',
+        bodyHTML: '<p>' + esc(FSA_UNSUPPORTED_MSG) + '</p>',
+        actions: [
+          { label: '⬇️ تنزيل JSON', value: 'download' },
+          { label: '⬆️ رفع JSON', value: 'upload' },
+          { label: 'إلغاء', value: null }
+        ]
+      }).then(function (choice) {
+        if (choice === 'download') downloadJson();
+        if (choice === 'upload') {
+          var inp = document.createElement('input');
+          inp.type = 'file'; inp.accept = '.json,application/json';
+          inp.addEventListener('change', function () {
+            if (inp.files[0]) uploadJson(inp.files[0]);
+          });
+          inp.click();
+        }
+        return false;
+      });
+    }
+    return modal({
+      title: '🔗 ربط timetable.json',
+      bodyHTML: '<p>ملف بيانات الجدول قراءة وكتابة، بجانب ملف بيانات ' +
+        'المدرسة في المجلد المُزامَن. أنشئ ملفاً جديداً أو اربط ' +
+        'بملف موجود:</p>',
+      actions: [
+        { label: '🆕 إنشاء ملف جديد', kind: 'primary', value: 'create' },
+        { label: '🔗 الربط بملف موجود', value: 'link' },
+        { label: 'إلغاء', value: null }
+      ]
+    }).then(function (choice) {
+      if (choice === 'create')
+        return linkJsonFile(true).then(function (ok) {
+          return ok ? saveToJsonFile() : false;
+        });
+      if (choice === 'link')
+        return linkJsonFile(false).then(function (ok) {
+          return ok ? loadFromJsonFile() : false;
+        });
+      return false;
+    });
+  }
+  function clickJsonIndicator() {
+    if (!jsonHandle) return chooseJsonFile();
+    return permission(jsonHandle, true).then(function (granted) {
+      App.meta.jsonPermission = granted ? 'granted' : 'denied';
+      renderStatus();
+      if (!granted) {
+        toast('لم يُمنح إذن ملف timetable.json. اضغط العلامة مرة أخرى واضغط «السماح» (Allow).', 'warn');
+        return false;
+      }
+      return modal({
+        title: '🔗 متصل — ' + (App.meta.fileName || 'timetable.json'),
+        bodyHTML: '<p>الملف مرتبط قراءة وكتابة. القراءة تلقائية عند ' +
+          'الدخول إن كان الملف أحدث من المسودة، والكتابة بزر «حفظ ' +
+          'في الملف».</p>',
+        actions: [
+          { label: '📂 تحميل من الملف الآن', value: 'load' },
+          { label: '💾 حفظ في الملف الآن', kind: 'primary', value: 'save' },
+          { label: 'تغيير الملف…', value: 'change' },
+          { label: 'إغلاق', value: null }
+        ]
+      }).then(function (choice) {
+        if (choice === 'load') return loadFromJsonFile();
+        if (choice === 'save') return saveToJsonFile();
+        if (choice === 'change') return chooseJsonFile();
+        return false;
+      });
+    });
+  }
+
+  var FSA_UNSUPPORTED_MSG = 'هذا المتصفح لا يدعم ربط ملف محلي مباشرة (File System Access)؛ ' +
+    'استخدم Chrome أو Edge للربط الدائم. المسودة محفوظة محلياً في المتصفح، ويمكنك تنزيل timetable.json ورفعه يدوياً بدلاً من الربط.';
 
   function linkJsonFile(create) {
     if (!fsaSupported()) { toast(FSA_UNSUPPORTED_MSG, 'warn'); return Promise.resolve(false); }
@@ -1088,8 +1209,8 @@
       return handle.getFile().then(function (file) {
         rememberHandle(handle, fileMetaOf(file));
         toast(create
-          ? 'تم إنشاء/اختيار ملف ' + handle.name + '. لن يُكتب إليه إلا عند الضغط على «حفظ في الملف».'
-          : 'تم ربط ملف ' + handle.name + '. استخدم «تحميل من الملف» لقراءته، و«حفظ في الملف» للكتابة إليه.');
+          ? 'تم إنشاء ملف ' + handle.name + ' وربطه قراءة وكتابة.'
+          : 'تم ربط ملف ' + handle.name + ' قراءة وكتابة.');
         return true;
       });
     }).catch(function (e) {
@@ -1139,13 +1260,7 @@
   // Manual save ONLY: writes timetable.json when the user clicks save.
   function saveToJsonFile() {
     if (!fsaSupported()) { toast(FSA_UNSUPPORTED_MSG, 'warn'); return Promise.resolve(false); }
-    if (!jsonHandle) {
-      return confirmDialog('لا يوجد ملف مرتبط',
-        '<p>لم يُربط ملف <code>timetable.json</code> بعد. اختر ملفاً موجوداً بجانب ملف بيانات المدرسة في المجلد المُزامَن، أو أنشئ ملفاً جديداً هناك، ثم اضغط «حفظ في الملف».</p>',
-        'ربط ملف موجود').then(function (ok) {
-          return ok ? linkJsonFile(false).then(function (linked) { return linked ? saveToJsonFile() : false; }) : false;
-        });
-    }
+    if (!jsonHandle) return chooseJsonFile();
     return permission(jsonHandle, true).then(function (granted) {
       if (!granted) {
         toast('رُفض إذن الكتابة إلى timetable.json. لم يُحفظ شيء في الملف؛ المسودة المحلية ما تزال محفوظة. أعد منح الإذن أو نزّل JSON يدوياً.', 'err');
@@ -1282,7 +1397,7 @@
       importDate: todayISO() };
   }
 
-  function mergePortalData(data, replaceManualSections, pre) {
+  function mergePortalData(data, replaceManualSections, pre, opts) {
     // Mahmoud's import rule (2026-12-24): only teacher data, subject,
     // sections and homeroom are imported. The stored portal timetable
     // is ignored entirely — loads come from the step-2 plan — so no
@@ -1385,7 +1500,7 @@
             toast('رُبط المعلم السابق نفسه بأكثر من واحد؛ اعتُمد الربط ' +
               'الأول وبقي الباقون جدداً حتى لا يتشارك معلمان معرّفاً.', 'warn');
         }
-        return mergePortalData(data, replaceManualSections, pre);
+        return mergePortalData(data, replaceManualSections, pre, opts);
       });
     }
     // Sections are a manual administration assignment. Ones edited by
@@ -1410,7 +1525,7 @@
           }).join('<br>') + '</div>' +
           '<p>هل تستبدلها بشعب البوابة؟ إن لم توافق بقيت الشعب اليدوية كما هي واستُورد الباقي.</p>',
           'نعم، استبدل بشعب البوابة').then(function (ok) {
-            return mergePortalData(data, !!ok, pre);
+            return mergePortalData(data, !!ok, pre, opts);
           });
       }
     }
@@ -1553,11 +1668,115 @@
         parsed.schoolCalendar.academicYear + '، ' +
         parsed.schoolCalendar.termLabel + '.'
       : '';
+    if (opts && opts.quiet) {
+      toast('متصل ببيانات المدرسة' +
+        (App.meta.portalFileName ? ' (' + App.meta.portalFileName + ')' : '') +
+        ' — قراءة فقط، والبيانات مربوطة بالبوابة.');
+      renderStatus();
+      return true;
+    }
     toast('استُوردت بيانات البوابة: ' + classes.length + ' شعبة و' + teachers.length + ' معلماً (بياناتهم وموادهم وشعبهم وريادتهم فقط). إعدادات الجدول الحالية محفوظة.' + calNote + ignoredNote + unmatchedNote +
       (keptManual.length
         ? ' بقيت الشعب اليدوية كما هي لـ: ' + keptManual.join('، ') + '.'
         : ' شعب كل معلم كما هي في البوابة.') + mappingNote + sugNote);
     return true;
+  }
+
+
+  // Permanent read-only link to بيانات المدرسة, like the other
+  // portal programs: on entry, reuse the portal's stored handle
+  // (datalink.js) with no prompt. If permission lapsed, the
+  // indicator shows غير متصل and one click asks Allow again.
+  // Auto-merge never replaces manual sections and never drops an
+  // unmatched teacher silently: that case updates only the school
+  // calendar and asks for a click to review linking.
+  function autoMergePortalData(data) {
+    var before = JSON.stringify([App.state.teachers, App.state.classes,
+      App.state.schoolCalendar || null]);
+    var beforeState = clone(App.state);
+    var r = coreCall('parsePortalData', [data]);
+    var parsed = (!r.missing && !r.error && r.value) || {};
+    var teachers = asArray(parsed.teachers).map(normalizeTeacher);
+    var prevList = (App.state && App.state.teachers) || [];
+    var batch = teachers.length && prevList.length
+      ? coreCall('matchPortalTeachers', [prevList, teachers]).value : null;
+    var unmatchedPrev = batch ? asArray(batch.unmatchedPrev)
+      .filter(function (t) { return t && !t.manual; }) : [];
+    var result;
+    if (batch && asArray(batch.unmatchedImported).length && unmatchedPrev.length) {
+      App.update(function (st) {
+        if (data && data.schoolInfo)
+          st.schoolCalendar = parsed.schoolCalendar || null;
+      }, 'portal-calendar-auto');
+      toast('متصل ببيانات المدرسة، لكن معلمين بلا مطابقة يحتاجون ربطاً يدوياً: اضغط علامة الاتصال لمراجعتهم. حُدّث التقويم فقط.', 'warn');
+      result = true;
+    } else {
+      var pre = batch && batch.matches ? {
+        matches: batch.matches,
+        unmatchedImported: batch.unmatchedImported || [],
+        unmatchedPrev: batch.unmatchedPrev || [],
+        manualLinks: {}, linkAsked: true
+      } : null;
+      result = mergePortalData(data, false, pre, { quiet: true });
+    }
+    var after = JSON.stringify([App.state.teachers, App.state.classes,
+      App.state.schoolCalendar || null]);
+    if (result === true && before === after) {
+      App.state = beforeState;
+      bumpStateVersion();
+      renderStatus();
+    }
+    return result;
+  }
+  function autoLinkPortal() {
+    if (SELFTEST || (App.state && App.state.meta && App.state.meta.dummy))
+      return Promise.resolve(false);
+    var RL = raziLink();
+    if (!RL || typeof RL.tryAutoLink !== 'function' ||
+        typeof window.XLSX === 'undefined') {
+      renderStatus(); return Promise.resolve(false);
+    }
+    return new Promise(function (resolve) {
+      var settled = false;
+      function done(v) { if (!settled) { settled = true; resolve(v); } }
+      function onData(buf, fileName, handle) {
+        App.meta.portalLinked = true;
+        App.meta.portalNeedsGesture = false;
+        App.meta.portalFileName = fileName || 'بيانات المدرسة.xlsx';
+        try { done(autoMergePortalData(readPortalWorkbook(buf, fileName, handle))); }
+        catch (e) { renderStatus(); done(false); }
+      }
+      Promise.resolve(RL.tryAutoLink(onData)).then(function (status) {
+        if (settled) return;
+        if (status === 'linked') return;
+        App.meta.portalLinked = false;
+        App.meta.portalNeedsGesture = status !== 'unsupported';
+        renderStatus();
+        done(false);
+      }).catch(function () {
+        App.meta.portalLinked = false;
+        App.meta.portalNeedsGesture = true;
+        renderStatus();
+        done(false);
+      });
+    });
+  }
+  function clickPortalIndicator() {
+    if (App.meta.portalLinked) {
+      return modal({
+        title: '🔗 متصل — ' + (App.meta.portalFileName || 'بيانات المدرسة'),
+        bodyHTML: '<p>ربط دائم قراءة فقط بملف بيانات المدرسة المرتبط ' +
+          'بالبوابة؛ تُقرأ البيانات تلقائياً عند الدخول. الشعب ' +
+          'المعدّلة يدوياً لا تُستبدل دون سؤالك.</p>',
+        actions: [
+          { label: '⬇️ تحديث من بيانات المدرسة الآن', kind: 'primary', value: 'refresh' },
+          { label: 'إغلاق', value: null }
+        ]
+      }).then(function (choice) {
+        return choice === 'refresh' ? importFromPortal(true) : false;
+      });
+    }
+    return importFromPortal(true);
   }
 
   function importFromPortal(manual) {
@@ -1573,6 +1792,10 @@
       var settled = false;
       function done(v) { if (!settled) { settled = true; resolve(v); } }
       function onData(buf, fileName, handle) {
+        App.meta.portalLinked = true;
+        App.meta.portalNeedsGesture = false;
+        App.meta.portalFileName = fileName || 'بيانات المدرسة.xlsx';
+        renderStatus();
         try { done(mergePortalData(readPortalWorkbook(buf, fileName, handle))); }
         catch (e) { toast('فشل الاستيراد من البوابة: ' + (e && e.message), 'err'); done(false); }
       }
@@ -2445,17 +2668,36 @@
     var box = $('#statusBadges');
     if (!box || !App.state) return;
     var dummy = App.state.meta && App.state.meta.dummy;
+    var portalOk = !!App.meta.portalLinked;
+    var jsonOk = !!App.meta.linked && App.meta.jsonPermission === 'granted';
+    function chip(kind, ok, label, title) {
+      return '<button type="button" class="badge link-chip ' +
+        (ok ? 'ok' : 'err') + '" data-link="' + kind + '" title="' +
+        esc(title) + '">🔗 ' + (ok ? 'متصل' : 'غير متصل') +
+        ' — ' + esc(label) + ' <span class="link-dot ' +
+        (ok ? 'on' : 'off') + '">●</span></button>';
+    }
     box.innerHTML =
       '<span class="badge admin" title="هذه الصفحة مخصصة لإدارة المدرسة فقط">🔒 للإدارة فقط</span>' +
       (dummy ? '<span class="badge dummy">بيانات وهمية للتجربة فقط — ليست بيانات حقيقية</span>' : '') +
+      chip('portal', portalOk,
+        'بيانات المدرسة' + (portalOk && App.meta.portalFileName
+          ? ' (' + App.meta.portalFileName + ')' : '') + ' — قراءة فقط',
+        portalOk ? 'مرتبط ببيانات المدرسة قراءة فقط؛ اضغط للتحديث'
+          : 'غير مرتبط ببيانات المدرسة؛ اضغط للربط أو السماح (Allow) مرة أخرى') +
+      chip('json', jsonOk,
+        'timetable.json' + (App.meta.fileName
+          ? ' (' + App.meta.fileName + ')' : '') + ' — قراءة وكتابة' +
+          (App.meta.fileWrittenAt
+            ? '، كُتب ' + fmtTime(App.meta.fileWrittenAt) : ''),
+        jsonOk ? 'مرتبط بملف timetable.json قراءة وكتابة؛ اضغط للتحميل أو الحفظ أو تغيير الملف'
+          : (App.meta.linked
+            ? 'ملف timetable.json معروف لكن إذنه منتهٍ؛ اضغط واضغط «السماح» (Allow) مرة أخرى'
+            : 'لا ملف timetable.json مرتبط؛ اضغط لإنشاء ملف أو الربط بملف موجود')) +
       '<span class="badge on-dark ok" title="تُحفظ المسودة تلقائياً في هذا المتصفح">💾 مسودة محفوظة محلياً' +
         (App.meta.draftSavedAt ? ' — ' + esc(fmtTime(App.meta.draftSavedAt)) : '') + '</span>' +
-      '<span class="badge on-dark ' + (App.meta.fileWrittenAt ? 'ok' : 'warn') + '" title="لا يُكتب ملف timetable.json إلا عند الضغط على زر الحفظ">' +
-        (App.meta.fileWrittenAt
-          ? '📄 كُتب timetable.json — ' + esc(fmtTime(App.meta.fileWrittenAt))
-          : (App.meta.linked ? '📄 timetable.json مرتبط (' + esc(App.meta.fileName || '') + ') — لم يُكتب في هذه الجلسة'
-                             : '📄 timetable.json غير مرتبط — لم يُكتب ملف')) + '</span>' +
-      '<span class="badge on-dark" title="مزامنة المجلد عبر Google Drive أو OneDrive تحدث خارج البرنامج ولا يؤكدها">☁️ المزامنة الخارجية (Drive/OneDrive) خارج البرنامج — غير مؤكدة هنا</span>';
+      '<button type="button" class="badge link-chip quiet" data-link="selftest" ' +
+        'title="محاكاة نقر آلية على بيانات وهمية بحجم المدرسة دون لمس بياناتك">🧪 جرّب بنقرة واحدة</button>';
   }
 
   function mountHeader(el, opts) {
@@ -2467,53 +2709,21 @@
         '<div class="header-titles"><h1>' + esc(opts.title || 'نظام الجدول المدرسي وحصص الاحتياط') + '</h1>' +
           '<div class="subtitle">مدرسة الرازي — ' + esc(opts.subtitle || '') + '</div></div>' +
         '<div class="header-actions">' +
-          '<div class="hdr-dropdown">' +
-            '<button type="button" class="btn small" id="hdrFilesBtn" aria-haspopup="true" aria-expanded="false" title="أزرار الربط والاستيراد والملفات">📁 ملفات وربط ▾</button>' +
-            '<div class="hdr-menu" id="hdrFilesMenu" hidden>' +
-              '<button type="button" class="hdr-menu-item" id="hdrPortal" title="استيراد الشعب والمعلمين من ملف بيانات المدرسة المرتبط بالبوابة">⬇️ استيراد من البوابة</button>' +
-              '<button type="button" class="hdr-menu-item" id="hdrLinkJson" title="ربط ملف timetable.json الموجود بجانب ملف بيانات المدرسة في المجلد المُزامَن">🔗 ربط timetable.json</button>' +
-              '<button type="button" class="hdr-menu-item" id="hdrCreateJson" title="إنشاء ملف timetable.json جديد في المجلد المُزامَن">🆕 إنشاء الملف</button>' +
-              '<button type="button" class="hdr-menu-item" id="hdrLoadJson" title="قراءة البيانات من ملف timetable.json المرتبط">📂 تحميل من الملف</button>' +
-              '<button type="button" class="hdr-menu-item" id="hdrDownloadJson" title="تنزيل نسخة timetable.json يدوياً (بديل عند عدم دعم الربط)">⬇️ تنزيل JSON</button>' +
-              '<button type="button" class="hdr-menu-item" id="hdrUploadJson" title="رفع ملف timetable.json يدوياً">⬆️ رفع JSON</button>' +
-              '<input type="file" id="hdrUploadInput" accept=".json,application/json" hidden>' +
-              '<button type="button" class="hdr-menu-item" id="hdrDummy" title="تعبئة بيانات وهمية للتجربة فقط">🧪 بيانات وهمية</button>' +
-              '<button type="button" class="hdr-menu-item" id="hdrSelfTest" title="محاكاة نقر آلية على بيانات وهمية بحجم المدرسة دون لمس بياناتك">🧪 جرّب بنقرة واحدة</button>' +
-            '</div>' +
-          '</div>' +
           '<button type="button" class="btn small primary" id="hdrSaveJson" title="الكتابة إلى timetable.json — يحدث فقط عند الضغط على هذا الزر">💾 حفظ في الملف</button>' +
           '<button type="button" class="icon-btn" id="hdrFullscreen" title="عرض بملء الشاشة" aria-label="ملء الشاشة">⛶</button>' +
         '</div>' +
       '</div>' +
       '<div class="status-badges" id="statusBadges"></div>';
-    $('#hdrPortal', el).addEventListener('click', function () { importFromPortal(false); });
-    $('#hdrLinkJson', el).addEventListener('click', function () { linkJsonFile(false); });
-    $('#hdrCreateJson', el).addEventListener('click', function () { linkJsonFile(true); });
-    $('#hdrLoadJson', el).addEventListener('click', function () { loadFromJsonFile(); });
     $('#hdrSaveJson', el).addEventListener('click', function () { saveToJsonFile(); });
-    $('#hdrDownloadJson', el).addEventListener('click', downloadJson);
-    var up = $('#hdrUploadInput', el);
-    $('#hdrUploadJson', el).addEventListener('click', function () { up.click(); });
-    up.addEventListener('change', function () { if (up.files[0]) uploadJson(up.files[0]); up.value = ''; });
-    $('#hdrDummy', el).addEventListener('click', loadDummyData);
-    $('#hdrSelfTest', el).addEventListener('click', function () { runSelfTest(); });
     $('#hdrFullscreen', el).addEventListener('click', function () { toggleFullscreen(); });
-    var filesBtn = $('#hdrFilesBtn', el), filesMenu = $('#hdrFilesMenu', el);
-    function closeFilesMenu() { filesMenu.hidden = true; filesBtn.setAttribute('aria-expanded', 'false'); }
-    filesBtn.addEventListener('click', function (e) {
-      e.stopPropagation();
-      var open = filesMenu.hidden;
-      filesMenu.hidden = !open;
-      filesBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
-    });
-    filesMenu.addEventListener('click', function (e) {
-      if (e.target.closest('.hdr-menu-item')) closeFilesMenu();
-    });
-    document.addEventListener('click', function (e) {
-      if (!filesMenu.hidden && !e.target.closest('.hdr-dropdown')) closeFilesMenu();
-    });
-    document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape') closeFilesMenu();
+    var badges = $('#statusBadges', el);
+    if (badges) badges.addEventListener('click', function (e) {
+      var btn = e.target.closest ? e.target.closest('[data-link]') : null;
+      if (!btn) return;
+      var kind = btn.getAttribute('data-link');
+      if (kind === 'portal') clickPortalIndicator();
+      else if (kind === 'json') clickJsonIndicator();
+      else if (kind === 'selftest') runSelfTest();
     });
     renderStatus();
   }
@@ -2586,7 +2796,7 @@
   }
 
   /* ---------------- «جرّب بنقرة واحدة» self-test ----------------
-     A small, unobtrusive item inside «📁 ملفات وربط» reloads this
+     A small, unobtrusive status chip reloads this
      page in a hidden iframe (?selftest=1, dummy data only, draft
      read/write disabled above) and clicks through it like the
      operator: every tab, wizard next/prev through all six steps,
@@ -2711,6 +2921,11 @@
         return Array.prototype.slice.call(d.querySelectorAll(sel));
       }
       function click(el) { if (el) el.click(); return !!el; }
+      check('علامتا متصل/غير متصل تسمّيان المرتبط ولا قائمة ملفات',
+        !!q('[data-link="portal"]') && !!q('[data-link="json"]') &&
+        q('[data-link="portal"]').textContent.includes('بيانات المدرسة') &&
+        q('[data-link="json"]').textContent.includes('timetable.json') &&
+        !q('#hdr' + 'FilesMenu') && !q('#hdr' + 'Dummy'));
       check('بيانات وهمية بحجم المدرسة',
         A.state.classes.length === 13 && A.state.teachers.length === 27,
         A.state.classes.length + ' شعبة، ' + A.state.teachers.length + ' معلماً');
@@ -3628,7 +3843,10 @@
       toast('حُدّثت المسودة من تبويب آخر، فاعتمدت أحدث نسخة هنا حتى لا يضيع أي عمل.', 'warn');
     });
     if (opts.headerEl) mountHeader(opts.headerEl, opts);
-    if (!SELFTEST) restoreHandle().then(function () { renderStatus(); });
+    if (!SELFTEST) restoreHandle()
+      .then(function () { return autoLinkPortal(); })
+      .then(function () { renderStatus(); })
+      .catch(function () { renderStatus(); });
     if (!core()) {
       toast('تنبيه: وحدة الجدول الأساسية (timetable-core.js) غير محمّلة؛ التوليد والترشيح والتصدير لن تعمل حتى توضع بجانب الصفحات.', 'warn');
     }

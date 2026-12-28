@@ -2308,7 +2308,24 @@
       // «ليس في قائمة المناوبين» (Mahmoud's screenshot 2026-12-27).
       if (!need) { byId[tc.id] = null; return; }
       var v = sumW ? Math.ceil(need * weights[tc.id] / sumW) : 0;
-      byId[tc.id] = Math.max(counts[tc.id] || 0,
+      /* A permanent monitor's limit must cover his fixed days even
+         when the fair share is smaller, or distribution silently
+         fills his remaining fixed days with other people. */
+      var fixedNeed = counts[tc.id] || 0;
+      duties.periods.forEach(function (per) {
+        dutyPlacesForPeriod(duties, per.id).forEach(function (pl) {
+          if (arr(pl.fixedTeacherIds).map(String)
+              .indexOf(String(tc.id)) < 0) return;
+          for (var fd = 0; fd < CONFIG.DAYS.length; fd++) {
+            if (!dutyPeriodTimeOf(duties.periods, state, per.id, fd))
+              continue;
+            var inCell = arr(((duties.assignments[per.id] || {})[pl.id] || {})[fd])
+              .map(String).indexOf(String(tc.id)) >= 0;
+            if (!inCell) fixedNeed++;
+          }
+        });
+      });
+      byId[tc.id] = Math.max(counts[tc.id] || 0, fixedNeed,
         Math.min(periodDays, v));
     });
     return { need: need, rosterCount: dutyPeople(state).length,
@@ -16759,6 +16776,7 @@
   function validateFixedDutyAssignment(state, teacherId, periodId, placeId, opts) {
     opts = opts || {};
     var errors = [], warnings = [], duties = dutiesOf(state);
+    var requiredLimit = null;
     if (teacherId == null || teacherId === '')
       return { ok: true, errors: [], warnings: [] };
     var per = duties.periods.filter(function (p) {
@@ -16777,8 +16795,11 @@
         '» صفر فلا مناوب دائم');
     else if (arr(entry.fixedTeacherIds).map(String)
         .indexOf(String(teacherId)) >= 0 &&
-        entry.fixedTeacherIds.length >= entry.required &&
         entry.required > 0) {
+      /* Length check removed 2026-12-28: with required 2 and one
+         fixed name so far, picking him in the second dropdown was
+         accepted here and then silently deduped away in the UI;
+         the old limit-3 rejection had been masking it. */
       // Same teacher already fixed in another dropdown of this
       // place: one person cannot fill two required slots. (When
       // re-validating his own single slot, required==1 and he is
@@ -16862,13 +16883,23 @@
         if (arr(((duties.assignments[periodId] || {})[placeId] || {})[d2])
             .map(String).indexOf(String(teacherId)) >= 0) alreadyInCell++;
       var totalAfter = (counts[teacherId] || 0) + validDays - alreadyInCell;
-      if (totalAfter > limit)
-        errors.push(dutyPersonName(state, teacherId) + ' حدّه ' + limit +
-          ' مناوبات أسبوعياً، وعنده ' + (counts[teacherId] || 0) +
-          ' والثابت في «' + (place ? place.name : placeId) +
-          '» يحتاج ' + validDays + ' أيام');
+      if (totalAfter > limit) {
+        /* Picking a permanent monitor is his explicit decision and
+           the roster step has no limit boxes any more (the program
+           sets suggested limits at distribution): the default
+           general limit 3 must not reject every 5-day permanent
+           pick before distribution can raise it (2026-12-28 audit).
+           Warn and name the limit to raise him to; the UI raises
+           his individual limit on the pick. Limit 0 above stays a
+           hard rejection. */
+        requiredLimit = totalAfter;
+        warnings.push(dutyPersonName(state, teacherId) + ' حدّه ' +
+          limit + ' والثابت يحتاج ' + validDays +
+          ' أيام؛ سيُرفع حدّه إلى ' + totalAfter + ' لاختيارك إياه دائماً');
+      }
     }
-    return { ok: !errors.length, errors: errors, warnings: warnings };
+    return { ok: !errors.length, errors: errors, warnings: warnings,
+      requiredLimit: requiredLimit };
   }
   // Draft write guard: refuse to overwrite a draft newer than the one this
   // tab based its state on (another tab saved in between).
