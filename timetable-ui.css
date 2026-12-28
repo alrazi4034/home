@@ -1039,7 +1039,8 @@ table.visual-cover .cover-tag{display:block;font-size:.72rem;font-weight:900;col
 td.period-cell{font-weight:900;vertical-align:top}
 .method-cycle{display:block;margin:.25rem auto 0;font-size:.72rem;padding:.15em .5em;white-space:nowrap}
 .method-label{display:block;font-size:.72rem;color:var(--muted);font-weight:700;margin-top:.25rem;white-space:nowrap}
-.day-shapes{display:block;font-size:.95rem;letter-spacing:.12em;line-height:1.5;margin-top:.15rem;white-space:nowrap}
+.day-shapes{display:inline-flex;flex-direction:row;direction:rtl;gap:.12em;font-size:.95rem;line-height:1.5;margin-top:.15rem;white-space:nowrap}
+.day-shapes .day-shape{display:inline-block}
 .candidate-option .day-shapes{font-size:.85rem}
 .badge.ok{background:#dcfce7;color:#166534}
 .fit-wrap{max-height:calc(100dvh - 190px);overflow:auto}
@@ -1072,15 +1073,26 @@ table.visual-cover td.swap-assigned .need-tag{color:#1d4ed8}
 .duty-roster-cards{grid-template-columns:repeat(auto-fill,minmax(118px,1fr))}
 .duty-roster-card{padding:.4rem;align-items:flex-start}
 .visual-candidates .btn .day-shapes{font-size:.85rem}
-/* الجدول كامل: grey shade on lessons needing distribution */
-table.full-cover td.full-need{background:#d1d5db!important;
-  outline:2px solid #6b7280;outline-offset:-2px;cursor:pointer}
-table.full-cover td.full-need.selected-need{outline:3px solid var(--teal)}
-table.full-cover .full-subject{display:block;font-size:.7rem;
-  color:var(--muted);line-height:1.3}
+/* الجدول كامل (Mahmoud 2026-12-28): same formatting as the
+   view table — wide teacher column, grade-coloured section
+   cells, no subject in the cell; each absent teacher's
+   lessons in his own distinctive colour (inline), never a
+   grade colour. */
+table.full-cover .full-teacher-col{width:190px;min-width:190px;
+  max-width:190px}
+table.full-cover .full-count-col{width:40px;min-width:40px;
+  max-width:40px;text-align:center;padding:.15em .05em;
+  white-space:nowrap;overflow:hidden}
+table.full-cover td.teacher-cell{height:auto;min-height:34px;
+  white-space:normal;vertical-align:middle}
+table.full-cover td.full-need{cursor:pointer}
+table.full-cover td.full-need.selected-need{
+  outline:3px solid var(--teal)!important;outline-offset:-3px}
+table.full-cover .cover-tag{display:block;font-size:.62rem;
+  font-weight:800;line-height:1.25;overflow-wrap:break-word}
 table.full-cover th.full-today{background:var(--teal-dark)}
-table.full-cover td.full-other-day{opacity:.75}
-table.full-cover .full-absent{display:block;font-size:.7rem;
+table.full-cover td.full-other-day{opacity:.8}
+table.full-cover .full-absent{display:block;font-size:.68rem;
   font-weight:800;color:#991b1b}
 /* Timing: assembly + breaks distinct, band offset obvious */
 table.timing-grid tr.timing-assembly th,
@@ -1090,3 +1102,16 @@ table.timing-grid tr.timing-break-g56 td{background:#fde68a!important}
 table.timing-grid tr.timing-break-g78 th,
 table.timing-grid tr.timing-break-g78 td{background:#fbcfe8!important}
 table.timing-grid tr.timing-break th{font-weight:900}
+
+/* Self-test: plain text button at the bottom (Mahmoud 2026-12-28) */
+.selftest-text-btn{background:none;border:0;padding:0;margin-inline-start:1rem;
+  color:var(--teal-dark);font:inherit;font-weight:700;cursor:pointer;
+  text-decoration:underline;text-underline-offset:3px}
+.selftest-text-btn:hover{color:var(--teal)}
+
+/* Swap partner's affected lesson in الجدول كامل (2026-12-28):
+   both swapped teachers show it, partner not absent. */
+.full-partner-lesson{outline:2px dashed #2563eb;outline-offset:-2px;background:#dbeafe}
+/* Cancelled affected lesson struck in the absence table. */
+.affected-chip.cancelled{text-decoration:line-through;opacity:.55}
+.cancel-strip{width:100%;text-align:start;font-weight:700;background:#fee2e2;border:2px solid #dc2626;color:#7f1d1d;border-radius:10px;padding:.55em .8em}

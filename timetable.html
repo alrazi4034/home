@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="razi-build" content="20261228c">
+<meta name="razi-build" content="20261228d">
 <script>
 /* Self-update guard (Mahmoud 2026-12-24): he must never clear the
    cache by hand to receive a new build. The HTML itself is the one
@@ -44,7 +44,7 @@
 <title>إدارة الجدول المدرسي — مدرسة الرازي</title>
 <link rel="icon" type="image/png" href="./school_logo.png?v=20261223">
 <link rel="apple-touch-icon" href="./school_logo.png?v=20261223">
-<link rel="stylesheet" href="./timetable-ui.css?v=20261228c">
+<link rel="stylesheet" href="./timetable-ui.css?v=20261228d">
 </head>
 <body>
 <header class="app-header" id="appHeader"></header>
@@ -84,8 +84,6 @@
       <div class="legend">
         <span><span class="sw" style="background:#f5f3ff"></span>حصة مجموعة يدوية</span>
         <span><span class="sw" style="background:#fef3c7"></span>حصة سد شاغر</span>
-        <span>عرض «صف لكل معلم»: صف لكل معلم وعمود لكل حصة في الأيام الخمسة، والخلية هي الشعبة.</span>
-        <span>هذا التبويب للعرض فقط: راجع الجدول هنا ثم اطبع أو صدّر إلى Excel أو إلى البوابة. التعديل في الخطوة الأخيرة «العرض والتعديل» من إعدادات الجدول.</span>
         <span><span class="grade-dot" style="background:#dcfce7;border:2px solid #16a34a"></span>الخامس أخضر</span>
         <span><span class="grade-dot" style="background:#dbeafe;border:2px solid #2563eb"></span>السادس أزرق</span>
         <span><span class="grade-dot" style="background:#fef9c3;border:2px solid #ca8a04"></span>السابع أصفر</span>
@@ -96,10 +94,6 @@
     </div>
     <div class="card">
       <h2>📤 تصدير الجدول المعتمد إلى البوابة</h2>
-      <p class="muted">راجع الجدول أعلاه أولاً؛ لا تصدير قبل مراجعته من هنا. تُكتب أعمدة الأيام
-      (الاثنين–الجمعة) وعمود «الصفوف» فقط في ورقة «المعلمين والجداول» بملف <b>بيانات المدرسة.xlsx</b>،
-      مع الحفاظ على بقية الأوراق والصفوف. الحفظ في <code>timetable.json</code> لا يصدّر شيئاً تلقائياً،
-      والتصدير فقط بزر «تصدير للبوابة» أعلاه وبعد تأكيد معاينة الفروق. يُنصح بتنزيل نسخة احتياطية من البوابة قبل التصدير.</p>
       <div id="exportStatus"></div>
     </div>
       </section>
@@ -136,7 +130,6 @@
           <h2>🚫 الغياب</h2><span class="fold-summary" id="absSummary"></span>
           <span aria-hidden="true">▸</span></button>
         <div class="fold-body" id="absBody" hidden>
-        <p class="muted">المعلمون الغائبون وحصصهم المتأثرة أو يوم كامل. طريقة كل حصة (توزيع أو تبديل) تُختار تحت الحصة في جدول اقتراح الاحتياط.</p>
         <div id="absList"></div>
         <div class="btn-row"><button type="button" class="btn primary" id="showAbsFormBtn">➕ تسجيل الغياب</button></div>
         <div id="absFormWrap" hidden>
@@ -168,8 +161,6 @@
 
       <div id="cancelCard" hidden>
         <div id="cancelBody">
-        <p class="muted">الحصة الملغاة لا تُطلب تغطيتها ولا تُحتسب احتياطاً،
-        والمعلم المتاح بسبب الإلغاء له أولوية الترشيح في التوقيت نفسه.</p>
         <div id="cancelList"></div>
         <div class="btn-row"><button type="button" class="btn primary" id="showCancelFormBtn">➕ تسجيل الحصص الملغاة</button></div>
         <div id="cancelFormWrap" hidden>
@@ -194,12 +185,6 @@
 
     <div class="card">
       <h2>🧑‍🏫 اقتراح الاحتياط والتبديل</h2>
-      <p class="muted">أولوية الاحتياط «الأعدل إجمالاً»: توازن احتياط الأسبوع والشهر وكثافة اليوم والنصاب الفعّال معاً،
-      والمنتدبون بكثافة جداولهم لا بنصابهم. يُستبعد الغائبون والمشغولون في التوقيت نفسه والمنتدب فيه ومن في يوم تفريغ كامل،
-      وتفريغ اجتماع القسم والمنسقين لا يمنع الاحتياط. معلم الحصة الملغاة في التوقيت نفسه أولاً،
-      ومن عنده جسر أو سلسلة طويلة أو لديه حصة احتياط اليوم أو بلغ الحد الأقصى لا يُقترح إلا لضرورة معلّمة، والمناوبات لا تعيق الاحتياط: مناوب الفسحة يُقترح مع تنبيه،
-      ومعلمو الاحتياط يظهرون أخيراً دائماً. الحصة بلا بديل صالح تظهر «تحتاج قراراً» ولا تُخفى،
-      ولا يُعتمد شيء إلا بموافقتك بعد المعاينة وفحص التعارض الأخير.</p>
       <div class="btn-row no-print">
         <button type="button" class="btn primary" id="proposeBtn" title="اقتراح بديل لكل حصة متأثرة بالغياب">💡 اقتراح الاحتياط</button>
         <button type="button" class="btn" id="reshapeBtn" title="إعادة توزيع حصص اليوم كلها بعدالة أكبر (معاينة قبل الاعتماد)">🔀 إعادة تشكيل اليوم</button>
@@ -213,12 +198,9 @@
       </div>
       <div class="btn-row no-print" role="radiogroup" aria-label="طريقة عرض توزيع الاحتياط">
         <b>طريقة العرض:</b>
-        <label><input type="radio" name="coverViewMode" value="list" checked> العرض التفصيلي</label>
-        <label><input type="radio" name="coverViewMode" value="visual"> العرض المختصر</label>
+        <label><input type="radio" name="coverViewMode" value="visual" checked> العرض المختصر</label>
         <label><input type="radio" name="coverViewMode" value="full"> الجدول كامل</label>
-        <span class="muted">في العرض المختصر يظهر الغائب وحصصه التي تحتاج توزيعاً أو تبديلاً فقط، وفي كل خلية المعلم الذي يغطي الحصة ثم توزيع أو تبديل؛ اضغط الحصة لاختيار البديل أو تعديل المغطاة.</span>
       </div>
-      <div id="proposalsPanel"><div class="empty">سجّل الغياب والإلغاءات ثم اضغط «اقتراح الاحتياط».</div></div>
       <div id="visualPanel" hidden></div>
       <div id="fullPanel" hidden></div>
     </div>
@@ -231,7 +213,6 @@
       <div class="btn-row no-print">
         <label for="viewDaySelect">اليوم المعروض</label>
         <select id="viewDaySelect"></select>
-        <span class="muted">التبديل مع يوم آخر يظهر في يوميه معاً (المصدر والوجهة) دون تكرار في العدّ الأسبوعي.</span>
       </div>
       <div class="legend">
         <span><span class="sw" style="background:#fef3c7"></span>احتياط</span>
@@ -247,8 +228,6 @@
 
     <div class="card">
       <h2>📊 تقرير الاحتياط</h2>
-      <p class="muted">اختر المدة من المنسدلة أو حدّدها بتاريخين. يُعرض لكل معلم نصابه وكم غطّى وكم غُطي عنه ومحصلته
-      والناتج مع جدوله (نصاب 20 وغطّى 5 وغُطي عنه 2 فالناتج 23)، دون تكرار عدّ أي حدث.</p>
       <div class="form-grid">
         <div class="field"><label for="repPreset">المدة</label>
           <select id="repPreset">
@@ -285,7 +264,6 @@
       <div class="duty-step" data-duty-step-panel="1"><div id="dutiesRosterStep"></div></div>
       <div class="duty-step" data-duty-step-panel="2" hidden><div id="dutiesPlacesStep"></div></div>
       <div class="duty-step" data-duty-step-panel="3" hidden>
-        <p class="muted">حدّد المناوبين الدائمين أولاً، ثم «توزيع المتبقي» يوزع البقية بالعدل بحسب كثافة الحصص، ويخلط المناوبة الصباحية والفسحة فلا أحد كله فسحات أو كله صباحية. خيارات التغيير مرتبة بالأولوية وفيها كل المرشحين وعدد مناوباتهم، ومن عنده تعارض أو حدّ لا يكفي أيام الثابت يظهر معه تنبيه؛ اختيارك إياه دائماً يرفع حدّه بما يكفي أيامه.</p>
         <div class="form-grid"><div class="field"><label>التوزيع التلقائي</label>
           <label class="checks"><input type="checkbox" id="dutiesFairByLoad" checked> توزيع عادل بحسب كثافة الحصص على أيام الدوام لا النصاب وحده</label></div></div>
         <div id="dutiesFixedStep"></div>
@@ -340,9 +318,6 @@
   <section class="tab-panel" id="panel-timing">
     <div class="card">
       <h2>🕐 التوزيع الزمني للحصص</h2>
-      <p class="muted">توقيت مستقل للصفين 5+6 وللصفين 7+8، وتوقيت جمعة مستقل لكل فئة.
-      عدّل أي وقت وسيُحفظ في <code>timetable.json</code>. يُستخدم التوقيت الصحيح بحسب صفوف
-      المعلم/الشعبة في رسالة واتساب للاحتياط وفي حساب تعارض المناوبات، ولا يظهر في جداول الحصص.</p>
       <div class="btn-row no-print">
         <button type="button" class="btn" id="timingResetBtn">استعادة التوقيت الرسمي الافتراضي</button>
       </div>
@@ -352,7 +327,6 @@
 
   <!-- ===== إعدادات الجدول: معالج خطوات ===== -->
   <section class="tab-panel" id="panel-settings">
-    <p class="muted">ست خطوات مرتبة بترتيب العمل: تنقّل بالمحطات الدائرية في الشريط العلوي أو بزرّي «السابق» و«التالي» فقط. علامة ✓ الخضراء تعني خطوة مكتملة، و⚠️ تعني تعديلاً لم يُحفظ أو يحتاج مراجعة. زرا «حفظ» و«إلغاء الحفظ» أسفل كل خطوة.</p>
     <nav class="wizard-track" id="wizardTrack" aria-label="مسار خطوات الإعدادات">
       <div class="wizard-track-line" aria-hidden="true"><span class="wizard-track-fill" id="wizardTrackFill"></span></div>
       <ol class="wizard-track-steps">
@@ -391,7 +365,6 @@
     </div>
 <div class="card">
       <h2>🏫 الشعب</h2>
-      <p class="muted">رمز الشعبة مثل <code>51</code> يعني الصف الخامس شعبة 1 (5/1). لا تُفترض أعداد الشعب؛ أدخلها أو استوردها من البوابة.</p>
       <div id="classList"></div>
       <div class="btn-row">
         <button type="button" class="btn" id="addGradeBtn" title="إضافة مرحلة جديدة بسطر مستقل">➕ إضافة مرحلة</button>
@@ -402,9 +375,6 @@
     </div>
 <div class="card">
       <h2>⚙️ الإعدادات العامة</h2>
-      <p class="muted">القيم الافتراضية هي التوزيع الوزاري للحلقة الثانية (36 حصة أسبوعياً) ونصاب أقصى 25 حصة،
-      وهي نقطة بداية فقط قابلة للتعديل هنا. كل تعديل يُحفظ تلقائياً كمسودة محلية، ولا يُكتب في
-      <code>timetable.json</code> إلا بزر «حفظ في الملف».</p>
       <div class="inline-field"><label for="cfgMaxLoad">الحد الأعلى الافتراضي للنصاب الأسبوعي</label>
         <input type="number" id="cfgMaxLoad" min="1" max="40" class="num-input"></div>
       <h3>عدد الحصص اليومية</h3>
@@ -426,10 +396,6 @@
 <div hidden id="activityThirdHost">
 <div class="card" id="activityCard">
       <h2>🎨 مواد النشاط (اختيارية)</h2>
-      <p class="muted">مواد النشاط ثلاث فقط: الفنون البصرية والفنون السمعية والدراما، بحسب معلمي الأنشطة المتوفرين: اختر المواد المقررة
-      ومجموع حصصها لكل شعبة (الافتراضي حصتان). إن اخترت مادتين أخذت كل مادة حصة واحدة لكل شعبة،
-      وإن اخترت مادة واحدة أخذت المجموع كله، وإن اخترت ثلاثاً وُزّع المجموع بأقرب تساوٍ.
-      يمكنك تعديل أي خلية يدوياً في جدول الخطة بعد التطبيق، ويُحافظ على مجموع 36 بضبط الإنجليزية.</p>
       <label class="master-toggle"><input type="checkbox" id="activityEnabled"> تفعيل مواد النشاط في هذه المدرسة</label>
       <div id="activityOptions">
       <div class="advanced-row advanced-top"><a href="#" class="advanced-link" data-advanced="activityAdvanced" data-simple="activitySimple">إعدادات متقدمة</a>
@@ -440,7 +406,6 @@
       <div id="activityWarn"></div><div id="activityVacancyNote"></div>
       </div>
       <div id="activityAdvanced" hidden>
-        <p class="muted">إعدادات متقدمة تحل محل البسيطة: شعب مختارة لكل مادة بدل كل المدرسة بالتساوي، وعدد حصص كل شعبة بجانبها.</p>
         <div id="activitySections"></div>
       </div>
       </div>
@@ -448,11 +413,6 @@
     </div>
 <div class="card" id="thirdLanguageCard">
       <h2>🌐 اللغة الثالثة (اختياري)</h2>
-      <p class="muted">للمدارس التي تدرّس لغة ثالثة (فرنسية أو صينية أو إسبانية أو يابانية) بحسب الخطة الرسمية:
-      في الصفوف المختارة تصبح الاجتماعية حصتين والإنجليزية 5 حصص وتُضاف اللغة الثالثة حصتين،
-      ويبقى مجموع كل صف 36 حصة. الصفوف غير المختارة تبقى كما هي (اجتماعية 3 وإنجليزية 6).
-      عند التطبيق تدخل اللغة الثالثة تلقائياً في جدول احتياج المعلمين وفي سد الشواغر والاحتياط كمادة عادية.
-      لن يتغيّر شيء قبل أن ترى المعاينة وتؤكدها، ولن تُحذف بيانات المعلمين أو الجدول الحالي.</p>
       <div id="thirdSuggestion"></div>
       <label class="master-toggle"><input type="checkbox" id="thirdEnabled"> تفعيل اللغة الثالثة في هذه المدرسة</label>
       <div id="thirdOptions">
@@ -471,7 +431,6 @@
       <div id="thirdGrades" class="checks"></div>
       </div>
       <div id="thirdAdvanced" hidden>
-        <p class="muted">إعدادات متقدمة تحل محل البسيطة: شعب مختارة بدل كل صفوف المراحل المختارة، وعدد حصص كل شعبة بجانبها.</p>
         <div id="thirdSections"></div>
       </div>
       </div>
@@ -479,10 +438,6 @@
     </div>
     <div class="card" id="applyOfficialPlanCard">
       <h2>✅ تطبيق الخطة الوزارية</h2>
-      <p class="muted">بعد إتمام إعدادات اللغة الثالثة ومواد النشاط معاً في هذه النافذة، اضغط التطبيق مرة واحدة هنا في نهايتها.
-      تطبّق الخطة الوزارية على <b>كل المواد كما هي</b> في الخطة الدراسية، لا على الاجتماعيات والإنجليزية واللغة الثالثة والأنشطة فقط،
-      ولا يُحفظ أي انحراف يدوي في بقية المواد: بلا لغة ثالثة إنجليزية 6 واجتماعيات 3، ومعها إنجليزية 5 واجتماعيات 2 ولغة ثالثة 2،
-      والمجموع 36، وحصتا الأنشطة على مادتين بالتساوي 1+1. لن يتغيّر شيء قبل تأكيد المعاينة.</p>
       <div class="btn-row">
         <button type="button" class="btn primary" id="applyOfficialPlanBtn" title="معاينة تطبيق الخطة الوزارية على كل المواد قبل الاعتماد">✅ تطبيق الخطة الوزارية (معاينة أولاً)</button>
       </div>
@@ -490,8 +445,6 @@
 </div>
 <div class="card">
       <h2>📚 خطة المواد الأسبوعية حسب الصف</h2>
-      <p class="muted">كل عمود هو خطة صف كامل لكل شعبة فيه. المجموع أسفل كل عمود يجب أن يساوي حصص الأسبوع
-      (36 افتراضياً): أخضر يعني سليماً، وأحمر يعني يحتاج تصحيحاً قبل التوليد. يمكنك تعديل أي رقم يدوياً بعد تطبيق الخطة الرسمية. تظهر فقط اللغة الثالثة المختارة، وتُخفى المادة التي كل خلاياها أصفار، ويمكن إظهارها مجدداً من «إضافة مادة» بكتابة اسمها.</p>
       <div class="advanced-row advanced-top"><a href="#" class="advanced-link" data-advanced="planAdvanced" data-simple="planSimple">إعدادات متقدمة — تفاصيل الشعب</a>
         <span class="muted" id="planAdvancedNote"></span></div>
       <div id="planVacancyNote"></div>
@@ -507,9 +460,6 @@
       <div id="planWarning"></div>
       </div>
       <div id="planAdvanced" hidden>
-        <p class="muted">تفصيل الخطة بالشعب: الشعب المتطابقة في عمود واحد، وتنقسم المرحلة لأعمدة
-        عند اختلاف شعبها (نشاط أو لغة ثالثة لشعب مختارة، أو تعديل خاص هنا). تعديل أي خلية يجعلها
-        خاصة بشعب عمودها، ومجموع كل شعبة يجب أن يساوي حصص الأسبوع وإلا ظهر بالأحمر.</p>
         <div id="planSectionsDetail"></div>
       </div>
     </div>
@@ -520,18 +470,10 @@
       <div class="wizard-body" data-wizard-body="3" hidden>
 <div class="card">
       <h2>👥 المعلمون</h2>
-      <p class="muted">«أعلى نصاب» يبدأ بقيمة الإعدادات العامة ويمكن رفعه أو خفضه لمعلم بعينه، ويظهر بالأخضر عند تجاوز الافتراضي.
-      «مؤهل لسد الشاغر» غير مفعّلة افتراضياً وفعّلها لمن تحتاجه فقط. معلم المجموعة (التربية الخاصة ومصادر التعلم ومدرب الجيوجتسو)
-      حصصه يدوية بجدول مستقل خارج الـ36 وتُدار من زر 👥 في الإجراءات.</p>
       <div class="alert err" id="legacyDistributionWarning" hidden>⚠️ شعب بعض المعلمين قد تكون تغيّرت بتوزيع قديم ملغي. <b>أعد الاستيراد من البوابة</b> أو صحّحها من ✏️ ثم أعد التوليد، وتختفي الملاحظة.</div>
-      <p class="muted"><b>شعب كل معلم يدوية ملزمة</b> بالاتفاق مع الإدارة من بداية السنة، تؤخذ من البوابة كما هي ولا يوزّعها البرنامج بالعدل ولا يغيّرها؛ تعديلها من ✏️ أو من «تعديل الشعب للكل» فقط. الأنصبة والتوليد يلتزمان بها كما هي ولو اختلفت بين معلمي المادة الواحدة.</p>
       <div class="btn-row no-print"><button type="button" class="btn" id="sectionDistributionBtn" title="تعديل شعب كل المعلمين جماعياً بالسحب والإفلات أو النقر، بعدّاد نصاب حي، واعتماد في النهاية أو إلغاء يلغي كل شيء">🧩 تعديل الشعب للكل</button><button type="button" class="btn" id="refreshTeacherLoadsBtn" title="إعادة حساب الأنصبة من خطة المواد الأسبوعية والشعب اليدوية من أول وجديد، مع عرض ما سيتغير قبل التنفيذ ودون تغيير شعب أي معلم">🔄 تحديث الأنصبة</button><span class="spacer"></span><span class="muted" id="teacherCount"></span></div>
       <div id="teacherLoadsTotal" class="alert ok" style="margin:.5rem 0"></div>
       <datalist id="subjectList"></datalist>
-      <p class="muted">المعلم المضاف يدوياً يُميَّز بشارة «مضاف يدوياً»، ويُحفظ في <code>timetable.json</code>،
-      ويشارك في التوليد وسد الشاغر والاحتياط كغيره، ولا يُحذف عند إعادة الاستيراد من البوابة.
-      الأنواع: معلم أساسي، معلم منتدب، معلم احتياط، ومعلم مجموعة (التربية الخاصة ومصادر التعلم ومدرب الجيوجتسو).
-      عدّل الشعب من القلم في آخر الجدول.</p>
       <div id="teacherTable"></div>
       <div id="teacherVacancySummary"></div>
       <div class="btn-row no-print" style="margin-top:.7rem">
@@ -544,9 +486,6 @@
 <div hidden id="staffingHost">
 <div class="card" id="staffingCard">
       <h2>🧑‍🏫 تقرير احتياج المعلمين</h2>
-      <p class="muted">ملخص مبسط فقط: ما في المدرسة، وما تحتاج المدرسة، وما يزيد عن حاجتها.
-      المواد غير الموجودة في الخطة مخفية، والتربية الخاصة ومصادر التعلم والجيوجتسو تظهر فقط إن كان لمعلميها جداول.
-      زر «النواقص فقط» يخفي المواد الكافية. هذا التقرير للرؤية والقراءة فقط، والتعديل من خطوة المعلمين.</p>
       <div class="btn-row no-print">
         <label for="staffingTargetLoad">النصاب المستهدف العادل (حصة أسبوعياً)</label>
         <input type="number" id="staffingTargetLoad" min="1" max="40" step="1" style="width:90px"
@@ -559,8 +498,6 @@
       </div>
       <div id="staffingTable"></div>
       <h3>🧩 ملخص سد الشواغر</h3>
-      <p class="muted">ملخص صافي لما وُزّع من معلم إلى معلم آخر كسد شواغر،
-      سطر واحد لكل زوج معلمين وكل الشعب مجمعة فيه. التعديل من خطوة المعلمين بزر 🔀.</p>
       <div id="vacancySummaryView"></div>
     </div>
 </div>
@@ -572,8 +509,6 @@
 <h3>القسم الأول: التفريغ</h3>
 <div class="card">
       <h2>🕐 التفريغ</h2>
-      <p class="muted">شرط يمنع إسناد حصص فعلية في الأوقات المحددة: لأقسام باختيار متعدد
-      (مثال: العربية والاجتماعيات معاً في الحصة الرابعة يوم الأربعاء)، أو مادة واحدة، أو معلم بعينه.</p>
       <div class="btn-row"><button type="button" class="btn primary" id="openFreeAddBtn">➕ إضافة تفريغ</button></div>
       <div id="freeFormHost" hidden>
       <div class="form-grid">
@@ -594,13 +529,7 @@
           <input type="text" id="freeReasonOther" placeholder="اختياري: اكتب السبب ليظهر على الجدول"></div>
       </div>
       <div class="field free-targets-field"><label id="freeTargetsLabel">الهدف</label><div id="freeTargets"></div></div>
-      <p class="muted">السبب المختار يظهر مكتوباً وملوّناً على الجدول مع مفتاح أسفله؛
-      و«أخرى» بلا كتابة لا يظهر منها شيء على الجدول
-      وبقي التفريغ مانعاً للتوليد والاحتياط؛
-      وحصص المعلم خارج الخامس–الثامن تبقى تفريغاً كما هي.</p>
       <h3>الأيام</h3>
-      <p class="muted">اضغط اليوم فيُحدَّد بكل حصصه وضعاً افتراضياً، وعدّل الحصص إن أردت؛
-      والضغط على اليوم المفتوح مرة ثانية يلغي تفعيله.</p>
       <div class="free-days" id="freeDays"></div>
       <div class="muted" id="freeDaysSummary"></div>
       <div class="btn-row"><button type="button" class="btn primary" id="addFreeBtn" title="حفظ شرط التفريغ">💾 حفظ التفريغ</button><button type="button" class="btn" id="cancelFreeEditBtn">إلغاء</button></div>
@@ -610,9 +539,6 @@
 <h3>القسم الثاني: القيود</h3>
 <div class="card">
       <h2>⚖️ القيود</h2>
-      <p class="muted">فعّل القيد واختر أولويته: <b>إلزامي</b> يُنفَّذ في التوليد أو يُبلَّغ تعذّره،
-      و<b>إن أمكن</b> يُرجَّح في جودة التوليد، والأعلى في الترتيب أقوى.
-      الهدف أكبر راحة ومساواة للمعلمين.</p>
       <div id="constraintsView"></div>
     </div>
         <div class="btn-row no-print" data-wizard-actions="4"></div>
@@ -623,14 +549,10 @@
 <div class="card"><h2>✅ قائمة التحقق قبل التوليد</h2><div id="wizardChecklist"></div></div>
 <div class="card">
       <h2>🗓️ توليد الجدول الأساسي</h2>
-      <p class="muted">الأولوية: استيفاء القيود (لا تعارض للمعلم أو الشعبة، النصاب، شروط التفريغ، الخطة) ثم عدالة التوزيع.
-      إن بقيت حصص بلا توزيع ستظهر أسبابها، ولن يُعرض الجدول الناقص على أنه مكتمل.</p>
       <div id="genReadiness"></div>
       <div class="btn-row no-print">
         <label for="genSeed">بذرة التوليد</label>
         <input type="number" id="genSeed" value="42" style="width:90px" title="رقم يحدد نتيجة التوليد: نفس البذرة تعطي نفس الجدول، وتغييرها يعطي جدولاً بديلاً">
-        <span class="muted">البذرة رقم يحدد نتيجة التوليد العشوائي: نفس الرقم = نفس الجدول كل مرة،
-        وغيّر الرقم (مثلاً 43 أو 7) إن أردت جدولاً بديلاً بتوزيع مختلف. الرقم 42 مجرد قيمة افتراضية.</span>
         <input type="text" id="generationDraftNote" placeholder="ملاحظة تذكير لمسودة هذا التوليد (اختياري)" aria-label="ملاحظة تذكير لمسودة التوليد" style="min-width:260px">
         <button type="button" class="btn primary" id="generateBtn" title="توليد الجدول الأسبوعي">⚙️ توليد الجدول</button>
         <button type="button" class="btn" id="validateBtn" title="فحص الجدول الحالي بحثاً عن تعارضات">🔍 فحص التعارضات</button>
@@ -641,7 +563,6 @@
       <div id="unplacedPanel"></div>
       <button type="button" class="btn" id="genDraftsToggleBtn" aria-expanded="false">🗄️ مسودات جداول التوليد ▸</button>
       <div id="genDraftsBody" hidden>
-      <p class="muted">كل توليد يُحفظ مسودة باسم تاريخ توليده ورقمه مع ملاحظة تذكير؛ ارجع لأي مسودة في أي وقت واستعدها.</p>
       <div id="generationDraftList"></div>
       </div>
     </div>
@@ -652,15 +573,6 @@
       <div class="wizard-body" data-wizard-body="6" hidden>
     <div class="card">
       <h2>✏️ العرض والتعديل — تعديل مباشر على الجدول نفسه</h2>
-      <div class="note">آخر فرصة للتعديل قبل العرض النهائي، والجدول كامل لكل المدرسة لا شعبة بشعبة:
-      اسحب أي حصة وأفلتها على مكان فارغ أو على معلم آخر، فيقترح البرنامج أفضل تبديل مع
-      المعلمين المتأثرين ليرجع الجدول مضبوطاً، ويعرض أشرطتهم قبل وبعد مع التقييم والنصاب:
-      وافق على الاقتراح أو اطلب اقتراحاً آخر أو عدّل يدوياً كما سحبت إن لم يخلق تعارضاً صلباً،
-      أو تراجع فلا يتغير شيء. والضغط على أي حصة يفتح نافذة تخيير:
-      تغيير مكانها أو تبديلها، بحلول مقترحة وجداول المعلمين المتأثرين
-      وتقييمهم قبل وبعد.
-      التعارضات الخاطئة تظهر في الأعلى فوراً، والحفظ هنا يحفظ
-      في عرض الجدول، ولا يُقبل الحفظ إن بقيت تعارضات قائمة.</div>
       <div id="editQuality"></div>
       <div id="editReadiness"></div>
       <div id="editConflicts"></div>
@@ -675,10 +587,6 @@
     <div class="card" id="redistCard">
       <button type="button" class="btn" id="redistToggleBtn" aria-expanded="false">🔀 إعادة توزيع المختار ▸</button>
       <div id="redistBody" hidden>
-      <p class="muted">اختر معلماً واحداً فيختار البرنامج بنفسه المعلمين الأكثر راحة والأعلى تقييماً
-      ممن يشاركونه الشعب، ويبدّل معهم بعدالة حتى يتحسن جدوله، ويعرض خلاصة: ماذا بدّل ومع من.
-      أو اختر عدة معلمين وأياماً فتُعاد إعادة توزيع حصصهم في الأيام المختارة مع تثبيت بقية الجدول.
-      ستعاين النسختين والخلايا المعدّلة بلون مختلف قبل الاعتماد، ولا يتغير الجدول إلا بضغط «اعتماد».</p>
       <h3>المعلمون</h3>
       <div class="redist-teachers" id="redistTeachers"></div>
       <h3>الأيام</h3>
@@ -692,9 +600,6 @@
     <div class="card" id="backupCard">
       <button type="button" class="btn" id="draftsToggleBtn" aria-expanded="false">🗄️ مسودات جداول التوليد ▸</button>
       <div id="draftsBody" hidden>
-      <p class="muted">كل توليد يُحفظ تلقائياً مسودة باسم تاريخ توليده ورقمه مع ملاحظة تذكير،
-      وتُحفظ المسودات داخل <code>timetable.json</code> مع درجة مؤشر الجودة والبذرة، واستعد أي مسودة في أي وقت.
-      النسخة الاحتياطية الشاملة التي تعيد كل شيء في الإعدادات العامة.</p>
       <div id="backupList"></div>
       </div>
     </div>
@@ -707,6 +612,8 @@
 <footer class="app-footer">
   نظام الجدول المدرسي وحصص الاحتياط — مدرسة الرازي • للإدارة فقط •
   البيانات في <code>timetable.json</code> بجانب ملف بيانات المدرسة في المجلد المُزامَن
+  <button type="button" class="selftest-text-btn no-print" id="selfTestBtn"
+    title="محاكاة نقر آلية على بيانات وهمية بحجم المدرسة دون لمس بياناتك">جرّب بنقرة واحدة</button>
 </footer>
 
 <div class="qr-overlay" id="qrOverlay" hidden role="dialog" aria-label="رمز QR لإرسال واتساب">
@@ -716,10 +623,10 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="./datalink.js?v=20261228c"></script>
-<script src="./timetable-core.js?v=20261228c"></script>
-<script src="./timetable-app.js?v=20261228c"></script>
-<script src="./qrcode-lib.js?v=20261228c"></script>
+<script src="./datalink.js?v=20261228d"></script>
+<script src="./timetable-core.js?v=20261228d"></script>
+<script src="./timetable-app.js?v=20261228d"></script>
+<script src="./qrcode-lib.js?v=20261228d"></script>
 <script>
 (function () {
   'use strict';
@@ -3242,6 +3149,10 @@
     // them; pressing the open day again cancels it. Beside the day, in
     // parentheses, what was chosen: «(جميع الحصص)» or «(الأولى، الثانية)».
     var openPanel = '';
+    /* Null guard: while the free form lives inside a closing
+       modal it can be briefly detached; one renderer throwing
+       must not abort the rest of renderAll (2026-12-28). */
+    if (!$('#freeDays') || !$('#freeDaysSummary')) return;
     $('#freeDays').innerHTML = App.days().map(function (d) {
       var chosen = freeDayPeriods[d.index];
       var all = freeDayAllPeriods(d.index);
@@ -3282,6 +3193,7 @@
       : 'لم تختر يوماً بعد؛ اضغط يوماً لفتح حصصه واختيار كلها أو المراد التفريغ فيها فقط.';
   }
   function renderFree() {
+    if (!$('#freeList')) return;
     renderFreeTargets();
     renderFreeDays();
     var conds = S().freeConditions || [];
@@ -8262,11 +8174,14 @@
 
   var proposals = null; // last proposeCovers/reshape result for current date
   var proposalsKey = '';
-  var coverViewMode = 'list';
+  /* Two cover views only (Mahmoud 2026-12-28): المختصر
+     (distribution + same-day swap) and الجدول كامل (also
+     cross-day swap). The detailed view is deleted entirely;
+     an old saved 'list' mode falls back to المختصر. */
+  var coverViewMode = 'visual';
   try {
     var savedMode = localStorage.getItem('razi-cover-view-mode');
-    coverViewMode = (savedMode === 'visual' || savedMode === 'full')
-      ? savedMode : 'list';
+    coverViewMode = savedMode === 'full' ? 'full' : 'visual';
   } catch (e) {}
   var visualSelected = null; // proposal index selected in the visual grid
   // Per-lesson method under the period (distribution default ->
@@ -8282,11 +8197,26 @@
     return String(p.absentTeacherId) + '|' + p.period + '|' +
       String(p.classId);
   }
-  var swapScope = 'general';
+  /* Absent the whole day (Mahmoud 2026-12-28): no same-day
+     swap; the method cycle skips it with a warning. */
+  function absentAllDay(p) {
+    var c = ctx();
+    return (S().absence.records || []).some(function (r) {
+      return String(r.teacherId) === String(p.absentTeacherId) &&
+        r.date === c.date && r.day === p.day &&
+        (r.periods === 'all' ||
+          !(r.periods || []).length);
+    });
+  }
+  /* Swap scope in العرض المختصر (Mahmoud 2026-12-28): same
+     section, or from the absent teacher's own sections only.
+     نفس الصف / نفس المرحلة / عام were removed; an old saved
+     scope falls back to teacherClasses. */
+  var swapScope = 'teacherClasses';
   try {
     var savedScope = localStorage.getItem('razi-swap-scope');
-    if (savedScope === 'grade' || savedScope === 'band' ||
-        savedScope === 'general') swapScope = savedScope;
+    if (savedScope === 'section' ||
+        savedScope === 'teacherClasses') swapScope = savedScope;
   } catch (e) {}
   /* Re-proposing (editing a covered lesson, distribution button,
      approving one swap) rebuilds proposals and used to drop manual
@@ -8377,8 +8307,12 @@
   // Cancelled lessons: a button opening a window above the
   // absence card (Mahmoud 2026-12-27); the body node moves into
   // the modal and back, so every control stays wired.
+  var cancelBodyNode = $('#cancelBody');
   $('#openCancelBtn').addEventListener('click', function () {
-    var body = $('#cancelBody'), holder = $('#cancelCard');
+    /* Keep the node reference: reopening immediately after
+       close, before the .then restore runs, left #cancelBody
+       detached and appendChild(null) threw (2026-12-28). */
+    var body = cancelBodyNode, holder = $('#cancelCard');
     App.modal({
       title: '✂️ الحصص الملغاة', wide: true,
       bodyHTML: '<div id="cancelModalSlot"></div>',
@@ -8465,15 +8399,29 @@
             return cell.day === c.day && String(cell.teacherId) === String(r.teacherId) &&
               (r.periods === 'all' || (r.periods || []).indexOf(cell.period) >= 0);
           }).sort(function (a, b) { return a.period - b.period; });
+          var cancelledHere = {};
+          (s.absence.cancellations || []).forEach(function (x) {
+            if (x.date !== c.date) return;
+            (x.periods || []).forEach(function (per) {
+              cancelledHere[String(x.classId) + ':' + per] = 1;
+            });
+          });
           return '<tr><td class="start"><b>' + esc(App.teacherName(r.teacherId)) + '</b></td><td>' +
             (r.periods === 'all' ? 'يوم كامل' : 'الحصص ' + (r.periods || []).join('، ')) + '</td>' +
             '<td class="start">' + (affected.length
               ? affected.map(function (cell) {
                   var gc = App.gradeColor(cell.classId) || {};
-                  return '<span class="affected-chip" style="background:' +
+                  var isCancelled = !!cancelledHere[
+                    String(cell.classId) + ':' + cell.period];
+                  return '<span class="affected-chip' +
+                    (isCancelled ? ' cancelled' : '') +
+                    '" style="background:' +
                     (gc.bg || '#fff') + ';border:2px solid ' +
-                    (gc.strong || 'var(--line)') + '">' + cell.period +
-                    ': ' + esc(App.classLabel(cell.classId)) + '</span>';
+                    (gc.strong || 'var(--line)') + '"' +
+                    (isCancelled ? ' title="ملغاة — لا تحتاج تغطية"' : '') +
+                    '>' + cell.period +
+                    ': ' + esc(App.classLabel(cell.classId)) +
+                    (isCancelled ? ' ملغاة' : '') + '</span>';
                 }).join(' ')
               : '<span class="muted">لا حصص في الجدول</span>') + '</td>' +
             '<td class="start">' + esc(r.reason || '—') + '</td>' +
@@ -8519,6 +8467,32 @@
             esc(g.ids.join(',')) + '" title="حذف هذا الإلغاء المدمج">🗑️</button></td></tr>';
         }).join('') + '</tbody></table></div>'
       : '<div class="empty">لا إلغاءات لهذا التاريخ.</div>';
+    /* Cancelled lessons as a strip above absence with the
+       details when any exist (Mahmoud 2026-12-28); a light
+       button only when there are none. Pressing opens the
+       same window to edit/delete. */
+    var cancelBtn = $('#openCancelBtn');
+    if (cancelBtn) {
+      if (cancels.length) {
+        var stripParts = cancelOrder.map(function (key) {
+          var g = cancelGroups[key];
+          var allSec = s.classes.length &&
+            g.classIds.length >= s.classes.length;
+          return 'الحصة ' + g.periods.join('، ') + ' — ' +
+            (allSec ? 'كل الشعب (' + g.classIds.length + ')'
+              : g.classIds.slice().sort().map(function (cid) {
+                  return App.classLabel(cid);
+                }).join('، ')) +
+            (g.reason ? ' (' + g.reason + ')' : '');
+        });
+        cancelBtn.textContent = '✂️ الحصص الملغاة: ' +
+          stripParts.join(' • ');
+        cancelBtn.className = 'btn cancel-strip';
+      } else {
+        cancelBtn.textContent = '✂️ الحصص الملغاة';
+        cancelBtn.className = 'btn small cancel-light-btn';
+      }
+    }
     // Summary strips on the folded screens: absent teachers and
     // lessons still needing distribution.
     var needsCount = 0, needsTotal = 0;
@@ -8536,9 +8510,42 @@
       if (!totalR.missing && !totalR.error && totalR.value)
         needsTotal = (totalR.value.needs || []).length;
     }
-    var needsLabel = 'حصص تحتاج توزيعاً: ' + needsTotal +
-      (needsTotal !== needsCount
-        ? ' • المتبقي: ' + needsCount : '');
+    /* Counts must reconcile (Mahmoud 2026-12-28): affected =
+       cancelled + needing distribution; remaining excludes
+       cancelled and approved. His screenshot: 2 absent,
+       9 affected, period 8 cancelled for all 13 sections,
+       remaining 2 — the cancelled affected lessons are
+       struck in the table and named here. */
+    var affectedTotal = 0, cancelledAffected = 0;
+    if (c.day != null) {
+      var cancelledSet = {};
+      cancels.forEach(function (x) {
+        (x.periods || []).forEach(function (per) {
+          cancelledSet[String(x.classId) + ':' + per] = 1;
+        });
+      });
+      var seenAff = {};
+      records.forEach(function (r) {
+        App.cells().forEach(function (cell) {
+          if (cell.day !== c.day ||
+              String(cell.teacherId) !== String(r.teacherId)) return;
+          if (r.periods !== 'all' &&
+              (r.periods || []).indexOf(cell.period) < 0) return;
+          var k = String(cell.teacherId) + ':' + cell.period +
+            ':' + String(cell.classId);
+          if (seenAff[k]) return;
+          seenAff[k] = 1;
+          affectedTotal++;
+          if (cancelledSet[String(cell.classId) + ':' +
+              cell.period]) cancelledAffected++;
+        });
+      });
+    }
+    var needsLabel = 'حصص متأثرة: ' + affectedTotal +
+      (cancelledAffected
+        ? ' • ملغاة منها: ' + cancelledAffected : '') +
+      ' • تحتاج توزيعاً: ' + needsTotal +
+      ' • المتبقي: ' + needsCount;
     var absSummary = $('#absSummary');
     if (absSummary) absSummary.textContent =
       'الغائبون: ' + records.length + ' • ' + needsLabel;
@@ -8760,74 +8767,11 @@
     if (!r.missing && !r.error && Array.isArray(r.value)) return r.value;
     return (proposals[i].substitutes || []).slice();
   }
-  function candidateDetails(x) {
-    var parts = [];
-    if (x.loadLabel) parts.push(x.loadLabel);
-    if (x.isReserveTeacher) parts.push('معلم احتياط');
-    if (x.isGroupTeacher) parts.push('معلم مجموعة — آخر المقترحين' +
-      (x.groupWarning ? ' ⚠️ ' + x.groupWarning : ''));
-    if (x.dutyAlert) parts.push('⚠️ ' + x.dutyAlert);
-    if (x.exceptional) parts.push('⚠️ ضرورة: ' +
-      ((x.necessityReasons || []).join('، ') || 'حالة استثنائية'));
-    return parts.join(' • ');
-  }
-  function shortReason(p, chosenSub) {
-    if (!chosenSub) return p.reason || '';
-    if (chosenSub.exceptional)
-      return '⚠️ ضرورة: ' +
-        ((chosenSub.necessityReasons || []).join('، ') || 'حالة استثنائية');
-    if (chosenSub.cancelledPriority)
-      return 'أُلغيت حصته في هذا التوقيت فأصبح متاحاً';
-    return 'الأعدل إجمالاً' +
-      (chosenSub.loadLabel ? ' — ' + chosenSub.loadLabel : '');
-  }
-  /* Multi-line candidate dropdown (Mahmoud 2026-12-27): native
-     options clipped the long text, so the name sits on its own
-     line with the details underneath in a smaller font. */
-  function candidatePickerHTML(p, i, subs, chosen, chosenSub) {
-    if (!subs.length && !(p.substitutes || []).length)
-      return '<span class="badge err">تحتاج قراراً — لا بديل صالح</span>';
-    var chosenName = chosen
-      ? (chosenSub ? (chosenSub.name || App.teacherName(chosen))
-         : App.teacherName(chosen)) : '— بلا اختيار —';
-    var chosenDetails = chosenSub ? candidateDetails(chosenSub)
-      : 'اضغط لاختيار بديل مرتب بالأولوية';
-    return '<div class="candidate-picker">' +
-      '<button type="button" class="candidate-btn" ' +
-      'data-candidate-toggle="' + i + '" aria-haspopup="listbox" ' +
-      'aria-expanded="false" aria-label="اختيار البديل">' +
-      '<span class="cand-name">' + esc(chosenName) + ' ▾</span>' +
-      '<span class="cand-details">' + esc(chosenDetails) + '</span>' +
-      '</button>' +
-      '<div class="candidate-menu" data-candidate-menu="' + i +
-      '" role="listbox" hidden></div></div>';
-  }
-  /* Light proposal table (Mahmoud 2026-12-27): candidate menus
-     build lazily on first open instead of every row building
-     every candidate (and his day shapes) up front. */
-  function candidateMenuHTML(i) {
-    var p = proposals[i], subs = availableSubs(i);
-    var chosen = chosenOf(p);
-    return '<button type="button" class="candidate-option' +
-      (!chosen ? ' selected' : '') + '" data-candidate-pick="' + i +
-      '" data-teacher-id="" role="option">' +
-      '<span class="cand-name">— بلا اختيار (إلغاء التعيين) —</span></button>' +
-      subs.map(function (x, xi) {
-        return '<button type="button" class="candidate-option' +
-          (String(x.teacherId) === String(chosen) ? ' selected' : '') +
-          '" data-candidate-pick="' + i + '" data-teacher-id="' +
-          esc(x.teacherId) + '" role="option" title="' +
-          esc(x.reason || '') + '">' +
-          '<span class="cand-name">' + (xi + 1) + '. ' +
-          esc(x.name || App.teacherName(x.teacherId)) + '</span>' +
-          '<span class="cand-details">' +
-          esc(candidateDetails(x)) + '</span>' +
-          dayShapesHTML(x.teacherId, p.day) + '</button>';
-      }).join('');
-  }
   /* Substitute's day as shapes under the dropdown (Mahmoud
-     2026-12-27): first from the right is period 1, 🔴 busy,
-     ⚪ free, 🆗 cover. */
+     2026-12-28, approved shapes): first from the right is
+     period 1, busy by its number 1️⃣, free ❎, cover ✅.
+     Each shape is its own inline-flex item in an RTL row so
+     the order cannot flip to left-to-right. */
   var shapesCache = {};
   function dayShapesHTML(teacherId, day) {
     if (!teacherId) return '';
@@ -8872,10 +8816,12 @@
     var shapes = [];
     var numbered = ['1️⃣','2️⃣','3️⃣','4️⃣','5️⃣','6️⃣','7️⃣','8️⃣'];
     for (var per = 1; per <= periods; per++)
-      shapes.push(cover[per] ? '🆗'
-        : busy[per] ? (numbered[per - 1] || per) : '🆓');
-    shapesCache[cacheKey] = '<span class="day-shapes" dir="rtl" title="جدول البديل اليوم: الأولى من اليمين الحصة 1 — المشغولة برقمها 1️⃣2️⃣، 🆓 فارغة، 🆗 احتياط">' +
-      shapes.join('') + '</span>';
+      shapes.push(cover[per] ? '✅'
+        : busy[per] ? (numbered[per - 1] || per) : '❎');
+    shapesCache[cacheKey] = '<span class="day-shapes" dir="rtl" title="جدول البديل اليوم: الأولى من اليمين الحصة 1 — المشغولة برقمها 1️⃣، ❎ فارغة، ✅ احتياط">' +
+      shapes.map(function (sh) {
+        return '<span class="day-shape">' + sh + '</span>';
+      }).join('') + '</span>';
     return shapesCache[cacheKey];
   }
   /* Detailed cover table (Mahmoud 2026-12-27): first column is
@@ -8926,9 +8872,11 @@
     });
     return own.concat(incoming);
   }
+  /* The detailed cover view is deleted (Mahmoud 2026-12-28);
+     this only keeps the approve / exclude-reserve / edit-
+     approved buttons honest. The lessons themselves show in
+     المختصر and الجدول كامل. */
   function renderProposals() {
-    shapesCache = {};
-    var panel = $('#proposalsPanel');
     var exclBtn = $('#excludeReserveBtn');
     if (exclBtn) {
       exclBtn.setAttribute('aria-pressed',
@@ -8937,238 +8885,11 @@
         (excludeReserveTeachers ? 'مفعّل' : 'معطّل');
       exclBtn.classList.toggle('primary', excludeReserveTeachers);
     }
-    // Approved cover shows in the same view, locked, with the
-    // pencil to edit it (Mahmoud 2026-12-27); no separate
-    // approved-events table.
     var locked = !proposals && approvedProposals().length > 0;
-    var list = proposals || (locked ? approvedProposals() : null);
     var editBtn = $('#editApprovedBtn');
     if (editBtn) editBtn.hidden = !locked;
     $('#approveCoversBtn').disabled = !(proposals && proposals.length);
-    if (!list) {
-      panel.innerHTML = '<div class="empty">سجّل الغياب والإلغاءات ثم اضغط «اقتراح الاحتياط».</div>';
-      return;
-    }
-    if (!list.length) {
-      panel.innerHTML = '<div class="alert ok">لا حصص متأثرة بالغياب تحتاج تغطية في هذا اليوم (أو كلها ملغاة/مغطاة أصلاً).</div>';
-      return;
-    }
-    var groups = [], byAbsent = {};
-    list.forEach(function (p, i) {
-      var key = String(p.absentTeacherId);
-      if (!byAbsent[key]) {
-        byAbsent[key] = { absentTeacherId: p.absentTeacherId,
-          subjects: [], items: [] };
-        groups.push(byAbsent[key]);
-      }
-      if (p.subject && byAbsent[key].subjects.indexOf(p.subject) < 0)
-        byAbsent[key].subjects.push(p.subject);
-      byAbsent[key].items.push({ p: p, i: i });
-    });
-    groups.forEach(function (g) {
-      g.items.sort(function (a, b) {
-        return a.p.period - b.p.period ||
-          String(a.p.classId).localeCompare(String(b.p.classId));
-      });
-    });
-    groups.sort(function (a, b) {
-      return a.items[0].p.period - b.items[0].p.period ||
-        String(App.teacherName(a.absentTeacherId))
-          .localeCompare(String(App.teacherName(b.absentTeacherId)));
-    });
-    function rowsFor(category) {
-     return groups.map(function (g) {
-      var items = g.items.filter(function (item) {
-        var m = item.p.method || 'distribution';
-        return category === 'distribution'
-          ? m === 'distribution' : m !== 'distribution';
-      });
-      return items.map(function (item, gi) {
-        var p = item.p, i = item.i;
-        var subs = locked ? [] : availableSubs(i);
-        var chosen = chosenOf(p);
-        var chosenSub = subs.filter(function (x) { return String(x.teacherId) === String(chosen); })[0] ||
-          (p.substitutes || []).filter(function (x) { return String(x.teacherId) === String(chosen); })[0];
-        var chosenOthersToday = chosen ? list.filter(function (q, qi) {
-          return qi !== i && q.day === p.day &&
-            String(chosenOf(q)) === String(chosen);
-        }).length : 0;
-        var chosenTodayLabel = chosenOthersToday === 1
-          ? 'لديه حصة احتياط اليوم'
-          : chosenOthersToday === 2 ? 'لديه حصتان احتياط اليوم'
-          : chosenOthersToday > 2
-            ? 'لديه ' + chosenOthersToday + ' حصص احتياط اليوم' : '';
-        var rowCls = p.needsDecision || !subs.length ? 'needs-decision'
-          : (chosenSub && chosenSub.exceptional ? 'exceptional' : '');
-        var teacherCell = '';
-        if (gi === 0) {
-          teacherCell = '<td class="start absent-merged" rowspan="' +
-            items.length + '"><b>' +
-            esc(App.teacherName(g.absentTeacherId)) + '</b>' +
-            '<span class="absent-subject">' +
-            esc(g.subjects.map(function (sub) {
-              return App.subjectAbbreviation(sub);
-            }).join('، ')) + '</span>' +
-            (locked ? '<span class="badge ok">🔒 معتمد</span>' : '') +
-            '</td>';
-        }
-        // Method under the period: distribution by default, one
-        // press swap, another cross-day swap, another back.
-        var pMethod = p.method || 'distribution';
-        var periodCell = '<td class="period-cell">' + p.period +
-          (locked
-            ? '<span class="method-label">' +
-              esc(methodLabel(pMethod)) + '</span>'
-            : '<button type="button" class="btn small method-cycle" ' +
-              'data-method-cycle="' + i + '" title="طريقة الحصة: اضغط للتبديل، ثم تبديل ليوم آخر، ثم توزيع">' +
-              esc(methodLabel(pMethod)) + '</button>') +
-          '</td>';
-        return '<tr class="' + rowCls + '" data-proposal-row="' + i + '">' +
-          teacherCell + periodCell +
-          '<td>' + esc(App.classLabel(p.classId)) + '</td>' +
-          '<td class="start">' +
-            (locked
-              ? '<b>' + esc(chosen ? App.teacherName(chosen) : '—') +
-                '</b>'
-              : candidatePickerHTML(p, i, subs, chosen, chosenSub)) +
-            dayShapesHTML(chosen, p.day) +
-            '<span class="cover-reason-short">' +
-            esc(locked ? '' : shortReason(p, chosenSub)) + '</span>' +
-            (chosenTodayLabel ? '<span class="badge warn">⚠️ ' +
-              chosenTodayLabel + '</span>' : '') +
-            (chosenSub && chosenSub.dutyAlert
-              ? '<span class="badge warn">⚠️ ' +
-                esc(chosenSub.dutyAlert) + '</span>' : '') +
-            (chosenSub && chosenSub.groupWarning ? '<span class="badge err">⚠️ ' + esc(chosenSub.groupWarning) + '</span>' : '') +
-          '</td>' +
-          '<td><div class="cover-actions">' +
-            (locked
-              ? whatsappButtonsHTML(p, i, chosen) +
-                '<button type="button" class="btn small danger" data-approved-del="' +
-                esc(p.eventId) + '" title="حذف هذا الحدث المعتمد" aria-label="حذف المعتمد">🗑️</button>'
-              : '<button type="button" class="btn small" data-reason="' + i +
-                '" title="سبب الترشيح كاملاً" aria-label="سبب الترشيح">ℹ️</button>' +
-                whatsappButtonsHTML(p, i, chosen) +
-                whatsappChainHTML(p)) +
-          '</div></td></tr>';
-      }).join('');
-     }).join('');
-    }
-    function proposalTableHTML(category, title) {
-      var rows = rowsFor(category);
-      if (!rows) return '';
-      return '<h3>' + title + '</h3>' +
-      '<div class="table-wrap fit-wrap"><table class="cover-proposals fit-screen">' +
-      '<colgroup><col style="width:16%"><col style="width:52px">' +
-      '<col style="width:58px"><col class="col-substitute">' +
-      '<col class="col-actions"></colgroup>' +
-      '<thead><tr>' +
-      '<th class="start">المعلم الغائب ومادته</th><th>الحصة</th>' +
-      '<th>الشعبة</th>' +
-      '<th class="start">المعلم البديل (مرتب بالأولوية)</th>' +
-      '<th>إجراءات</th>' +
-      '</tr></thead><tbody>' + rows + '</tbody></table></div>';
-    }
-    panel.innerHTML = (locked ? '' :
-      '<div class="btn-row no-print" role="group" aria-label="طريقة حصص الغائب">' +
-      '<b>حصص الغائب:</b>' +
-      '<button type="button" class="btn small" data-bulk-method="distribution">توزيع الكل</button>' +
-      '<button type="button" class="btn small" data-bulk-method="smartSwap">تبديل الكل</button>' +
-      '<button type="button" class="btn small" data-bulk-method="crossSwap">تبديل لأيام قادمة</button>' +
-      '<button type="button" class="btn small" data-bulk-method="customize">تخصيص: بعضهم توزيع وبعضهم تبديل</button>' +
-      '</div>') +
-      proposalTableHTML('distribution', 'جدول التوزيع') +
-      proposalTableHTML('swap', 'جدول التبديل المقترح') +
-      (locked
-        ? '<p class="muted">🔒 هذا الاحتياط معتمد ومقفل؛ اضغط ✏️ تعديل المعتمد أعلى الجدول لتعديله.</p>'
-        : '<p class="muted">الطريقة تحت الحصة: توزيع افتراضياً، وضغطة تبديل، وضغطة تبديل ليوم آخر، وضغطة ترجع توزيع. غيّر البديل من القائمة المرتبة إن لزم ثم اعتمد.</p>');
   }
-  $('#proposalsPanel').addEventListener('click', function (e) {
-    var bulk = e.target.closest('[data-bulk-method]');
-    if (bulk && proposals) {
-      if (bulk.dataset.bulkMethod === 'customize') {
-        App.toast('خصّص كل حصة من زر الطريقة تحت رقمها: توزيع أو تبديل أو تبديل ليوم آخر.');
-        return;
-      }
-      proposals.forEach(function (p) {
-        lessonMethods[methodKey(p)] = bulk.dataset.bulkMethod;
-      });
-      runPropose();
-      return;
-    }
-    var cycle = e.target.closest('[data-method-cycle]');
-    if (cycle && proposals) {
-      var cp = proposals[Number(cycle.dataset.methodCycle)];
-      var cur = cp.method || 'distribution';
-      var next = cur === 'distribution' ? 'smartSwap'
-        : cur === 'smartSwap' ? 'crossSwap' : 'distribution';
-      lessonMethods[methodKey(cp)] = next;
-      runPropose();
-      return;
-    }
-    var approvedDel = e.target.closest('[data-approved-del]');
-    if (approvedDel) {
-      App.confirm('حذف حدث معتمد',
-        '<p>حذف هذا الحدث من المسودة؟ سيتأثر عرض اليوم والتقارير.</p>',
-        'حذف').then(function (ok) {
-          if (!ok) return;
-          App.update(function (s) {
-            s.absence.events = (s.absence.events || []).filter(
-              function (x) {
-                return String(x.id) !== approvedDel.dataset.approvedDel;
-              });
-          }, 'events');
-        });
-      return;
-    }
-    var toggle = e.target.closest('[data-candidate-toggle]');
-    if (toggle) {
-      var menu = $('#proposalsPanel [data-candidate-menu="' +
-        toggle.dataset.candidateToggle + '"]');
-      var willOpen = menu && menu.hidden;
-      App.$all('[data-candidate-menu]').forEach(function (m) {
-        m.hidden = true;
-      });
-      if (menu && willOpen && !menu.innerHTML)
-        menu.innerHTML = candidateMenuHTML(
-          Number(toggle.dataset.candidateToggle));
-      if (menu) menu.hidden = !willOpen;
-      toggle.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
-      return;
-    }
-    var pick = e.target.closest('[data-candidate-pick]');
-    if (pick && proposals) {
-      proposals[Number(pick.dataset.candidatePick)].chosenTeacherId =
-        pick.dataset.teacherId;
-      renderProposals(); renderVisual();
-      return;
-    }
-    var reasonBtn = e.target.closest('[data-reason]');
-    if (reasonBtn && proposals) {
-      var p = proposals[Number(reasonBtn.dataset.reason)];
-      var chosen = chosenOf(p);
-      var sub = (p.substitutes || []).filter(function (x) {
-        return String(x.teacherId) === String(chosen);
-      })[0];
-      App.modal({
-        title: 'ℹ️ سبب الترشيح',
-        bodyHTML: '<p><b>' + esc(chosen ? App.teacherName(chosen) : 'لا بديل مختار') +
-          '</b> — حصة ' + p.period + '، شعبة ' +
-          esc(App.classLabel(p.classId)) + '، ' + esc(p.subject) +
-          '، الغائب ' + esc(App.teacherName(p.absentTeacherId)) + '</p>' +
-          '<p>' + esc(sub ? sub.reason : (p.reason || '')) + '</p>' +
-          (sub && sub.loadLabel
-            ? '<p class="muted">' + esc(sub.loadLabel) + '</p>' : ''),
-        actions: [{ label: 'إغلاق', kind: 'primary', value: true }]
-      });
-    }
-  });
-  document.addEventListener('click', function (e) {
-    if (!e.target.closest('.candidate-picker'))
-      App.$all('[data-candidate-menu]').forEach(function (m) {
-        m.hidden = true;
-      });
-  });
   function runPropose() {
     var c = ctx();
     if (c.day == null) { App.toast('اختر يوماً دراسياً أولاً.', 'warn'); return; }
@@ -9388,26 +9109,6 @@
       App.toast(added ? 'اعتُمد التبديل وحُفظ في المسودة، ويظهر في يوميه.' : 'هذا الحدث معتمد أصلاً؛ لم يُكرَّر.', added ? '' : 'warn');
     });
   }
-  $('#proposalsPanel').addEventListener('click', function (e) {
-    var qrBtn = e.target.closest('[data-qr]');
-    if (qrBtn && proposals) {
-      var qp = proposals[Number(qrBtn.dataset.qr)];
-      var qChosen = chosenOf(qp);
-      var wa = whatsappForProposal(qp, qChosen);
-      var svg = wa.link ? App.qrSVG(wa.link) : '';
-      if (!svg) { App.toast('تعذّر توليد رمز QR محلياً لهذا الرابط.', 'err'); return; }
-      $('#qrBox').innerHTML = svg;
-      $('#qrCaption').textContent = 'امسح الرمز لإرسال إعلام الاحتياط عبر واتساب إلى ' +
-        App.teacherName(qChosen) + ' — شعبة ' + App.classLabel(qp.classId) + '، الحصة ' + qp.period;
-      $('#qrOverlay').hidden = false;
-      return;
-    }
-    var swap = e.target.closest('[data-swap]');
-    var cross = e.target.closest('[data-cross-swap]');
-    if (swap) proposeSwapFor(Number(swap.dataset.swap), false);
-    if (cross) proposeSwapFor(Number(cross.dataset.crossSwap), true);
-  });
-
   $('#reshapeBtn').addEventListener('click', function () {
     var c = ctx();
     if (c.day == null) { App.toast('اختر يوماً دراسياً أولاً.', 'warn'); return; }
@@ -9639,7 +9340,7 @@
       '<td>' + rep.totals.covers + '</td><td>' + rep.totals.covers + '</td>' +
       '<td>0</td><td></td><td>' + rep.totals.swaps + '</td><td>' + rep.totals.cancels + '</td></tr>' +
       '</tbody></table></div>' +
-      '<p class="muted">المحصلة بالأخضر إن غطّى أكثر وبالأحمر إن غُطي عنه أكثر، والناتج نصابه مع محصلته في المدة. التبديل يُحتسب مرة واحدة لكل حدث.</p>';
+      '';
   }
   $('#repRun').addEventListener('click', renderReport);
   $('#repPreset').addEventListener('change', function () {
@@ -9678,7 +9379,6 @@
   }
   function applyCoverViewMode() {
     App.$all('input[name=coverViewMode]').forEach(function (r) { r.checked = r.value === coverViewMode; });
-    $('#proposalsPanel').hidden = coverViewMode !== 'list';
     $('#visualPanel').hidden = coverViewMode !== 'visual';
     var fp = $('#fullPanel');
     if (fp) fp.hidden = coverViewMode !== 'full';
@@ -9707,6 +9407,11 @@
       seen[k] = 1; rows.push(row);
     }
     (proposals || []).forEach(function (p, idx) {
+      /* Cross-day swap shows in الجدول كامل only (Mahmoud
+         2026-12-28); in المختصر such a lesson is distribution
+         or same-day swap, never cross-day. */
+      if (coverViewMode === 'visual' && p.method === 'crossSwap')
+        return;
       push({ absentTeacherId: p.absentTeacherId, period: p.period,
         classId: p.classId, subject: p.subject, method: p.method,
         proposalIndex: idx, coverTeacherId: chosenOf(p),
@@ -9733,6 +9438,8 @@
     (s.absence.events || []).filter(function (ev) {
       if (!(ev.date === c.date && ev.day === c.day &&
         (ev.type === 'cover' || ev.type === 'swap'))) return false;
+      if (coverViewMode === 'visual' && ev.type === 'swap' &&
+          ev.swapWith && ev.swapWith.day !== ev.day) return false;
       var lc2 = App.coreCall('lessonCancelled',
         [s.absence, ev.date, ev.weekId, ev.day, ev.period,
          ev.classId]);
@@ -9747,6 +9454,43 @@
         proposalIndex: null, coverTeacherId: ev.coverTeacherId,
         approved: true, needsDecision: false });
     });
+    /* When a swap happens, BOTH swapped teachers' affected
+       lessons show, even when one is not absent (Mahmoud
+       2026-12-28): the partner gets his own row with the
+       lesson the absent teacher takes from him. Same-day
+       only here; cross-day partner lessons show in
+       الجدول كامل. */
+    (s.absence.events || []).forEach(function (ev) {
+      if (ev.type !== 'swap' || !ev.swapWith) return;
+      if (ev.swapWith.day !== c.day) return;
+      /* Same-day only in this list: a cross-day partner
+         lesson shows in الجدول كامل, not المختصر. */
+      if (ev.date !== c.date || ev.swapWith.day !== ev.day) return;
+      var lc3 = App.coreCall('lessonCancelled',
+        [s.absence, ev.date, ev.weekId, ev.day, ev.period,
+         ev.classId]);
+      if (!lc3.missing && !lc3.error && lc3.value) return;
+      push({ absentTeacherId: ev.swapWith.teacherId,
+        period: ev.swapWith.period, classId: ev.swapWith.classId,
+        subject: ev.swapWith.subject, method: 'smartSwap',
+        proposalIndex: null, coverTeacherId: ev.absentTeacherId,
+        approved: true, needsDecision: false, partnerRow: true,
+        eventId: ev.id });
+    });
+    (proposals || []).forEach(function (p) {
+      if (p.method !== 'smartSwap' || !p.swapWith) return;
+      if (p.swapWith.day !== c.day) return;
+      /* A manual candidate change replaces the swap partner;
+         the stale swapWith must not keep his row. */
+      if (String(chosenOf(p)) !== String(p.proposedTeacherId))
+        return;
+      push({ absentTeacherId: p.swapWith.teacherId,
+        period: p.swapWith.period, classId: p.swapWith.classId,
+        subject: p.swapWith.subject, method: 'smartSwap',
+        proposalIndex: null,
+        coverTeacherId: p.absentTeacherId,
+        approved: false, needsDecision: false, partnerRow: true });
+    });
     rows.sort(function (a, b) {
       return String(App.teacherName(a.absentTeacherId))
           .localeCompare(String(App.teacherName(b.absentTeacherId))) ||
@@ -9759,6 +9503,16 @@
     applyCoverViewMode();
     var panel = $('#visualPanel');
     if (coverViewMode !== 'visual') return;
+    /* No cross-day swap in المختصر, ever (Mahmoud
+       2026-12-28): a cross-day method chosen in الجدول كامل
+       becomes distribution here, never a hidden approval. */
+    var hadCross = false;
+    Object.keys(lessonMethods).forEach(function (k) {
+      if (lessonMethods[k] === 'crossSwap') {
+        lessonMethods[k] = 'distribution'; hadCross = true;
+      }
+    });
+    if (hadCross) proposals = null;
     /* العرض المختصر shows automatic distribution first
        (Mahmoud 2026-12-28): propose without waiting for a press. */
     if (!proposals && ctx().day != null) ensureProposals();
@@ -9778,7 +9532,7 @@
       if (absentIds.indexOf(String(r.absentTeacherId)) < 0)
         absentIds.push(String(r.absentTeacherId));
     });
-    var head = '<tr><th class="start">المعلم الغائب ومادته</th>' +
+    var head = '<tr><th class="start">المعلم ومادته</th>' +
       Array.from({ length: periods }, function (_, i) {
         return '<th>الحصة ' + (i + 1) + '</th>';
       }).join('') + '</tr>';
@@ -9819,7 +9573,7 @@
           '<span class="need-tag">' +
           esc(methodLabel(r.method)) +
           '</span>';
-        var attrs = ' data-visual-need="' +
+        var attrs = r.partnerRow ? '' : ' data-visual-need="' +
             (r.proposalIndex != null ? r.proposalIndex : '') +
             '" data-absent-teacher="' + esc(absentId) +
             '" data-absent-period="' + per +
@@ -9872,27 +9626,22 @@
         '</div>' +
         '<div class="btn-row no-print" role="radiogroup" ' +
         'aria-label="نطاق التبديل"><b>التبديل:</b>' +
-        '<label><input type="radio" name="swapScope" value="grade"' +
-        (swapScope === 'grade' ? ' checked' : '') +
-        '> لنفس الصف</label>' +
-        '<label><input type="radio" name="swapScope" value="band"' +
-        (swapScope === 'band' ? ' checked' : '') +
-        '> لنفس المرحلة</label>' +
-        '<label><input type="radio" name="swapScope" value="general"' +
-        (swapScope === 'general' ? ' checked' : '') +
-        '> عام</label></div>' +
+        '<label><input type="radio" name="swapScope" value="section"' +
+        (swapScope === 'section' ? ' checked' : '') +
+        '> لنفس الشعبة</label>' +
+        '<label><input type="radio" name="swapScope" value="teacherClasses"' +
+        (swapScope === 'teacherClasses' ? ' checked' : '') +
+        '> من صفوف المعلم</label></div>' +
         '<div class="btn-row no-print">' +
         '<button type="button" class="btn small primary" ' +
         'data-visual-distribution="1">توزيع</button>' +
         whatsappButtonsHTML(selP, visualSelected, chosen) +
         ' <button type="button" class="btn small" data-swap="' +
         visualSelected + '">🔀 تبديل ذكي في اليوم</button>' +
-        ' <button type="button" class="btn small" data-cross-swap="' +
-        visualSelected + '">↔️ تبديل ليوم آخر</button>' +
         (chosen ? ' <button type="button" class="btn small danger" data-visual-clear="1">إلغاء التعيين</button>' : '') +
-        '</div><p class="muted">المرشحون مرتبون بالأولوية؛ اضغط اسماً لتعيينه، ثم اعتمد بزر «اعتماد الاحتياط المختار».</p></div>';
+        '</div></div>';
     } else {
-      detail = '<p class="muted">اضغط حصة غائب في الجدول لاختيار البديل من المرشحين مرتبين بالأولوية، واضغط حصة مغطاة لتعديلها.</p>';
+      detail = '';
     }
     panel.innerHTML = detail +
       '<div class="legend"><span><span class="sw" style="background:#fee2e2;border:2px solid #dc2626"></span>حصة غائب تحتاج توزيعاً أو تبديلاً</span>' +
@@ -9907,8 +9656,8 @@
       try { localStorage.setItem('razi-swap-scope', swapScope); }
       catch (err) {}
       App.toast('نطاق التبديل: ' +
-        (swapScope === 'grade' ? 'لنفس الصف'
-          : swapScope === 'band' ? 'لنفس المرحلة' : 'عام') + '.');
+        (swapScope === 'section' ? 'لنفس الشعبة'
+          : 'من صفوف المعلمين المتأثرين') + '.');
     }
   });
   $('#visualPanel').addEventListener('click', function (e) {
@@ -9936,9 +9685,7 @@
       return;
     }
     var swap = e.target.closest('[data-swap]');
-    var cross = e.target.closest('[data-cross-swap]');
     if (swap) { proposeSwapFor(Number(swap.dataset.swap), false); return; }
-    if (cross) { proposeSwapFor(Number(cross.dataset.crossSwap), true); return; }
     if (e.target.closest('[data-visual-clear]') && proposals && visualSelected != null) {
       proposals[visualSelected].chosenTeacherId = '';
       renderProposals(); renderVisual();
@@ -10038,7 +9785,7 @@
       // need: visualNeeds also returns approved rows (for the
       // مختصر edit press), and counting them here shaded covered
       // lessons as needing distribution with a dead click.
-      if (r.approved) return;
+      if (r.approved || r.partnerRow) return;
       needByKey[String(r.absentTeacherId) + ':' + r.period] = r;
     });
     var lessonByKey = {};
@@ -10060,6 +9807,35 @@
       eventByKey[String(ev.absentTeacherId) + ':' + ev.day +
         ':' + ev.period] = ev;
     });
+    /* Swap partner's affected lesson (Mahmoud 2026-12-28):
+       both swapped teachers' timetables show the affected
+       lesson, even when the partner is not absent. */
+    var partnerByKey = {};
+    (s.absence.events || []).forEach(function (ev) {
+      if (ev.type !== 'swap' || !ev.swapWith) return;
+      if (!ev.date || ev.date < weekDateOf(c, 0) ||
+          ev.date > weekDateOf(c, 4)) return;
+      /* A cross-day swap rolling into next week (swapWith day
+         <= absent day) must not paint this week's same
+         weekday cell. */
+      var partnerOffset = ev.swapWith.day > ev.day
+        ? ev.swapWith.day - ev.day
+        : ev.swapWith.day === ev.day ? 0
+        : 7 - (ev.day - ev.swapWith.day);
+      var partnerDate = new Date(ev.date + 'T12:00:00');
+      partnerDate.setDate(partnerDate.getDate() + partnerOffset);
+      if (partnerDate.toISOString().slice(0, 10) >
+          weekDateOf(c, 4)) return;
+      partnerByKey[String(ev.swapWith.teacherId) + ':' +
+        ev.swapWith.day + ':' + ev.swapWith.period] = ev;
+    });
+    (proposals || []).forEach(function (p) {
+      if ((p.method === 'smartSwap' || p.method === 'crossSwap') &&
+          p.swapWith)
+        partnerByKey[String(p.swapWith.teacherId) + ':' +
+          p.swapWith.day + ':' + p.swapWith.period] = {
+            absentTeacherId: p.absentTeacherId, type: 'swap' };
+    });
     var absentByKey = {};
     (s.absence.records || []).forEach(function (r) {
       if (!r.date || r.date < weekDateOf(c, 0) ||
@@ -10077,22 +9853,58 @@
       { fromDate: weekDateOf(c, 0), toDate: weekDateOf(c, 4) }]);
     var weekRep = (!repR.missing && !repR.error && repR.value)
       ? repR.value.byTeacher : {};
-    var teachers = s.teachers.slice().sort(function (a, b) {
-      return String(a.name).localeCompare(String(b.name));
+    var teachers = App.sortTeachersForDisplay(s.teachers);
+    /* Same formatting as the view table (Mahmoud 2026-12-28):
+       wide sticky teacher column with his subject beside the
+       name, grade-coloured section cells, no subject name in
+       the cell. Each absent teacher's lessons take his own
+       distinctive colour — never a grade colour — so his
+       lessons stand out across the week; the legend names
+       him beside his colour. */
+    var absentPalette = [
+      ['#e9d5ff', '#7e22ce'], ['#fed7aa', '#c2410c'],
+      ['#fbcfe8', '#be185d'], ['#a5f3fc', '#0e7490'],
+      ['#ddd6fe', '#6d28d9'], ['#99f6e4', '#0f766e'],
+      ['#f5d0fe', '#a21caf'], ['#d9f99d', '#4d7c0f'],
+      ['#fcd34d', '#b45309'], ['#c7d2fe', '#4338ca']
+    ];
+    var absentColor = {}, absentOrder = [];
+    function noteAbsent(id) {
+      id = String(id);
+      if (!absentColor[id]) {
+        absentColor[id] =
+          absentPalette[absentOrder.length % absentPalette.length];
+        absentOrder.push(id);
+      }
+    }
+    needs.forEach(function (r) {
+      if (!r.partnerRow) noteAbsent(r.absentTeacherId);
     });
-    var head = '<tr><th class="start" rowspan="2">المعلم</th>' +
-      '<th rowspan="2">النصاب</th>' +
-      '<th rowspan="2">غطّى هذا الأسبوع</th>' +
-      '<th rowspan="2">غُطي عنه هذا الأسبوع</th>' +
+    Object.keys(absentByKey).forEach(function (k) {
+      noteAbsent(k.split(':')[0]);
+    });
+    Object.keys(eventByKey).forEach(function (k) {
+      noteAbsent(k.split(':')[0]);
+    });
+    var head = '<tr><th class="start sticky-col edit-teacher-col ' +
+      'full-teacher-col" rowspan="2">المعلم</th>' +
+      '<th class="full-count-col" rowspan="2">النصاب</th>' +
+      '<th class="full-count-col" rowspan="2" ' +
+      'title="غطّى هذا الأسبوع">غطّى</th>' +
+      '<th class="full-count-col" rowspan="2" ' +
+      'title="غُطي عنه هذا الأسبوع">غُطي عنه</th>' +
       App.days().map(function (d) {
         return '<th colspan="' + (periodsPerDay[d.index] || 8) +
-          '" class="' + (d.index === c.day ? 'full-today' : '') +
-          '">' + esc(d.name) +
+          '" class="day-group day-end' +
+          (d.index === c.day ? ' full-today' : '') + '">' +
+          esc(d.name) +
           (d.index === c.day ? ' (اليوم)' : '') + '</th>';
       }).join('') + '</tr><tr>' +
       App.days().map(function (d) {
         return Array.from({ length: periodsPerDay[d.index] || 8 },
-          function (_, i) { return '<th>' + (i + 1) + '</th>'; }
+          function (_, i) {
+            return '<th class="period-head">' + (i + 1) + '</th>';
+          }
         ).join('');
       }).join('') + '</tr>';
     var body = teachers.map(function (t) {
@@ -10107,16 +9919,19 @@
               ':' + per];
             var absent = absentByKey[String(t.id) + ':' + d.index +
               ':' + per];
+            var partnerEv = partnerByKey[String(t.id) + ':' +
+              d.index + ':' + per];
             var need = d.index === c.day
               ? needByKey[String(t.id) + ':' + per] : null;
-            if (!cell && !need)
-              return '<td class="cell empty-cell">—</td>';
+            var dayEnd = per === (periodsPerDay[d.index] || 8)
+              ? ' day-end' : '';
+            if (!cell && !need && !partnerEv)
+              return '<td class="cell empty-cell teacher-cell' +
+                dayEnd + '">—</td>';
             var classId = cell ? cell.classId : need.classId;
-            var subject = cell ? cell.subject : need.subject;
-            var inner = '<span class="visual-section">' +
-              esc(App.classLabel(classId)) + '</span>' +
-              '<span class="full-subject">' +
-              esc(App.subjectAbbreviation(subject || '')) + '</span>';
+            var isAbsentLesson = !!(need || ev || absent);
+            var inner = '<span class="section-label">' +
+              esc(App.classLabel(classId)) + '</span>';
             if (ev) {
               inner += '<span class="cover-tag">' +
                 esc(App.teacherName(ev.coverTeacherId)) + ' — ' +
@@ -10128,32 +9943,61 @@
             } else if (absent) {
               inner += '<span class="full-absent">غائب</span>';
             }
-            var cls = 'cell' + (need ? ' full-need' : '') +
-              (ev ? ' cover-assigned' : '') +
-              (ev && ev.type === 'swap' ? ' swap-assigned' : '') +
+            if (partnerEv && !ev)
+              inner += '<span class="cover-tag">' +
+                esc(App.teacherName(partnerEv.absentTeacherId)) +
+                ' — تبديل</span>';
+            var color = isAbsentLesson
+              ? absentColor[String(t.id)] : null;
+            var cls = 'cell teacher-cell' + dayEnd +
+              (partnerEv && !ev ? ' full-partner-lesson' : '') +
+              (isAbsentLesson ? ' full-absent-lesson'
+                : App.gradeClass(classId)) +
+              (need ? ' full-need' : '') +
               (d.index !== c.day ? ' full-other-day' : '');
+            var style = color
+              ? ' style="background:' + color[0] +
+                ';outline:2px solid ' + color[1] +
+                ';outline-offset:-2px"' : '';
+            var title = ' title="' +
+              esc((cell ? cell.subject : need.subject) || '') +
+              ' — شعبة ' + esc(App.classLabel(classId)) +
+              (isAbsentLesson
+                ? ' — غائب: ' + esc(App.teacherName(t.id)) : '') +
+              '"';
             if (!need)
-              return '<td class="' + cls + '">' + inner + '</td>';
+              return '<td class="' + cls + '"' + style + title +
+                '>' + inner + '</td>';
             var selected = fullSelected != null && proposals &&
               proposals[fullSelected] &&
               String(proposals[fullSelected].absentTeacherId) ===
                 String(t.id) &&
               proposals[fullSelected].period === per;
             return '<td class="' + cls +
-              (selected ? ' selected-need' : '') +
-              '" data-full-need="1" data-absent-teacher="' +
+              (selected ? ' selected-need' : '') + '"' + style +
+              ' data-full-need="1" data-absent-teacher="' +
               esc(t.id) + '" data-absent-period="' + per +
               '" data-absent-class="' + esc(classId) +
               '" role="button" tabindex="0" ' +
-              'title="حصة تحتاج توزيعاً — اضغط للخيارات">' +
+              'title="حصة غائب تحتاج توزيعاً — اضغط للخيارات">' +
               inner + '</td>';
           }).join('');
       }).join('');
-      return '<tr><td class="day-head start">' +
-        '<span class="visual-teacher">' + esc(t.name) +
-        '</span></td><td>' +
-        (loads[t.id] ? loads[t.id].total : '—') + '</td><td><b>' +
-        (rep.coversGiven || 0) + '</b></td><td><b>' +
+      var abbr = App.subjectAbbreviations(t.subjects || [])
+        .join('، ');
+      return '<tr data-teacher-row="' + esc(t.id) + '">' +
+        '<th class="start sticky-col edit-teacher-col ' +
+        'full-teacher-col teacher-head" title="' +
+        esc(t.name + ' — ' +
+          ((t.subjects || []).join('، ') || t.dept || '')) + '">' +
+        esc(App.displayTeacherName(t)) +
+        (abbr ? ' <span class="teacher-meta">' + esc(abbr) +
+          '</span>' : '') + '</th>' +
+        '<td class="full-count-col"><b>' +
+        (loads[t.id] ? loads[t.id].total : '—') + '</b></td>' +
+        '<td class="full-count-col"><b>' +
+        (rep.coversGiven || 0) + '</b></td>' +
+        '<td class="full-count-col"><b>' +
         (rep.coversReceived || 0) + '</b></td>' + tds + '</tr>';
     }).join('');
     var detail = '';
@@ -10179,19 +10023,13 @@
         'data-full-choice="swap-section">تبديل بالشعبة نفسها</button>' +
         '<button type="button" class="btn small" ' +
         'data-full-choice="swap-teacherClasses">' +
-        'تبديل مع صفوفه التي يدرسها</button>' +
+        'تبديل مع صفوف المعلمين المتأثرين</button>' +
         '<button type="button" class="btn small" ' +
         'data-full-choice="cross-section">' +
         'تبديل ليوم آخر بالشعبة نفسها</button>' +
         '<button type="button" class="btn small" ' +
         'data-full-choice="cross-teacherClasses">' +
-        'تبديل ليوم آخر مع صفوفه التي يدرسها</button>' +
-        '<button type="button" class="btn small" ' +
-        'data-full-choice="swap-differentSection">' +
-        'تبديل في اليوم بشعب مختلفة</button>' +
-        '<button type="button" class="btn small" ' +
-        'data-full-choice="cross-differentSection">' +
-        'تبديل من يوم إلى يوم بشعب مختلفة</button>' +
+        'تبديل ليوم آخر مع صفوف المعلمين المتأثرين</button>' +
         '</div>' +
         '<div class="visual-candidates">' +
         subs.map(function (x, xi) {
@@ -10204,26 +10042,21 @@
             esc(x.name || App.teacherName(x.teacherId)) +
             dayShapesHTML(x.teacherId, selP.day) + '</button>';
         }).join(' ') + '</div>' +
-        '<p class="muted">التوزيع السريع يعتمد المقترح فوراً، ' +
-        'والذكي يرتب المرشحين بالأولوية لتختار ثم تعتمد من ' +
-        '«اعتماد الاحتياط المختار». التبديل ملتزم بالشعبة ' +
-        'نفسها أو بنطاق الصفوف التي يدرسها المعلم فقط.</p></div>';
-    } else {
-      detail = '<p class="muted">الأسبوع كاملاً: ما توزع من أوله، ' +
-        'ومن غاب ومن أخذ احتياطه. الأيام السابقة والتالية كما ' +
-        'هي، والتعديل على جدول اليوم فقط — الحصص الرمادية ' +
-        'تحتاج توزيعاً، اضغط شعبة لاقتراح لمن تذهب.</p>';
+        '</div>';
     }
     panel.innerHTML = detail +
-      '<div class="legend"><span><span class="sw" ' +
-      'style="background:#d1d5db;border:2px solid #6b7280"></span>' +
-      'حصة اليوم تحتاج توزيعاً</span>' +
-      '<span><span class="sw" style="background:#fde68a"></span>' +
-      'توزيع معتمد</span>' +
-      '<span><span class="sw" style="background:#bfdbfe"></span>' +
-      'تبديل معتمد</span></div>' +
-      '<div class="table-wrap fit-wrap"><table class="tt-grid ' +
-      'visual-cover full-cover"><thead>' + head +
+      (absentOrder.length
+        ? '<div class="legend">' + absentOrder.map(function (id) {
+            var col = absentColor[id];
+            return '<span><span class="sw" style="background:' +
+              col[0] + ';border:2px solid ' + col[1] +
+              '"></span>حصص الغائب ' +
+              esc(App.teacherName(id)) + '</span>';
+          }).join('') + '</div>'
+        : '') +
+      '<div class="table-wrap teacher-rows-wrap fit-wrap">' +
+      '<table class="tt-grid teacher-rows edit-teacher-rows ' +
+      'full-cover"><thead>' + head +
       '</thead><tbody>' + body + '</tbody></table></div>';
   }
   $('#fullPanel').addEventListener('click', function (e) {
@@ -10308,10 +10141,8 @@
         return;
       }
       var cross = kind.indexOf('cross-') === 0;
-      var scope = kind.indexOf('differentSection') >= 0
-        ? 'differentSection'
-        : kind.indexOf('section') >= 0
-          ? 'section' : 'teacherClasses';
+      var scope = kind.indexOf('section') >= 0
+        ? 'section' : 'teacherClasses';
       lessonMethods[methodKey(p)] = cross
         ? 'crossSwap' : 'smartSwap';
       proposeSwapFor(fullSelected, cross, scope);

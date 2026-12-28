@@ -16959,32 +16959,44 @@
    * optionally D takes C's lesson. Returns a proposal {ok:true,...,event}
    * or {ok:false, proposal:null, reason}.
    */
-  /* Swap scope (Mahmoud 2026-12-27): counterpart lesson for the
-     same grade (نفس الصف), same band 5+6 / 7+8 (نفس المرحلة),
-     or anywhere (عام, the default). */
-  function swapScopeAllows(ctx, classId, state) {
+  /* Swap scope: in العرض المختصر (Mahmoud 2026-12-28) the
+     UI offers only the same section, or one of the absent
+     teacher's own sections — نفس الصف / نفس المرحلة / عام
+     were removed from the interface and an old saved scope
+     falls back there. The core keeps the legacy scopes for
+     callers that name them explicitly; differentSection is
+     the explicit الجدول كامل choice he named there. */
+  function swapScopeAllows(ctx, classId, state, partnerTeacherId) {
     var scope = ctx && ctx.swapScope;
     if (!scope || scope === 'general') return true;
-    /* الجدول كامل (Mahmoud 2026-12-28): swap only within the
-       same section, or within the sections the absent teacher
-       himself teaches — nothing outside that scope. */
     if (scope === 'section')
       return String(classId) === String(ctx.classId);
     if (scope === 'differentSection')
       return String(classId) !== String(ctx.classId);
     if (scope === 'teacherClasses') {
+      /* The two swapped sections come from the affected
+         teachers' classes (Mahmoud 2026-12-28): the partner
+         lesson's section is one the absent teacher teaches,
+         or the absent lesson's section is one the partner
+         teaches. Same-section is its own scope above. */
       var t = state && ctx.absentTeacherId != null
         ? teacherById(state, ctx.absentTeacherId) : null;
       var mine = t ? arr(t.classes).map(String)
         : arr(ctx.absentTeacherClasses).map(String);
-      return mine.indexOf(String(classId)) >= 0;
+      if (!mine.length) mine = [String(ctx.classId)];
+      if (mine.indexOf(String(classId)) >= 0) return true;
+      var partner = state && partnerTeacherId != null
+        ? teacherById(state, partnerTeacherId) : null;
+      return !!(partner && arr(partner.classes).map(String)
+        .indexOf(String(ctx.classId)) >= 0);
     }
     var g = String(classId == null ? '' : classId).charAt(0);
-    var mine = String(ctx.classId == null ? '' : ctx.classId).charAt(0);
-    if (!g || !mine) return true;
-    if (scope === 'grade') return g === mine;
+    var myGrade = String(ctx.classId == null ? '' : ctx.classId)
+      .charAt(0);
+    if (!g || !myGrade) return true;
+    if (scope === 'grade') return g === myGrade;
     if (scope === 'band')
-      return (g <= '6') === (mine <= '6');
+      return (g <= '6') === (myGrade <= '6');
     return true;
   }
   function proposeSwap(state, ctx) {
@@ -16995,8 +17007,14 @@
     var absentIds = absentIdsAtSlot(state, ctx, ctx.day, ctx.period);
     var occ = slotOccupancy(state, ctx.day, ctx.period, events, cancellations, ctx);
 
-    // 1) Direct same-day exchange when absent teacher is present later/earlier.
+    // Absent the whole day (Mahmoud 2026-12-28): no same-day
+    // swap at all — he is not there to take anything back that
+    // day. Distribution or a cross-day swap only, with the
+    // reason named so the UI warns instead of accepting.
     var absentPeriods = ctx.absentAllDay ? 'all' : absentPeriodsFor(state, ctx, ctx.absentTeacherId, ctx.day);
+    if (absentPeriods === 'all')
+      return noSwap('المعلم غائب اليوم كاملاً؛ لا تبديل في نفس اليوم. اختر توزيعاً أو تبديلاً ليوم آخر.');
+    // 1) Direct same-day exchange when absent teacher is present later/earlier.
     var exchangeKnown = absentPeriods && absentPeriods !== 'all';
     if (exchangeKnown || ctx.allowSameDayExchange) {
       var freeNow = rankInternal(state, {
@@ -17015,7 +17033,7 @@
           if (absentPeriods && absentPeriods !== 'all' && absentPeriods[bl.period]) continue;
           var occT = slotOccupancy(state, ctx.day, bl.period, events, cancellations, ctx);
           if (occT.busy[ctx.absentTeacherId]) continue;
-          if (!swapScopeAllows(ctx, bl.classId, state)) continue;
+          if (!swapScopeAllows(ctx, bl.classId, state, bId)) continue;
           if (occT.cancelledClasses[String(bl.classId)]) continue;
           if (occT.coveredClasses[String(bl.classId)]) continue;
           if (isAbsentAt(state, ctx, bId, ctx.day, bl.period)) continue;
@@ -17042,7 +17060,7 @@
           teacherTypeOf(t) === 'reserve') &&
         absentIds.map(String).indexOf(String(t.id)) < 0 &&
         String(b.classId) !== String(ctx.classId) &&
-        swapScopeAllows(ctx, b.classId, state) &&
+        swapScopeAllows(ctx, b.classId, state, t.id) &&
         !occ.coveredClasses[String(b.classId)] &&
         !occ.cancelledClasses[String(b.classId)] &&
         !isCoverBlocked(state, t, ctx.subject, ctx.day, ctx.period);
@@ -17081,7 +17099,7 @@
           String(t.id) !== String(B2.id) &&
           absentIds.map(String).indexOf(String(t.id)) < 0 &&
           String(b.classId) !== String(ctx.classId) && String(b.classId) !== String(b2Lesson.classId) &&
-          swapScopeAllows(ctx, b.classId, state) &&
+          swapScopeAllows(ctx, b.classId, state, t.id) &&
           !occ.coveredClasses[String(b.classId)] &&
           !occ.cancelledClasses[String(b.classId)] &&
           !isCoverBlocked(state, t, b2Lesson.subject, ctx.day, ctx.period);
@@ -17129,7 +17147,7 @@
     freeNow.forEach(function (cand, candIdx) {
       cellsOf(state).forEach(function (c) {
         if (c.formal || String(c.teacherId) !== String(cand.teacherId) || c.day === ctx.day) return;
-        if (!swapScopeAllows(ctx, c.classId, state)) return;
+        if (!swapScopeAllows(ctx, c.classId, state, cand.teacherId)) return;
         var occT = slotOccupancy(state, c.day, c.period, events, cancellations, { weekId: ctx.weekId });
         if (occT.busy[ctx.absentTeacherId]) return;
         if (occT.cancelledClasses[String(c.classId)]) return;

@@ -15,7 +15,7 @@
   // razi-build meta in timetable.html. Drafts are stamped with it so
   // an update can clean what an older build left behind instead of
   // Mahmoud clearing the cache by hand (2026-12-24).
-  var APP_BUILD = '20261228c';
+  var APP_BUILD = '20261228d';
   // «جرّب بنقرة واحدة» (Mahmoud 2026-12-23): the page reloaded in a
   // hidden iframe with ?selftest=1 runs on school-sized dummy data
   // only. It must never read the real draft, never write localStorage
@@ -2695,9 +2695,7 @@
             ? 'ملف timetable.json معروف لكن إذنه منتهٍ؛ اضغط واضغط «السماح» (Allow) مرة أخرى'
             : 'لا ملف timetable.json مرتبط؛ اضغط لإنشاء ملف أو الربط بملف موجود')) +
       '<span class="badge on-dark ok" title="تُحفظ المسودة تلقائياً في هذا المتصفح">💾 مسودة محفوظة محلياً' +
-        (App.meta.draftSavedAt ? ' — ' + esc(fmtTime(App.meta.draftSavedAt)) : '') + '</span>' +
-      '<button type="button" class="badge link-chip quiet" data-link="selftest" ' +
-        'title="محاكاة نقر آلية على بيانات وهمية بحجم المدرسة دون لمس بياناتك">🧪 جرّب بنقرة واحدة</button>';
+        (App.meta.draftSavedAt ? ' — ' + esc(fmtTime(App.meta.draftSavedAt)) : '') + '</span>';
   }
 
   function mountHeader(el, opts) {
@@ -2723,8 +2721,16 @@
       var kind = btn.getAttribute('data-link');
       if (kind === 'portal') clickPortalIndicator();
       else if (kind === 'json') clickJsonIndicator();
-      else if (kind === 'selftest') runSelfTest();
     });
+    /* «جرّب بنقرة واحدة» is a plain text button at the bottom
+       of the site, not in the header (Mahmoud 2026-12-28). */
+    var selfTestBtn = document.getElementById('selfTestBtn');
+    if (selfTestBtn && !selfTestBtn.dataset.bound) {
+      selfTestBtn.dataset.bound = '1';
+      selfTestBtn.addEventListener('click', function () {
+        runSelfTest();
+      });
+    }
     renderStatus();
   }
 
@@ -2886,7 +2892,20 @@
     function finish() {
       var draftAfter = null;
       try { draftAfter = localStorage.getItem(DRAFT_KEY); } catch (e) { /* ignore */ }
-      check('المسودة الحقيقية لم تُمس', draftBefore === draftAfter);
+      /* Compare parsed, ignoring savedAt: a legitimate pending
+         autosave of the parent page during the long test must
+         not read as the test touching the real draft. */
+      function draftSansSavedAt(raw) {
+        if (!raw) return raw;
+        try {
+          var parsed = JSON.parse(raw);
+          delete parsed.savedAt;
+          return JSON.stringify(parsed);
+        } catch (e) { return raw; }
+      }
+      check('المسودة الحقيقية لم تُمس',
+        draftSansSavedAt(draftBefore) ===
+          draftSansSavedAt(draftAfter));
       if (frame.parentNode) frame.parentNode.removeChild(frame);
       var failed = checks.filter(function (c) { return !c.ok; });
       var body = '<div class="alert ' + (failed.length ? 'err' : 'ok') + '">' +
@@ -2912,7 +2931,7 @@
       var w = frame.contentWindow, d = frame.contentDocument;
       return w && d && w.RaziTTApp && w.RaziTTApp.state &&
         d.getElementById('generateBtn');
-    }, 30000).then(function (loaded) {
+    }, 30000).then(async function (loaded) {
       if (!check('تحميل نسخة التجربة المخفية', loaded)) return finish();
       var w = frame.contentWindow, d = frame.contentDocument;
       var A = w.RaziTTApp;
@@ -2921,11 +2940,34 @@
         return Array.prototype.slice.call(d.querySelectorAll(sel));
       }
       function click(el) { if (el) el.click(); return !!el; }
+      /* Read the LAST modal and its own buttons: stacked
+         modals made q('.modal') read a stale first dialog
+         (20/85 failure, Mahmoud 2026-12-28). */
+      function modalEl() {
+        var ms = qa('.modal');
+        return ms.length ? ms[ms.length - 1] : null;
+      }
+      function mActions() {
+        var m = modalEl();
+        return m ? Array.prototype.slice.call(
+          m.querySelectorAll('.modal-actions .btn')) : [];
+      }
       check('علامتا متصل/غير متصل تسمّيان المرتبط ولا قائمة ملفات',
         !!q('[data-link="portal"]') && !!q('[data-link="json"]') &&
         q('[data-link="portal"]').textContent.includes('بيانات المدرسة') &&
         q('[data-link="json"]').textContent.includes('timetable.json') &&
         !q('#hdr' + 'FilesMenu') && !q('#hdr' + 'Dummy'));
+      check('زر جرّب بنقرة واحدة نصي أسفل الموقع لا في الترويسة',
+        !!q('footer #selfTestBtn') &&
+        q('footer #selfTestBtn').textContent.trim() ===
+          'جرّب بنقرة واحدة' &&
+        qa('header button').every(function (b) {
+          return b.textContent.indexOf('جرّب بنقرة') < 0;
+        }) &&
+        !q('header #selfTestBtn'));
+      check('لا نصوص شرحية في الصفحات',
+        d.body.textContent.indexOf('هذا التبويب للعرض فقط') < 0 &&
+        d.body.textContent.indexOf('ست خطوات مرتبة') < 0);
       check('بيانات وهمية بحجم المدرسة',
         A.state.classes.length === 13 && A.state.teachers.length === 27,
         A.state.classes.length + ' شعبة، ' + A.state.teachers.length + ' معلماً');
@@ -2982,8 +3024,8 @@
       var freeBefore = (A.state.freeConditions || []).length;
       click(q('#openFreeAddBtn'));
       check('إضافة تفريغ تفتح النطاق والسبب',
-        q('.modal h3') &&
-        q('.modal h3').textContent.indexOf('إضافة تفريغ') >= 0 &&
+        (modalEl() ? modalEl().querySelector('h3') : null) &&
+        (modalEl() ? modalEl().querySelector('h3') : null).textContent.indexOf('إضافة تفريغ') >= 0 &&
         !!q('.modal #freeScope') && !!q('.modal #freeReason'));
       check('النطاق الافتراضي معلم والأقسام لا تظهر قبل اختيارها',
         q('#freeScope').value === 'teacher' &&
@@ -3023,15 +3065,24 @@
       var firstDept = qa('.free-target-check')[0];
       if (firstDept) firstDept.checked = true;
       click(q('#addFreeBtn'));
+      await wait(0); /* modal close restores the form in .then;
+        a real user cannot click before that microtask */
       check('حفظ التفريغ يضيف الشرط ويغلق النافذة',
         (A.state.freeConditions || []).length > freeBefore &&
-        !q('.modal'));
+        !modalEl());
       click(q('[data-free-edit="0"]'));
       check('زر التعديل يفتح التعديل على شاشة منبثقة',
-        q('.modal h3') &&
-        q('.modal h3').textContent.indexOf('تعديل التفريغ') >= 0 &&
+        (modalEl() ? modalEl().querySelector('h3') : null) &&
+        (modalEl() ? modalEl().querySelector('h3') : null).textContent.indexOf('تعديل التفريغ') >= 0 &&
         !!q('.modal #freeScope'));
-      click(qa('.modal-actions .btn')[0]);
+      click(mActions()[0]);
+      await wait(0);
+      /* Remove the trial free condition: a whole department
+         free Mon+Tue makes generation impossible (39 needed,
+         capacity 38) and blocked the whole cascade. */
+      click(q('[data-free-del="0"]'));
+      check('حذف التفريغ التجريبي قبل التوليد',
+        (A.state.freeConditions || []).length === freeBefore);
 
       // Min daily free (Mahmoud 2026-12-25): count dropdown
       // 1/2/3 beside the words, his priority beside it; changing
@@ -3106,6 +3157,11 @@
         }
       });
 
+      /* Save step 4 like the operator: unsaved steps opened
+         «خطوات لم تُحفظ بعد» and generation never started. */
+      click(q('[data-wizard-save="4"]'));
+      await wait(0);
+
       // «تعديل الشعب للكل» -> «توزيع الشعب»: open, tap-move chips
       // onto one teacher until the live counter warns over-cap,
       // cancel (state unchanged), reopen, move out and back,
@@ -3114,7 +3170,7 @@
       var classesBefore = JSON.stringify(A.state.teachers.map(
         function (t) { return t.classes; }));
       click(q('#sectionDistributionBtn'));
-      var distTitle = q('.modal h3');
+      var distTitle = (modalEl() ? modalEl().querySelector('h3') : null);
       check('نافذة توزيع الشعب تفتح',
         distTitle && distTitle.textContent.trim() === 'توزيع الشعب' &&
         qa('[data-dist-chip]').length > 0);
@@ -3125,20 +3181,37 @@
         return z.dataset.subject === 'اللغة العربية' &&
           z.dataset.teacher;
       });
-      arabicChips.forEach(function (chip) {
-        click(chip); click(arabicZones[0]);
-      });
+      /* Re-query before every click: each tap re-renders the
+         modal body, detaching previously captured chips. */
+      for (var chipI = 0; chipI < arabicChips.length; chipI++) {
+        var zoneNow = qa('[data-dist-zone]').filter(function (z) {
+          return z.dataset.subject === 'اللغة العربية' &&
+            z.dataset.teacher;
+        })[0];
+        var chipNow = qa('[data-dist-chip]').filter(function (c) {
+          return c.dataset.subject === 'اللغة العربية' &&
+            c.closest('[data-dist-zone]') !== zoneNow;
+        })[0];
+        if (!chipNow) break;
+        click(chipNow);
+        zoneNow = qa('[data-dist-zone]').filter(function (z) {
+          return z.dataset.subject === 'اللغة العربية' &&
+            z.dataset.teacher;
+        })[0];
+        click(zoneNow);
+      }
       var overCounter = qa('[data-dist-load]').some(function (el) {
         return el.className.indexOf('over') >= 0 &&
           el.textContent.indexOf('فوق الحد') >= 0;
       });
       check('عدّاد حي ينبه عند تجاوز الحد دون منع', overCounter);
-      var distActions = qa('.modal-actions .btn');
+      var distActions = mActions();
       click(distActions[0]); // إلغاء
+      await wait(0);
       check('إلغاء توزيع الشعب يلغي كل التغييرات',
         JSON.stringify(A.state.teachers.map(function (t) {
           return t.classes;
-        })) === classesBefore && !q('.modal'));
+        })) === classesBefore && !modalEl());
       click(q('#sectionDistributionBtn'));
       var oneChip = qa('[data-dist-chip]').filter(function (c) {
         return c.dataset.subject === 'اللغة العربية';
@@ -3160,13 +3233,14 @@
         return z.dataset.subject === 'اللغة العربية' &&
           z.dataset.teacher === homeTeacher;
       })[0]);
-      distActions = qa('.modal-actions .btn');
+      distActions = mActions();
       check('زر اعتماد آخر أزرار توزيع الشعب',
         distActions[distActions.length - 1].textContent.trim() ===
           'اعتماد');
       click(distActions[distActions.length - 1]);
+      await wait(0);
       check('اعتماد توزيع الشعب يغلق دون كسر الشعب',
-        !q('.modal') && JSON.stringify(A.state.teachers.map(
+        !modalEl() && JSON.stringify(A.state.teachers.map(
           function (t) { return t.classes; })) === classesBefore);
       click(q('[data-wizard-track="5"]'));
 
@@ -3183,14 +3257,21 @@
       return waitFor(function () {
         // Mandatory-failure dialog (Mahmoud 2026-12-25): approve
         // it like the operator would, so generation can land.
-        var mandBtn = qa('.modal-actions .btn').filter(function (b) {
+        var mEl = modalEl();
+        var mText = mEl ? mEl.textContent : '';
+        var proceedBtn = mActions().filter(function (b) {
+          return b.textContent.trim() === 'توليد رغم ذلك';
+        })[0];
+        if (proceedBtn && (mText.indexOf('خطوات لم تُحفظ') >= 0 ||
+            mText.indexOf('قبل التوليد') >= 0))
+          click(proceedBtn);
+        var mandBtn = mActions().filter(function (b) {
           return b.textContent.trim() === 'تنازل وإكمال';
         })[0];
         if (mandBtn &&
-            (q('.modal') || {}).textContent.indexOf(
-              'لم أتمكن من تنفيذ قيد إلزامي') >= 0) {
+            mText.indexOf('لم أتمكن من تنفيذ قيد إلزامي') >= 0) {
           check('نافذة القيد الإلزامي: تنازل وإكمال وأعد المحاولة',
-            qa('.modal-actions .btn').some(function (b) {
+            mActions().some(function (b) {
               return b.textContent.trim() === 'أعد المحاولة';
             }));
           click(mandBtn);
@@ -3268,23 +3349,23 @@
           q('#editQuality').textContent.trim().length > 0);
         click(qa('#editGrid [data-drag-cell]')[0]);
         return waitFor(function () {
-          return q('.modal') &&
+          return modalEl() &&
             q('.modal').textContent.indexOf('تغيير مكانها') >= 0;
         }, 30000).then(function () {
-        var lessonModal = (q('.modal') || {}).textContent || '';
+        var lessonModal = (modalEl() || {}).textContent || '';
         check('الضغط على حصة يخيّر تغيير مكانها أو تبديلها',
           lessonModal.indexOf('تغيير مكانها') >= 0 &&
           lessonModal.indexOf('تبديلها') >= 0);
-        var lessonActions = qa('.modal-actions .btn');
+        var lessonActions = mActions();
         click(lessonActions[lessonActions.length - 1]);
         click(q('[data-wizard-save="6"]'));
-        var saveModal = (q('.modal') || {}).textContent || '';
+        var saveModal = (modalEl() || {}).textContent || '';
         check('حفظ الخطوة 6 يسأل الاسم والتعليق وتاريخ التفعيل',
           saveModal.indexOf('حفظ الجدول') >= 0 &&
           !!q('#saveTtName') && !!q('#saveTtComment') &&
           !!q('#saveTtDate') &&
           (q('#saveTtPrintRef') || {}).textContent.indexOf('-01') >= 0);
-        var saveActions = qa('.modal-actions .btn');
+        var saveActions = mActions();
         click(saveActions[saveActions.length - 1]);
 
         // View tab grid, with no highlight button/menu left there.
@@ -3309,18 +3390,36 @@
         vm.value = 'teacherRows';
         vm.dispatchEvent(new w.Event('change', { bubbles: true }));
 
-        // Duties auto-fill button responds and fills something.
+        // Duties steps: periods start empty, so add a place to
+        // the first period and set its count before distributing
+        // (the old test clicked hidden buttons with no setup).
         click(q('#mainTabs .tab-btn[data-tab="duties"]'));
+        click(q('[data-duty-step="2"]'));
+        if (!q('[data-period-place-required]'))
+          click(q('[data-add-place-period]'));
+        var earlyReq = q('[data-period-place-required]');
+        if (earlyReq) {
+          earlyReq.value = '2';
+          earlyReq.dispatchEvent(new w.Event('change',
+            { bubbles: true }));
+        }
+        click(q('[data-duty-step="3"]'));
         click(q('#dutiesAutoBtn'));
-        return wait(300).then(function () {
+        return wait(300).then(async function () {
+          click(q('[data-duty-step="4"]'));
           var dutiesText = (q('#panel-duties') || { textContent: '' }).textContent;
           check('زر ملء المناوبات بالمعلمين يعمل',
             dutiesText.trim().length > 20 &&
-            qa('#panel-duties table').length > 0);
+            qa('#panel-duties table').length > 0 &&
+            Object.keys((A.state.duties || {}).assignments || {})
+              .length > 0);
+          click(q('[data-duties-tab="buses"]'));
+          click(q('[data-bus-step="3"]'));
           click(q('#busAutoBtn'));
           check('زر توزيع الحافلات يعمل دون كسر الصفحة',
             !!q('#busTable') &&
             q('#busTable').textContent.trim().length > 0);
+          click(q('[data-duties-tab="main"]'));
           click(q('#mainTabs .tab-btn[data-tab="reserve"]'));
           // Bundle 2026-12-27 evening: week identity closed,
           // folded absence/cancelled/day view, register forms
@@ -3356,12 +3455,52 @@
             !!q('.cancel-light-btn') && !q('#cancelSummary'));
           click(q('#openCancelBtn'));
           check('الحصص الملغاة زر يفتح نافذة أعلى الغياب ولا خيار 7-8',
-            !!q('.modal #cancelBody') &&
+            !!(modalEl() && modalEl().querySelector('#cancelBody')) &&
             !q('#cancel78Btn') &&
-            (q('.modal') || {}).textContent
+            (modalEl() || {}).textContent
               .indexOf('حصتا 7–8') < 0);
-          var cancelClose = qa('.modal-actions .btn');
+          var cancelClose = mActions();
           click(cancelClose[cancelClose.length - 1]);
+          await wait(0);
+          /* Register a real absence (teacher with Monday
+             lessons, whole day) and cancel period 8 for all
+             sections — Mahmoud's scenario: affected lessons
+             struck when cancelled, counts reconcile, cancelled
+             strip above absence with details. */
+          var mondayTeacher = A.cells().filter(function (cell) {
+            return cell.day === 0;
+          })[0];
+          click(q('#showAbsFormBtn'));
+          if (mondayTeacher) q('#absTeacher').value =
+            mondayTeacher.teacherId;
+          click(q('#addAbsBtn'));
+          click(q('#openCancelBtn'));
+          var cancelAllBox = q('#cancelAll');
+          if (cancelAllBox && !cancelAllBox.checked) {
+            cancelAllBox.checked = true;
+            cancelAllBox.dispatchEvent(new w.Event('change',
+              { bubbles: true }));
+          }
+          var p8Box = qa('.cancel-period').filter(function (x) {
+            return x.value === '8';
+          })[0];
+          if (p8Box) p8Box.checked = true;
+          click(q('#addCancelBtn'));
+          var cancelClose2 = mActions();
+          click(cancelClose2[cancelClose2.length - 1]);
+          await wait(0);
+          var absStrip = (q('#absSummary') || {}).textContent || '';
+          var stripNums = (absStrip.match(/\d+/g) || [])
+            .map(Number);
+          check('إلغاء الثامنة لكل الشعب: شريط بالتفاصيل وشطب وعدّادات متطابقة',
+            q('#openCancelBtn').className.indexOf('cancel-strip') >= 0 &&
+            q('#openCancelBtn').textContent.indexOf('الحصة 8') >= 0 &&
+            q('#openCancelBtn').textContent.indexOf('كل الشعب') >= 0 &&
+            absStrip.indexOf('حصص متأثرة') >= 0 &&
+            absStrip.indexOf('المتبقي') >= 0 &&
+            stripNums.length >= 4 &&
+            stripNums[1] === stripNums[2] + stripNums[3],
+            absStrip);
           check('لا جدول تحديد مؤهلين ولا عرض ملخص',
             !q('#eligibleBtn') && !q('#eligiblePanel') &&
             !qa('input[name=coverViewMode]').some(function (r) {
@@ -3369,34 +3508,30 @@
             }) && !q('#summaryPanel'));
           click(q('#proposeBtn'));
           check('زر اقتراح الاحتياط يعمل ويعرض نتيجة',
-            !!q('#proposalsPanel') &&
-            q('#proposalsPanel').textContent.trim().length > 0);
-          check('توزيع الكل وتبديل الكل ولأيام قادمة وتخصيص وجدولا التوزيع والتبديل',
-            qa('[data-bulk-method]').length === 4 &&
-            (q('#proposalsPanel') || {}).textContent
-              .indexOf('جدول التوزيع') >= 0);
-          check('طريقة تحت الحصة توزيع افتراضياً وأشكال جدول البديل وزر استبعاد معلمي الاحتياط',
+            !q('#visualPanel').hidden &&
+            (q('#visualPanel') || {}).textContent
+              .indexOf('الحصة 1') >= 0);
+          check('عرضان فقط: المختصر والجدول كامل بلا تفصيلي ولا أزرار كل ولا طريقة تحت الحصة',
+            qa('input[name=coverViewMode]').length === 2 &&
+            !qa('input[name=coverViewMode]').some(function (r) {
+              return r.value === 'list';
+            }) && !q('#proposalsPanel') &&
+            qa('[data-bulk-method]').length === 0 &&
+            qa('[data-method-cycle]').length === 0);
+          click(q('[data-visual-need]'));
+          check('المختصر: اقتراحات ذكية وتبديل داخل اليوم فقط بلا يوم آخر ونطاقا شعبة وصفوف المتأثرين',
+            !!q('[data-swap]') && !q('[data-cross-swap]') &&
+            qa('#visualPanel .visual-candidates button').length > 0 &&
+            qa('input[name=swapScope]').length === 2 &&
+            qa('input[name=swapScope]').every(function (r) {
+              return r.value === 'section' ||
+                r.value === 'teacherClasses';
+            }));
+          check('أيقونات الحصص من اليمين: مشغول رقمه وفارغ ❎ واحتياط ✅ وزر الاستبعاد',
             !!q('#excludeReserveBtn') &&
-            (!qa('[data-method-cycle]').length ||
-              qa('[data-method-cycle]')[0].textContent
-                .indexOf('توزيع') >= 0) &&
-            (!qa('.day-shapes').length ||
-              /1️⃣|🆓|🆗/.test(qa('.day-shapes')[0].textContent)));
-          var cycleBtn = q('[data-method-cycle]');
-          if (cycleBtn) {
-            click(cycleBtn);
-            check('ضغطة الطريقة تتحول تبديل',
-              (q('[data-method-cycle]') || {}).textContent
-                .indexOf('تبديل') >= 0);
-            click(q('[data-method-cycle]'));
-            check('ضغطة ثانية تبديل ليوم آخر',
-              (q('[data-method-cycle]') || {}).textContent
-                .indexOf('ليوم آخر') >= 0);
-            click(q('[data-method-cycle]'));
-            check('ضغطة ثالثة ترجع توزيع',
-              (q('[data-method-cycle]') || {}).textContent
-                .indexOf('توزيع') >= 0);
-          }
+            qa('.day-shapes').length > 0 &&
+            /1️⃣|❎|✅/.test(qa('.day-shapes')[0].textContent) &&
+            !/🆓|🆗/.test(d.body.textContent));
           click(q('#excludeReserveBtn'));
           check('استبعاد معلمي الاحتياط يفعّل ويعطّل',
             q('#excludeReserveBtn').getAttribute('aria-pressed') === 'true');
@@ -3432,12 +3567,20 @@
           var fullRadio = qa('input[name=coverViewMode]').filter(
             function (r) { return r.value === 'full'; })[0];
           click(fullRadio);
-          check('الجدول كامل يعرض كل المعلمين والحصص المحتاجة رمادية',
+          check('الجدول كامل بتنسيق العرض وألوان الغائبين بلا مادة في الخلية',
             !!fullRadio && !q('#fullPanel').hidden &&
-            (q('#fullPanel') || {}).textContent.indexOf('الحصة 1') >= 0);
-          var listRadio = qa('input[name=coverViewMode]').filter(
-            function (r) { return r.value === 'list'; })[0];
-          click(listRadio);
+            !!q('#fullPanel table.teacher-rows.edit-teacher-rows') &&
+            !!q('#fullPanel .full-teacher-col') &&
+            qa('#fullPanel .full-subject').length === 0 &&
+            qa('#fullPanel td.cell[class*="grade-"]').length > 0);
+          click(q('[data-full-need]'));
+          check('الجدول كامل: تبديل داخل اليوم وليوم آخر بنطاقي الشعبة وصفوف المتأثرين فقط',
+            !!q('[data-full-choice="swap-section"]') &&
+            !!q('[data-full-choice="swap-teacherClasses"]') &&
+            !!q('[data-full-choice="cross-section"]') &&
+            !!q('[data-full-choice="cross-teacherClasses"]') &&
+            !q('[data-full-choice="swap-differentSection"]') &&
+            !q('[data-full-choice="cross-differentSection"]'));
           click(q('#mainTabs .tab-btn[data-tab="duties"]'));
 
           // Duties steps (Mahmoud 2026-12-27): roster cards with
@@ -3490,12 +3633,12 @@
           var placeNameInput = q('#newSchoolPlaceName');
           check('ضغط إضافة مكان جديد يطلب الاسم', !!placeNameInput);
           if (placeNameInput) placeNameInput.value = 'مكان تجربة';
-          var addPlaceActions = qa('.modal-actions .btn');
+          var addPlaceActions = mActions();
           click(addPlaceActions[addPlaceActions.length - 2]);
           click(q('[data-place-delete]'));
           check('زر حذف المكان يطلب تأكيداً',
-            (q('.modal') || {}).textContent.indexOf('حذف مكان') >= 0);
-          var delActions = qa('.modal-actions .btn');
+            (modalEl() || {}).textContent.indexOf('حذف مكان') >= 0);
+          var delActions = mActions();
           click(delActions[delActions.length - 1]);
           click(q('[data-duty-step="4"]'));
           check('العرض والتعديل فيه المجموع بجانب النصاب وتنبيهات',
@@ -3534,10 +3677,10 @@
           click(q('#mainTabs .tab-btn[data-tab="settings"]'));
           click(q('[data-wizard-track="1"]'));
           click(q('#generationModeFresh'));
-          var freshActions = qa('.modal-actions .btn');
+          var freshActions = mActions();
           check('بداية جديدة تطلب تأكيداً قبل المسح',
             freshActions.length === 2 &&
-            (q('.modal') || {}).textContent.indexOf(
+            (modalEl() || {}).textContent.indexOf(
               'نسخة شاملة تلقائية') >= 0);
           click(freshActions[freshActions.length - 1]);
           return wait(300).then(function () {
@@ -3553,7 +3696,7 @@
             var subjInput = q('#addTeacherSubject');
             if (nameInput) nameInput.value = 'معلم بعد البداية';
             if (subjInput) subjInput.value = 'الرياضيات';
-            var addActions = qa('.modal-actions .btn');
+            var addActions = mActions();
             click(addActions[0]);
             return wait(200).then(function () {
               check('إضافة يدوية بعد البداية النظيفة تعمل',
