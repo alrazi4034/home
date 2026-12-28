@@ -1073,11 +1073,9 @@ table.visual-cover td.swap-assigned .need-tag{color:#1d4ed8}
 .duty-roster-cards{grid-template-columns:repeat(auto-fill,minmax(118px,1fr))}
 .duty-roster-card{padding:.4rem;align-items:flex-start}
 .visual-candidates .btn .day-shapes{font-size:.85rem}
-/* الجدول كامل (Mahmoud 2026-12-28): same formatting as the
-   view table — wide teacher column, grade-coloured section
-   cells, no subject in the cell; each absent teacher's
-   lessons in his own distinctive colour (inline), never a
-   grade colour. */
+/* الجدول كامل (Mahmoud 2026-12-28 evening): wide teacher
+   column, section only in the cell; unaffected neutral,
+   to-distribute vivid, covered/swap/absent quiet tints. */
 table.full-cover .full-teacher-col{width:190px;min-width:190px;
   max-width:190px}
 table.full-cover .full-count-col{width:40px;min-width:40px;
@@ -1086,6 +1084,14 @@ table.full-cover .full-count-col{width:40px;min-width:40px;
 table.full-cover td.teacher-cell{height:auto;min-height:34px;
   white-space:normal;vertical-align:middle}
 table.full-cover td.full-need{cursor:pointer}
+table.full-cover td.full-neutral{background:#f8fafc;color:#334155}
+table.full-cover td.full-need-vivid{background:#f43f5e!important;
+  color:#fff;font-weight:900;
+  outline:3px solid #be123c;outline-offset:-3px}
+table.full-cover td.full-covered{background:#bbf7d0;color:#14532d}
+table.full-cover td.full-covered-swap{background:#bfdbfe;color:#1e3a8a}
+table.full-cover td.full-absent-lesson{background:#fecdd3;color:#881337}
+.covered-warn{white-space:nowrap}
 table.full-cover td.full-need.selected-need{
   outline:3px solid var(--teal)!important;outline-offset:-3px}
 table.full-cover .cover-tag{display:block;font-size:.62rem;

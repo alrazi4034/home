@@ -1903,8 +1903,8 @@
       catalogVersion: 1, // catalog already offered; deletions stick
       removedPlaceNames: [],
       buses: defaultBuses(),
-      maxPerTeacher: 3,
-      teacherLimits: {}, // {personId:{max:Number|null, exempt:bool}}
+      maxPerTeacher: null, // abolished 2026-12-28: no duty limit
+      teacherLimits: {}, // legacy {personId:{exempt:bool}} only
       fairByLoad: true
     };
   }
@@ -1992,8 +1992,9 @@
     if (r.teacherLimits && typeof r.teacherLimits === 'object') {
       Object.keys(r.teacherLimits).forEach(function (id) {
         var l = r.teacherLimits[id] || {};
-        limits[id] = { max: l.max == null || l.max === '' ? null : Math.max(0, Math.floor(num(l.max))),
-          exempt: !!l.exempt };
+        // Limit abolished (Mahmoud 2026-12-28 evening): any old
+        // max in the file is dropped; only legacy exempt stays.
+        if (l.exempt) limits[id] = { max: null, exempt: true };
       });
     }
     // Exemption is deletion from the roster (Mahmoud 2026-12-24):
@@ -2055,9 +2056,7 @@
         });
       });
     }
-    var maxPerTeacher = r.maxPerTeacher == null || r.maxPerTeacher === ''
-      ? d.maxPerTeacher
-      : Math.max(0, Math.floor(num(r.maxPerTeacher, d.maxPerTeacher)));
+    var maxPerTeacher = null; // no duty limit any more
     // With state known, clean what cannot be a real assignment:
     // roster-removed / ghost people, a day whose period has no
     // timing, more people than required, and one person in two
@@ -2179,9 +2178,6 @@
           });
           if (overlapping) continue;
           if (fixedLessonClash(fid, slot, day)) continue;
-          var lim = limits[fid] && limits[fid].max != null
-            ? limits[fid].max : maxPerTeacher;
-          if (lim != null && countAssignmentsOf(fid) >= lim) continue;
           cur.push(fid);
           assignments[per.id][e.placeId][day] = cur;
         }
@@ -2277,59 +2273,23 @@
    * already assigned.
    */
   function dutySuggestedLimits(state) {
-    var duties = dutiesOf(state), need = 0, periodDays = 0;
+    /* Limit abolished (Mahmoud 2026-12-28 evening): kept only
+       as a need/roster report; byId is null for everyone and
+       nothing applies a limit anywhere. Fairness in
+       autoAssignDuties is by counts/density score, not a cap. */
+    var duties = dutiesOf(state), need = 0;
     duties.periods.forEach(function (per) {
       var days = 0;
       for (var day = 0; day < CONFIG.DAYS.length; day++)
         if (dutyPeriodTime(state, per.id, day)) days++;
-      periodDays += days;
       dutyPlacesForPeriod(duties, per.id).forEach(function (pl) {
         need += Math.max(0, pl.required) * days;
       });
     });
-    var loads = teacherLoads(state), counts = dutyCounts(duties);
-    var people = dutyPeople(state);
-    var weights = {}, sumW = 0;
-    people.forEach(function (tc) {
-      var load = tc.extra ? 12 : dutyDensityLoad(state, tc.id, loads);
-      weights[tc.id] = Math.max(2, 28 - load);
-      sumW += weights[tc.id];
-    });
     var byId = {};
     dutyPeople(state).forEach(function (tc) { byId[tc.id] = null; });
-    people.forEach(function (tc) {
-      // A limit of 0 stays 0: suggested limits must never write
-      // over an explicit zero (individual or general).
-      if (teacherDutyLimit(duties, tc.id) === 0) {
-        byId[tc.id] = 0; return;
-      }
-      // No configured need yet: suggest nothing (null), never 0 —
-      // applying 0 to everyone then rejected every fixed pick as
-      // «ليس في قائمة المناوبين» (Mahmoud's screenshot 2026-12-27).
-      if (!need) { byId[tc.id] = null; return; }
-      var v = sumW ? Math.ceil(need * weights[tc.id] / sumW) : 0;
-      /* A permanent monitor's limit must cover his fixed days even
-         when the fair share is smaller, or distribution silently
-         fills his remaining fixed days with other people. */
-      var fixedNeed = counts[tc.id] || 0;
-      duties.periods.forEach(function (per) {
-        dutyPlacesForPeriod(duties, per.id).forEach(function (pl) {
-          if (arr(pl.fixedTeacherIds).map(String)
-              .indexOf(String(tc.id)) < 0) return;
-          for (var fd = 0; fd < CONFIG.DAYS.length; fd++) {
-            if (!dutyPeriodTimeOf(duties.periods, state, per.id, fd))
-              continue;
-            var inCell = arr(((duties.assignments[per.id] || {})[pl.id] || {})[fd])
-              .map(String).indexOf(String(tc.id)) >= 0;
-            if (!inCell) fixedNeed++;
-          }
-        });
-      });
-      byId[tc.id] = Math.max(counts[tc.id] || 0, fixedNeed,
-        Math.min(periodDays, v));
-    });
     return { need: need, rosterCount: dutyPeople(state).length,
-      eligibleCount: people.length, byId: byId };
+      eligibleCount: dutyPeople(state).length, byId: byId };
   }
   function dutyPersonName(state, id) {
     var extra = dutiesOf(state).extraPeople.filter(function (x) {
@@ -2492,8 +2452,6 @@
     return dutyPeople(state).filter(function (tc) {
       if (String(tc.id) === String(currentId == null ? '' : currentId))
         return true;
-      var limit = teacherDutyLimit(duties, tc.id);
-      if (limit != null && (counts[tc.id] || 0) >= limit) return false;
       if (dutyConflict(state, tc.id, Number(day), periodId)) return false;
       if (dutyOverlapAssignment(duties, state, tc.id, Number(day),
           periodId, placeId ? { periodId: periodId, placeId: placeId }
@@ -2504,7 +2462,7 @@
       out.sandwiched = dutySandwichedOf(duties, state, tc.id,
         Number(day), periodId);
       out.count = counts[tc.id] || 0;
-      out.limit = teacherDutyLimit(duties, tc.id);
+      out.limit = null;
       out.current = String(tc.id) ===
         String(currentId == null ? '' : currentId);
       return out;
@@ -2529,15 +2487,7 @@
     return dutyPeople(state).map(function (tc) {
       var out = Object.assign({}, tc);
       var notes = [];
-      var limit = teacherDutyLimit(duties, tc.id);
-      var already = 0;
-      if (placeId) for (var dd = 0; dd < CONFIG.DAYS.length; dd++)
-        if (arr(((duties.assignments[periodId] || {})[placeId] || {})[dd])
-            .map(String).indexOf(String(tc.id)) >= 0) already++;
-      if (limit != null &&
-          (counts[tc.id] || 0) + validDays - already > limit)
-        notes.push(limit === 0 ? 'حدّه صفر'
-          : 'حدّه ' + limit + ' لا يكفي أيام الثابت');
+      var limit = null; // no duty limit (2026-12-28 evening)
       out.sandwiched = false;
       var conflict = false;
       for (var day = 0; day < CONFIG.DAYS.length; day++) {
@@ -2866,6 +2816,9 @@
     return per.kind === 'assembly' ? 'morning' : (per.kind === 'prayer' ? 'prayer' : 'break');
   }
   function dutySummary(state) {
+    /* Summary per teacher, NO limit (Mahmoud 2026-12-28
+       evening): sorted by total duties descending, a count
+       column per added place, and a smart alert per teacher. */
     var duties = dutiesOf(state), byId = {};
     dutyPeople(state).forEach(function (t) {
       var lim = duties.teacherLimits[t.id] || {};
@@ -2874,7 +2827,7 @@
         load: t.extra ? null : num(ld.assignmentTotal != null
           ? ld.assignmentTotal : ld.total),
         morning: 0, breaks: 0, prayer: 0, total: 0, exempt: !!lim.exempt,
-        limit: teacherDutyLimit(duties, t.id), alerts: [] };
+        limit: null, places: {}, alerts: [] };
     });
     Object.keys(duties.assignments).forEach(function (perId) {
       var kind = dutyKindOfPeriod(duties, perId);
@@ -2886,12 +2839,11 @@
             else if (kind === 'prayer') row.prayer++;
             else row.breaks++;
             row.total++;
+            row.places[plId] = (row.places[plId] || 0) + 1;
           });
         });
       });
     });
-    // Smart alerts (Mahmoud 2026-12-27): sandwiched break duty,
-    // all-morning / all-breaks imbalance, over the limit.
     duties.periods.forEach(function (per) {
       dutyPlacesForPeriod(duties, per.id).forEach(function (pl) {
         var byDay = ((duties.assignments[per.id] || {})[pl.id]) || {};
@@ -2905,16 +2857,34 @@
         });
       });
     });
-    Object.keys(byId).forEach(function (id) {
-      var row = byId[id];
+    var rows = dutyPeople(state).map(function (t) { return byId[t.id]; });
+    var avg = rows.length
+      ? rows.reduce(function (a, r) { return a + r.total; }, 0) /
+        rows.length : 0;
+    var placeName = {};
+    duties.places.forEach(function (pl) { placeName[pl.id] = pl.name; });
+    rows.forEach(function (row) {
+      if (!row.total) row.alerts.push('⚠️ بلا مناوبات');
+      else if (row.total >= avg + 2)
+        row.alerts.push('⚠️ أعلى من المتوسط (' +
+          (Math.round(avg * 10) / 10) + ') بـ' +
+          Math.round(row.total - avg));
       if (row.total >= 3 && row.morning === row.total)
         row.alerts.push('⚠️ كل مناوباته صباحية');
       if (row.total >= 3 && !row.morning)
         row.alerts.push('⚠️ كل مناوباته فسحات');
-      if (row.limit != null && row.total > row.limit)
-        row.alerts.push('⚠️ فوق حدّه (' + row.limit + ')');
+      Object.keys(row.places).forEach(function (plId) {
+        if (row.places[plId] >= 4 && row.total > row.places[plId])
+          row.alerts.push('⚠️ ' + row.places[plId] +
+            ' من مناوباته في «' + (placeName[plId] || plId) + '»');
+      });
+      if (!row.alerts.length) row.alerts.push('✅ متوازن');
     });
-    return dutyPeople(state).map(function (t) { return byId[t.id]; });
+    return rows.sort(function (a, b) {
+      return (b.total - a.total) ||
+        String(a.name).localeCompare(String(b.name)) ||
+        String(a.teacherId).localeCompare(String(b.teacherId));
+    });
   }
   function dutyPlaceBand(place, period) {
     var name = String((place && place.name) || '');
@@ -2922,19 +2892,17 @@
     if (/7\s*\+\s*8|صف\s*7|صف\s*8|^[78]\s*\//.test(name)) return 'g78';
     return period && period.group !== 'both' ? period.group : null;
   }
-  // Mahmoud 2026-12-24: a general limit for all roster members, with
-  // an individual change per person overriding it. Deleted from the
-  // roster (or a legacy exempt tick) means no duties at all.
+  // Limit abolished (Mahmoud 2026-12-28 evening): no general
+  // or individual duty limit at all. Deleted from the roster
+  // (or a legacy exempt tick) still means no duties.
   function teacherDutyLimit(duties, teacherId) {
     var l = duties.teacherLimits[teacherId] || {};
     if (l.exempt || arr(duties.rosterRemovedIds).map(String)
         .indexOf(String(teacherId)) >= 0) return 0;
-    if (l.max != null) return l.max;
-    return duties.maxPerTeacher == null ? null : duties.maxPerTeacher;
+    return null;
   }
   function dutyLimitAllows(duties, teacherId, currentCount) {
-    var limit = teacherDutyLimit(duties, teacherId);
-    return limit == null || currentCount < limit;
+    return teacherDutyLimit(duties, teacherId) !== 0;
   }
   function teacherDuties(state, teacherId) {
     var duties = dutiesOf(state), out = [];
@@ -2957,7 +2925,7 @@
    * autoAssignDuties(state) -> {assignments, counts, unfilled}
    * Fills only vacant required slots of places configured for each
    * period; fixed people and manual assignments are never touched.
-   * Hard rules: per-person limit, exempt excluded, no lesson conflict
+   * Hard rules: exempt excluded, no lesson conflict
    * by grade-band timing, not twice in the same period/day.
    * Everyone on the roster joins auto-fill; deletion exempts.
    */
@@ -16011,6 +15979,7 @@
         date: ctx.date, weekId: ctx.weekId, day: need.day,
         period: need.period, classId: need.classId,
         subject: need.subject, absentIds: need.absentIds,
+        excludeReserveTeachers: !!ctx.excludeReserveTeachers,
         events: events, cancellations: cancellations
       }, true);
       cands.forEach(function (cand) {
@@ -16282,6 +16251,7 @@
           date: ctx.date, weekId: ctx.weekId, day: p.day,
           period: p.period, classId: p.classId, subject: p.subject,
           absentIds: p.absentIds,
+          excludeReserveTeachers: !!ctx.excludeReserveTeachers,
           events: ctx.events || absenceOf(state).events,
           cancellations: ctx.cancellations ||
             absenceOf(state).cancellations
@@ -16416,6 +16386,7 @@
     var eligible = rankSubstitutes(state, {
       date: ctx.date, weekId: ctx.weekId, day: p.day, period: p.period,
       classId: p.classId, subject: p.subject, absentIds: absentIds,
+      excludeReserveTeachers: !!ctx.excludeReserveTeachers,
       events: events, cancellations: cancellations
     }).map(function (x, i) { var c = clone(x); c.priority = i + 1; return c; });
     var eligibleIds = {};
@@ -16428,6 +16399,7 @@
     rankInternal(state, {
       date: ctx.date, weekId: ctx.weekId, day: p.day, period: p.period,
       classId: p.classId, subject: p.subject, absentIds: absentIds,
+      excludeReserveTeachers: !!ctx.excludeReserveTeachers,
       events: events, cancellations: cancellations
     }, true).forEach(function (x) { necById[String(x.teacherId)] = x; });
     var ineligible = [];
@@ -16754,11 +16726,6 @@
           return String(tc.id) === String(teacherId); }))
       errors.push(dutyPersonName(state, teacherId) +
         ' ليس في قائمة المناوبين فلا يُعيَّن');
-    else if (!already && limit != null && (counts[teacherId] || 0) >= limit)
-      errors.push(limit === 0
-        ? dutyPersonName(state, teacherId) +
-          ' في قائمة المناوبين لكن حدّه صفر فلا يُعيَّن؛ ارفع حدّه من خطوة المناوبين'
-        : dutyPersonName(state, teacherId) + ' بلغ حد المناوبات (' + limit + ')');
     if (!errors.length &&
         dutySandwichedOf(duties, state, teacherId, Number(day), periodId))
       warnings.push(dutyPersonName(state, teacherId) +
@@ -16821,11 +16788,6 @@
       errors.push(dutyPersonName(state, teacherId) +
         ' ليس في قائمة المناوبين فلا يُعيَّن مناوباً دائماً في «' +
         (place ? place.name : placeId) + '»');
-    else if (limit === 0)
-      errors.push(dutyPersonName(state, teacherId) +
-        ' في قائمة المناوبين لكن حدّه صفر فلا يُعيَّن مناوباً دائماً في «' +
-        (place ? place.name : placeId) +
-        '»؛ ارفع حدّه من خطوة المناوبين');
     var validDays = 0, sandwichedDays = [];
     for (var day = 0; day < CONFIG.DAYS.length; day++) {
       if (!dutyPeriodTimeOf(duties.periods, state, periodId, day)) {
@@ -16876,30 +16838,8 @@
       warnings.push(dutyPersonName(state, teacherId) +
         ': حصة قبلها وبعدها في ' + sandwichedDays.join('، ') +
         ' — تحذير فقط، يُستبعد قدر الإمكان');
-    if (limit != null && limit > 0 && validDays) {
-      var counts = dutyCounts(duties);
-      var alreadyInCell = 0;
-      for (var d2 = 0; d2 < CONFIG.DAYS.length; d2++)
-        if (arr(((duties.assignments[periodId] || {})[placeId] || {})[d2])
-            .map(String).indexOf(String(teacherId)) >= 0) alreadyInCell++;
-      var totalAfter = (counts[teacherId] || 0) + validDays - alreadyInCell;
-      if (totalAfter > limit) {
-        /* Picking a permanent monitor is his explicit decision and
-           the roster step has no limit boxes any more (the program
-           sets suggested limits at distribution): the default
-           general limit 3 must not reject every 5-day permanent
-           pick before distribution can raise it (2026-12-28 audit).
-           Warn and name the limit to raise him to; the UI raises
-           his individual limit on the pick. Limit 0 above stays a
-           hard rejection. */
-        requiredLimit = totalAfter;
-        warnings.push(dutyPersonName(state, teacherId) + ' حدّه ' +
-          limit + ' والثابت يحتاج ' + validDays +
-          ' أيام؛ سيُرفع حدّه إلى ' + totalAfter + ' لاختيارك إياه دائماً');
-      }
-    }
     return { ok: !errors.length, errors: errors, warnings: warnings,
-      requiredLimit: requiredLimit };
+      requiredLimit: null };
   }
   // Draft write guard: refuse to overwrite a draft newer than the one this
   // tab based its state on (another tab saved in between).
@@ -17020,6 +16960,7 @@
       var freeNow = rankInternal(state, {
         date: ctx.date, weekId: ctx.weekId, day: ctx.day, period: ctx.period,
         classId: ctx.classId, subject: ctx.subject, absentIds: absentIds,
+        excludeReserveTeachers: !!ctx.excludeReserveTeachers,
         events: events, cancellations: cancellations
       }, true);
       freeNow = freeNow.filter(function (x) { return !x.isGroupTeacher; });
@@ -17074,6 +17015,7 @@
       return rankInternal(state, {
         date: ctx.date, weekId: ctx.weekId, day: ctx.day, period: ctx.period,
         classId: classId, subject: subject, absentIds: absentIds.concat(excludeIds),
+        excludeReserveTeachers: !!ctx.excludeReserveTeachers,
         events: events, cancellations: cancellations
       }, true).filter(function (x) { return !x.isGroupTeacher; });
     }
@@ -17096,6 +17038,8 @@
       var midTeachers = teachersOf(state).filter(function (t) {
         var b = occ.busy[t.id];
         return b && b.kind === 'lesson' && !isGroupTeacher(t) &&
+          !(ctx.excludeReserveTeachers &&
+            teacherTypeOf(t) === 'reserve') &&
           String(t.id) !== String(B2.id) &&
           absentIds.map(String).indexOf(String(t.id)) < 0 &&
           String(b.classId) !== String(ctx.classId) && String(b.classId) !== String(b2Lesson.classId) &&
@@ -17139,6 +17083,7 @@
     var freeNow = rankInternal(state, {
       date: ctx.date, weekId: ctx.weekId, day: ctx.day, period: ctx.period,
       classId: ctx.classId, subject: ctx.subject, absentIds: absentIds,
+      excludeReserveTeachers: !!ctx.excludeReserveTeachers,
       events: events, cancellations: cancellations
     }, true);
     var absentTeacher = teacherById(state, ctx.absentTeacherId);
@@ -17265,6 +17210,7 @@
       var cands = rankInternal(state, {
         date: ctx.date, weekId: ctx.weekId, day: need.day, period: need.period,
         classId: need.classId, subject: need.subject, absentIds: need.absentIds,
+        excludeReserveTeachers: !!ctx.excludeReserveTeachers,
         events: events, cancellations: cancellations
       }, true);
       cands = cands.filter(function (c) { return !c.isGroupTeacher; });

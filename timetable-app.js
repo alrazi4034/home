@@ -15,7 +15,7 @@
   // razi-build meta in timetable.html. Drafts are stamped with it so
   // an update can clean what an older build left behind instead of
   // Mahmoud clearing the cache by hand (2026-12-24).
-  var APP_BUILD = '20261228d';
+  var APP_BUILD = '20261228e';
   // «جرّب بنقرة واحدة» (Mahmoud 2026-12-23): the page reloaded in a
   // hidden iframe with ?selftest=1 runs on school-sized dummy data
   // only. It must never read the real draft, never write localStorage
@@ -586,7 +586,7 @@
   }
   function dutiesOf(state) {
     var r = coreCall('dutiesOf', [state]);
-    return (!r.missing && !r.error && isObj(r.value)) ? r.value : { periods: [], places: [], assignments: {}, maxPerTeacher: 3, teacherLimits: {} };
+    return (!r.missing && !r.error && isObj(r.value)) ? r.value : { periods: [], places: [], assignments: {}, maxPerTeacher: null, teacherLimits: {} };
   }
   function dutyPlacesForPeriod(duties, periodId) {
     var r = coreCall('dutyPlacesForPeriod', [duties, periodId]);
@@ -886,21 +886,31 @@
   // Draft writes are debounced: a burst of edits writes localStorage once,
   // and the pending write is flushed before the page goes away.
   var draftTimer = null, draftPending = false;
+  /* While «جرّب بنقرة واحدة» runs in the parent page, draft
+     writes are suspended (Mahmoud 2026-12-28): a legitimate
+     pending autosave / portal merge landing mid-test rewrote
+     the real draft and the untouched check read it as the test
+     touching it. Pending writes flush after the check. */
+  var draftSuspended = false;
   function scheduleSaveDraft() {
     if (SELFTEST) return;
     draftPending = true;
+    if (draftSuspended) return;
     if (draftTimer) clearTimeout(draftTimer);
     draftTimer = setTimeout(function () {
       draftTimer = null;
       if (draftPending) { draftPending = false; saveDraft(); renderStatus(); }
     }, 400);
   }
-  function flushDraft() {
+  function flushDraft(force) {
+    if (draftSuspended && !force) return;
     if (draftTimer) { clearTimeout(draftTimer); draftTimer = null; }
     if (draftPending) { draftPending = false; saveDraft(); }
   }
   if (typeof window !== 'undefined' && window.addEventListener) {
-    window.addEventListener('beforeunload', flushDraft);
+    window.addEventListener('beforeunload', function () {
+      flushDraft(true);
+    });
     document.addEventListener('visibilitychange', function () {
       if (document.visibilityState === 'hidden') flushDraft();
     });
@@ -2859,8 +2869,10 @@
 
   function runSelfTest() {
     if (SELFTEST) return Promise.resolve(false);
+    flushDraft(true);
     var draftBefore = null;
     try { draftBefore = localStorage.getItem(DRAFT_KEY); } catch (e) { /* ignore */ }
+    draftSuspended = true;
     var checks = [];
     function check(name, ok, detail) {
       checks.push({ name: name, ok: !!ok, detail: detail || '' });
@@ -2892,20 +2904,42 @@
     function finish() {
       var draftAfter = null;
       try { draftAfter = localStorage.getItem(DRAFT_KEY); } catch (e) { /* ignore */ }
-      /* Compare parsed, ignoring savedAt: a legitimate pending
-         autosave of the parent page during the long test must
-         not read as the test touching the real draft. */
+      /* Compare parsed, ignoring volatile stamps only
+         (savedAt, build, state.updatedAt): the draft itself
+         must be identical. Parent draft writes were suspended
+         for the whole run and the dummy frame cannot write the
+         draft at all (SELFTEST), so any real difference here
+         is a genuine touch, named by its top-level keys. */
       function draftSansSavedAt(raw) {
         if (!raw) return raw;
         try {
           var parsed = JSON.parse(raw);
           delete parsed.savedAt;
+          delete parsed.build;
+          if (parsed.state) delete parsed.state.updatedAt;
           return JSON.stringify(parsed);
         } catch (e) { return raw; }
       }
-      check('المسودة الحقيقية لم تُمس',
-        draftSansSavedAt(draftBefore) ===
-          draftSansSavedAt(draftAfter));
+      var draftSame = draftSansSavedAt(draftBefore) ===
+        draftSansSavedAt(draftAfter);
+      var draftDiff = '';
+      if (!draftSame) {
+        try {
+          var bObj = JSON.parse(draftBefore || '{}');
+          var aObj = JSON.parse(draftAfter || '{}');
+          var keys = {};
+          Object.keys(bObj).concat(Object.keys(aObj))
+            .forEach(function (k) { keys[k] = 1; });
+          draftDiff = 'اختلف: ' + Object.keys(keys).filter(
+            function (k) {
+              return JSON.stringify(bObj[k]) !==
+                JSON.stringify(aObj[k]);
+            }).join('، ');
+        } catch (e) { draftDiff = 'تعذّرت المقارنة'; }
+      }
+      check('المسودة الحقيقية لم تُمس', draftSame, draftDiff);
+      draftSuspended = false;
+      if (draftPending) scheduleSaveDraft();
       if (frame.parentNode) frame.parentNode.removeChild(frame);
       var failed = checks.filter(function (c) { return !c.ok; });
       var body = '<div class="alert ' + (failed.length ? 'err' : 'ok') + '">' +
@@ -3507,7 +3541,9 @@
               return r.value === 'summary';
             }) && !q('#summaryPanel'));
           click(q('#proposeBtn'));
-          check('زر اقتراح الاحتياط يعمل ويعرض نتيجة',
+          check('زر توزيع ذكي يعمل ويعرض نتيجة ولا زر إعادة تشكيل',
+            q('#proposeBtn').textContent.indexOf('توزيع ذكي') >= 0 &&
+            !q('#reshapeBtn') &&
             !q('#visualPanel').hidden &&
             (q('#visualPanel') || {}).textContent
               .indexOf('الحصة 1') >= 0);
@@ -3567,18 +3603,32 @@
           var fullRadio = qa('input[name=coverViewMode]').filter(
             function (r) { return r.value === 'full'; })[0];
           click(fullRadio);
-          check('الجدول كامل بتنسيق العرض وألوان الغائبين بلا مادة في الخلية',
+          check('الجدول كامل: شعبة فقط في الخلية، غير المتأثرة محايدة والمراد توزيعها فاقعة',
             !!fullRadio && !q('#fullPanel').hidden &&
             !!q('#fullPanel table.teacher-rows.edit-teacher-rows') &&
             !!q('#fullPanel .full-teacher-col') &&
-            qa('#fullPanel .full-subject').length === 0 &&
-            qa('#fullPanel td.cell[class*="grade-"]').length > 0);
+            qa('#fullPanel td.full-need-vivid').length > 0 &&
+            qa('#fullPanel td.full-neutral').length > 0 &&
+            qa('#fullPanel td.cell.teacher-cell').every(
+              function (td) {
+                return /^(\d+\/\d+|—)$/.test(
+                  td.textContent.trim());
+              }));
           click(q('[data-full-need]'));
-          check('الجدول كامل: تبديل داخل اليوم وليوم آخر بنطاقي الشعبة وصفوف المتأثرين فقط',
-            !!q('[data-full-choice="swap-section"]') &&
-            !!q('[data-full-choice="swap-teacherClasses"]') &&
+          var menuOk = qa('[data-full-stage]').length === 3 &&
+            qa('[data-full-candidate]').length === 0 &&
+            qa('[data-full-choice]').length === 0;
+          click(q('[data-full-stage="distribution"]'));
+          var distOk = qa('[data-full-candidate]').length > 0 &&
+            qa('[data-full-choice="swap-section"]').length === 0 &&
+            qa('[data-full-choice="cross-section"]').length === 0;
+          click(q('[data-full-back]'));
+          click(q('[data-full-stage="cross"]'));
+          check('الجدول كامل مرحلي: توزيع/تبديل اليوم/تبديل يوم آخر أولاً، والمقترحون بعد توزيع والنطاق بعد تبديل فقط',
+            menuOk && distOk &&
             !!q('[data-full-choice="cross-section"]') &&
             !!q('[data-full-choice="cross-teacherClasses"]') &&
+            qa('[data-full-candidate]').length === 0 &&
             !q('[data-full-choice="swap-differentSection"]') &&
             !q('[data-full-choice="cross-differentSection"]'));
           click(q('#mainTabs .tab-btn[data-tab="duties"]'));
@@ -3628,6 +3678,51 @@
               fixedSelects[0].options.length > 2 &&
               /\[\d+\]/.test(fixedSelects[0].textContent));
           }
+          /* Choose several permanent monitors from the list
+             (Mahmoud 2026-12-28 evening): a zero/low limit must
+             not reject the pick — his individual limit rises to
+             cover the fixed days, with the warning shown. */
+          var fixedPicks = [];
+          for (var fk = 0; fk < 2; fk++) {
+            var fsel = qa('#dutiesFixedStep ' +
+              '[data-period-place-fixed]').filter(function (sel) {
+              return sel.dataset.periodPlaceFixed.indexOf(
+                reqInput.dataset.periodPlaceRequired + ':') === 0;
+            })[fk];
+            if (!fsel) break;
+            fsel.dispatchEvent(new w.Event('focusin',
+              { bubbles: true }));
+            var fopt = Array.prototype.slice.call(fsel.options)
+              .filter(function (o) {
+                return o.value &&
+                  fixedPicks.indexOf(o.value) < 0 &&
+                  o.textContent.indexOf('عنده تعارض') < 0;
+              })[0];
+            if (!fopt) break;
+            fsel.value = fopt.value;
+            fixedPicks.push(fopt.value);
+            fsel.dispatchEvent(new w.Event('change',
+              { bubbles: true }));
+          }
+          var fixedEntry = null;
+          Object.keys(A.state.duties.periodPlaces || {})
+            .forEach(function (perId) {
+              (A.state.duties.periodPlaces[perId] || [])
+                .forEach(function (pl) {
+                  if ((pl.fixedTeacherIds || []).length >= 2)
+                    fixedEntry = pl;
+                });
+            });
+          check('اختيار عدة مناوبين دائمين من القائمة يقبل بلا حد',
+            fixedPicks.length === 2 && !!fixedEntry &&
+            fixedPicks.every(function (id) {
+              var lim = (A.state.duties.teacherLimits || {})[id];
+              return fixedEntry.fixedTeacherIds
+                  .map(String).indexOf(String(id)) >= 0 &&
+                (!lim || lim.max == null);
+            }) &&
+            A.state.duties.maxPerTeacher == null,
+            fixedPicks.join('، '));
           click(q('[data-duty-step="2"]'));
           click(q('#addSchoolPlaceBtn'));
           var placeNameInput = q('#newSchoolPlaceName');
@@ -3641,9 +3736,13 @@
           var delActions = mActions();
           click(delActions[delActions.length - 1]);
           click(q('[data-duty-step="4"]'));
-          check('العرض والتعديل فيه المجموع بجانب النصاب وتنبيهات',
+          check('ملخص المناوبات بلا حد، أعمدة أماكن وتنبيه ذكي ومرتب بالمجموع',
             (q('#dutiesCounts') || {}).textContent.indexOf('النصاب') >= 0 &&
-            (q('#dutiesCounts') || {}).textContent.indexOf('تنبيهات') >= 0);
+            (q('#dutiesCounts') || {}).textContent.indexOf('تنبيه ذكي') >= 0 &&
+            qa('#dutiesCounts thead th').every(function (th) {
+              return th.textContent.trim() !== 'الحد';
+            }) &&
+            qa('#dutiesCounts thead th').length > 8);
           // Bus steps: separate roster, options, distribution.
           click(q('[data-duties-tab="buses"]'));
           click(q('[data-bus-step="1"]'));
