@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="razi-build" content="20261227i">
+<meta name="razi-build" content="20261228a">
 <script>
 /* Self-update guard (Mahmoud 2026-12-24): he must never clear the
    cache by hand to receive a new build. The HTML itself is the one
@@ -44,7 +44,7 @@
 <title>إدارة الجدول المدرسي — مدرسة الرازي</title>
 <link rel="icon" type="image/png" href="./school_logo.png?v=20261223">
 <link rel="apple-touch-icon" href="./school_logo.png?v=20261223">
-<link rel="stylesheet" href="./timetable-ui.css?v=20261227i">
+<link rel="stylesheet" href="./timetable-ui.css?v=20261228a">
 </head>
 <body>
 <header class="app-header" id="appHeader"></header>
@@ -716,10 +716,10 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="./datalink.js?v=20261227i"></script>
-<script src="./timetable-core.js?v=20261227i"></script>
-<script src="./timetable-app.js?v=20261227i"></script>
-<script src="./qrcode-lib.js?v=20261227i"></script>
+<script src="./datalink.js?v=20261228a"></script>
+<script src="./timetable-core.js?v=20261228a"></script>
+<script src="./timetable-app.js?v=20261228a"></script>
+<script src="./qrcode-lib.js?v=20261228a"></script>
 <script>
 (function () {
   'use strict';
@@ -8189,6 +8189,13 @@
     redistribute: { settings: [renderGenerate, renderTeachers, renderEdit, renderRedist], view: VIEW_RENDERERS },
     absence: {}, cancellation: {}, events: {}
   };
+  // Duties depend on cells and free/delegation days: these edits
+  // must mark the duties panel dirty (or re-render its visible
+  // step) instead of leaving the old grid/summary on open.
+  ['vacancy', 'free', 'formal', 'generate', 'manual-edit',
+   'redistribute'].forEach(function (label) {
+    LABEL_RENDER[label].duties = [renderDuties];
+  });
   function renderAll(state, label) {
     if (['load-file', 'upload-json', 'dummy', 'replace', 'portal-import', 'external-draft', 'wizard-cancel']
         .indexOf(label) >= 0) { thirdDraft = null; activityDraft = null; }
@@ -8291,7 +8298,8 @@
   $('#dayDate').addEventListener('change', function () {
     var d = App.dayIndexOfDate(this.value);
     if (d != null) $('#viewDaySelect').value = String(d);
-    proposals = null; visualSelected = null; lessonMethods = {};
+    proposals = null; visualSelected = null; fullSelected = null;
+    lessonMethods = {};
     renderAll();
   });
   // Folded absence / cancelled / day-view screens with a summary
@@ -9950,6 +9958,11 @@
     var needs = visualNeeds(c, s);
     var needByKey = {};
     needs.forEach(function (r) {
+      // Approved cover is shown via eventByKey, never as a grey
+      // need: visualNeeds also returns approved rows (for the
+      // مختصر edit press), and counting them here shaded covered
+      // lessons as needing distribution with a dead click.
+      if (r.approved) return;
       needByKey[String(r.absentTeacherId) + ':' + r.period] = r;
     });
     var lessonByKey = {};
@@ -10151,8 +10164,32 @@
       var kind = choice.dataset.fullChoice;
       var c = ctx();
       if (kind === 'quick' || kind === 'smart') {
+        /* runPropose rebuilds proposals from absencePlan, which
+           drops every manual candidate choice (chosenTeacherId):
+           quick then silently approved the automatic pick instead
+           of the teacher shown as «المقترح أن تذهب إلى», and smart
+           lost manual picks on other lessons too. Snapshot and
+           restore choices still among the substitutes; if this
+           lesson's manual pick is no longer a substitute, quick
+           must not approve a different teacher silently. */
+        var manualChoices = {};
+        proposals.forEach(function (q) {
+          if (q.chosenTeacherId !== undefined)
+            manualChoices[methodKey(q)] = q.chosenTeacherId;
+        });
         lessonMethods[methodKey(p)] = 'distribution';
         runPropose();
+        var manualLost = false;
+        if (proposals) proposals.forEach(function (q) {
+          var mk = methodKey(q);
+          if (!Object.prototype.hasOwnProperty.call(manualChoices, mk))
+            return;
+          var mc = manualChoices[mk];
+          if (!mc || (q.substitutes || []).some(function (x) {
+            return String(x.teacherId) === String(mc);
+          })) q.chosenTeacherId = mc;
+          else if (mk === methodKey(p)) manualLost = true;
+        });
         var idx = proposals ? proposals.findIndex(function (q) {
           return String(q.absentTeacherId) ===
               String(p.absentTeacherId) &&
@@ -10160,7 +10197,15 @@
             String(q.classId) === String(p.classId);
         }) : -1;
         fullSelected = idx >= 0 ? idx : null;
-        if (kind === 'smart') { renderFull(); return; }
+        if (manualLost && kind === 'quick') {
+          App.toast('اختيارك اليدوي لم يعد متاحاً لهذه الحصة؛ ' +
+            'راجع المقترح الجديد قبل الاعتماد.', 'warn');
+          renderProposals(); renderVisual(); renderFull();
+          return;
+        }
+        if (kind === 'smart') {
+          renderProposals(); renderVisual(); renderFull(); return;
+        }
         var qp = fullSelected != null ? proposals[fullSelected] : null;
         var chosen = qp ? chosenOf(qp) : null;
         if (!qp || !chosen) {
@@ -10223,12 +10268,14 @@
     // Any state change invalidates the preview: proposals were
     // computed against the old state and must be re-proposed.
     if (label) {
-      proposals = null; visualSelected = null;
+      proposals = null; visualSelected = null; fullSelected = null;
     }
     if (!reserveVisible()) { reserveDirty = true; return; }
     reserveDirty = false;
     renderForms();
-    if (proposals && proposalsKey !== ctx().date + '|' + ctx().weekId) proposals = null;
+    if (proposals && proposalsKey !== ctx().date + '|' + ctx().weekId) {
+      proposals = null; visualSelected = null; fullSelected = null;
+    }
     renderProposals();
     renderVisual();
     renderFull();
