@@ -1126,3 +1126,9 @@ table.timing-grid tr.timing-break th{font-weight:900}
 .date-nav .btn{min-width:2.4em}
 #dayReportsMenu .btn{width:100%;text-align:start}
 table.duty-summary th.duty-alert-col,table.duty-summary td.duty-alert-col{min-width:240px;width:38%}
+/* Duty counts table: +/− beside every number (2026-12-29) */
+.duty-quota-cell{display:inline-flex;align-items:center;gap:.3em}
+.duty-quota-btn{width:1.7em;height:1.7em;border-radius:50%;border:1px solid var(--border,#cbd5e1);background:var(--surface,#fff);cursor:pointer;font-weight:700;line-height:1}
+.duty-quota-btn:active{transform:scale(.92)}
+.duty-quota-over{color:#b91c1c}
+tr.duty-quota-need td{background:#f1f5f9}

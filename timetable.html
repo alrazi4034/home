@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="razi-build" content="20261229c">
+<meta name="razi-build" content="20261230a">
 <script>
 /* Self-update guard (Mahmoud 2026-12-24): he must never clear the
    cache by hand to receive a new build. The HTML itself is the one
@@ -44,7 +44,7 @@
 <title>إدارة الجدول المدرسي — مدرسة الرازي</title>
 <link rel="icon" type="image/png" href="./school_logo.png?v=20261223">
 <link rel="apple-touch-icon" href="./school_logo.png?v=20261223">
-<link rel="stylesheet" href="./timetable-ui.css?v=20261229c">
+<link rel="stylesheet" href="./timetable-ui.css?v=20261230a">
 </head>
 <body>
 <header class="app-header" id="appHeader"></header>
@@ -274,6 +274,7 @@
           <button type="button" class="btn primary" id="dutiesAutoBtn">👥 توزيع المتبقي</button>
           <button type="button" class="btn danger" id="dutiesClearBtn">مسح الكل</button>
         </div>
+        <div id="dutiesQuotaStep"></div>
       </div>
       <div class="duty-step" data-duty-step-panel="4" hidden>
         <div class="btn-row no-print">
@@ -629,10 +630,10 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="./datalink.js?v=20261229c"></script>
-<script src="./timetable-core.js?v=20261229c"></script>
-<script src="./timetable-app.js?v=20261229c"></script>
-<script src="./qrcode-lib.js?v=20261229c"></script>
+<script src="./datalink.js?v=20261230a"></script>
+<script src="./timetable-core.js?v=20261230a"></script>
+<script src="./timetable-app.js?v=20261230a"></script>
+<script src="./qrcode-lib.js?v=20261230a"></script>
 <script>
 (function () {
   'use strict';
@@ -6869,6 +6870,7 @@
   var lastDutyCounts = {};
   function dutyPeopleList() { return App.dutyPeople(S()); }
   var dutyStep = 1, busStep = 1, dutiesSubtab = 'main';
+  var dutyQuotaDraft = null; // counts table awaiting his approval
   function busPeopleList() {
     var r = App.coreCall('busDutyPeople', [S()]);
     return (!r.missing && !r.error && Array.isArray(r.value))
@@ -7033,6 +7035,45 @@
       '<input type="text" id="newBusExtraName" placeholder="أي اسم"></div>' +
       '<button type="button" class="btn small" id="addBusExtraBtn">➕ إضافة مناوب</button></div>';
   }
+  /* Duty period timing (Mahmoud 2026-12-29 night): he chooses
+     the period's timing in step 2, so the program understands
+     conflicts from the clock, not from the name he gave it
+     («الفسحة الأولى صغار» means nothing to it). Canonical
+     timings follow the school timing (Friday included); a
+     custom clock time is classified by the core. */
+  function dutyTimingOptions(selected) {
+    function rowTime(group, kind) {
+      var r = App.coreCall('scheduleFor', [S(), group, 0]);
+      var rows = (!r.missing && !r.error && Array.isArray(r.value))
+        ? r.value : [];
+      var row = rows.filter(function (x) { return x.kind === kind; })[0];
+      return row ? ' (' + row.start + '–' + row.end + ')' : '';
+    }
+    var opts = [
+      ['assembly:both', 'الفترة الصباحية' + rowTime('g56', 'assembly')],
+      ['break:g56', 'فسحة خامس وسادس' + rowTime('g56', 'break')],
+      ['break:g78', 'فسحة سابع وثامن' + rowTime('g78', 'break')],
+      ['prayer:g56', 'فسحة ثانية خامس وسادس' + rowTime('g56', 'prayer')],
+      ['prayer:g78', 'فسحة ثانية سابع وثامن' + rowTime('g78', 'prayer')],
+      ['custom:both', 'توقيت آخر أختاره']
+    ];
+    return opts.map(function (o) {
+      return '<option value="' + o[0] + '"' +
+        (o[0] === selected ? ' selected' : '') + '>' +
+        esc(o[1]) + '</option>';
+    }).join('');
+  }
+  function periodTimingValue(per) {
+    if (per.start && per.end) {
+      var cls = App.coreCall('dutyClassifyTiming',
+        [S(), per.start, per.end]);
+      if (!cls.missing && !cls.error && cls.value &&
+          cls.value.kind !== 'custom')
+        return cls.value.kind + ':' + cls.value.group;
+      return 'custom:both';
+    }
+    return (per.kind || 'break') + ':' + (per.group || 'both');
+  }
   function placesHTML(duties) {
     // Places frozen at the top (Mahmoud 2026-12-25): scrolling
     // down to the period tables keeps them visible to drag from;
@@ -7060,10 +7101,25 @@
       var available = duties.places.filter(function (pl) {
         return !inPeriod[String(pl.id)];
       });
+      var perSlot = App.dutyPeriodTime(per.id, 0) ||
+        App.dutyPeriodTime(per.id, 1);
       return '<div class="duty-period-block" data-duty-drop-period="' +
         esc(per.id) + '"><h3>' + esc(per.name) +
         ' <button type="button" class="btn small danger" data-period-del="' + esc(per.id) +
         '" title="حذف الفترة">🗑️ حذف الفترة</button></h3>' +
+        '<div class="duty-add-row"><div class="field">' +
+        '<label>توقيت فترة المناوبة</label>' +
+        '<select data-period-timing="' + esc(per.id) +
+        '" aria-label="توقيت فترة المناوبة">' +
+        dutyTimingOptions(periodTimingValue(per)) + '</select></div>' +
+        '<div class="field"><label>من</label>' +
+        '<input type="time" data-period-start="' + esc(per.id) +
+        '" value="' + esc(per.start || (perSlot && perSlot.start) || '') +
+        '"></div>' +
+        '<div class="field"><label>إلى</label>' +
+        '<input type="time" data-period-end="' + esc(per.id) +
+        '" value="' + esc(per.end || (perSlot && perSlot.end) || '') +
+        '"></div></div>' +
         '<div class="table-wrap"><table class="duties-grid duty-popup-table"><thead><tr>' +
         '<th class="start">المكان</th><th>العدد المطلوب</th>' +
         '<th></th></tr></thead><tbody>' +
@@ -7093,13 +7149,8 @@
     html += '<div class="duty-add-row">' +
       '<div class="field"><label for="newPeriodName">فترة مناوبة جديدة</label>' +
       '<input type="text" id="newPeriodName" placeholder="مثال: الفسحة الثانية خامس وسادس"></div>' +
-      '<div class="field"><label for="newPeriodKind">نوعها</label><select id="newPeriodKind">' +
-      '<option value="break:g56">فسحة خامس وسادس</option>' +
-      '<option value="break:g78">فسحة سابع وثامن</option>' +
-      '<option value="prayer:g56">فسحة ثانية خامس وسادس</option>' +
-      '<option value="prayer:g78">فسحة ثانية سابع وثامن</option>' +
-      '<option value="assembly:both">فترة صباحية</option>' +
-      '<option value="custom:both">فترة أخرى بتوقيت أختاره</option></select></div>' +
+      '<div class="field"><label for="newPeriodKind">توقيت فترة المناوبة</label><select id="newPeriodKind">' +
+      dutyTimingOptions('break:g56') + '</select></div>' +
       '<div class="field"><label for="newPeriodStart">من</label>' +
       '<input type="time" id="newPeriodStart"></div>' +
       '<div class="field"><label for="newPeriodEnd">إلى</label>' +
@@ -7151,6 +7202,120 @@
     select.innerHTML = personOptions(cur, lastDutyCounts, true, opts);
     select.value = cur;
     select.dataset.populated = '1';
+  }
+  /* Counts table (Mahmoud 2026-12-29 night): «توزيع المتبقي»
+     distributes the rest as counts — every teacher and his
+     count in each added period — he reviews, edits with +/−
+     beside every number, and approves. Editing updates ONLY
+     the edited cell (and its row total / column need), never
+     the whole table, so it cannot go slow like before. */
+  function quotaHTML(plan) {
+    var head = '<tr><th class="start">المعلم</th>' +
+      plan.periods.map(function (per) {
+        return '<th>' + esc(per.name) +
+          (per.time ? '<br><span class="muted">' + esc(per.time) +
+            '</span>' : '') + '</th>';
+      }).join('') +
+      '<th>المجموع</th><th class="start duty-alert-col">تنبيه</th></tr>';
+    var needRow = '<tr class="duty-quota-need"><th class="start">' +
+      'المطلوب</th>' + plan.periods.map(function (per) {
+        return '<td><b data-quota-need="' + esc(per.id) + '">' +
+          plan.rows.reduce(function (a, r) {
+            return a + (r.counts[per.id] || 0);
+          }, 0) + '</b> من ' + (plan.need[per.id] || 0) + '</td>';
+      }).join('') + '<td></td><td></td></tr>';
+    var body = plan.rows.map(function (r) {
+      return '<tr data-quota-row="' + esc(r.teacherId) + '">' +
+        '<th class="start" title="' + esc(r.name) + '">' +
+        esc(App.shortTeacherName(r.name)) + '</th>' +
+        plan.periods.map(function (per) {
+          var key = esc(r.teacherId) + ':' + esc(per.id);
+          return '<td><span class="duty-quota-cell">' +
+            '<button type="button" class="duty-quota-btn" ' +
+            'data-quota-dec="' + key + '" title="تنقيص" ' +
+            'aria-label="تنقيص">−</button>' +
+            '<b data-quota-count="' + key + '">' +
+            (r.counts[per.id] || 0) + '</b>' +
+            '<button type="button" class="duty-quota-btn" ' +
+            'data-quota-inc="' + key + '" title="زيادة" ' +
+            'aria-label="زيادة">+</button></span></td>';
+        }).join('') +
+        '<td><b data-quota-total="' + esc(r.teacherId) + '">' +
+        r.total + '</b></td>' +
+        '<td class="start duty-alert-col" data-quota-alert="' +
+        esc(r.teacherId) + '">' + esc((r.alerts || []).join('؛ ')) +
+        '</td></tr>';
+    }).join('');
+    return '<h3>جدول المعلمين — أعداد المناوبات في كل فترة</h3>' +
+      '<div class="table-wrap"><table class="duties-grid duty-summary" ' +
+      'id="dutyQuotaTable"><thead>' + head + '</thead><tbody>' +
+      needRow + body + '</tbody></table></div>' +
+      '<div class="btn-row no-print">' +
+      '<button type="button" class="btn primary" ' +
+      'id="dutiesQuotaApproveBtn">✅ اعتماد الأعداد وتوزيعها</button>' +
+      '<button type="button" class="btn" ' +
+      'id="dutiesQuotaRecalcBtn">إعادة حساب الأعداد</button></div>';
+  }
+  function renderQuotaDraft() {
+    var el = $('#dutiesQuotaStep');
+    if (el) el.innerHTML = dutyQuotaDraft ? quotaHTML(dutyQuotaDraft) : '';
+  }
+  /* One cell only: the number, its row total, its column sum
+     against the need, and that row's mix alert. No re-render. */
+  function updateQuotaCell(teacherId, periodId, delta) {
+    if (!dutyQuotaDraft) return;
+    var row = dutyQuotaDraft.rows.filter(function (r) {
+      return String(r.teacherId) === String(teacherId);
+    })[0];
+    if (!row) return;
+    var existing = (row.existing || {})[periodId] || 0;
+    var next = Math.max(existing, Math.min(10,
+      (row.counts[periodId] || 0) + delta));
+    if (next === (row.counts[periodId] || 0)) {
+      if (delta < 0 && existing > 0)
+        App.toast('هذا العدد من مناوباته الدائمة أو اليدوية، ' +
+          'لا ينقص من هنا.', 'warn');
+      return;
+    }
+    row.counts[periodId] = next;
+    row.total = dutyQuotaDraft.periods.reduce(function (a, per) {
+      return a + (row.counts[per.id] || 0);
+    }, 0);
+    row.morning = dutyQuotaDraft.periods.reduce(function (a, per) {
+      return a + (per.kind === 'assembly'
+        ? (row.counts[per.id] || 0) : 0);
+    }, 0);
+    row.breaks = row.total - row.morning;
+    var key = teacherId + ':' + periodId;
+    var countEl = document.querySelector(
+      '[data-quota-count="' + key + '"]');
+    if (countEl) countEl.textContent = next;
+    var totalEl = document.querySelector(
+      '[data-quota-total="' + teacherId + '"]');
+    if (totalEl) totalEl.textContent = row.total;
+    var needEl = document.querySelector(
+      '[data-quota-need="' + periodId + '"]');
+    if (needEl) {
+      var colSum = dutyQuotaDraft.rows.reduce(function (a, r) {
+        return a + (r.counts[periodId] || 0);
+      }, 0);
+      needEl.textContent = colSum;
+      needEl.classList.toggle('duty-quota-over',
+        colSum !== (dutyQuotaDraft.need[periodId] || 0));
+    }
+    var alertEl = document.querySelector(
+      '[data-quota-alert="' + teacherId + '"]');
+    if (alertEl) {
+      var alerts = (row.alerts || []).filter(function (a) {
+        return a.indexOf('كل مناوباته') < 0;
+      });
+      if (row.total >= 3 && row.morning === row.total)
+        alerts.unshift('⚠️ كل مناوباته صباحية');
+      if (row.total >= 3 && !row.morning)
+        alerts.unshift('⚠️ كل مناوباته فسحات');
+      row.alerts = alerts;
+      alertEl.textContent = alerts.join('؛ ');
+    }
   }
   function populateBusOptions(select) {
     if (!select || select.dataset.populated) return;
@@ -7343,6 +7508,7 @@
     }
     if (dutyStep === 3) {
       $('#dutiesFixedStep').innerHTML = fixedHTML(duties);
+      renderQuotaDraft();
       showDutySteps();
       return;
     }
@@ -7609,6 +7775,48 @@
           App.toast('⚠️ ' + fv.value.warnings[
             fv.value.warnings.length - 1], 'warn');
         }, 0);
+    }
+    if (ds.periodTiming || ds.periodStart || ds.periodEnd) {
+      var timingPerId = ds.periodTiming || ds.periodStart ||
+        ds.periodEnd;
+      var timingSel = document.querySelector(
+        '[data-period-timing="' + timingPerId + '"]');
+      var startEl = document.querySelector(
+        '[data-period-start="' + timingPerId + '"]');
+      var endEl = document.querySelector(
+        '[data-period-end="' + timingPerId + '"]');
+      var startVal = startEl ? startEl.value : '';
+      var endVal = endEl ? endEl.value : '';
+      var useClock = !!ds.periodStart || !!ds.periodEnd ||
+        (timingSel && timingSel.value === 'custom:both');
+      if (useClock && (!startVal || !endVal || endVal <= startVal)) {
+        App.toast('توقيت الفترة يحتاج وقت بدء وانتهاء بعده.',
+          'warn');
+        renderDuties(); return;
+      }
+      App.update(function (s) {
+        s.duties = App.dutiesOf(s);
+        var per = s.duties.periods.filter(function (p) {
+          return String(p.id) === String(timingPerId);
+        })[0];
+        if (!per) return;
+        if (useClock) {
+          per.start = startVal; per.end = endVal;
+          var cls = App.coreCall('dutyClassifyTiming',
+            [s, startVal, endVal]);
+          if (!cls.missing && !cls.error && cls.value) {
+            per.kind = cls.value.kind; per.group = cls.value.group;
+          }
+        } else {
+          var kg = String(timingSel.value).split(':');
+          per.kind = kg[0]; per.group = kg[1];
+          delete per.start; delete per.end;
+        }
+        // Re-normalize: assignments on days the new timing does
+        // not exist / now clashing are cleaned and counted.
+        s.duties = App.dutiesOf(s);
+      }, 'duties');
+      return;
     }
     if (ds.periodPlaceRequired || ds.periodPlaceFixed) {
       App.update(function (s) {
@@ -7956,9 +8164,9 @@
       var start = document.getElementById('newPeriodStart').value;
       var end = document.getElementById('newPeriodEnd').value;
       if (kindGroup[0] === 'custom' && (!start || !end)) {
-        App.toast('الفترة الأخرى تحتاج توقيتاً من وإلى.', 'warn'); return;
+        App.toast('التوقيت الآخر يحتاج وقتاً من وإلى.', 'warn'); return;
       }
-      if (kindGroup[0] === 'custom' && end <= start) {
+      if ((start || end) && (!start || !end || end <= start)) {
         App.toast('وقت انتهاء الفترة يجب أن يكون بعد وقت بدئها.', 'warn');
         return;
       }
@@ -7966,7 +8174,15 @@
         s.duties = App.dutiesOf(s);
         var id = App.uid('period');
         var per = { id: id, name: pname, kind: kindGroup[0], group: kindGroup[1] };
-        if (kindGroup[0] === 'custom') { per.start = start; per.end = end; }
+        // A clock time he typed wins over the label: kind/band
+        // are classified from it (Mahmoud 2026-12-29 night).
+        if (start && end) {
+          per.start = start; per.end = end;
+          var cls2 = App.coreCall('dutyClassifyTiming', [s, start, end]);
+          if (!cls2.missing && !cls2.error && cls2.value) {
+            per.kind = cls2.value.kind; per.group = cls2.value.group;
+          }
+        }
         s.duties.periods.push(per);
         s.duties.periodPlaces[id] = [];
       }, 'duties');
@@ -8064,22 +8280,75 @@
       s.duties.fairByLoad = $('#dutiesFairByLoad').checked;
     }, 'duties');
   });
+  /* «توزيع المتبقي» (Mahmoud 2026-12-29 night): counts in the
+     teachers table below first — he reviews, edits with +/−,
+     then approves; nothing is assigned before his approval. */
+  function computeQuotaDraft() {
+    var r = App.coreCall('dutyQuotaPlan', [S()]);
+    if (r.missing || r.error || !r.value) {
+      App.toast('تعذّر حساب الأعداد؛ وحدة الجدول الأساسية غير محمّلة.',
+        'err');
+      return false;
+    }
+    dutyQuotaDraft = r.value;
+    renderQuotaDraft();
+    return true;
+  }
   $('#dutiesAutoBtn').addEventListener('click', function () {
     if (!S().teachers.length) { App.toast('لا معلمون في البيانات بعد.', 'warn'); return; }
-    /* No duty limit at all (Mahmoud 2026-12-28 evening):
-       distribution fairness is by counts/density score. */
-    var res = App.autoAssignDuties(S());
-    if (!res) { App.toast('تعذّر الملء؛ وحدة الجدول الأساسية غير محمّلة.', 'err'); return; }
-    App.update(function (s) {
-      s.duties = App.dutiesOf(s);
-      s.duties.assignments = res.assignments;
-    }, 'duties');
-    App.toast('👥 مُلئت شواغر المناوبات' +
-      (res.unfilled ? '؛ بقي ' + res.unfilled + ' موضعاً بلا مناوب مؤهل' : '') +
-      (res.sandwichedRemaining
-        ? '؛ وبقي ' + res.sandwichedRemaining +
-          ' مناوبة فسحة لمعلم عنده حصة قبلها وبعدها لعدم وجود بديل'
-        : '') + '.');
+    if (computeQuotaDraft())
+      App.toast('👥 وُزع المتبقي أعداداً في جدول المعلمين أسفل؛ ' +
+        'راجعها وعدّل بالزائد والناقص ثم اعتمد.');
+  });
+  document.addEventListener('click', function (e) {
+    var btn = e.target.closest ? e.target.closest('button') : null;
+    if (!btn) return;
+    var dsq = btn.dataset || {};
+    if (dsq.quotaInc || dsq.quotaDec) {
+      var parts = String(dsq.quotaInc || dsq.quotaDec).split(':');
+      updateQuotaCell(parts[0], parts.slice(1).join(':'),
+        dsq.quotaInc ? 1 : -1);
+      return;
+    }
+    if (btn.id === 'dutiesQuotaRecalcBtn') {
+      computeQuotaDraft();
+      return;
+    }
+    if (btn.id === 'dutiesQuotaApproveBtn') {
+      if (!dutyQuotaDraft) return;
+      var quotas = {};
+      dutyQuotaDraft.rows.forEach(function (r) {
+        quotas[r.teacherId] = r.counts;
+      });
+      var res2 = App.coreCall('dutyApplyQuotas', [S(), quotas]);
+      if (res2.missing || res2.error || !res2.value) {
+        App.toast('تعذّر اعتماد الأعداد.', 'err'); return;
+      }
+      var applied = res2.value;
+      App.update(function (s) {
+        s.duties = App.dutiesOf(s);
+        s.duties.assignments = applied.assignments;
+      }, 'duties');
+      dutyQuotaDraft = null;
+      renderQuotaDraft();
+      var shortText = (applied.shortfalls || []).slice(0, 3)
+        .map(function (x) {
+          return x.name + ' نقصه ' + x.missing + ' في «' +
+            x.periodName + '»';
+        }).join('؛ ');
+      App.toast('✅ اعتُمدت الأعداد ووُزعت المناوبات' +
+        (applied.unfilled
+          ? '؛ بقي ' + applied.unfilled + ' موضعاً بلا مناوب مؤهل'
+          : '') +
+        (shortText ? '؛ ولم تتحقق أعداد: ' + shortText : '') +
+        (applied.sandwichedRemaining
+          ? '؛ وبقي ' + applied.sandwichedRemaining +
+            ' مناوبة فسحة لمعلم عنده حصة قبلها وبعدها لعدم وجود بديل'
+          : '') + '.',
+        applied.unfilled || shortText ? 'warn' : undefined);
+      dutyStep = 4;
+      renderDuties();
+    }
   });
   function clearAllDuties() {
     var clearDuties = App.dutiesOf(S()), clearCount = 0;

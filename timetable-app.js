@@ -15,7 +15,7 @@
   // razi-build meta in timetable.html. Drafts are stamped with it so
   // an update can clean what an older build left behind instead of
   // Mahmoud clearing the cache by hand (2026-12-24).
-  var APP_BUILD = '20261229c';
+  var APP_BUILD = '20261230a';
   // «جرّب بنقرة واحدة» (Mahmoud 2026-12-23): the page reloaded in a
   // hidden iframe with ?selftest=1 runs on school-sized dummy data
   // only. It must never read the real draft, never write localStorage
@@ -3753,6 +3753,23 @@
         }
         click(q('[data-duty-step="3"]'));
         click(q('#dutiesAutoBtn'));
+        check('توزيع المتبقي أعداد في جدول المعلمين بزائد وناقص بجانب كل رقم',
+          !!q('#dutyQuotaTable') &&
+          qa('[data-quota-inc]').length > 0 &&
+          qa('[data-quota-dec]').length ===
+            qa('[data-quota-inc]').length &&
+          !!q('#dutiesQuotaApproveBtn'));
+        var quotaCountEl = q('[data-quota-count]');
+        var quotaBefore = quotaCountEl
+          ? Number(quotaCountEl.textContent) : 0;
+        var quotaTableBefore = q('#dutyQuotaTable');
+        click(q('[data-quota-inc]'));
+        check('الزائد يحدث الخلية وحدها لا الجدول كله',
+          q('#dutyQuotaTable') === quotaTableBefore &&
+          Number(q('[data-quota-count]').textContent) ===
+            quotaBefore + 1);
+        click(q('[data-quota-dec]'));
+        click(q('#dutiesQuotaApproveBtn'));
         return wait(300).then(async function () {
           click(q('[data-duty-step="4"]'));
           var dutiesText = (q('#panel-duties') || { textContent: '' }).textContent;
@@ -3959,6 +3976,12 @@
             qa('#dutiesPlacesStep [data-period-place-fixed]').length === 0);
           check('لكل مكان زر حذف',
             qa('[data-place-delete]').length === chips.length - 1);
+          check('لكل فترة توقيت مناوبة يختاره في خطوة 2',
+            qa('[data-period-timing]').length > 0 &&
+            qa('[data-period-start]').length ===
+              qa('[data-period-timing]').length &&
+            (q('#dutiesPlacesStep') || {}).textContent
+              .indexOf('توقيت فترة المناوبة') >= 0);
           var reqInput = q('[data-period-place-required]');
           if (reqInput) {
             reqInput.value = '2';
