@@ -15248,6 +15248,33 @@
      teaches an extra lesson while the others exchange lessons; a
      direct/cross-day exchange is equal, so neither side is
      credited. A swap with no counterpart credits its coverTeacher. */
+  /* Date the absent teacher teaches the swap partner's lesson:
+     same weekday = same date; otherwise roll forward over
+     school days (a Friday absence swapping into Monday lands
+     next week). Null when undated / no counterpart. */
+  function swapPartnerDate(ev) {
+    if (!ev || ev.type !== 'swap' || !ev.swapWith || !ev.date)
+      return null;
+    if (ev.swapWith.day === ev.day) return ev.date;
+    var steps = (ev.swapWith.day - ev.day + 5) % 5;
+    var d = new Date(ev.date + 'T12:00:00');
+    while (steps > 0) {
+      d.setDate(d.getDate() + 1);
+      if (d.getDay() >= 1 && d.getDay() <= 5) steps--;
+    }
+    return d.toISOString().slice(0, 10);
+  }
+  /* Date of another weekday in ctx's week: ctx.date belongs
+     to ctx.day, so a counterpart lesson on a different day
+     must match records/events of ITS date, not ctx's. */
+  function ctxDateForDay(ctx, day) {
+    if (!ctx || !ctx.date || ctx.day == null || day == null)
+      return ctx && ctx.date;
+    if (Number(day) === Number(ctx.day)) return ctx.date;
+    var d = new Date(ctx.date + 'T12:00:00');
+    d.setDate(d.getDate() + (Number(day) - Number(ctx.day)));
+    return d.toISOString().slice(0, 10);
+  }
   function coverCreditTeacherId(ev) {
     if (!ev) return null;
     if (ev.type === 'cover') return ev.coverTeacherId;
@@ -15399,6 +15426,11 @@
    * Formal lessons never make a teacher busy here.
    */
   function slotOccupancy(state, day, period, events, cancellations, ctx) {
+    /* Occupancy of another weekday matches that day's date. */
+    if (ctx && ctx.date && ctx.day != null &&
+        Number(day) !== Number(ctx.day))
+      ctx = Object.assign({}, ctx,
+        { date: ctxDateForDay(ctx, day), day: day });
     var busy = {}, cancelledTeachers = {}, cancelledClasses = {}, coveredClasses = {};
     var lessonByClass = {}, lessonByTeacher = {};
     cellsOf(state).forEach(function (c) {
@@ -15416,7 +15448,17 @@
       if (lesson) { cancelledTeachers[lesson.teacherId] = 1; delete busy[lesson.teacherId]; }
     });
     arr(events).forEach(function (ev) {
-      if (!eventMatchesCtx(ev, ctx)) return;
+      /* Incoming cross-day swap (audit 2026-12-29): the event
+         is dated the absence day, but the absent teacher
+         teaches the partner's lesson TODAY — he is busy at
+         that slot and the partner is free. Date-matching
+         alone proposed him for a second lesson in the very
+         period he was already covering. */
+      var incoming = ev.type === 'swap' && ev.swapWith &&
+        ctx && ctx.date && ev.date !== ctx.date &&
+        swapPartnerDate(ev) === ctx.date &&
+        ev.swapWith.day === day;
+      if (!eventMatchesCtx(ev, ctx) && !incoming) return;
       if (ev.type === 'cancel' && ev.day === day && ev.period === period) {
         cancelledClasses[String(ev.classId)] = 1;
         // Cancellation frees only the cancelled lesson's owner;
@@ -15438,14 +15480,14 @@
             String(busy[ev.absentTeacherId].classId) === String(ev.classId)) delete busy[ev.absentTeacherId];
       } else if (ev.type === 'swap') {
         var coverId = ev.coverTeacherId != null ? ev.coverTeacherId : (ev.swapWith && ev.swapWith.teacherId);
-        if (ev.day === day && ev.period === period) {
+        if (!incoming && ev.day === day && ev.period === period) {
           if (coverId != null) busy[coverId] = { kind: 'swap', classId: ev.classId, subject: ev.subject };
           coveredClasses[String(ev.classId)] = 1;
           if (ev.absentTeacherId != null && busy[ev.absentTeacherId] &&
               busy[ev.absentTeacherId].kind === 'lesson' &&
               String(busy[ev.absentTeacherId].classId) === String(ev.classId)) delete busy[ev.absentTeacherId];
         }
-        if (true) {
+        if (!incoming) {
           arr(ev.chain).forEach(function (step) {
             if ((step.day != null ? step.day : ev.day) !== day ||
                 (step.period != null ? step.period : ev.period) !== period)
@@ -15533,7 +15575,26 @@
       });
       var todayCovers = 0;
       arr(events).forEach(function (ev) {
-        if (!eventMatchesCtx(ev, ctx)) return;
+        /* Incoming cross-day swap: partner lesson is taught
+           today by the absent teacher (busy + a cover given
+           today), and the partner's own lesson today is taken
+           from him. See slotOccupancy. */
+        var incoming = ev.type === 'swap' && ev.swapWith &&
+          ctx.date && ev.date !== ctx.date &&
+          swapPartnerDate(ev) === ctx.date &&
+          ev.swapWith.day === ctx.day;
+        if (!eventMatchesCtx(ev, ctx) && !incoming) return;
+        if (incoming) {
+          if (String(ev.absentTeacherId) === String(t.id)) {
+            todayPeriods[ev.swapWith.period] = 1;
+            todayCovers++;
+          }
+          if (String(ev.swapWith.teacherId) === String(t.id)) {
+            delete todayPeriods[ev.swapWith.period];
+            delete basePeriods[ev.swapWith.period];
+          }
+          return;
+        }
         if (ev.type === 'cancel' && ev.day === ctx.day) {
           var lessonC = cellsOf(state).filter(function (c) {
             return c.day === ctx.day && c.period === ev.period &&
@@ -15569,7 +15630,21 @@
               st.day === ctx.day)
             todayPeriods[st.period] = 1;
         });
-        if (ev.day === ctx.day &&
+        /* A cover on a lesson cancelled afterwards was never
+           taught (audit 2026-12-29): it must not push its
+           teacher into the necessity tier all day. */
+        var evCancelled = arr(cancellations).some(function (cn) {
+          return String(cn.classId) === String(ev.classId) &&
+            arr(cn.periods).indexOf(ev.period) >= 0 &&
+            (cn.date && ev.date ? cn.date === ev.date
+              : eventMatchesCtx(cn, ctx));
+        }) || arr(events).some(function (x) {
+          return x.type === 'cancel' && x.day === ev.day &&
+            x.period === ev.period &&
+            String(x.classId) === String(ev.classId) &&
+            eventMatchesCtx(x, ctx);
+        });
+        if (!evCancelled && ev.day === ctx.day &&
             String(coverCreditTeacherId(ev)) === String(t.id))
           todayCovers++;
       });
@@ -15773,7 +15848,15 @@
         events: others,
         cancellations: ctx.cancellations || absence.cancellations
       }, true).forEach(function (x) { fresh[String(x.teacherId)] = x; });
-      p.substitutes = p.substitutes.map(function (x) {
+      p.substitutes = p.substitutes.filter(function (x) {
+        /* Excluded reserve teachers must not survive as stale
+           substitutes when the fresh ranking drops them. */
+        if (!ctx.excludeReserveTeachers) return true;
+        var xt = teachersOf(state).filter(function (y) {
+          return String(y.id) === String(x.teacherId);
+        })[0];
+        return !(xt && teacherTypeOf(xt) === 'reserve');
+      }).map(function (x) {
         return fresh[String(x.teacherId)] || x;
       });
       var chosen = chosenTeacherOfProposal(p);
@@ -16240,6 +16323,15 @@
       if (p.method === 'smartSwap') return;
       var a = byKey[p.day + ':' + p.period + ':' + String(p.classId)];
       if (!a) return;
+      /* «استبعاد معلمي الاحتياط» binds manual quota picks too
+         (audit 2026-12-29): an excluded reserve teacher must
+         not end up chosen while absent from substitutes. */
+      if (ctx && ctx.excludeReserveTeachers) {
+        var qt = teachersOf(state).filter(function (x) {
+          return String(x.id) === String(a.teacherId);
+        })[0];
+        if (qt && teacherTypeOf(qt) === 'reserve') return;
+      }
       p.chosenTeacherId = a.teacherId;
       p.quotaApplied = true;
       p.quotaRelaxed = !!a.quotaRelaxed;
@@ -16438,8 +16530,12 @@
     if (ctx.day == null || (day === ctx.day && period === ctx.period))
       arr(ctx.absentIds).forEach(add);
     if (ctx.absentTeacherId != null && day === ctx.day && period === ctx.period) add(ctx.absentTeacherId);
+    var slotCtx = (ctx.date && ctx.day != null &&
+        Number(day) !== Number(ctx.day))
+      ? Object.assign({}, ctx, { date: ctxDateForDay(ctx, day) })
+      : ctx;
     absenceOf(state).records.forEach(function (r) {
-      if (r.day !== day || !eventMatchesCtx(r, ctx)) return;
+      if (r.day !== day || !eventMatchesCtx(r, slotCtx)) return;
       if (r.periods === 'all' || !arr(r.periods).length || arr(r.periods).indexOf(period) >= 0) add(r.teacherId);
     });
     return ids;
@@ -16462,8 +16558,17 @@
     if (weekId == null) arr(events).forEach(function (ev) {
       if (weekId == null && ev && ev.weekId != null) weekId = ev.weekId;
     });
+    /* Date must ride along (audit 2026-12-29): without it the
+       occupancy check matched by weekId only and an incoming
+       cross-day swap from last week never made its teacher
+       busy, so approval accepted him twice in one period. */
     var weekCtx = weekId != null
-      ? { weekId: weekId, day: ctx.day, period: ctx.period,
+      ? { weekId: weekId,
+          day: ctx.day != null ? ctx.day
+            : (arr(events)[0] && arr(events)[0].day),
+          period: ctx.period,
+          date: ctx.date || (arr(events)[0] &&
+            arr(events)[0].date) || null,
           absentIds: ctx.absentIds, absentTeacherId: ctx.absentTeacherId }
       : ctx;
     var ppd = configOf(state).periodsPerDay;
@@ -17265,6 +17370,7 @@
         absentIds: need.absentIds, substitutes: rankSubstitutes(state, {
           date: ctx.date, weekId: ctx.weekId, day: need.day, period: need.period,
           classId: need.classId, subject: need.subject, absentIds: need.absentIds,
+          excludeReserveTeachers: !!ctx.excludeReserveTeachers,
           events: events, cancellations: cancellations
         }),
         proposedTeacherId: tag ? tag.teacherId : null,
@@ -18925,6 +19031,7 @@
     proposeCovers: proposeCovers, absencePlan: absencePlan,
     collectCoverNeeds: collectCoverNeeds,
     lessonCancelled: lessonCancelled,
+    swapPartnerDate: swapPartnerDate,
     eligibleCoverPlan: eligibleCoverPlan,
     applyCoverQuotas: applyCoverQuotas,
     parseSchoolCalendar: parseSchoolCalendar,

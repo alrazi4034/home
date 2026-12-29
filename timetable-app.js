@@ -15,7 +15,7 @@
   // razi-build meta in timetable.html. Drafts are stamped with it so
   // an update can clean what an older build left behind instead of
   // Mahmoud clearing the cache by hand (2026-12-24).
-  var APP_BUILD = '20261228e';
+  var APP_BUILD = '20261229a';
   // «جرّب بنقرة واحدة» (Mahmoud 2026-12-23): the page reloaded in a
   // hidden iframe with ?selftest=1 runs on school-sized dummy data
   // only. It must never read the real draft, never write localStorage
@@ -909,6 +909,13 @@
   }
   if (typeof window !== 'undefined' && window.addEventListener) {
     window.addEventListener('beforeunload', function () {
+      flushDraft(true);
+    });
+    /* Phone browsers may discard a hidden page without
+       beforeunload; pagehide is the last reliable chance to
+       flush a pending draft — including one suspended by a
+       running self-test (audit 2026-12-29). */
+    window.addEventListener('pagehide', function () {
       flushDraft(true);
     });
     document.addEventListener('visibilitychange', function () {
@@ -2599,8 +2606,9 @@
       toast('لا جدول مولّد بعد؛ ولّد الجدول أولاً ثم اطبع.', 'warn'); return;
     }
     // Last print-header choice is remembered on this device only.
+    // Self-test frame: preferences neither read nor written.
     var saved = {};
-    try { saved = JSON.parse(localStorage.getItem('razi-print-header') || '{}') || {}; }
+    if (!SELFTEST) try { saved = JSON.parse(localStorage.getItem('razi-print-header') || '{}') || {}; }
     catch (e) { saved = {}; }
     var savedTt = App.state.timetable || {};
     var headerOpts = {
@@ -2633,6 +2641,7 @@
       '<p class="muted">اختر نوع الطباعة. تُبنى صفحة طباعة مصممة مستقلة بشعار المدرسة، ' +
       'وليست طباعة لصفحة الويب. جداول الصفوف والمعلمين: صفحة A4 أفقية لكل صف/معلم.</p>';
     function saveHeader() {
+      if (SELFTEST) return;
       try {
         localStorage.setItem('razi-print-header', JSON.stringify({
           showDate: headerOpts.showDate, date: chosenDate, note: headerOpts.note
@@ -2867,8 +2876,17 @@
     return ensureShape(s);
   }
 
+  var selfTestRunning = false;
   function runSelfTest() {
     if (SELFTEST) return Promise.resolve(false);
+    /* A second press while one run is live used to start a
+       parallel frame; the first finish then re-enabled draft
+       writes while the second still ran (audit 2026-12-29). */
+    if (selfTestRunning) {
+      toast('التجربة جارية أصلاً؛ انتظر نتيجتها.', 'warn');
+      return Promise.resolve(false);
+    }
+    selfTestRunning = true;
     flushDraft(true);
     var draftBefore = null;
     try { draftBefore = localStorage.getItem(DRAFT_KEY); } catch (e) { /* ignore */ }
@@ -2897,11 +2915,14 @@
     frame.setAttribute('aria-hidden', 'true');
     frame.style.cssText = 'position:fixed;width:1280px;height:900px;' +
       'left:-10000px;top:0;visibility:hidden;border:0';
-    frame.src = './timetable.html?selftest=1';
+    frame.src = './timetable.html?selftest=1&v=' + APP_BUILD;
     document.body.appendChild(frame);
     toast('جارٍ التجربة بنقرة واحدة على بيانات وهمية… قد تستغرق ثوانٍ.', 'warn');
 
+    var finished = false;
     function finish() {
+      if (finished) return Promise.resolve(false);
+      finished = true;
       var draftAfter = null;
       try { draftAfter = localStorage.getItem(DRAFT_KEY); } catch (e) { /* ignore */ }
       /* Compare parsed, ignoring volatile stamps only
@@ -2939,6 +2960,7 @@
       }
       check('المسودة الحقيقية لم تُمس', draftSame, draftDiff);
       draftSuspended = false;
+      selfTestRunning = false;
       if (draftPending) scheduleSaveDraft();
       if (frame.parentNode) frame.parentNode.removeChild(frame);
       var failed = checks.filter(function (c) { return !c.ok; });

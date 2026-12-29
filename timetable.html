@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="razi-build" content="20261228e">
+<meta name="razi-build" content="20261229a">
 <script>
 /* Self-update guard (Mahmoud 2026-12-24): he must never clear the
    cache by hand to receive a new build. The HTML itself is the one
@@ -44,7 +44,7 @@
 <title>إدارة الجدول المدرسي — مدرسة الرازي</title>
 <link rel="icon" type="image/png" href="./school_logo.png?v=20261223">
 <link rel="apple-touch-icon" href="./school_logo.png?v=20261223">
-<link rel="stylesheet" href="./timetable-ui.css?v=20261228e">
+<link rel="stylesheet" href="./timetable-ui.css?v=20261229a">
 </head>
 <body>
 <header class="app-header" id="appHeader"></header>
@@ -622,10 +622,10 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="./datalink.js?v=20261228e"></script>
-<script src="./timetable-core.js?v=20261228e"></script>
-<script src="./timetable-app.js?v=20261228e"></script>
-<script src="./qrcode-lib.js?v=20261228e"></script>
+<script src="./datalink.js?v=20261229a"></script>
+<script src="./timetable-core.js?v=20261229a"></script>
+<script src="./timetable-app.js?v=20261229a"></script>
+<script src="./qrcode-lib.js?v=20261229a"></script>
 <script>
 (function () {
   'use strict';
@@ -8181,8 +8181,9 @@
     });
     return snap;
   }
-  function restoreManualChoices(snap) {
-    var lost = 0;
+  function restoreManualChoices(snap, opts) {
+    opts = opts || {};
+    var lost = 0, lostKeys = [];
     (proposals || []).forEach(function (q) {
       var mk = methodKey(q);
       if (!Object.prototype.hasOwnProperty.call(snap, mk)) return;
@@ -8190,11 +8191,13 @@
       if (!mc || (q.substitutes || []).some(function (x) {
         return String(x.teacherId) === String(mc);
       })) q.chosenTeacherId = mc;
-      else lost++;
+      else { lost++; lostKeys.push(mk); }
     });
-    if (lost) App.toast('⚠️ اختيارك اليدوي في ' + lost +
-      ' حصة لم يعد متاحاً؛ راجع المقترح الجديد قبل الاعتماد.', 'warn');
-    return lost;
+    if (lost && !opts.quietLost)
+      App.toast('⚠️ اختيارك اليدوي في ' + lost +
+        ' حصة لم يعد متاحاً؛ راجع المقترح الجديد قبل الاعتماد.',
+        'warn');
+    return { lost: lost, lostKeys: lostKeys };
   }
   function methodLabel(m) {
     return m === 'smartSwap' ? '🔀 تبديل'
@@ -8730,14 +8733,52 @@
   function coveredTodayCount(teacherId, exceptIndex) {
     if (!teacherId) return 0;
     var c = ctx(), n = 0;
+    function cancelled(date, weekId, day, period, classId) {
+      var lc = App.coreCall('lessonCancelled',
+        [S().absence, date, weekId, day, period, classId]);
+      return !lc.missing && !lc.error && !!lc.value;
+    }
     (S().absence.events || []).forEach(function (ev) {
+      if (ev.type !== 'cover' && ev.type !== 'swap') return;
+      /* Approved cover taught today; a lesson cancelled after
+         approval was never taught and must not count
+         (audit 2026-12-29). */
       if (ev.date === c.date &&
-          (ev.type === 'cover' || ev.type === 'swap') &&
-          String(ev.coverTeacherId) === String(teacherId)) n++;
+          String(ev.coverTeacherId) === String(teacherId) &&
+          !cancelled(ev.date, ev.weekId, ev.day, ev.period,
+            ev.classId)) n++;
+      /* Chain steps taught today by intermediate teachers. */
+      if (ev.date === c.date) (ev.chain || []).forEach(
+        function (st) {
+          if (String(st.teacherId) === String(teacherId) &&
+              (st.day != null ? st.day : ev.day) === c.day &&
+              String(ev.coverTeacherId) !== String(teacherId))
+            n++;
+        });
+      /* Partner lesson: the absent teacher teaches it on the
+         partner date — today for a same-day swap, and today
+         again when a cross-day swap rolls into today
+         (incoming). Both were missing from the count. */
+      if (ev.type === 'swap' && ev.swapWith &&
+          String(ev.absentTeacherId) === String(teacherId)) {
+        var pd = App.coreCall('swapPartnerDate', [ev]);
+        var partnerDate = (!pd.missing && !pd.error)
+          ? pd.value : null;
+        if (partnerDate === c.date &&
+            !cancelled(partnerDate, ev.weekId, ev.swapWith.day,
+              ev.swapWith.period, ev.swapWith.classId)) n++;
+      }
     });
     (proposals || []).forEach(function (q, qi) {
-      if (qi !== exceptIndex &&
-          String(chosenOf(q)) === String(teacherId)) n++;
+      if (qi === exceptIndex) return;
+      if (String(chosenOf(q)) === String(teacherId)) n++;
+      /* Same-day swap proposal: absent teacher takes the
+         partner's lesson today too. */
+      if (q.method === 'smartSwap' && q.swapWith &&
+          q.swapWith.day === c.day &&
+          String(q.absentTeacherId) === String(teacherId) &&
+          String(chosenOf(q)) === String(q.proposedTeacherId))
+        n++;
     });
     return n;
   }
@@ -8754,11 +8795,11 @@
      period 1, busy by its number 1️⃣, free ❎, cover ✅.
      Each shape is its own inline-flex item in an RTL row so
      the order cannot flip to left-to-right. */
-  var shapesCache = {};
+  /* No cache (audit 2026-12-29): shapes were keyed teacher|day
+     only, so after a manual pick or an approval they kept
+     showing yesterday's ✅/❎ for the whole session. */
   function dayShapesHTML(teacherId, day) {
     if (!teacherId) return '';
-    var cacheKey = teacherId + '|' + day;
-    if (shapesCache[cacheKey]) return shapesCache[cacheKey];
     var c = ctx(), s = S();
     var periods = App.periodsArray(s)[day] || 8;
     var busy = {}, cover = {};
@@ -8779,16 +8820,34 @@
       });
     });
     (s.absence.events || []).forEach(function (ev) {
-      if (ev.date !== c.date) return;
-      if ((ev.type === 'cover' || ev.type === 'swap') &&
+      if (ev.type !== 'cover' && ev.type !== 'swap') return;
+      var lc = App.coreCall('lessonCancelled',
+        [s.absence, ev.date, ev.weekId, ev.day, ev.period,
+         ev.classId]);
+      var evCancelled = !lc.missing && !lc.error && !!lc.value;
+      if (ev.date === c.date && !evCancelled &&
           ev.day === day &&
           String(ev.coverTeacherId) === String(teacherId))
         cover[ev.period] = 1;
-      (ev.chain || []).forEach(function (st) {
-        if (String(st.teacherId) === String(teacherId) &&
-            (st.day != null ? st.day : ev.day) === day)
-          cover[st.period != null ? st.period : ev.period] = 1;
-      });
+      if (ev.date === c.date) (ev.chain || []).forEach(
+        function (st) {
+          if (String(st.teacherId) === String(teacherId) &&
+              (st.day != null ? st.day : ev.day) === day)
+            cover[st.period != null ? st.period : ev.period] = 1;
+        });
+      /* Partner side (same-day or incoming cross-day): absent
+         teacher covers that lesson today; partner is free. */
+      if (ev.type === 'swap' && ev.swapWith &&
+          ev.swapWith.day === day) {
+        var pd = App.coreCall('swapPartnerDate', [ev]);
+        if (!pd.missing && !pd.error && pd.value === c.date) {
+          if (String(ev.absentTeacherId) === String(teacherId))
+            cover[ev.swapWith.period] = 1;
+          if (String(ev.swapWith.teacherId) ===
+              String(teacherId))
+            delete busy[ev.swapWith.period];
+        }
+      }
     });
     (proposals || []).forEach(function (q) {
       if (q.day === day &&
@@ -8800,11 +8859,10 @@
     for (var per = 1; per <= periods; per++)
       shapes.push(cover[per] ? '✅'
         : busy[per] ? (numbered[per - 1] || per) : '❎');
-    shapesCache[cacheKey] = '<span class="day-shapes" dir="rtl" title="جدول البديل اليوم: الأولى من اليمين الحصة 1 — المشغولة برقمها 1️⃣، ❎ فارغة، ✅ احتياط">' +
+    return '<span class="day-shapes" dir="rtl" title="جدول البديل اليوم: الأولى من اليمين الحصة 1 — المشغولة برقمها 1️⃣، ❎ فارغة، ✅ احتياط">' +
       shapes.map(function (sh) {
         return '<span class="day-shape">' + sh + '</span>';
       }).join('') + '</span>';
-    return shapesCache[cacheKey];
   }
   /* Detailed cover table (Mahmoud 2026-12-27): first column is
      the absent teacher and his subject in one merged cell, with
@@ -8872,18 +8930,45 @@
     if (editBtn) editBtn.hidden = !locked;
     $('#approveCoversBtn').disabled = !(proposals && proposals.length);
   }
-  function runPropose() {
+  function runPropose(opts) {
+    opts = opts || {};
     var c = ctx();
-    if (c.day == null) { App.toast('اختر يوماً دراسياً أولاً.', 'warn'); return; }
+    if (c.day == null) { App.toast('اختر يوماً دراسياً أولاً.', 'warn'); return null; }
+    /* Re-proposing must never drop manual choices silently
+       (audit 2026-12-29): pressing «🧠 توزيع ذكي» again or
+       toggling «استبعاد معلمي الاحتياط» rebuilt proposals and
+       every hand-picked candidate reverted to the automatic
+       pick with no warning. Snapshot, restore what is still
+       available, name what was lost. Selection follows the
+       lesson's identity, not its old index. */
+    var snapManual = snapshotManualChoices();
+    function selectedKey(idx) {
+      return (proposals && idx != null && proposals[idx])
+        ? methodKey(proposals[idx]) : null;
+    }
+    var visualKey = selectedKey(visualSelected);
+    var fullKey = selectedKey(fullSelected);
     var r = App.coreCall('absencePlan', [S(), { date: c.date, weekId: c.weekId, day: c.day,
       lessonMethods: lessonMethods, swapScope: swapScope,
       excludeReserveTeachers: excludeReserveTeachers }]);
     if (r.missing || r.error) {
       App.toast('تعذّر التوزيع الذكي: ' + (r.error ? r.error.message : 'الوحدة الأساسية غير محمّلة'), 'err');
-      return;
+      return null;
     }
     proposals = App.asArray(r.value);
     proposalsKey = c.date + '|' + c.weekId;
+    var restored = restoreManualChoices(snapManual,
+      { quietLost: !!opts.quietLost });
+    function remap(key) {
+      if (!key || !proposals) return null;
+      var i = proposals.findIndex(function (q) {
+        return methodKey(q) === key;
+      });
+      return i >= 0 ? i : null;
+    }
+    visualSelected = remap(visualKey);
+    fullSelected = remap(fullKey);
+    if (fullSelected == null) fullStage = null;
     /* Period-8 bug (Mahmoud 2026-12-27): cancelling a lesson
        after approval left every remaining lesson already covered,
        so the proposal list was empty and its «all cancelled or
@@ -8893,12 +8978,13 @@
     if (!proposals.length && approvedCount) proposals = null;
     renderProposals(); renderVisual(); renderFull();
     var needDecision = (proposals || []).filter(function (p) { return p.needsDecision; }).length;
-    App.toast(proposals && proposals.length
+    if (!opts.quiet) App.toast(proposals && proposals.length
       ? 'اقتُرحت تغطية ' + proposals.length + ' حصة' + (needDecision ? '، منها ' + needDecision + ' تحتاج قراراً.' : '.')
       : approvedCount
         ? 'كل الحصص المتأثرة معتمدة أصلاً (' + approvedCount +
           ')؛ تظهر مقفلة، واضغط ✏️ لتعديلها. الملغاة لا تحتاج تغطية.'
         : 'لا حصص تحتاج تغطية في هذا اليوم.', needDecision ? 'warn' : '');
+    return restored;
   }
   $('#proposeBtn').addEventListener('click', runPropose);
   $('#excludeReserveBtn').addEventListener('click', function () {
@@ -9610,9 +9696,7 @@
         proposals && visualSelected != null) {
       lessonMethods[methodKey(proposals[visualSelected])] =
         'distribution';
-      var snapDist = snapshotManualChoices();
       runPropose();
-      restoreManualChoices(snapDist);
       renderProposals(); renderVisual();
       return;
     }
@@ -9839,7 +9923,18 @@
             if (!cell && !need && !partnerEv)
               return '<td class="cell empty-cell teacher-cell' +
                 dayEnd + '">—</td>';
-            var classId = cell ? cell.classId : need.classId;
+            /* Partner lesson may have no cell in the current
+               timetable (regenerated/edited after the swap was
+               approved, or a formal lesson): reading
+               need.classId here threw and blanked الجدول كامل
+               entirely (audit 2026-12-29). */
+            var classId = cell ? cell.classId
+              : need ? need.classId
+              : partnerEv.swapWith ? partnerEv.swapWith.classId
+              : null;
+            if (classId == null)
+              return '<td class="cell empty-cell teacher-cell' +
+                dayEnd + '">—</td>';
             var inner = '<span class="section-label">' +
               esc(App.classLabel(classId)) + '</span>';
             var stateCls = need ? ' full-need full-need-vivid'
@@ -10000,32 +10095,25 @@
       var kind = choice.dataset.fullChoice;
       var c = ctx();
       if (kind === 'quick') {
-        /* runPropose rebuilds proposals from absencePlan, which
-           drops every manual candidate choice (chosenTeacherId):
-           quick then silently approved the automatic pick instead
-           of the teacher shown as «المقترح أن تذهب إلى», and smart
-           lost manual picks on other lessons too. Snapshot and
-           restore choices still among the substitutes; if this
-           lesson's manual pick is no longer a substitute, quick
-           must not approve a different teacher silently. */
-        var manualChoices = {};
-        proposals.forEach(function (q) {
-          if (q.chosenTeacherId !== undefined)
-            manualChoices[methodKey(q)] = q.chosenTeacherId;
-        });
+        /* runPropose preserves manual choices and names lost
+           ones; if THIS lesson's manual pick is no longer a
+           substitute, quick must not approve a different
+           teacher silently. After approval the remaining
+           lessons are re-proposed with their manual choices
+           restored — proposals=null here used to wipe every
+           other hand-picked candidate without a word
+           (audit 2026-12-29). */
         lessonMethods[methodKey(p)] = 'distribution';
-        runPropose();
-        var manualLost = false;
-        if (proposals) proposals.forEach(function (q) {
-          var mk = methodKey(q);
-          if (!Object.prototype.hasOwnProperty.call(manualChoices, mk))
-            return;
-          var mc = manualChoices[mk];
-          if (!mc || (q.substitutes || []).some(function (x) {
-            return String(x.teacherId) === String(mc);
-          })) q.chosenTeacherId = mc;
-          else if (mk === methodKey(p)) manualLost = true;
-        });
+        var restoredQuick = runPropose(
+          { quiet: true, quietLost: true });
+        var manualLost = !!(restoredQuick &&
+          restoredQuick.lostKeys.indexOf(methodKey(p)) >= 0);
+        var otherLost = restoredQuick
+          ? restoredQuick.lost - (manualLost ? 1 : 0) : 0;
+        if (otherLost > 0)
+          App.toast('⚠️ اختيارك اليدوي في ' + otherLost +
+            ' حصة أخرى لم يعد متاحاً؛ راجعها قبل الاعتماد.',
+            'warn');
         var idx = proposals ? proposals.findIndex(function (q) {
           return String(q.absentTeacherId) ===
               String(p.absentTeacherId) &&
@@ -10055,9 +10143,16 @@
           absenceReason: absenceReasonFor(qp.absentTeacherId,
             c.date) };
         if (!validateEventsOrToast([ev])) return;
+        var snapQuick = snapshotManualChoices();
+        delete snapQuick[methodKey(qp)];
         var added = addEvents([ev]);
         proposals = null; fullSelected = null; fullStage = null;
         renderAll();
+        if (!proposals) ensureProposals();
+        if (proposals && !proposals.length &&
+            approvedProposals().length) proposals = null;
+        restoreManualChoices(snapQuick);
+        renderProposals(); renderVisual(); renderFull();
         App.toast(added
           ? 'وُزعت سريعاً على ' + App.teacherName(chosen) +
             ' واعتُمدت.'
