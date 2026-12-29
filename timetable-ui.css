@@ -1121,3 +1121,8 @@ table.timing-grid tr.timing-break th{font-weight:900}
 /* Cancelled affected lesson struck in the absence table. */
 .affected-chip.cancelled{text-decoration:line-through;opacity:.55}
 .cancel-strip{width:100%;text-align:start;font-weight:700;background:#fee2e2;border:2px solid #dc2626;color:#7f1d1d;border-radius:10px;padding:.55em .8em}
+/* 2026-12-29: date navigation, reports menu, wide duty alert */
+.date-nav{display:flex;gap:.35rem;align-items:center;padding:.2em 0}
+.date-nav .btn{min-width:2.4em}
+#dayReportsMenu .btn{width:100%;text-align:start}
+table.duty-summary th.duty-alert-col,table.duty-summary td.duty-alert-col{min-width:240px;width:38%}

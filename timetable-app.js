@@ -15,7 +15,7 @@
   // razi-build meta in timetable.html. Drafts are stamped with it so
   // an update can clean what an older build left behind instead of
   // Mahmoud clearing the cache by hand (2026-12-24).
-  var APP_BUILD = '20261229a';
+  var APP_BUILD = '20261229c';
   // «جرّب بنقرة واحدة» (Mahmoud 2026-12-23): the page reloaded in a
   // hidden iframe with ?selftest=1 runs on school-sized dummy data
   // only. It must never read the real draft, never write localStorage
@@ -173,7 +173,12 @@
     generationStale: 1, timetableConflicts: 1,
     teacherQualitySummary: 1, sectionTotals: 1,
     formalCells: 1, freeLegend: 1, constraintsOf: 1,
-    vacancySummary: 1, teacherLoadAudit: 1, teacherLoadTotals: 1
+    vacancySummary: 1, teacherLoadAudit: 1, teacherLoadTotals: 1,
+    // Duty dropdowns (Mahmoud 2026-12-29): every focus rebuilt
+    // the normalized duties, people lists and option order.
+    dutiesOf: 1, dutyPeople: 1, busDutyPeople: 1,
+    dutyExemptPeople: 1, dutySummary: 1, dutyManualOptions: 1,
+    dutyFixedOptions: 1
   };
   function coreCall(name, args) {
     var TT = core();
@@ -237,9 +242,10 @@
     };
   }
   var TEACHER_TYPES = [
-    { value: 'basic', label: 'معلم أساسي' },
+    { value: 'basic', label: 'أساسي' },
     { value: 'delegated', label: 'معلم منتدب' },
-    { value: 'reserve', label: 'معلم احتياط' },
+    { value: 'group', label: 'مجموعات' },
+    { value: 'reserve', label: 'احتياط' },
     { value: 'special', label: 'معلم تربية خاصة' },
     { value: 'resources', label: 'اختصاصي مصادر تعلم' },
     { value: 'jiujitsu', label: 'مدرب جيوجتسو' }
@@ -277,6 +283,7 @@
       homeroom: t.homeroom || t.classTeacherOf || '',
       formalLessons: asArray(t.formalLessons).map(normalizeFormal),
       manual: !!t.manual,
+      sourceRowIndex: t.sourceRowIndex != null ? num(t.sourceRowIndex) : null,
       // Sections edited by hand in the program: a portal re-import
       // must not replace them without Mahmoud's explicit confirmation.
       classesManual: !!t.classesManual
@@ -752,7 +759,7 @@
   var App = {
     state: null,
     meta: { draftSavedAt: null, draftBaseSavedAt: null, draftConflict: false, fileName: null, fileMeta: null, fileWrittenAt: null, linked: false,
-      jsonPermission: null, portalLinked: false, portalFileName: null, portalNeedsGesture: false },
+      jsonPermission: null, jsonOverwritePending: false, portalLinked: false, portalFileName: null, portalNeedsGesture: false },
     listeners: [],
     portal: { workbook: null, teacherRows: null, headers: null, fileName: null },
     onChange: function (fn) { App.listeners.push(fn); },
@@ -857,6 +864,32 @@
       if (draftHoldState) {
         try { stateForDraft = JSON.parse(draftHoldState); }
         catch (e) { stateForDraft = App.state; }
+      }
+      // Bundle A4: identical content must not rewrite the draft or
+      // advance draftSavedAt (a no-change portal auto-merge did,
+      // which then blocked auto-loading a newer timetable.json).
+      if (!force) {
+        try {
+          var rawExisting = localStorage.getItem(DRAFT_KEY);
+          var existingObj = rawExisting ? JSON.parse(rawExisting) : null;
+          var sameR = existingObj && existingObj.state
+            ? coreCall('draftContentUnchanged',
+                [existingObj.state, stateForDraft]) : null;
+          var sameContent = sameR && !sameR.missing && !sameR.error
+            ? sameR.value === true
+            : !!(existingObj && existingObj.state &&
+                JSON.stringify(existingObj.state) ===
+                  JSON.stringify(stateForDraft));
+          if (sameContent &&
+              (existingObj.fileName || null) === (App.meta.fileName || null) &&
+              JSON.stringify(existingObj.fileMeta || null) ===
+                JSON.stringify(App.meta.fileMeta || null)) {
+            App.meta.draftSavedAt = existingObj.savedAt ||
+              App.meta.draftSavedAt;
+            App.meta.draftBaseSavedAt = App.meta.draftSavedAt;
+            return true;
+          }
+        } catch (e) { /* fall through to a normal write */ }
       }
       var r = coreCall('makeDraft', [stateForDraft]);
       if (!r.missing && !r.error && isObj(r.value) && isObj(r.value.state)) {
@@ -1114,12 +1147,22 @@
         try { parsed = JSON.parse(text); } catch (e) { return false; }
         var incoming = ensureShape(parsed.state || parsed);
         var fileAt = incoming.updatedAt ? new Date(incoming.updatedAt) : null;
-        var draftAt = App.meta.draftSavedAt ? new Date(App.meta.draftSavedAt)
-          : (App.state && App.state.updatedAt ? new Date(App.state.updatedAt) : null);
+        // Bundle A4: compare CONTENT times (file updatedAt vs the
+        // draft state's updatedAt), never draftSavedAt — autosaves
+        // advance that even when nothing changed.
+        var draftAt = App.state && App.state.updatedAt
+          ? new Date(App.state.updatedAt) : null;
+        var newerR = coreCall('fileNewerThanDraft',
+          [incoming.updatedAt, App.state && App.state.updatedAt]);
+        var fileNewer = (!newerR.missing && !newerR.error &&
+            typeof newerR.value === 'boolean')
+          ? newerR.value
+          : !!(fileAt && (!draftAt || fileAt > draftAt));
         App.meta.fileMeta = fileMetaOf(file);
-        if (fileAt && (!draftAt || fileAt > draftAt)) {
+        if (fileNewer) {
           App.replaceState(incoming, 'auto-load-file');
           App.state.updatedAt = incoming.updatedAt; // keep file time
+          App.meta.jsonOverwritePending = false;
           saveDraft(true);
           toast('متصل بملف ' + file.name + ' وقرأته تلقائياً (أحدث من المسودة).');
           renderStatus();
@@ -1224,11 +1267,36 @@
         }).then(function (hs) { return hs[0]; });
     return picker.then(function (handle) {
       return handle.getFile().then(function (file) {
-        rememberHandle(handle, fileMetaOf(file));
-        toast(create
-          ? 'تم إنشاء ملف ' + handle.name + ' وربطه قراءة وكتابة.'
-          : 'تم ربط ملف ' + handle.name + ' قراءة وكتابة.');
-        return true;
+        // Bundle A3: «إنشاء ملف جديد» over an existing non-empty
+        // file overwrites it on the save that follows; the program
+        // itself must confirm that, naming the file.
+        var decR = coreCall('jsonOverwriteDecision',
+          [{ size: file ? file.size : 0 }]);
+        var needsConfirm = (!decR.missing && !decR.error && decR.value)
+          ? !!decR.value.needsConfirm : !!(file && file.size > 0);
+        var ask = (create && needsConfirm)
+          ? confirmDialog('⚠️ الكتابة فوق ملف موجود',
+              '<div class="alert warn">الملف <b>' + esc(handle.name) +
+              '</b> موجود وغير فارغ؛ إنشاء الملف الجديد سيكتب فوق ' +
+              'محتواه الحالي بالكامل ويستبدله ببيانات البرنامج الحالية.</div>' +
+              '<p>هل تؤكد الكتابة فوقه؟</p>',
+              'نعم، اكتب فوق الملف')
+          : Promise.resolve(true);
+        return ask.then(function (ok) {
+          if (!ok) {
+            toast('أُلغي إنشاء الملف؛ لم يُكتب فوق ' + handle.name + '.', 'warn');
+            return false;
+          }
+          rememberHandle(handle, fileMetaOf(file));
+          // Linking an existing non-empty file whose content was
+          // not loaded (load declined) must confirm before a later
+          // save overwrites it (bundle A3, second path).
+          App.meta.jsonOverwritePending = !create && needsConfirm;
+          toast(create
+            ? 'تم إنشاء ملف ' + handle.name + ' وربطه قراءة وكتابة.'
+            : 'تم ربط ملف ' + handle.name + ' قراءة وكتابة.');
+          return true;
+        });
       });
     }).catch(function (e) {
       if (e && e.name === 'AbortError') return false;
@@ -1253,16 +1321,25 @@
         var parsed;
         try { parsed = JSON.parse(text); } catch (e) { toast('ملف JSON غير صالح: ' + e.message, 'err'); return false; }
         var incoming = ensureShape(parsed.state || parsed);
-        var draftNewer = App.meta.draftSavedAt && incoming.updatedAt &&
-          new Date(App.meta.draftSavedAt) > new Date(incoming.updatedAt);
+        var draftNewer = App.state && App.state.updatedAt &&
+          incoming.updatedAt &&
+          new Date(App.state.updatedAt) > new Date(incoming.updatedAt);
         var body = '<p>سيُستبدل محتوى المسودة الحالية بمحتوى ملف <b>' + esc(file.name) + '</b>' +
           (incoming.updatedAt ? ' (آخر تحديث فيه: ' + esc(fmtTime(incoming.updatedAt)) + ')' : '') + '.</p>' +
           (draftNewer ? '<div class="alert warn">تنبيه: مسودتك المحلية أحدث من الملف. التحميل سيستبدل تعديلات لم تُحفظ في الملف بعد.</div>' : '');
         return confirmDialog('تحميل من timetable.json', body, 'تحميل واستبدال المسودة').then(function (ok) {
-          if (!ok) return false;
+          if (!ok) {
+            // Declined load: a later save would overwrite this
+            // file, so it needs its own explicit confirmation.
+            if (file.size > 0) App.meta.jsonOverwritePending = true;
+            return false;
+          }
           App.meta.fileMeta = fileMetaOf(file);
           App.meta.fileWrittenAt = null;
+          App.meta.jsonOverwritePending = false;
           App.replaceState(incoming, 'load-file');
+          if (incoming.updatedAt)
+            App.state.updatedAt = incoming.updatedAt; // keep file time
           idbSet(IDB_KEY, { handle: jsonHandle, meta: App.meta.fileMeta }).catch(function () {});
           toast('تم تحميل البيانات من ' + file.name + ' وحفظها كمسودة محلية.');
           return true;
@@ -1294,19 +1371,31 @@
         toast('أوقف النظام الحفظ (' + plan.value + '). المسودة المحلية محفوظة ولم يُكتب ملف.', 'warn');
         return false;
       }
-      var proceed = changed
-        ? confirmDialog('تغيّر الملف خارج البرنامج',
-            '<div class="alert warn">ملف <b>' + esc(file.name) + '</b> تغيّر منذ آخر مرة قرأه/كتبه البرنامج ' +
-            '(ربما من جهاز آخر عبر المزامنة). الكتابة الآن ستستبدل محتواه الحالي بالكامل.</div>' +
+      var pendingOverwrite = !!App.meta.jsonOverwritePending &&
+        file.size > 0;
+      var proceed = (changed || pendingOverwrite)
+        ? confirmDialog(changed ? 'تغيّر الملف خارج البرنامج'
+              : '⚠️ الكتابة فوق ملف لم يُحمَّل',
+            '<div class="alert warn">ملف <b>' + esc(file.name) + '</b> ' +
+            (changed
+              ? 'تغيّر منذ آخر مرة قرأه/كتبه البرنامج (ربما من جهاز آخر عبر المزامنة).'
+              : 'موجود وغير فارغ ولم يُحمَّل محتواه في البرنامج.') +
+            ' الكتابة الآن ستستبدل محتواه الحالي بالكامل.</div>' +
             '<p>يُنصح بتحميل الملف أولاً ومراجعته. هل تريد الكتابة فوقه رغم ذلك؟</p>',
             'الكتابة فوق الملف')
         : Promise.resolve(true);
       return proceed.then(function (ok) {
         if (!ok) { toast('أُلغي الحفظ. لم يُكتب شيء إلى الملف.', 'warn'); return false; }
-        var text = JSON.stringify(App.state, null, 2);
+        // Bundle A4: stamp the content time being written, so the
+        // file is recognisably newer than older drafts elsewhere.
+        var stamped = clone(App.state);
+        stamped.updatedAt = new Date().toISOString();
+        var text = JSON.stringify(stamped, null, 2);
         return jsonHandle.createWritable().then(function (w) {
           return w.write(text).then(function () { return w.close(); });
         }).then(function () { return jsonHandle.getFile(); }).then(function (after) {
+          App.state.updatedAt = stamped.updatedAt;
+          App.meta.jsonOverwritePending = false;
           App.meta.fileMeta = fileMetaOf(after);
           App.meta.fileWrittenAt = new Date().toISOString();
           idbSet(IDB_KEY, { handle: jsonHandle, meta: App.meta.fileMeta }).catch(function () {});
@@ -1342,6 +1431,8 @@
         .then(function (ok) {
           if (!ok) return false;
           App.replaceState(incoming, 'upload-json');
+          if (incoming.updatedAt)
+            App.state.updatedAt = incoming.updatedAt; // keep file time
           toast('تم رفع البيانات وحفظها كمسودة محلية. لم يُكتب أي ملف مرتبط.');
           return true;
         });
@@ -1546,11 +1637,71 @@
           });
       }
     }
+    // Bundle A2: a merge must never silently delete. Auto-merge
+    // (quiet) keeps every saved section/teacher and the saved
+    // calendar and warns; a manual import deletes only after an
+    // explicit confirmation naming what would be removed.
+    var calendarSheetMissing = !!(data && data.schoolInfo &&
+      !data.schoolInfo.calendarRows);
+    var linkedIdsEarly = {};
+    Object.keys(pre.manualLinks).forEach(function (idx) {
+      linkedIdsEarly[String(pre.manualLinks[idx])] = 1;
+    });
+    var delR = coreCall('portalMergeDeletions', [
+      { classes: App.state ? App.state.classes : [],
+        schoolCalendar: App.state ? App.state.schoolCalendar : null },
+      { classes: classes, schoolCalendar: parsed.schoolCalendar || null },
+      droppedPrev.filter(function (t) {
+        return !linkedIdsEarly[String(t.id)];
+      })]);
+    var deletions = (!delR.missing && !delR.error && delR.value)
+      ? delR.value
+      : { removedClasses: [], removedTeachers: [],
+          calendarAtRisk: false, needsConfirm: false };
+    var autoMerge = !!(opts && (opts.auto || opts.quiet));
+    var keepDeletions = autoMerge ||
+      !!(opts && opts.deletionsAsked && !opts.deletionsConfirmed);
+    if (!autoMerge && deletions.needsConfirm &&
+        !(opts && opts.deletionsAsked)) {
+      var delParts = [];
+      if (deletions.removedClasses.length)
+        delParts.push('شعب محفوظة غير موجودة في البوابة: <b>' +
+          deletions.removedClasses.map(function (c) {
+            return esc(classLabel(c));
+          }).join('، ') + '</b>');
+      if (deletions.removedTeachers.length)
+        delParts.push('معلمون محفوظون غير موجودين في البوابة: <b>' +
+          deletions.removedTeachers.map(function (t) {
+            return esc(t.name);
+          }).join('، ') + '</b>');
+      if (deletions.calendarAtRisk)
+        delParts.push('التقويم المدرسي المحفوظ' +
+          (calendarSheetMissing
+            ? ' (ورقة التقويم غائبة من الملف)' : ' (غير مقروء من الملف)'));
+      return confirmDialog('⚠️ حذف عند الاستيراد من البوابة',
+        '<p>الاستيراد سيحذف الآتي نهائياً من بيانات البرنامج:</p>' +
+        '<div class="alert warn">' + delParts.join('<br>') + '</div>' +
+        '<p>إن ألغيت بقيت كلها كما هي واستُورد باقي البيانات.</p>',
+        'نعم، احذف المذكور واستورد').then(function (ok) {
+          return mergePortalData(data, replaceManualSections, pre,
+            Object.assign({}, opts, { deletionsAsked: true,
+              deletionsConfirmed: !!ok }));
+        });
+    }
     var keptManual = [];
     App.update(function (s) {
       // Merge classes/teachers; preserve timetable.json settings, plan,
       // free conditions, vacancy and absence data already in the draft.
-      if (classes.length) s.classes = classes;
+      if (classes.length) {
+        if (keepDeletions && deletions.removedClasses.length) {
+          var unionR = coreCall('unionClasses', [s.classes, classes]);
+          s.classes = (!unionR.missing && !unionR.error &&
+              Array.isArray(unionR.value)) ? unionR.value
+            : s.classes.concat(classes.filter(function (c) {
+                return s.classes.indexOf(c) < 0;
+              }));
+        } else s.classes = classes;
+      }
       if (teachers.length) {
         var prevTeachers = s.teachers.slice();
         // Raw portal row by INDEX, not by name: two teachers with
@@ -1563,7 +1714,10 @@
         // every record keyed by it stays his.
         var idMap = {};
         s.teachers = teachers.map(function (t, idx) {
-          var raw = rawRows[idx] || {};
+          // Blank portal rows are skipped at parse, so the raw
+          // row is found by its original index, not by position.
+          var raw = rawRows[t.sourceRowIndex != null
+            ? t.sourceRowIndex : idx] || {};
           if (!t.oracle) t.oracle = raw['رقم الاوراكل'] != null ? String(raw['رقم الاوراكل']) : '';
           if (!t.phone) t.phone = raw['رقم التواصل'] != null ? String(raw['رقم التواصل']) : '';
           if (!t.homeroom) t.homeroom = raw['رائد الصف'] != null ? String(raw['رائد الصف']) : '';
@@ -1576,6 +1730,12 @@
             // type set in the program.
             if (!String(raw['نوع المعلم'] == null ? '' : raw['نوع المعلم']).trim())
               t.teacherType = old.teacherType || t.teacherType;
+            // Missing/empty phone or Oracle column keeps the
+            // saved value, like the type above (bundle C17).
+            if (!String(t.oracle || '').trim() && old.oracle)
+              t.oracle = old.oracle;
+            if (!String(t.phone || '').trim() && old.phone)
+              t.phone = old.phone;
             t.manual = !!old.manual;
             if (old.classesManual && !replaceManualSections) {
               // Manual sections win over the portal unless Mahmoud
@@ -1609,6 +1769,22 @@
             importedIds[oldT.id] = 1;
           }
         });
+        // Bundle A2: teachers absent from the portal survive an
+        // auto-merge (and a manual import whose deletion was not
+        // confirmed) instead of vanishing silently.
+        if (keepDeletions) {
+          var keepIds = {};
+          deletions.removedTeachers.forEach(function (t) {
+            keepIds[String(t.id)] = 1;
+          });
+          prevTeachers.forEach(function (oldT) {
+            if (oldT && keepIds[String(oldT.id)] &&
+                !importedIds[oldT.id]) {
+              s.teachers.push(oldT);
+              importedIds[oldT.id] = 1;
+            }
+          });
+        }
         // Final uniqueness guard: no two teachers may share an id,
         // whatever path produced them.
         var seenIds = {};
@@ -1641,10 +1817,15 @@
       // load. Any foreign cells an older import left in this state
       // are dropped here too; a generated timetable stays untouched.
       coreCall('dropForeignImportedCells', [s]);
-      // Week identity source: present in the file -> use it;
-      // absent -> clear, so numbering falls back to ISO as now.
-      if (data && data.schoolInfo)
-        s.schoolCalendar = parsed.schoolCalendar || null;
+      // Week identity source: present in the file -> use it.
+      // Absent (calendar sheet missing/incomplete) -> keep the
+      // saved calendar and warn; clear it only when a manual
+      // import explicitly confirmed that deletion (bundle A2).
+      if (parsed.schoolCalendar)
+        s.schoolCalendar = parsed.schoolCalendar;
+      else if (!keepDeletions && opts && opts.deletionsConfirmed &&
+          deletions.calendarAtRisk)
+        s.schoolCalendar = null;
       if (s.meta) delete s.meta.dummy;
     }, 'portal-import');
     var mappings = asArray(parsed.subjectMappings).filter(function (m) {
@@ -1667,9 +1848,30 @@
     var newNames = pre.unmatchedImported.filter(function (t) {
       return !pre.manualLinks[teachers.indexOf(t)];
     }).map(function (t) { return t.name; });
-    var droppedNames = droppedPrev.filter(function (t) {
+    var droppedNames = keepDeletions ? [] : droppedPrev.filter(function (t) {
       return !linkedPrevIds[String(t.id)];
     }).map(function (t) { return t.name; });
+    var deletionNote = '';
+    if (keepDeletions && deletions.needsConfirm) {
+      var keptParts = [];
+      if (deletions.removedClasses.length)
+        keptParts.push('شعب ' + deletions.removedClasses.map(function (c) {
+          return classLabel(c);
+        }).join('، '));
+      if (deletions.removedTeachers.length)
+        keptParts.push('معلمون ' + deletions.removedTeachers.map(
+          function (t) { return t.name; }).join('، '));
+      if (deletions.calendarAtRisk)
+        keptParts.push('التقويم المحفوظ');
+      deletionNote = ' ⚠️ لم يُحذف شيء: أُبقيت ' +
+        keptParts.join(' و') +
+        ' لأنها غير موجودة في ملف البوابة' +
+        (calendarSheetMissing ? ' وورقة التقويم غائبة منه' : '') +
+        '؛ احذفها يدوياً إن كان ذلك مقصوداً.';
+    } else if (calendarSheetMissing && !parsed.schoolCalendar) {
+      deletionNote = ' ⚠️ ورقة التقويم غائبة من ملف البوابة؛ ' +
+        'بقي التقويم المحفوظ كما هو.';
+    }
     var unmatchedNote =
       (newNames.length
         ? ' معلمون جدد بلا مطابقة سابقة: ' + newNames.join('، ') + '.'
@@ -1680,22 +1882,31 @@
           ' — سجلاتهم باقية بمعرّفهم؛ إن كانوا هم أنفسهم بأسماء ' +
           'معدّلة فأعد الاستيراد واربطهم يدوياً من نافذة الربط.'
         : '');
+    var noSections = asArray(parsed.teachersWithoutSections);
+    var noSectionsNote = noSections.length
+      ? ' ⚠️ معلمون بلا شعب في «الصفوف» ولن يُسند إليهم شيء: ' +
+        noSections.join('، ') + '.'
+      : '';
     var calNote = parsed.schoolCalendar
       ? ' هوية الأسبوع من ملف بيانات المدرسة: العام ' +
         parsed.schoolCalendar.academicYear + '، ' +
         parsed.schoolCalendar.termLabel + '.'
       : '';
     if (opts && opts.quiet) {
-      toast('متصل ببيانات المدرسة' +
-        (App.meta.portalFileName ? ' (' + App.meta.portalFileName + ')' : '') +
-        ' — قراءة فقط، والبيانات مربوطة بالبوابة.');
+      if (deletionNote)
+        toast('متصل ببيانات المدرسة.' + deletionNote, 'warn');
+      else
+        toast('متصل ببيانات المدرسة' +
+          (App.meta.portalFileName ? ' (' + App.meta.portalFileName + ')' : '') +
+          ' — قراءة فقط، والبيانات مربوطة بالبوابة.');
       renderStatus();
       return true;
     }
     toast('استُوردت بيانات البوابة: ' + classes.length + ' شعبة و' + teachers.length + ' معلماً (بياناتهم وموادهم وشعبهم وريادتهم فقط). إعدادات الجدول الحالية محفوظة.' + calNote + ignoredNote + unmatchedNote +
       (keptManual.length
         ? ' بقيت الشعب اليدوية كما هي لـ: ' + keptManual.join('، ') + '.'
-        : ' شعب كل معلم كما هي في البوابة.') + mappingNote + sugNote);
+        : ' شعب كل معلم كما هي في البوابة.') + deletionNote +
+      noSectionsNote + mappingNote + sugNote);
     return true;
   }
 
@@ -1722,10 +1933,14 @@
     var result;
     if (batch && asArray(batch.unmatchedImported).length && unmatchedPrev.length) {
       App.update(function (st) {
-        if (data && data.schoolInfo)
-          st.schoolCalendar = parsed.schoolCalendar || null;
+        // Bundle A2: a missing calendar sheet never nulls the
+        // saved calendar, even on this calendar-only path.
+        if (parsed.schoolCalendar)
+          st.schoolCalendar = parsed.schoolCalendar;
       }, 'portal-calendar-auto');
-      toast('متصل ببيانات المدرسة، لكن معلمين بلا مطابقة يحتاجون ربطاً يدوياً: اضغط علامة الاتصال لمراجعتهم. حُدّث التقويم فقط.', 'warn');
+      toast('متصل ببيانات المدرسة، لكن معلمين بلا مطابقة يحتاجون ربطاً يدوياً: اضغط علامة الاتصال لمراجعتهم.' +
+        (parsed.schoolCalendar ? ' حُدّث التقويم فقط.'
+          : ' ورقة التقويم غائبة/ناقصة فبقي التقويم المحفوظ كما هو.'), 'warn');
       result = true;
     } else {
       var pre = batch && batch.matches ? {
@@ -1870,20 +2085,32 @@
     // so the preview shows that change too instead of writing it silently.
     var updR = coreCall('applyToTeacherRows', [clone(oldRows), App.state]);
     var updRows = (!updR.missing && !updR.error && Array.isArray(updR.value)) ? updR.value : [];
-    return App.state.teachers.map(function (t) {
-      var old = oldRows.filter(function (row) {
-        return String(row['اسم المعلم'] || '').trim() === t.name ||
-          (t.oracle && String(row['رقم الاوراكل'] || '').trim() === String(t.oracle));
-      })[0] || {};
+    var exportWarnings = (updRows && updRows.warnings) || [];
+    // Oracle-first row lookup (bundle A6): a shared name must not
+    // read the other teacher's row; ambiguous name = no row.
+    function rowForTeacher(rows, t) {
+      var ora = String(t.oracle || '').trim();
+      if (ora) {
+        var byOra = rows.filter(function (row) {
+          return String(row['رقم الاوراكل'] || '').trim() === ora;
+        });
+        if (byOra.length) return byOra[0];
+      }
+      var byName = rows.filter(function (row) {
+        if (String(row['اسم المعلم'] || '').trim() !== t.name) return false;
+        var rowOra = String(row['رقم الاوراكل'] || '').trim();
+        return !ora || !rowOra || rowOra === ora;
+      });
+      return byName.length === 1 ? byName[0] : {};
+    }
+    var previewRows = App.state.teachers.map(function (t) {
+      var old = rowForTeacher(oldRows, t);
       var dayCells = DAY_DEFS.map(function (d) {
         return { day: d.name, old: String(old[d.name] == null ? '' : old[d.name]), next: newCol(t, DAY_DEFS.indexOf(d), d.name) };
       });
       var typeLabel = (TEACHER_TYPES.filter(function (x) {
         return x.value === teacherTypeOf(t); })[0] || {}).label || '';
-      var upd = updRows.filter(function (row) {
-        return String(row['اسم المعلم'] || '').trim() === t.name ||
-          (t.oracle && String(row['رقم الاوراكل'] || '').trim() === String(t.oracle));
-      })[0] || {};
+      var upd = rowForTeacher(updRows, t);
       return { teacher: t,
         oldSubject: String(old['مادة التدريس'] == null ? '' : old['مادة التدريس']),
         newSubject: String(upd['مادة التدريس'] == null ? (old['مادة التدريس'] || '') : upd['مادة التدريس']),
@@ -1894,6 +2121,8 @@
         oldHomeroom: String(old['رائد الصف'] == null ? '' : old['رائد الصف']),
         newHomeroom: String(t.homeroom || ''), days: dayCells };
     });
+    previewRows.warnings = exportWarnings;
+    return previewRows;
   }
 
   function exportToPortal() {
@@ -1912,10 +2141,14 @@
         p.newSubject !== p.oldSubject ||
         p.newHomeroom !== p.oldHomeroom;
     });
-    var body = '<p>ستُكتب أعمدة الأيام (الاثنين–الجمعة) وتعديلات المعلمين (الصفوف، نوع المعلم، رائد الصف) في ورقة «' + esc(TEACHER_SHEET) +
+    var body = '<p>ستُكتب أعمدة الأيام (الاثنين–الجمعة) وتعديلات المعلمين (مادة التدريس، الصفوف، نوع المعلم، رائد الصف) في ورقة «' + esc(TEACHER_SHEET) +
       '»؛ بقية الأوراق والصفوف والأعمدة تبقى كما هي. راجع الفروق ثم اعتمد:</p>' +
+      ((preview.warnings && preview.warnings.length)
+        ? '<div class="alert warn">⚠️ ' +
+          preview.warnings.map(esc).join('<br>') + '</div>'
+        : '') +
       (changed.length
-        ? '<div class="table-wrap"><table><thead><tr><th class="start">المعلم</th><th>الصفوف</th><th>نوع المعلم</th><th>رائد الصف</th>' +
+        ? '<div class="table-wrap"><table><thead><tr><th class="start">المعلم</th><th>مادة التدريس</th><th>الصفوف</th><th>نوع المعلم</th><th>رائد الصف</th>' +
           DAY_COLUMNS.map(function (d) { return '<th>' + d + '</th>'; }).join('') + '</tr></thead><tbody>' +
           changed.map(function (p) {
             return '<tr><td class="start">' + esc(p.teacher.name) + '</td><td>' +
@@ -1979,6 +2212,7 @@
         });
       }
       ensureColumn('رائد الصف', 'اسم المعلم');
+      ensureColumn('مادة التدريس', 'اسم المعلم');
       ensureColumn('نوع المعلم', 'مادة التدريس');
       if (headers.indexOf('الصفوف') < 0) {
         var firstDay = DAY_COLUMNS.map(function (d) { return headers.indexOf(d); })
@@ -1991,17 +2225,36 @@
       var classesIdx = headers.indexOf('الصفوف');
       var typeIdx = headers.indexOf('نوع المعلم');
       var homeroomIdx = headers.indexOf('رائد الصف');
+      var subjectIdx = headers.indexOf('مادة التدريس');
       var dayIdx = DAY_COLUMNS.map(function (d) { return headers.indexOf(d); });
       for (var i = 1; i < aoa.length; i++) {
         var rowName = nameIdx >= 0 ? String(aoa[i][nameIdx] || '').trim() : '';
         var rowOracle = oracleIdx >= 0 ? String(aoa[i][oracleIdx] || '').trim() : '';
-        var upd = updatedRows && updatedRows.filter(function (u) {
-          return String(u['اسم المعلم'] || '').trim() === rowName ||
-            (rowOracle && String(u['رقم الاوراكل'] || '').trim() === rowOracle);
-        })[0];
-        var prev = preview.filter(function (p) {
-          return p.teacher.name === rowName || (rowOracle && String(p.teacher.oracle) === rowOracle);
-        })[0];
+        // Oracle-first, unique-name only (bundle A6): same-name
+        // rows must never receive each other's export values.
+        function uniqueRow(list, nameOf, oracleOf) {
+          if (rowOracle) {
+            var byOra = list.filter(function (x) {
+              return String(oracleOf(x) || '').trim() === rowOracle;
+            });
+            if (byOra.length) return byOra[0];
+          }
+          var sameName = list.filter(function (x) {
+            return String(nameOf(x) || '').trim() === rowName;
+          });
+          if (rowOracle && sameName.length > 1) return null;
+          var byName = sameName.filter(function (x) {
+            var o = String(oracleOf(x) || '').trim();
+            return !rowOracle || !o || o === rowOracle;
+          });
+          return byName.length === 1 ? byName[0] : null;
+        }
+        var upd = updatedRows && uniqueRow(updatedRows,
+          function (u) { return u['اسم المعلم']; },
+          function (u) { return u['رقم الاوراكل']; });
+        var prev = uniqueRow(preview,
+          function (pr) { return pr.teacher.name; },
+          function (pr) { return pr.teacher.oracle; });
         if (!upd && !prev) continue;
         DAY_COLUMNS.forEach(function (d, di) {
           if (dayIdx[di] < 0) return;
@@ -2020,7 +2273,16 @@
           var hv = upd && upd['رائد الصف'] != null ? upd['رائد الصف'] : (prev ? prev.newHomeroom : null);
           if (hv != null) aoa[i][homeroomIdx] = hv;
         }
+        // Bundle A6: the subject change the preview showed is
+        // actually written now.
+        if (subjectIdx >= 0) {
+          var sv = upd && upd['مادة التدريس'] != null ? upd['مادة التدريس'] : (prev ? prev.newSubject : null);
+          if (sv != null) aoa[i][subjectIdx] = sv;
+        }
       }
+      if (updatedRows && updatedRows.warnings &&
+          updatedRows.warnings.length)
+        toast('⚠️ ' + updatedRows.warnings.join(' '), 'warn');
       wb.Sheets[App.portal.sheetName] = window.XLSX.utils.aoa_to_sheet(aoa);
       var out = window.XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
       var blob = new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
@@ -2097,7 +2359,26 @@
     toast('تم تصدير ' + fileName + ' إلى Excel.');
     return true;
   }
-  function exportTimetableExcel() {
+  // Pre-print/Excel gate (bundle C15), like the portal export:
+  // conflicts/incompleteness named, explicit confirm to proceed.
+  function printExportGateOk(actionLabel) {
+    var g = coreCall('printExportGate', [App.state]);
+    var gate = (!g.missing && !g.error && g.value) ? g.value : null;
+    if (!gate || !gate.needsConfirm) return Promise.resolve(true);
+    if (gate.empty) {
+      toast('لا جدول مولّد بعد؛ ولّد الجدول أولاً.', 'warn');
+      return Promise.resolve(false);
+    }
+    return confirmDialog('⚠️ تنبيه قبل ' + actionLabel,
+      '<div class="alert warn">' + esc(gate.message) +
+      '. هل تتابع رغم ذلك؟</div>',
+      'متابعة رغم ذلك');
+  }
+  function exportTimetableExcel(confirmed) {
+    if (!confirmed)
+      return printExportGateOk('التصدير إلى Excel').then(function (ok) {
+        return ok ? exportTimetableExcel(true) : false;
+      });
     var r = coreCall('exportSheets', [App.state]);
     if (r.missing || r.error || !r.value) {
       toast('تعذّر تجهيز أوراق Excel من وحدة الجدول الأساسية' + (r.error ? ': ' + r.error.message : '') + '.', 'err');
@@ -2140,7 +2421,11 @@
    * section, or one per teacher. Header: logo, school, activation date. */
   function printCellLookup(cells, matchFn) {
     var map = {};
-    cells.forEach(function (c) { if (matchFn(c)) map[c.day + ':' + c.period] = c; });
+    // First cell wins, as in Excel/core (bundle C15).
+    cells.forEach(function (c) {
+      if (matchFn(c) && !map[c.day + ':' + c.period])
+        map[c.day + ':' + c.period] = c;
+    });
     return map;
   }
   function designedPrintHTML(kind, size, activationDate, headerOpts) {
@@ -2600,10 +2885,16 @@
     window.addEventListener('afterprint', cleanup);
     setTimeout(function () { window.print(); }, 80);
   }
-  function openPrintDesigner() {
+  function openPrintDesigner(confirmed) {
     if (!normalizeCells(App.state.timetable && App.state.timetable.cells).length &&
         !App.groupTeachersView(App.state).length) {
       toast('لا جدول مولّد بعد؛ ولّد الجدول أولاً ثم اطبع.', 'warn'); return;
+    }
+    if (!confirmed) {
+      printExportGateOk('الطباعة').then(function (ok) {
+        if (ok) openPrintDesigner(true);
+      });
+      return;
     }
     // Last print-header choice is remembered on this device only.
     // Self-test frame: preferences neither read nor written.
@@ -2793,19 +3084,20 @@
       teacher('معلم الفرنسية أ', 'اللغة الفرنسية', ['اللغة الفرنسية'], classCodes.slice()),
       teacher('معلم الدراما أ', 'الدراما', ['الدراما'], classCodes.slice()),
       teacher('معلم التربية الخاصة أ', 'معلم التربية الخاصة', ['معلم التربية الخاصة'], [], {
-        role: 'معلم التربية الخاصة',
+        role: 'معلم التربية الخاصة', teacherType: 'مجموعات',
         formalLessons: [{ day: 1, period: 3, classId: '52', label: 'معلم التربية الخاصة (مجموعة)' }]
       }),
-      teacher('معلم الاحتياط أ', 'احتياط', [], [], { role: 'معلم احتياط', maxLoad: 25 }),
+      teacher('معلم الاحتياط أ', 'احتياط', [], [], { role: 'معلم', teacherType: 'احتياط', maxLoad: 25 }),
       teacher('معلم المصادر أ', 'مصادر', [], [], {
-        role: 'معلم مصادر',
+        role: 'معلم مصادر', teacherType: 'مجموعات',
         formalLessons: [
           { day: 0, period: 2, classId: '51', label: 'دعم مصادر (مجموعة)' },
           { day: 2, period: 3, classId: '61', label: 'دعم مصادر (مجموعة)' }
         ]
       }),
       teacher('مدرب الجيوجيتسو أ', 'رياضة', [], [], {
-        role: 'مدرب الجيوجتسو', subjects: ['مدرب الجيوجتسو'],
+        role: 'مدرب الجيوجتسو', teacherType: 'مجموعات',
+        subjects: ['مدرب الجيوجتسو'],
         formalLessons: [{ day: 3, period: 6, classId: '71', label: 'مدرب الجيوجتسو (مجموعة)' }]
       })
     ];
@@ -3557,11 +3849,25 @@
             stripNums.length >= 4 &&
             stripNums[1] === stripNums[2] + stripNums[3],
             absStrip);
-          check('لا جدول تحديد مؤهلين ولا عرض ملخص',
+          check('لا جدول تحديد مؤهلين ولا عرض ملخص ولا طريقة عرض',
             !q('#eligibleBtn') && !q('#eligiblePanel') &&
-            !qa('input[name=coverViewMode]').some(function (r) {
-              return r.value === 'summary';
-            }) && !q('#summaryPanel'));
+            !qa('input[name=coverViewMode]').length &&
+            !q('#fullPanel') && !q('#summaryPanel'));
+          check('أسهم التاريخ واليوم وزر تقارير واحد بلا ملء شاشة بجانبه',
+            !!q('#dayPrevBtn') && !!q('#dayNextBtn') &&
+            !!q('#dayTodayBtn') && !!q('#dayReportsBtn') &&
+            !q('#dayFullscreen'));
+          var dateBeforeNav = q('#dayDate').value;
+          click(q('#dayNextBtn'));
+          var navDay = new Date(q('#dayDate').value + 'T12:00:00');
+          check('سهم التالي يتخطى السبت والأحد',
+            q('#dayDate').value > dateBeforeNav &&
+            navDay.getDay() >= 1 && navDay.getDay() <= 5,
+            q('#dayDate').value);
+          click(q('#dayPrevBtn'));
+          check('سهم السابق يعود لليوم الدراسي قبله',
+            q('#dayDate').value === dateBeforeNav,
+            q('#dayDate').value);
           click(q('#proposeBtn'));
           check('زر توزيع ذكي يعمل ويعرض نتيجة ولا زر إعادة تشكيل',
             q('#proposeBtn').textContent.indexOf('توزيع ذكي') >= 0 &&
@@ -3569,27 +3875,36 @@
             !q('#visualPanel').hidden &&
             (q('#visualPanel') || {}).textContent
               .indexOf('الحصة 1') >= 0);
-          check('عرضان فقط: المختصر والجدول كامل بلا تفصيلي ولا أزرار كل ولا طريقة تحت الحصة',
-            qa('input[name=coverViewMode]').length === 2 &&
-            !qa('input[name=coverViewMode]').some(function (r) {
-              return r.value === 'list';
-            }) && !q('#proposalsPanel') &&
+          check('عرض واحد فقط: المختصر بلا تفصيلي ولا جدول كامل ولا طريقة عرض',
+            !qa('input[name=coverViewMode]').length &&
+            !q('#fullPanel') && !q('#proposalsPanel') &&
             qa('[data-bulk-method]').length === 0 &&
-            qa('[data-method-cycle]').length === 0);
+            qa('[data-method-cycle]').length === 0 &&
+            !q('[data-swap]'));
           click(q('[data-visual-need]'));
-          check('المختصر: اقتراحات ذكية وتبديل داخل اليوم فقط بلا يوم آخر ونطاقا شعبة وصفوف المتأثرين',
-            !!q('[data-swap]') && !q('[data-cross-swap]') &&
-            qa('#visualPanel .visual-candidates button').length > 0 &&
-            qa('input[name=swapScope]').length === 2 &&
-            qa('input[name=swapScope]').every(function (r) {
-              return r.value === 'section' ||
-                r.value === 'teacherClasses';
-            }));
-          check('أيقونات الحصص من اليمين: مشغول رقمه وفارغ ❎ واحتياط ✅ وزر الاستبعاد',
+          var choiceText = (modalEl() || {}).textContent || '';
+          check('ضغط الحصة يفتح نافذة: توزيع وتبديل نفس الشعبة وشعب مختلفة وليوم آخر بنوعيه',
+            choiceText.indexOf('توزيع') >= 0 &&
+            choiceText.indexOf('تبديل (نفس الشعبة)') >= 0 &&
+            choiceText.indexOf('تبديل (شعب مختلفة)') >= 0 &&
+            choiceText.indexOf('تبديل ليوم آخر (نفس الشعبة)') >= 0 &&
+            choiceText.indexOf('تبديل ليوم آخر (شعب مختلفة)') >= 0,
+            choiceText.slice(0, 120));
+          var distAction = mActions().filter(function (b) {
+            return b.textContent.trim() === 'توزيع';
+          })[0];
+          click(distAction);
+          await wait(0); await wait(0);
+          check('التوزيع يعرض الأسماء بأولوية الاستحقاق',
+            qa('[data-dist-candidate]').length > 0);
+          check('أيقونات الحصص من اليمين: مشغول رقمه وفارغ ❎ واحتياط مربع أحمر وزر الاستبعاد',
             !!q('#excludeReserveBtn') &&
             qa('.day-shapes').length > 0 &&
-            /1️⃣|❎|✅/.test(qa('.day-shapes')[0].textContent) &&
+            /1️⃣|❎|🟥/.test(qa('.day-shapes')[0].textContent) &&
             !/🆓|🆗/.test(d.body.textContent));
+          var distClose = mActions();
+          click(distClose[distClose.length - 1]);
+          await wait(0);
           click(q('#excludeReserveBtn'));
           check('استبعاد معلمي الاحتياط يفعّل ويعطّل',
             q('#excludeReserveBtn').getAttribute('aria-pressed') === 'true');
@@ -3614,45 +3929,11 @@
             return b.dataset.reserveTab === 'daily';
           })[0];
           click(dailyTab);
-          var visRadio = qa('input[name=coverViewMode]').filter(
-            function (r) { return r.value === 'visual'; })[0];
-          click(visRadio);
           check('العرض المختصر للغائب وحصصه فقط بأعمدة الحصص دون توقيت',
             !q('#visualPanel').hidden &&
             (q('#visualPanel') || {}).textContent
               .indexOf('الحصة 1') >= 0 &&
             qa('#visualPanel .ptime').length === 0);
-          var fullRadio = qa('input[name=coverViewMode]').filter(
-            function (r) { return r.value === 'full'; })[0];
-          click(fullRadio);
-          check('الجدول كامل: شعبة فقط في الخلية، غير المتأثرة محايدة والمراد توزيعها فاقعة',
-            !!fullRadio && !q('#fullPanel').hidden &&
-            !!q('#fullPanel table.teacher-rows.edit-teacher-rows') &&
-            !!q('#fullPanel .full-teacher-col') &&
-            qa('#fullPanel td.full-need-vivid').length > 0 &&
-            qa('#fullPanel td.full-neutral').length > 0 &&
-            qa('#fullPanel td.cell.teacher-cell').every(
-              function (td) {
-                return /^(\d+\/\d+|—)$/.test(
-                  td.textContent.trim());
-              }));
-          click(q('[data-full-need]'));
-          var menuOk = qa('[data-full-stage]').length === 3 &&
-            qa('[data-full-candidate]').length === 0 &&
-            qa('[data-full-choice]').length === 0;
-          click(q('[data-full-stage="distribution"]'));
-          var distOk = qa('[data-full-candidate]').length > 0 &&
-            qa('[data-full-choice="swap-section"]').length === 0 &&
-            qa('[data-full-choice="cross-section"]').length === 0;
-          click(q('[data-full-back]'));
-          click(q('[data-full-stage="cross"]'));
-          check('الجدول كامل مرحلي: توزيع/تبديل اليوم/تبديل يوم آخر أولاً، والمقترحون بعد توزيع والنطاق بعد تبديل فقط',
-            menuOk && distOk &&
-            !!q('[data-full-choice="cross-section"]') &&
-            !!q('[data-full-choice="cross-teacherClasses"]') &&
-            qa('[data-full-candidate]').length === 0 &&
-            !q('[data-full-choice="swap-differentSection"]') &&
-            !q('[data-full-choice="cross-differentSection"]'));
           click(q('#mainTabs .tab-btn[data-tab="duties"]'));
 
           // Duties steps (Mahmoud 2026-12-27): roster cards with
@@ -3758,13 +4039,17 @@
           var delActions = mActions();
           click(delActions[delActions.length - 1]);
           click(q('[data-duty-step="4"]'));
-          check('ملخص المناوبات بلا حد، أعمدة أماكن وتنبيه ذكي ومرتب بالمجموع',
-            (q('#dutiesCounts') || {}).textContent.indexOf('النصاب') >= 0 &&
+          check('ملخص المناوبات بفترات فقط وتنبيه ذكي واسع وزر مسح الكل',
+            (q('#dutiesCounts') || {}).textContent.indexOf('صباحية') >= 0 &&
+            (q('#dutiesCounts') || {}).textContent
+              .indexOf('فسحة خامس وسادس') >= 0 &&
+            (q('#dutiesCounts') || {}).textContent
+              .indexOf('فسحة سابع وثامن') >= 0 &&
             (q('#dutiesCounts') || {}).textContent.indexOf('تنبيه ذكي') >= 0 &&
-            qa('#dutiesCounts thead th').every(function (th) {
-              return th.textContent.trim() !== 'الحد';
-            }) &&
-            qa('#dutiesCounts thead th').length > 8);
+            qa('#dutiesCounts thead th').length === 6 &&
+            !!q('#dutiesClearAllBtn') &&
+            (q('#panel-duties') || {}).textContent
+              .indexOf('مناوب دائم</span>') < 0);
           // Bus steps: separate roster, options, distribution.
           click(q('[data-duties-tab="buses"]'));
           click(q('[data-bus-step="1"]'));
@@ -3784,8 +4069,10 @@
           check('إضافة مكان حافلات تطلب الاسم وتعيّن مناوبه',
             !!busPlaceInput);
           click(q('[data-bus-step="3"]'));
-          check('توزيع الحافلات وعرضها في خطوتها',
-            !!q('#busAutoBtn') && !!q('#busTable'));
+          check('توزيع الحافلات وعرضها في خطوتها وزر مسح الكل وملخصها',
+            !!q('#busAutoBtn') && !!q('#busTable') &&
+            !!q('#busClearAllBtn') &&
+            (q('#busCounts') || {}).textContent.indexOf('تنبيه ذكي') >= 0);
 
           return wait(200).then(function () {
             check('المكان الجديد أُضيف بجانب آخر مكان',
@@ -4038,7 +4325,12 @@
   }
   function cellLookup(cells, matchFn) {
     var map = {};
-    cells.forEach(function (c) { if (matchFn(c)) map[c.day + ':' + c.period] = c; });
+    // First cell wins, as in Excel/core (bundle C15): print and
+    // grids must not disagree on a conflicting slot.
+    cells.forEach(function (c) {
+      if (matchFn(c) && !map[c.day + ':' + c.period])
+        map[c.day + ':' + c.period] = c;
+    });
     return function (day, period) { return map[day + ':' + period] || null; };
   }
   function emptyFreeCellHTML(free, attrs) {
