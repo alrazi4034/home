@@ -15,7 +15,7 @@
   // razi-build meta in timetable.html. Drafts are stamped with it so
   // an update can clean what an older build left behind instead of
   // Mahmoud clearing the cache by hand (2026-12-24).
-  var APP_BUILD = '20261230a';
+  var APP_BUILD = '20261230b';
   // «جرّب بنقرة واحدة» (Mahmoud 2026-12-23): the page reloaded in a
   // hidden iframe with ?selftest=1 runs on school-sized dummy data
   // only. It must never read the real draft, never write localStorage
@@ -2763,8 +2763,17 @@
       }).join('');
       if (!places.length) rows = '<tr><td colspan="6" class="empty">لا أماكن محددة لهذه الفترة بعد</td></tr>';
       var estMm = 14 + (Math.max(1, places.length) + 1) * 8.5;
+      var slotMon = dutyPeriodTime(per.id, 0);
+      var slotFri = dutyPeriodTime(per.id, 4);
+      var timeLabel = slotMon
+        ? ' (' + slotMon.start + '–' + slotMon.end +
+          (slotFri && (slotFri.start !== slotMon.start ||
+              slotFri.end !== slotMon.end)
+            ? '، الجمعة ' + slotFri.start + '–' + slotFri.end : '') +
+          ')'
+        : '';
       return { estMm: estMm, html: '<div class="duty-block">' +
-        '<div class="duty-title">' + esc(per.name) + '</div>' +
+        '<div class="duty-title">' + esc(per.name + timeLabel) + '</div>' +
         '<table><thead><tr><th class="start">المكان</th>' + dayHead() +
         '</tr></thead><tbody>' + rows + '</tbody></table></div>' };
     });
@@ -3751,6 +3760,9 @@
           earlyReq.dispatchEvent(new w.Event('change',
             { bubbles: true }));
         }
+        click(q('[data-duty-step="2"]'));
+        check('إعادة تسمية فترة المناوبة متاحة دون حذفها',
+          !!q('[data-period-rename]'));
         click(q('[data-duty-step="3"]'));
         click(q('#dutiesAutoBtn'));
         check('توزيع المتبقي أعداد في جدول المعلمين بزائد وناقص بجانب كل رقم',
@@ -3769,6 +3781,9 @@
           Number(q('[data-quota-count]').textContent) ===
             quotaBefore + 1);
         click(q('[data-quota-dec]'));
+        check('مسودة أعداد المناوبات محفوظة في البيانات لا في الصفحة فقط',
+          !!(A.state.duties && A.state.duties.quotaDraft &&
+            A.state.duties.quotaDraft.rows.length));
         click(q('#dutiesQuotaApproveBtn'));
         return wait(300).then(async function () {
           click(q('[data-duty-step="4"]'));
@@ -4451,6 +4466,19 @@
   App.rankingMode = rankingMode; App.writeRanking = writeRanking;
   App.teacherLoads = teacherLoads; App.errorList = errorList; App.resultOk = resultOk;
   App.flushDraft = flushDraft; App.stateVersion = function () { return stateVersion; };
+  /* Persist the unapproved duty-counts draft without emitting a
+     re-render (audit 2026-12-30): +/- edits update one cell in
+     the DOM; a full update would rebuild the counts table and
+     lose his place. The draft rides in state.duties.quotaDraft,
+     so localStorage, timetable.json and backups carry it. */
+  App.persistQuotaDraft = function (draft) {
+    if (!App.state) return;
+    App.state.duties = dutiesOf(App.state);
+    App.state.duties.quotaDraft = draft ? clone(draft) : null;
+    App.state.updatedAt = new Date().toISOString();
+    bumpStateVersion();
+    scheduleSaveDraft();
+  };
   App.core = core; App.coreCall = coreCall;
   App.toast = toast; App.modal = modal; App.confirm = confirmDialog;
   App.init = init; App.renderStatus = renderStatus; App.mountHeader = mountHeader;
