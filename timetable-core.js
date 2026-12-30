@@ -2264,12 +2264,7 @@
        });
       });
     });
-    return { periods: periods, places: places, periodPlaces: periodPlaces,
-      extraPeople: extraPeople, rosterRemovedIds: rosterRemovedIds,
-      assignments: assignments, cleanedAssignments: cleanedAssignments,
-      catalogVersion: 1, removedPlaceNames: removedPlaceNames,
-      printNotes: typeof r.printNotes === 'string' ? r.printNotes : '',
-      buses: normalizeBuses(r.buses,
+    var busesNorm = normalizeBuses(r.buses,
         // Separate bus roster: a legacy file (no bus list yet) seeds
         // it from the main exemptions so nothing silently returns;
         // once saved, the two lists move independently.
@@ -2283,7 +2278,68 @@
             ? r.buses.rosterRemovedIds : rosterRemovedIds;
           arr(br).forEach(function (id) { delete bk[String(id)]; });
           return bk;
-        })() : null),
+        })() : null);
+    /* Bus posts that stopped being real (evening audit
+       2026-12-30): duty assignments were cleaned when a
+       teacher became delegated / full-free that day, but bus
+       monitors and bus-place supervisors stayed in the table
+       and the print as if present, and auto distribution kept
+       a manual bus for a delegated teacher. Clean and count
+       them like duty assignments: blocked that day, one
+       person on two bus places the same day (first place
+       kept), and a place supervisor also holding a bus that
+       day (the place post is kept, as auto distribution
+       already excludes supervisors from the bus pool). */
+    if (stateOpt) {
+      var busBlocked = function (id, day) {
+        return !!dutyBlockedInfo(stateOpt, id, day,
+          periodTime(stateOpt, day,
+            lastPeriodOfDay(stateOpt, day), 'g78'));
+      };
+      var supByDay = {};
+      busesNorm.supervisors.forEach(function (row) {
+        for (var sday = 0; sday < CONFIG.DAYS.length; sday++) {
+          var sid = row.days[sday];
+          if (!sid) continue;
+          if (busBlocked(sid, sday) ||
+              (supByDay[sday] && supByDay[sday][String(sid)])) {
+            row.days[sday] = null;
+            cleanedAssignments++;
+          } else {
+            supByDay[sday] = supByDay[sday] || {};
+            supByDay[sday][String(sid)] = 1;
+          }
+        }
+        var firstSup = row.days[0], sameSup = true;
+        for (var sd2 = 1; sd2 < CONFIG.DAYS.length; sd2++)
+          if (String(row.days[sd2] || '') !== String(firstSup || ''))
+            sameSup = false;
+        row.all = sameSup ? firstSup : null;
+      });
+      Object.keys(busesNorm.assignments).forEach(function (bus) {
+        Object.keys(busesNorm.assignments[bus]).forEach(function (day) {
+          var bid = busesNorm.assignments[bus][day];
+          if (busBlocked(bid, Number(day)) ||
+              (supByDay[day] && supByDay[day][String(bid)])) {
+            delete busesNorm.assignments[bus][day];
+            if (busesNorm.manual[bus])
+              delete busesNorm.manual[bus][day];
+            cleanedAssignments++;
+          }
+        });
+        if (!Object.keys(busesNorm.assignments[bus]).length)
+          delete busesNorm.assignments[bus];
+        if (busesNorm.manual[bus] &&
+            !Object.keys(busesNorm.manual[bus]).length)
+          delete busesNorm.manual[bus];
+      });
+    }
+    return { periods: periods, places: places, periodPlaces: periodPlaces,
+      extraPeople: extraPeople, rosterRemovedIds: rosterRemovedIds,
+      assignments: assignments, cleanedAssignments: cleanedAssignments,
+      catalogVersion: 1, removedPlaceNames: removedPlaceNames,
+      printNotes: typeof r.printNotes === 'string' ? r.printNotes : '',
+      buses: busesNorm,
       maxPerTeacher: maxPerTeacher,
       teacherLimits: limits,
       // Counts table awaiting his approval (audit 2026-12-30):
@@ -19434,8 +19490,19 @@
     var duties = dutiesOf(state);
     var dutiesRows = [['الفترة', 'المكان', 'العدد المطلوب'].concat(CONFIG.DAYS)];
     duties.periods.forEach(function (per) {
+      // Period timing in Excel as in print (evening audit
+      // 2026-12-30): a renamed period is known by its timing,
+      // and two periods could otherwise read identically.
+      var slotMonX = dutyPeriodTimeOf(duties.periods, state, per.id, 0);
+      var slotFriX = dutyPeriodTimeOf(duties.periods, state, per.id, 4);
+      var perLabel = per.name + (slotMonX
+        ? ' (' + slotMonX.start + '–' + slotMonX.end +
+          (slotFriX && (slotFriX.start !== slotMonX.start ||
+              slotFriX.end !== slotMonX.end)
+            ? '، الجمعة ' + slotFriX.start + '–' + slotFriX.end : '') +
+          ')' : '');
       dutyPlacesForPeriod(duties, per.id).forEach(function (pl) {
-        dutiesRows.push([per.name, pl.name, pl.required]
+        dutiesRows.push([perLabel, pl.name, pl.required]
           .concat(CONFIG.DAYS.map(function (_, day) {
             return arr(((duties.assignments[per.id] || {})[pl.id] || {})[day])
               .map(function (id) { return dutyDisplayName(state, id); }).join('، ');

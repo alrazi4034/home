@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="razi-build" content="20261230b">
+<meta name="razi-build" content="20261230c">
 <script>
 /* Self-update guard (Mahmoud 2026-12-24): he must never clear the
    cache by hand to receive a new build. The HTML itself is the one
@@ -44,7 +44,7 @@
 <title>إدارة الجدول المدرسي — مدرسة الرازي</title>
 <link rel="icon" type="image/png" href="./school_logo.png?v=20261223">
 <link rel="apple-touch-icon" href="./school_logo.png?v=20261223">
-<link rel="stylesheet" href="./timetable-ui.css?v=20261230b">
+<link rel="stylesheet" href="./timetable-ui.css?v=20261230c">
 </head>
 <body>
 <header class="app-header" id="appHeader"></header>
@@ -630,10 +630,10 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="./datalink.js?v=20261230b"></script>
-<script src="./timetable-core.js?v=20261230b"></script>
-<script src="./timetable-app.js?v=20261230b"></script>
-<script src="./qrcode-lib.js?v=20261230b"></script>
+<script src="./datalink.js?v=20261230c"></script>
+<script src="./timetable-core.js?v=20261230c"></script>
+<script src="./timetable-app.js?v=20261230c"></script>
+<script src="./qrcode-lib.js?v=20261230c"></script>
 <script>
 (function () {
   'use strict';
@@ -7549,6 +7549,11 @@
         view = viewRes.value;
     }
     if (busStep === 3) $('#busTable').innerHTML =
+      (duties.cleanedAssignments
+        ? '<div class="alert warn">نُظّف ' + duties.cleanedAssignments +
+          ' تعيين مناوبة أو حافلات غير صالح عند التحميل ' +
+          '(انتداب أو تفريغ كامل أو تعارض مناوب مكان مع حافلة).</div>'
+        : '') +
       '<div class="table-wrap"><table class="duties-grid"><thead><tr>' +
       '<th class="start">الحافلة</th>' +
       App.days().map(function (d) {
@@ -7664,7 +7669,7 @@
     }
     $('#dutiesTable').innerHTML = (duties.cleanedAssignments
       ? '<div class="alert warn">نُظّف ' + duties.cleanedAssignments +
-        ' تعيين مناوبة غير صالح عند التحميل.</div>' : '') +
+        ' تعيين مناوبة أو حافلات غير صالح عند التحميل.</div>' : '') +
       duties.periods.map(function (per) {
       var places = App.dutyPlacesForPeriod(duties, per.id);
       var rows = places.map(function (pl) {
@@ -7837,12 +7842,32 @@
       return;
     }
     if (e.target.id === 'busCount') {
-      App.update(function (s) {
-        s.duties = App.dutiesOf(s);
-        s.duties.buses.count = Math.max(0,
-          Math.min(200, Math.floor(App.num(e.target.value, 17))));
-        s.duties = App.dutiesOf(s); // prune buses above the count
-      }, 'duties');
+      var newBusCount = Math.max(0,
+        Math.min(200, Math.floor(App.num(e.target.value, 17))));
+      var busesNow = App.dutiesOf(S()).buses, prunedBuses = 0;
+      Object.keys(busesNow.assignments).forEach(function (bus) {
+        if (Number(bus) > newBusCount)
+          prunedBuses += Object.keys(busesNow.assignments[bus]).length;
+      });
+      function applyBusCount() {
+        App.update(function (s) {
+          s.duties = App.dutiesOf(s);
+          s.duties.buses.count = newBusCount;
+          s.duties = App.dutiesOf(s); // prune buses above the count
+        }, 'duties');
+      }
+      /* Shrinking the count pruned every assignment above it
+         silently (evening audit 2026-12-30): a typo 17 -> 1
+         erased the week's bus monitors, manual included,
+         with no warning and no way back. Name the loss. */
+      if (prunedBuses > 0) {
+        App.confirm('عدد الحافلات',
+          '<p>تقليل العدد إلى ' + newBusCount + ' سيحذف ' +
+          prunedBuses + ' تعيين حافلة فوق العدد الجديد، ' +
+          'اليدوي والآلي. أكمل؟</p>', 'تقليل وحذف').then(function (ok) {
+          if (ok) applyBusCount(); else renderDuties();
+        });
+      } else applyBusCount();
       return;
     }
     if (e.target.id === 'dutiesPrintNotes') {
@@ -8119,10 +8144,21 @@
     if (btn.dataset && btn.dataset.busSupervisorDel != null &&
         btn.dataset.busSupervisorDel !== '') {
       var supRow = Number(btn.dataset.busSupervisorDel);
-      App.update(function (s) {
-        s.duties = App.dutiesOf(s);
-        s.duties.buses.supervisors.splice(supRow, 1);
-      }, 'duties');
+      var supNow = App.dutiesOf(S()).buses.supervisors[supRow];
+      var supAssigned = supNow ? Object.keys(supNow.days || {})
+        .filter(function (day) { return supNow.days[day]; }).length : 0;
+      function doSupDel() {
+        App.update(function (s) {
+          s.duties = App.dutiesOf(s);
+          s.duties.buses.supervisors.splice(supRow, 1);
+        }, 'duties');
+      }
+      if (supAssigned) {
+        App.confirm('حذف مكان الحافلات',
+          '<p>حذف <b>' + esc(supNow.name || 'المشرف العام') +
+          '</b> ومناوبه في ' + supAssigned + ' يوم؟</p>',
+          'حذف').then(function (ok) { if (ok) doSupDel(); });
+      } else doSupDel();
       return;
     }
     if (btn.id === 'addExtraBtn') {
@@ -8363,12 +8399,36 @@
     var ds = btn.dataset || {};
     if (ds.periodPlaceDel) {
       var pk = ds.periodPlaceDel.split(':');
-      App.update(function (s) {
-        s.duties = App.dutiesOf(s);
-        s.duties.periodPlaces[pk[0]] = (s.duties.periodPlaces[pk[0]] || [])
-          .filter(function (x) { return String(x.placeId) !== pk[1]; });
-        if (s.duties.assignments[pk[0]]) delete s.duties.assignments[pk[0]][pk[1]];
-      }, 'duties');
+      var ppDuties = App.dutiesOf(S());
+      var ppCount = 0;
+      Object.keys(((ppDuties.assignments[pk[0]] || {})[pk[1]]) || {})
+        .forEach(function (day) {
+          ppCount += ppDuties.assignments[pk[0]][pk[1]][day].length;
+        });
+      var ppEntry = (ppDuties.periodPlaces[pk[0]] || []).filter(
+        function (x) { return String(x.placeId) === pk[1]; })[0];
+      var ppFixed = ppEntry ? (ppEntry.fixedTeacherIds || []).length : 0;
+      function doPeriodPlaceDel() {
+        App.update(function (s) {
+          s.duties = App.dutiesOf(s);
+          s.duties.periodPlaces[pk[0]] = (s.duties.periodPlaces[pk[0]] || [])
+            .filter(function (x) { return String(x.placeId) !== pk[1]; });
+          if (s.duties.assignments[pk[0]]) delete s.duties.assignments[pk[0]][pk[1]];
+        }, 'duties');
+      }
+      /* Removing a place from a period deleted its assignments
+         and permanent monitors with no confirmation (evening
+         audit 2026-12-30), unlike deleting the place or the
+         period itself. Confirm only when something is lost. */
+      if (ppCount || ppFixed) {
+        App.confirm('حذف المكان من الفترة',
+          '<p>حذف المكان من هذه الفترة سيحذف ' + ppCount +
+          ' تعيين مناوبة فيها' +
+          (ppFixed ? ' و' + ppFixed + ' مناوب دائم معيّن فيها' : '') +
+          '. أكمل؟</p>', 'حذف').then(function (ok) {
+          if (ok) doPeriodPlaceDel();
+        });
+      } else doPeriodPlaceDel();
       return;
     }
     if (ds.periodRename) {
@@ -8794,6 +8854,20 @@
     if (['load-file', 'upload-json', 'dummy', 'replace', 'portal-import',
          'external-draft'].indexOf(label) >= 0)
       resetWizardForReplacedState();
+    /* Whole-state replacement (evening audit 2026-12-30): the
+       in-memory counts draft belonged to the previous state.
+       Switching Ramadan/normal, restoring a comprehensive
+       backup, loading a file or a fresh start kept it, and
+       the stale-refresh then preserved ITS counts into the
+       new state and persisted over that state's own stored
+       draft — Ramadan's edited counts were silently lost.
+       Drop the memory copy; the stored draft of the state
+       now on screen is reloaded and revalidated as usual. */
+    if (['load-file', 'upload-json', 'dummy', 'replace',
+         'portal-import', 'external-draft', 'wizard-cancel',
+         'settings', 'fresh-start', 'backup-upload-restore',
+         'backup-restore-full', 'auto-load-file']
+        .indexOf(label) >= 0) dutyQuotaDraft = null;
     var plan = label ? LABEL_RENDER[label] : null;
     if (!plan) {
       // Full refresh: visible panel now, the rest when opened.
