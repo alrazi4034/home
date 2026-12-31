@@ -15,7 +15,7 @@
   // razi-build meta in timetable.html. Drafts are stamped with it so
   // an update can clean what an older build left behind instead of
   // Mahmoud clearing the cache by hand (2026-12-24).
-  var APP_BUILD = '20261230c';
+  var APP_BUILD = '20261231a';
   // «جرّب بنقرة واحدة» (Mahmoud 2026-12-23): the page reloaded in a
   // hidden iframe with ?selftest=1 runs on school-sized dummy data
   // only. It must never read the real draft, never write localStorage
@@ -748,6 +748,18 @@
     out.timing = (!tm.missing && !tm.error && isObj(tm.value)) ? tm.value : (isObj(s.timing) ? s.timing : null);
     var du = coreCall('normalizeDuties', [s.duties, out]);
     out.duties = (!du.missing && !du.error && isObj(du.value)) ? du.value : (isObj(s.duties) ? s.duties : null);
+    /* Pre-upload audit 2026-12-31: the cleaned count was
+       recomputed at display time on an already-cleaned state
+       (always 0 after load/restore/mode switch, so the
+       «نُظّف N» warning never showed), and the internal
+       counter leaked into timetable.json. Capture it in meta
+       for the duties warning, strip it from the state. */
+    if (isObj(out.duties)) {
+      if (typeof App !== 'undefined' && App.meta)
+        App.meta.lastCleanedAssignments =
+          num(out.duties.cleanedAssignments);
+      delete out.duties.cleanedAssignments;
+    }
     return out;
   }
   function defaultState() {
@@ -798,6 +810,7 @@
     },
     // Mutate state, autosave draft (localStorage), notify pages.
     update: function (mutator, label) {
+      App.meta.localEdits = true;
       // Invalidate the pure cache BEFORE mutating too: a pure read
       // inside the mutator (e.g. timetableQuality after generation
       // replaced the cells) must not serve the pre-edit value. The
@@ -810,7 +823,39 @@
       App.emit(label || 'update');
     },
     replaceState: function (s, label) {
+      /* Whole-state replacement from outside (Claude review
+         2026-12-30 items 9/12, verified): uploading or loading
+         a JSON silently dropped every backup that lived only
+         in the draft. External replacements merge the backup
+         lists and snapshot the outgoing state to IndexedDB
+         first, so nothing is lost without a way back. */
+      var external = ['auto-load-file', 'load-file', 'upload-json',
+        'backup-upload-restore', 'backup-restore-full']
+        .indexOf(label) >= 0;
+      if (external && App.state && s) {
+        var merged = coreCall('mergeBackupLists',
+          [asArray(App.state.timetableBackups),
+           asArray(s.timetableBackups)]);
+        if (!merged.missing && !merged.error &&
+            Array.isArray(merged.value))
+          s.timetableBackups = merged.value;
+        if (!SELFTEST) {
+          var snapshot = { savedAt: new Date().toISOString(),
+            label: label, state: clone(App.state) };
+          idbGet('preReplaceSnapshot').then(function (prev) {
+            if (prev) idbSet('preReplaceSnapshotPrev', prev)
+              .catch(function () {});
+            return idbSet('preReplaceSnapshot', snapshot);
+          }).catch(function () {});
+        }
+      }
       App.state = ensureShape(s);
+      /* Pre-upload audit 2026-12-31: clearing localEdits here
+         left a just-confirmed upload/restore unprotected when
+         its draft save was blocked by a newer tab — the next
+         storage event adopted the other tab and the uploaded
+         state vanished. saveDraft clears it on success. */
+      App.meta.localEdits = true;
       App.state.updatedAt = new Date().toISOString();
       bumpStateVersion();
       scheduleSaveDraft();
@@ -828,6 +873,56 @@
       App.state.timetable.cells = normalizeCells(cells);
       if (extra) Object.assign(App.state.timetable, extra);
     }
+  };
+
+  /* Confirmation lines naming what a whole-state replacement
+     would shrink (teachers, cover events, duties...), so a
+     restore/upload never silently erases later records.
+     Backups are merged and named as preserved. */
+  function replacementLossHTML(incoming) {
+    var r = coreCall('stateReplacementSummary',
+      [App.state, incoming]);
+    if (r.missing || r.error || !r.value) return '';
+    var losses = asArray(r.value.losses).filter(function (l) {
+      return l.key !== 'backups';
+    });
+    var html = '<p>النسخ الاحتياطية الحالية تبقى محفوظة وتُدمج مع نسخ الملف، ولقطة من الحالة الحالية تُحفظ في المتصفح قبل الاستبدال.</p>';
+    if (losses.length)
+      html += '<div class="alert warn">⚠️ سينقص الآتي: ' +
+        losses.map(function (l) {
+          return esc(l.label) + ' ' + l.from + ' ← ' + l.to;
+        }).join('، ') + '.</div>';
+    return html;
+  }
+  App.replacementLossHTML = replacementLossHTML;
+  /* The pre-replacement snapshot and the previous file copy
+     were written but had no way back in the UI, although the
+     confirmation promises one (pre-upload audit 2026-12-31).
+     Returns the newer of the two as {kind, savedAt, state}. */
+  App.getRecoverySnapshot = function () {
+    if (SELFTEST) return Promise.resolve(null);
+    return Promise.all([
+      idbGet('preReplaceSnapshot').catch(function () { return null; }),
+      idbGet('previousJsonFile').catch(function () { return null; })
+    ]).then(function (res) {
+      var snap = res[0], prevFile = res[1], out = null;
+      if (snap && snap.state && isObj(snap.state))
+        out = { kind: 'snapshot', savedAt: snap.savedAt || null,
+          label: snap.label || '', state: snap.state };
+      if (prevFile && prevFile.text) {
+        try {
+          var parsed = JSON.parse(prevFile.text);
+          var st = parsed && parsed.state ? parsed.state : parsed;
+          if (st && isObj(st.config) && Array.isArray(st.teachers) &&
+              (!out || String(prevFile.savedAt || '') >
+                String(out.savedAt || '')))
+            out = { kind: 'previous-file',
+              savedAt: prevFile.savedAt || null,
+              label: prevFile.name || '', state: st };
+        } catch (e) { /* keep snapshot */ }
+      }
+      return out;
+    });
   };
 
   /* ---------------- draft (localStorage, shared by both pages) ---------------- */
@@ -911,9 +1006,25 @@
       App.meta.draftSavedAt = savedAt || new Date().toISOString();
       App.meta.draftBaseSavedAt = App.meta.draftSavedAt;
       App.meta.draftConflict = false;
+      App.meta.draftSaveFailed = false;
+      App.meta.localEdits = false;
+      /* Size guard (Claude 9 / Instinct 6): full backups live
+         inside the state, so the draft grows toward the
+         localStorage quota; warn before it fills, not after
+         a save silently fails. */
+      App.meta.draftBytes = payload.length;
+      if (payload.length > 3500000 && !App.meta.draftSizeWarned) {
+        App.meta.draftSizeWarned = true;
+        toast('⚠️ حجم المسودة ' +
+          (Math.round(payload.length / 104857.6) / 10) +
+          ' ميغابايت ويقترب من حد المتصفح؛ احذف نسخاً شاملة قديمة أو نزّلها JSON.', 'warn');
+      }
       return true;
     } catch (e) {
-      toast('تعذّر حفظ المسودة محلياً: ' + e.message, 'err');
+      App.meta.draftSaveFailed = true;
+      renderStatus();
+      toast('⚠️ تعذّر حفظ المسودة محلياً (' + e.message +
+        ')؛ عملك الحالي غير محفوظ في المتصفح، احفظ في الملف أو نزّل JSON الآن.', 'err');
     }
   }
   // Draft writes are debounced: a burst of edits writes localStorage once,
@@ -1135,6 +1246,16 @@
     }).catch(function () { /* no stored handle */ return false; });
   }
 
+  /* A JSON file that is not a program state (a generation
+     draft, a wrong/corrupt file) must never become an empty
+     state wiping everything (pre-upload audit 2026-12-31). */
+  function isStateShape(obj) {
+    var st = obj && obj.state && isObj(obj.state) ? obj.state : obj;
+    return !!(st && isObj(st.config) &&
+      Array.isArray(st.teachers) && Array.isArray(st.classes));
+  }
+  App.isStateShape = isStateShape;
+
   // Auto-read timetable.json on entry when already permitted: load
   // it only when it is newer than the local draft, never overwrite
   // newer local work silently.
@@ -1145,6 +1266,18 @@
       return file.text().then(function (text) {
         var parsed;
         try { parsed = JSON.parse(text); } catch (e) { return false; }
+        if (!isStateShape(parsed)) {
+          toast('ملف timetable.json المرتبط ليس ملف حالة صالحاً، فلم يُحمَّل ولم يتغير شيء.', 'err');
+          renderStatus(); return false;
+        }
+        /* An edit made while the file was being read must not
+           be replaced without a question, and the forced draft
+           write must not overwrite a newer tab's draft
+           (pre-upload audit 2026-12-31). */
+        if (App.meta.localEdits || draftPending) {
+          toast('وصل ملف أحدث لكن لديك تعديلات محلية لم تُحفظ بعد، فلم يُحمَّل تلقائياً حتى لا تضيع. احفظ أو حمّله يدوياً من مؤشر الملف.', 'warn');
+          renderStatus(); return false;
+        }
         var incoming = ensureShape(parsed.state || parsed);
         var fileAt = incoming.updatedAt ? new Date(incoming.updatedAt) : null;
         // Bundle A4: compare CONTENT times (file updatedAt vs the
@@ -1163,7 +1296,7 @@
           App.replaceState(incoming, 'auto-load-file');
           App.state.updatedAt = incoming.updatedAt; // keep file time
           App.meta.jsonOverwritePending = false;
-          saveDraft(true);
+          saveDraft();
           toast('متصل بملف ' + file.name + ' وقرأته تلقائياً (أحدث من المسودة).');
           renderStatus();
           return true;
@@ -1320,13 +1453,18 @@
       return file.text().then(function (text) {
         var parsed;
         try { parsed = JSON.parse(text); } catch (e) { toast('ملف JSON غير صالح: ' + e.message, 'err'); return false; }
+        if (!isStateShape(parsed)) {
+          toast('هذا الملف ليس ملف حالة للبرنامج (لا إعدادات/معلمين/شعباً)، فلم يُحمَّل ولم يتغير شيء.', 'err');
+          return false;
+        }
         var incoming = ensureShape(parsed.state || parsed);
         var draftNewer = App.state && App.state.updatedAt &&
           incoming.updatedAt &&
           new Date(App.state.updatedAt) > new Date(incoming.updatedAt);
         var body = '<p>سيُستبدل محتوى المسودة الحالية بمحتوى ملف <b>' + esc(file.name) + '</b>' +
           (incoming.updatedAt ? ' (آخر تحديث فيه: ' + esc(fmtTime(incoming.updatedAt)) + ')' : '') + '.</p>' +
-          (draftNewer ? '<div class="alert warn">تنبيه: مسودتك المحلية أحدث من الملف. التحميل سيستبدل تعديلات لم تُحفظ في الملف بعد.</div>' : '');
+          (draftNewer ? '<div class="alert warn">تنبيه: مسودتك المحلية أحدث من الملف. التحميل سيستبدل تعديلات لم تُحفظ في الملف بعد.</div>' : '') +
+          replacementLossHTML(incoming);
         return confirmDialog('تحميل من timetable.json', body, 'تحميل واستبدال المسودة').then(function (ok) {
           if (!ok) {
             // Declined load: a later save would overwrite this
@@ -1373,13 +1511,24 @@
       }
       var pendingOverwrite = !!App.meta.jsonOverwritePending &&
         file.size > 0;
-      var proceed = (changed || pendingOverwrite)
-        ? confirmDialog(changed ? 'تغيّر الملف خارج البرنامج'
+      /* A tab whose draft was blocked by a newer tab must not
+         silently stamp a newer updatedAt over that tab's work
+         (pre-upload audit 2026-12-31). */
+      var conflictWarn = !!App.meta.draftConflict;
+      var proceed = (changed || pendingOverwrite || conflictWarn)
+        ? confirmDialog(conflictWarn && !changed && !pendingOverwrite
+              ? '⚠️ مسودة أحدث في تبويب آخر'
+              : changed ? 'تغيّر الملف خارج البرنامج'
               : '⚠️ الكتابة فوق ملف لم يُحمَّل',
             '<div class="alert warn">ملف <b>' + esc(file.name) + '</b> ' +
+            (conflictWarn
+              ? 'حُفظت مسودة أحدث من تبويب آخر ولم تُعتمد هنا، فقد يكون عمل ذلك التبويب أحدث من هذا. '
+              : '') +
             (changed
               ? 'تغيّر منذ آخر مرة قرأه/كتبه البرنامج (ربما من جهاز آخر عبر المزامنة).'
-              : 'موجود وغير فارغ ولم يُحمَّل محتواه في البرنامج.') +
+              : pendingOverwrite
+                ? 'موجود وغير فارغ ولم يُحمَّل محتواه في البرنامج.'
+                : '') +
             ' الكتابة الآن ستستبدل محتواه الحالي بالكامل.</div>' +
             '<p>يُنصح بتحميل الملف أولاً ومراجعته. هل تريد الكتابة فوقه رغم ذلك؟</p>',
             'الكتابة فوق الملف')
@@ -1391,7 +1540,19 @@
         var stamped = clone(App.state);
         stamped.updatedAt = new Date().toISOString();
         var text = JSON.stringify(stamped, null, 2);
-        return jsonHandle.createWritable().then(function (w) {
+        /* Previous file content kept in IndexedDB before the
+           overwrite (Instinct 9a): a failed or mistaken write
+           still has the prior timetable.json to return to. */
+        var snapshotPrev = (file && file.size > 0)
+          ? file.text().then(function (prevText) {
+              return idbSet('previousJsonFile', {
+                savedAt: new Date().toISOString(),
+                name: file.name, text: prevText });
+            }).catch(function () {})
+          : Promise.resolve();
+        return snapshotPrev.then(function () {
+          return jsonHandle.createWritable();
+        }).then(function (w) {
           return w.write(text).then(function () { return w.close(); });
         }).then(function () { return jsonHandle.getFile(); }).then(function (after) {
           App.state.updatedAt = stamped.updatedAt;
@@ -1425,9 +1586,14 @@
   function uploadJson(file) {
     return file.text().then(function (text) {
       var parsed = JSON.parse(text);
+      if (!isStateShape(parsed)) {
+        toast('هذا الملف ليس ملف حالة للبرنامج (لا إعدادات/معلمين/شعباً)، فلم يُرفع ولم يتغير شيء. نسخ التوليد تُستعاد من قائمة النسخ.', 'err');
+        return false;
+      }
       var incoming = ensureShape(parsed.state || parsed);
       return confirmDialog('رفع ملف JSON',
-        '<p>سيُستبدل محتوى المسودة الحالية بمحتوى <b>' + esc(file.name) + '</b>.</p>', 'رفع واستبدال')
+        '<p>سيُستبدل محتوى المسودة الحالية بمحتوى <b>' + esc(file.name) + '</b>.</p>' +
+        replacementLossHTML(incoming), 'رفع واستبدال')
         .then(function (ok) {
           if (!ok) return false;
           App.replaceState(incoming, 'upload-json');
@@ -3013,8 +3179,12 @@
           : (App.meta.linked
             ? 'ملف timetable.json معروف لكن إذنه منتهٍ؛ اضغط واضغط «السماح» (Allow) مرة أخرى'
             : 'لا ملف timetable.json مرتبط؛ اضغط لإنشاء ملف أو الربط بملف موجود')) +
-      '<span class="badge on-dark ok" title="تُحفظ المسودة تلقائياً في هذا المتصفح">💾 مسودة محفوظة محلياً' +
-        (App.meta.draftSavedAt ? ' — ' + esc(fmtTime(App.meta.draftSavedAt)) : '') + '</span>';
+      (App.meta.draftSaveFailed
+        ? '<span class="badge err" title="امتلأت مساحة المتصفح أو تعذّر الحفظ؛ احفظ في الملف أو نزّل JSON">⚠️ المسودة لم تُحفظ محلياً</span>'
+        : App.meta.draftConflict
+          ? '<span class="badge warn" title="حُفظت مسودة أحدث من تبويب آخر ولم تُعتمد هنا حتى لا يضيع عمل هذا التبويب">⚠️ مسودة أحدث في تبويب آخر</span>'
+          : '<span class="badge on-dark ok" title="تُحفظ المسودة تلقائياً في هذا المتصفح">💾 مسودة محفوظة محلياً' +
+            (App.meta.draftSavedAt ? ' — ' + esc(fmtTime(App.meta.draftSavedAt)) : '') + '</span>');
   }
 
   function mountHeader(el, opts) {
@@ -4425,6 +4595,18 @@
       var d = loadDraft();
       if (!d || (App.meta.draftBaseSavedAt && d.savedAt &&
           new Date(d.savedAt) <= new Date(App.meta.draftBaseSavedAt))) return;
+      /* Two tabs (Instinct review 2026-12-30 item 12,
+         verified): a newer draft from another tab used to
+         replace this tab's state wholesale, losing its
+         unsaved work without a question. With local edits
+         pending, keep this tab and warn; the draft write
+         guard already refuses to overwrite the newer draft. */
+      if (App.meta.localEdits || draftPending) {
+        App.meta.draftConflict = true;
+        renderStatus();
+        toast('⚠️ حُفظت مسودة أحدث من تبويب آخر، ولم أعتمدها هنا حتى لا يضيع عمل هذا التبويب. أعد تحميل الصفحة لاعتمادها.', 'warn');
+        return;
+      }
       App.state = d.state;
       App.meta.draftSavedAt = d.savedAt;
       App.meta.draftBaseSavedAt = d.savedAt;
@@ -4473,6 +4655,10 @@
      so localStorage, timetable.json and backups carry it. */
   App.persistQuotaDraft = function (draft) {
     if (!App.state) return;
+    /* Counts-draft edits are local work too: without this a
+       newer draft from another tab was adopted over them
+       silently (pre-upload audit 2026-12-31). */
+    App.meta.localEdits = true;
     App.state.duties = dutiesOf(App.state);
     App.state.duties.quotaDraft = draft ? clone(draft) : null;
     App.state.updatedAt = new Date().toISOString();

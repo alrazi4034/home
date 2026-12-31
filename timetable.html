@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="razi-build" content="20261230c">
+<meta name="razi-build" content="20261231a">
 <script>
 /* Self-update guard (Mahmoud 2026-12-24): he must never clear the
    cache by hand to receive a new build. The HTML itself is the one
@@ -44,7 +44,7 @@
 <title>إدارة الجدول المدرسي — مدرسة الرازي</title>
 <link rel="icon" type="image/png" href="./school_logo.png?v=20261223">
 <link rel="apple-touch-icon" href="./school_logo.png?v=20261223">
-<link rel="stylesheet" href="./timetable-ui.css?v=20261230c">
+<link rel="stylesheet" href="./timetable-ui.css?v=20261231a">
 </head>
 <body>
 <header class="app-header" id="appHeader"></header>
@@ -364,6 +364,7 @@
         <button type="button" class="btn small primary" id="saveBackupBtn" title="حفظ نسخة احتياطية شاملة تعيد كل شيء: الجدول وإعداداته والخطة والقيود والمعلمون والمناوبات والتوقيت وكل البيانات. ملف النسخة فيه بيانات المعلمين فاحفظه في مكان آمن.">🗄️ حفظ نسخة شاملة</button>
         <label class="btn small" for="uploadBackupInput" title="رفع ملف نسخة احتياطية شاملة سبق تنزيله واستعادتها، بمعاينة وتأكيد قبل الاستعادة">⬆️ رفع نسخة احتياطية واستعادتها</label>
         <input type="file" id="uploadBackupInput" accept=".json,application/json" hidden>
+        <button type="button" class="btn small" id="recoverySnapshotBtn" title="استعادة لقطة الحالة قبل آخر استبدال (رفع/تحميل/استعادة) أو نسخة ملف timetable.json قبل آخر كتابة، أيهما أحدث">↩️ لقطة ما قبل الاستبدال</button>
         <details class="compact-backups">
           <summary title="قائمة النسخ الشاملة المحفوظة: معاينة واستعادة وتنزيل وحذف. قائمة النسخ نفسها تبقى محفوظة عند الاستعادة فلا تضيع نسخة.">🗄️ قائمة النسخ الشاملة</summary>
           <div id="fullBackupList"></div>
@@ -630,10 +631,10 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="./datalink.js?v=20261230c"></script>
-<script src="./timetable-core.js?v=20261230c"></script>
-<script src="./timetable-app.js?v=20261230c"></script>
-<script src="./qrcode-lib.js?v=20261230c"></script>
+<script src="./datalink.js?v=20261231a"></script>
+<script src="./timetable-core.js?v=20261231a"></script>
+<script src="./timetable-app.js?v=20261231a"></script>
+<script src="./qrcode-lib.js?v=20261231a"></script>
 <script>
 (function () {
   'use strict';
@@ -2679,7 +2680,56 @@
     var formal = e.target.closest('[data-formal]');
     if (del) {
       var t = App.teacherById(del.dataset.teacherDel);
-      App.confirm('حذف معلم', '<p>حذف <b>' + esc(t ? t.name : '') + '</b>؟ أعد توليد الجدول بعد الحذف حتى لا تبقى حصص مسندة إليه.</p>', 'حذف')
+      var delId = del.dataset.teacherDel, st0 = S();
+      var nCells = ((st0.timetable && st0.timetable.cells) || [])
+        .filter(function (c) { return String(c.teacherId) === delId; }).length;
+      var du0 = App.dutiesOf(st0), nDuty = 0, nFixed = 0, nBus = 0, nSup = 0;
+      Object.keys(du0.assignments || {}).forEach(function (per) {
+        Object.keys(du0.assignments[per] || {}).forEach(function (pl) {
+          Object.keys(du0.assignments[per][pl] || {}).forEach(function (d) {
+            nDuty += (du0.assignments[per][pl][d] || [])
+              .filter(function (x) { return String(x) === delId; }).length;
+          });
+        });
+      });
+      Object.keys(du0.periodPlaces || {}).forEach(function (per) {
+        (du0.periodPlaces[per] || []).forEach(function (e) {
+          nFixed += (e.fixedTeacherIds || [])
+            .filter(function (x) { return String(x) === delId; }).length;
+        });
+      });
+      Object.keys((du0.buses && du0.buses.assignments) || {})
+        .forEach(function (b) {
+          Object.keys(du0.buses.assignments[b] || {}).forEach(function (d) {
+            if (String(du0.buses.assignments[b][d]) === delId) nBus++;
+          });
+        });
+      ((du0.buses && du0.buses.supervisors) || []).forEach(function (row) {
+        Object.keys(row.days || {}).forEach(function (d) {
+          if (String(row.days[d]) === delId) nSup++;
+        });
+      });
+      var nAbs = ((st0.absence && st0.absence.records) || [])
+        .filter(function (r) { return String(r.teacherId) === delId; }).length;
+      var nEv = ((st0.absence && st0.absence.events) || [])
+        .filter(function (ev) {
+          return String(ev.absentTeacherId) === delId ||
+            String(ev.coverTeacherId) === delId;
+        }).length;
+      var losses = [];
+      if (nCells) losses.push(nCells + ' حصة في الجدول');
+      if (nDuty) losses.push(nDuty + ' تعيين مناوبة');
+      if (nFixed) losses.push(nFixed + ' مناوبة دائمة');
+      if (nBus) losses.push(nBus + ' تعيين حافلة');
+      if (nSup) losses.push(nSup + ' يوم إشراف أماكن حافلات');
+      if (nAbs) losses.push(nAbs + ' سجل غياب');
+      if (nEv) losses.push(nEv + ' حدث احتياط/تبديل');
+      App.confirm('حذف معلم', '<p>حذف <b>' + esc(t ? t.name : '') + '</b>؟' +
+        (losses.length
+          ? ' ستبقى مسندة إليه حتى تُنظَّف أو يُعاد التوليد: ' +
+            losses.join('، ') + '.'
+          : '') +
+        ' أعد توليد الجدول بعد الحذف حتى لا تبقى حصص مسندة إليه.</p>', 'حذف')
         .then(function (ok) {
           if (!ok) return;
           App.update(function (s) {
@@ -6308,6 +6358,7 @@
         ' معلماً، ' + esc(sum.classes != null ? sum.classes : '—') + ' شعبة، ' +
         esc(sum.cells != null ? sum.cells : (backup.cells || []).length) + ' حصة.</p>' +
         '<p>الاستعادة تعيد الحالة كاملة كما كانت في النسخة: الجدول وإعداداته والخطة والقيود والمعلمون والمناوبات والتوقيت وكل البيانات. قائمة النسخ الحالية تبقى محفوظة وتُضاف إليها هذه النسخة.</p>' +
+        (App.replacementLossHTML ? App.replacementLossHTML(backup.state || {}) : '') +
         '<p class="muted">إن كانت الحالة الحالية مهمة احفظها نسخة شاملة أولاً.</p>',
         'استعادة النسخة المرفوعة').then(function (ok) {
           if (!ok) return;
@@ -6327,6 +6378,35 @@
         });
     }).catch(function () {
       App.toast('تعذّرت قراءة ملف النسخة الاحتياطية.', 'err');
+    });
+  });
+  var recoveryBtn = document.getElementById('recoverySnapshotBtn');
+  if (recoveryBtn) recoveryBtn.addEventListener('click', function () {
+    if (!App.getRecoverySnapshot) return;
+    App.getRecoverySnapshot().then(function (rec) {
+      if (!rec || !rec.state) {
+        App.toast('لا لقطة محفوظة بعد؛ تُحفظ لقطة قبل أي رفع أو تحميل أو استعادة، ونسخة من الملف قبل الكتابة فوقه.', 'warn');
+        return;
+      }
+      App.confirm('استعادة لقطة ما قبل الاستبدال',
+        '<p>ستُستعاد ' + (rec.kind === 'previous-file'
+          ? 'نسخة ملف <b>' + esc(rec.label || 'timetable.json') +
+            '</b> قبل آخر كتابة فوقه'
+          : 'لقطة الحالة قبل آخر استبدال') +
+        (rec.savedAt ? ' (' + esc(App.fmtTime(rec.savedAt)) + ')' : '') +
+        ' بدل الحالة الحالية. لقطة من الحالية تُحفظ قبلها، فالرجوع ممكن.</p>' +
+        (App.replacementLossHTML
+          ? App.replacementLossHTML(rec.state) : ''),
+        'استعادة اللقطة').then(function (ok) {
+        if (!ok) return;
+        App.replaceState(App.clone(rec.state), 'backup-restore-full');
+        Object.keys(wizardSnap).forEach(function (n) {
+          wizardDirty[n] = false; wizardSnapshot(Number(n));
+        });
+        proposals = null;
+        renderWizardHeads(); renderAll();
+        App.toast('↩️ استُعيدت اللقطة. احفظ في الملف عند الجاهزية.');
+      });
     });
   });
   function backupByRef(ref) {
@@ -6514,6 +6594,8 @@
         (isFull
           ? ' وهي نسخة شاملة: ستعود الحالة كاملة كما كانت، الجدول وإعداداته والخطة والقيود والمعلمون والمناوبات والتوقيت وكل البيانات، لا الجدول وحده. قائمة النسخ الاحتياطية نفسها تبقى محفوظة.</p>'
           : ' بدل الجدول الحالي.</p>') +
+        (isFull && App.replacementLossHTML
+          ? App.replacementLossHTML(backup.state || {}) : '') +
         '<p class="muted">مقارنة مختصرة بالحالي: ' + backupDiffSummary(backup) +
         ' خلية مختلفة. إن كان الحالي مهماً احفظه نسخة شاملة أولاً من الإعدادات العامة.</p>',
         'استعادة النسخة').then(function (ok) {
@@ -7548,9 +7630,11 @@
       if (!viewRes.missing && !viewRes.error && viewRes.value)
         view = viewRes.value;
     }
+    var cleanedNow = Math.max(duties.cleanedAssignments || 0,
+      (App.meta && App.meta.lastCleanedAssignments) || 0);
     if (busStep === 3) $('#busTable').innerHTML =
-      (duties.cleanedAssignments
-        ? '<div class="alert warn">نُظّف ' + duties.cleanedAssignments +
+      (cleanedNow
+        ? '<div class="alert warn">نُظّف ' + cleanedNow +
           ' تعيين مناوبة أو حافلات غير صالح عند التحميل ' +
           '(انتداب أو تفريغ كامل أو تعارض مناوب مكان مع حافلة).</div>'
         : '') +
@@ -7667,8 +7751,10 @@
           esc(App.shortTeacherName(curPerson.name)) + ' [' + (counts[curPerson.id] || 0) + ']</option>'
         : '');
     }
-    $('#dutiesTable').innerHTML = (duties.cleanedAssignments
-      ? '<div class="alert warn">نُظّف ' + duties.cleanedAssignments +
+    var cleanedNow2 = Math.max(duties.cleanedAssignments || 0,
+      (App.meta && App.meta.lastCleanedAssignments) || 0);
+    $('#dutiesTable').innerHTML = (cleanedNow2
+      ? '<div class="alert warn">نُظّف ' + cleanedNow2 +
         ' تعيين مناوبة أو حافلات غير صالح عند التحميل.</div>' : '') +
       duties.periods.map(function (per) {
       var places = App.dutyPlacesForPeriod(duties, per.id);
@@ -7703,13 +7789,17 @@
     var hasBreakBoth = summary.some(function (r) {
       return r.breakBoth > 0;
     });
+    var hasBuses = summary.some(function (r) {
+      return (r.buses || 0) + (r.busSupervisors || 0) > 0;
+    });
     $('#dutiesCounts').innerHTML = '<h3>ملخص مناوبات كل معلم</h3>' +
       '<div class="table-wrap"><table class="duties-grid duty-summary">' +
       '<thead><tr>' +
       '<th class="start">المناوب</th><th>صباحية</th>' +
       '<th>فسحة خامس وسادس</th><th>فسحة سابع وثامن</th>' +
       (hasBreakBoth ? '<th>فسحة عامة</th>' : '') +
-      '<th>المجموع</th><th class="start duty-alert-col">تنبيه ذكي</th>' +
+      '<th>المجموع</th>' + (hasBuses ? '<th>حافلات</th>' : '') +
+      '<th class="start duty-alert-col">تنبيه ذكي</th>' +
       '</tr></thead><tbody>' +
       summary.map(function (r) {
         return '<tr><th class="start" title="' + esc(r.name) + '">' +
@@ -7719,6 +7809,9 @@
           (hasBreakBoth ? '<td>' + (r.breakBoth || 0) + '</td>' : '') +
           '<td><b>' + r.total +
           '</b></td>' +
+          (hasBuses ? '<td>' + ((r.buses || 0) +
+            (r.busSupervisors ? ' (+' + r.busSupervisors +
+              ' إشراف)' : '')) + '</td>' : '') +
           '<td class="start duty-alert-col">' +
           esc((r.alerts || []).join('؛ ')) + '</td></tr>';
       }).join('') + '</tbody></table></div>';
@@ -8079,6 +8172,19 @@
     }
     if (dsx.busExempt) {
       var busExemptId = dsx.busExempt;
+      var duB = App.dutiesOf(S()), nBusB = 0, nSupB = 0;
+      Object.keys((duB.buses && duB.buses.assignments) || {})
+        .forEach(function (b) {
+          Object.keys(duB.buses.assignments[b] || {}).forEach(function (d) {
+            if (String(duB.buses.assignments[b][d]) === busExemptId) nBusB++;
+          });
+        });
+      ((duB.buses && duB.buses.supervisors) || []).forEach(function (row) {
+        Object.keys(row.days || {}).forEach(function (d) {
+          if (String(row.days[d]) === busExemptId) nSupB++;
+        });
+      });
+      var doBusExempt = function () {
       App.update(function (s) {
         s.duties = App.dutiesOf(s);
         s.duties.buses.rosterRemovedIds =
@@ -8102,6 +8208,15 @@
           });
         });
       }, 'duties');
+      };
+      if (nBusB || nSupB) {
+        App.confirm('إعفاء من الحافلات',
+          '<p>إعفاء <b>' + esc(App.teacherName(busExemptId)) +
+          '</b> يحذف فوراً ' + nBusB + ' تعيين حافلة و' + nSupB +
+          ' يوم إشراف أماكن، وإعادته لاحقاً لا تعيدهما. هل تتابع؟</p>',
+          'إعفاء وحذف التعيينات')
+          .then(function (ok) { if (ok) doBusExempt(); });
+      } else doBusExempt();
       return;
     }
     if (btn.id === 'addBusExtraBtn') {
@@ -8248,9 +8363,26 @@
         return String(pl.id) === delPlaceId;
       })[0];
       if (!delPlace) return;
+      var duP = App.dutiesOf(S()), nAssignP = 0, nFixedP = 0;
+      Object.keys(duP.assignments || {}).forEach(function (per) {
+        var byDay = (duP.assignments[per] || {})[delPlaceId] || {};
+        Object.keys(byDay).forEach(function (d) {
+          nAssignP += (byDay[d] || []).length;
+        });
+      });
+      Object.keys(duP.periodPlaces || {}).forEach(function (per) {
+        (duP.periodPlaces[per] || []).forEach(function (e) {
+          if (String(e.placeId) === delPlaceId)
+            nFixedP += (e.fixedTeacherIds || []).length;
+        });
+      });
       App.confirm('حذف مكان',
         '<p>حذف <b>' + esc(delPlace.name) + '</b> من أماكن المدرسة ' +
-        'ومن كل الفترات ومناوباته؟</p>', 'حذف').then(function (ok) {
+        'ومن كل الفترات ومناوباته؟' +
+        (nAssignP || nFixedP
+          ? ' سيُحذف معه ' + nAssignP + ' تعيين مناوبة و' +
+            nFixedP + ' مناوب دائم.'
+          : '') + '</p>', 'حذف').then(function (ok) {
         if (!ok) return;
         App.update(function (s) {
           s.duties = App.dutiesOf(s);
@@ -8330,6 +8462,22 @@
     }
     if (ds0.mainExempt) {
       var removeId = ds0.mainExempt;
+      var duE = App.dutiesOf(S()), nAssignE = 0, nFixedE = 0;
+      Object.keys(duE.assignments || {}).forEach(function (per) {
+        Object.keys(duE.assignments[per] || {}).forEach(function (pl) {
+          Object.keys(duE.assignments[per][pl] || {}).forEach(function (d) {
+            nAssignE += (duE.assignments[per][pl][d] || [])
+              .filter(function (x) { return String(x) === removeId; }).length;
+          });
+        });
+      });
+      Object.keys(duE.periodPlaces || {}).forEach(function (per) {
+        (duE.periodPlaces[per] || []).forEach(function (e) {
+          nFixedE += (e.fixedTeacherIds || [])
+            .filter(function (x) { return String(x) === removeId; }).length;
+        });
+      });
+      var doMainExempt = function () {
       App.update(function (s) {
         s.duties = App.dutiesOf(s);
         // Deletion from the roster is the exemption: assignments and
@@ -8356,6 +8504,15 @@
           });
         });
       }, 'duties');
+      };
+      if (nAssignE || nFixedE) {
+        App.confirm('إعفاء من المناوبات',
+          '<p>إعفاء <b>' + esc(App.teacherName(removeId)) +
+          '</b> يحذف فوراً ' + nAssignE + ' تعيين مناوبة و' +
+          nFixedE + ' مناوبة دائمة، وإعادته لاحقاً لا تعيدهما. ' +
+          'هل تتابع؟</p>', 'إعفاء وحذف التعيينات')
+          .then(function (ok) { if (ok) doMainExempt(); });
+      } else doMainExempt();
       return;
     }
     if (btn.id === 'addPeriodBtn') {
@@ -9668,9 +9825,21 @@
      one row per lesson to distribute beside it — period, section,
      substitute, then actions. Repeated period numbers inside a
      group merge into one cell too. */
+  function replacedEventIds() {
+    var ids = {};
+    (S().absence.events || []).forEach(function (ev) {
+      if (ev.replacesEventId != null) ids[String(ev.replacesEventId)] = 1;
+    });
+    (proposals || []).forEach(function (p) {
+      if (p.replacesEventId != null) ids[String(p.replacesEventId)] = 1;
+    });
+    return ids;
+  }
   function approvedProposals() {
     var c = ctx();
+    var replaced = replacedEventIds();
     var own = (S().absence.events || []).filter(function (ev) {
+      if (replaced[String(ev.id)]) return false;
       if (!(ev.date === c.date && ev.day === c.day &&
         (ev.type === 'cover' || ev.type === 'swap'))) return false;
       var lc = App.coreCall('lessonCancelled',
@@ -9691,6 +9860,7 @@
     // (Mahmoud 2026-12-27): it appears in the distribution
     // table on the day it rolls to, even into next week.
     var incoming = (S().absence.events || []).filter(function (ev) {
+      if (replaced[String(ev.id)]) return false;
       if (ev.type !== 'swap' || !ev.swapWith ||
           ev.swapWith.day === ev.day || !ev.date) return false;
       var steps = (ev.swapWith.day - ev.day + 5) % 5 || 5;
@@ -9806,11 +9976,29 @@
           lessonMethods[methodKey(p)] = p.method;
         });
         App.update(function (s) {
-          s.absence.events = (s.absence.events || []).filter(
-            function (ev) {
-              return !(ev.date === c.date && ev.day === c.day &&
-                (ev.type === 'cover' || ev.type === 'swap'));
+          /* Re-covers of a deleted event go with it, even on
+             the counterpart date: left behind, one kept
+             covering a lesson whose owner was present
+             (pre-upload audit 2026-12-31). */
+          var removedIds = {};
+          (s.absence.events || []).forEach(function (ev) {
+            if (ev.date === c.date && ev.day === c.day &&
+                (ev.type === 'cover' || ev.type === 'swap'))
+              removedIds[String(ev.id)] = 1;
+          });
+          var grew = true;
+          while (grew) {
+            grew = false;
+            (s.absence.events || []).forEach(function (ev) {
+              if (ev.replacesEventId != null &&
+                  removedIds[String(ev.replacesEventId)] &&
+                  !removedIds[String(ev.id)]) {
+                removedIds[String(ev.id)] = 1; grew = true;
+              }
             });
+          }
+          s.absence.events = (s.absence.events || []).filter(
+            function (ev) { return !removedIds[String(ev.id)]; });
         }, 'events');
         runPropose();
       });
@@ -9821,6 +10009,11 @@
       s.absence.events = s.absence.events || [];
       events.forEach(function (ev) {
         var dup = s.absence.events.some(function (x) {
+          if (ev.replacesEventId != null &&
+              String(x.id) === String(ev.replacesEventId)) return false;
+          if (ev.replacesEventId != null &&
+              String(x.replacesEventId) ===
+                String(ev.replacesEventId)) return true;
           return x.type === ev.type && x.date === ev.date && x.day === ev.day &&
             x.period === ev.period && String(x.classId) === String(ev.classId);
         });
@@ -9874,6 +10067,8 @@
         id: null, date: c.date, weekId: c.weekId, type: 'cover',
         day: p.day, period: p.period, classId: p.classId, subject: p.subject,
         absentTeacherId: p.absentTeacherId, coverTeacherId: chosen, swapWith: null,
+        replacesEventId: p.replacesEventId != null
+          ? p.replacesEventId : null,
         absenceReason: absenceReasonFor(p.absentTeacherId, c.date)
       });
     });
@@ -10261,7 +10456,9 @@
           approved: false, needsDecision: false });
       });
     }
+    var replacedIds = replacedEventIds();
     (s.absence.events || []).filter(function (ev) {
+      if (replacedIds[String(ev.id)]) return false;
       if (!(ev.date === c.date && ev.day === c.day &&
         (ev.type === 'cover' || ev.type === 'swap'))) return false;
       var lc2 = App.coreCall('lessonCancelled',
@@ -10282,6 +10479,7 @@
        one is not absent (Mahmoud 2026-12-28). Cross-day
        partner lessons list below the grid. */
     (s.absence.events || []).forEach(function (ev) {
+      if (replacedIds[String(ev.id)]) return;
       if (ev.type !== 'swap' || !ev.swapWith) return;
       if (ev.date !== c.date || ev.swapWith.day !== ev.day) return;
       var lc3 = App.coreCall('lessonCancelled',
@@ -10538,14 +10736,20 @@
     App.modal({
       title: 'شعبة ' + App.classLabel(classId) + ' — الحصة ' +
         period + '، الغائب: ' + App.teacherName(absentId),
-      bodyHTML: (approvedInfo
+      bodyHTML: (p && p.obligation
+        ? '<p><span class="badge warn">⚠️ كان ملتزماً بها معلم معتمد ثم غاب؛ تُعاد تغطيتها بالتوزيع</span></p>'
+        : '') +
+        (approvedInfo
         ? '<p>هذه الحصة معتمدة؛ اختيارك يلغي اعتمادها الحالي ' +
           'ويقترح من جديد، واختياراتك اليدوية في بقية الحصص تبقى.</p>'
         : '') +
         (allDay
           ? '<p><span class="badge warn">⚠️ المعلم غائب اليوم كاملاً؛ لا تبديل في نفس اليوم</span></p>'
           : ''),
-      actions: [
+      actions: (p && p.obligation) ? [
+        { label: 'توزيع', kind: 'primary', value: 'distribution' },
+        { label: 'إلغاء', value: null }
+      ] : [
         { label: 'توزيع', kind: 'primary', value: 'distribution' },
         { label: 'تبديل (نفس الشعبة)', value: 'swap-section' },
         { label: 'تبديل (شعب مختلفة)', value: 'swap-differentSection' },
