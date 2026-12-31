@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="razi-build" content="20261231b">
+<meta name="razi-build" content="20261231c">
 <script>
 /* Self-update guard (Mahmoud 2026-12-24): he must never clear the
    cache by hand to receive a new build. The HTML itself is the one
@@ -44,7 +44,7 @@
 <title>إدارة الجدول المدرسي — مدرسة الرازي</title>
 <link rel="icon" type="image/png" href="./school_logo.png?v=20261223">
 <link rel="apple-touch-icon" href="./school_logo.png?v=20261223">
-<link rel="stylesheet" href="./timetable-ui.css?v=20261231b">
+<link rel="stylesheet" href="./timetable-ui.css?v=20261231c">
 </head>
 <body>
 <header class="app-header" id="appHeader"></header>
@@ -634,10 +634,10 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="./datalink.js?v=20261231b"></script>
-<script src="./timetable-core.js?v=20261231b"></script>
-<script src="./timetable-app.js?v=20261231b"></script>
-<script src="./qrcode-lib.js?v=20261231b"></script>
+<script src="./datalink.js?v=20261231c"></script>
+<script src="./timetable-core.js?v=20261231c"></script>
+<script src="./timetable-app.js?v=20261231c"></script>
+<script src="./qrcode-lib.js?v=20261231c"></script>
 <script>
 (function () {
   'use strict';
@@ -7721,15 +7721,19 @@
      timetable beside the normal duty display, in a popup with
      whole-table zoom, editing inside, then «حفظ التعديلات»
      saves onto the duties; printing this table too. Coloured
-     dot per duty timing in front of each teacher (in a slim
-     duty column at each day's start): blue morning, yellow
+     dot per duty timing on the lesson borders themselves:
+     blue morning, yellow
      first break (5+6), orange second break (7+8), red end of
      day and buses (ten minutes from the end of the day,
-     Friday 10:15-10:25). Clicking a dot shows suggested
-     places to move it as empty circles; clicking one moves
-     it. Beside each load, his duty count with high/low
-     coloured. Admin monitors with no timetable are added
-     under the table with an empty row. Buses live in the bus
+     Friday 10:15-10:25). Clicking a dot shows empty circles
+     at the teachers who may take that duty; clicking one
+     transfers it between monitors. Changing the place stays
+     in the duties table, where places and required counts
+     are visible, so this comparison grid cannot hide a
+     vacancy or an over-full place. Load and duty count are
+     separate number-only columns, high/low coloured.
+     Monitors with no timetable are added under the table
+     with an empty row. Buses live in the bus
      خانة, not ordinary duties, with non-bus places there. */
   var schoolDutyDraft = null, schoolDutySelected = null,
     schoolDutyZoom = 1;
@@ -7871,13 +7875,13 @@
     var inRows = {};
     rows.forEach(function (r) { inRows[String(r.teacherId)] = 1; });
     var people = dutyPeopleList().concat(busPeopleList());
-    var seenPeople = {}, admins = [];
+    var seenPeople = {}, noTable = [];
     people.forEach(function (tc) {
       if (seenPeople[String(tc.id)] || inRows[String(tc.id)]) return;
       seenPeople[String(tc.id)] = 1;
-      admins.push({ teacherId: tc.id, name: tc.name,
+      noTable.push({ teacherId: tc.id, name: tc.name,
         displayName: tc.name, load: { total: null }, cells: [],
-        admin: true });
+        noTable: true });
     });
     var counts = schoolDutyCounts(draft);
     var rosterIds = {};
@@ -7978,78 +7982,78 @@
           targets[String(personId)])
         out += '<button type="button" class="duty-dot-empty" ' +
           'data-school-target="' + esc(personId) +
-          '" title="انقل المناوبة إلى هنا" ' +
-          'aria-label="انقل المناوبة إلى هنا"></button>';
+          '" title="انقل المناوبة إلى هذا المعلم" ' +
+          'aria-label="انقل المناوبة إلى هذا المعلم"></button>';
       return out;
     }
-    function boundariesFor(day) {
-      var set = { 0: 1 };
-      set[Math.min(2, periods[day])] = 1;
-      set[Math.min(3, periods[day])] = 1;
-      set[periods[day]] = 1;
-      draft.periods.forEach(function (per) {
-        set[dutyBoundary(per, day, periods[day])] = 1;
-      });
-      return Object.keys(set).map(Number).sort(function (a, b) {
-        return a - b;
-      });
+    function boundaryDots(personId, day, boundary, side) {
+      var dots = dotsFor(personId, day, boundary);
+      return dots ? '<span class="duty-boundary-dots ' + side +
+        '">' + dots + '</span>' : '';
     }
     function rowHTML(r) {
       var n = counts[r.teacherId] || 0;
       var badgeCls = n >= avg + 2 ? ' high'
         : (n <= avg - 2 ? ' low' : '');
-      var html = '<tr><th class="start sticky-col edit-teacher-col">' +
-        esc(r.displayName || r.name) +
-        (r.admin ? ' <span class="teacher-meta">إداري</span>' : '') +
-        '</th><td class="sticky-col edit-load-col">' +
-        (r.load && r.load.total != null ? '<b>' + r.load.total +
-          '</b> ' : '') +
+      var html = '<tr><th class="start school-teacher-col">' +
+        esc(r.displayName || r.name) + '</th>' +
+        '<td class="school-load-col">' +
+        (r.load && r.load.total != null
+          ? '<b>' + r.load.total + '</b>' : '—') + '</td>' +
+        '<td class="school-duty-count-col">' +
         '<span class="duty-count-badge' + badgeCls +
-        '" title="عدد المناوبات">مناوبات ' + n + '</span></td>';
+        '" title="عدد المناوبات">' + n + '</span></td>';
       App.days().forEach(function (d) {
-        var bounds = boundariesFor(d.index);
-        for (var p = 0; p <= periods[d.index]; p++) {
-          if (bounds.indexOf(p) >= 0)
-            html += '<td class="duty-dots-col duty-boundary">' +
-              dotsFor(r.teacherId, d.index, p) + '</td>';
-          if (p === periods[d.index]) break;
+        for (var p = 1; p <= periods[d.index]; p++) {
           var cell = r.cells.filter(function (c) {
-            return c.day === d.index && c.period === p + 1;
+            return c.day === d.index && c.period === p;
           })[0];
           html += '<td class="cell teacher-cell' +
-            (p + 1 === periods[d.index] ? ' day-end' : '') + '">' +
+            (p === periods[d.index] ? ' day-end' : '') + '">' +
+            boundaryDots(r.teacherId, d.index, p - 1, 'start') +
             (cell && !cell.empty
               ? '<span class="section-label">' + esc(cell.label) +
                 '</span>'
-              : '—') + '</td>';
+              : '—') +
+            (p === periods[d.index]
+              ? boundaryDots(r.teacherId, d.index, p, 'end') : '') +
+            '</td>';
         }
       });
       return html + '</tr>';
     }
-    var head = '<tr><th class="start sticky-col edit-teacher-col" rowspan="2">المعلم</th>' +
-      '<th class="sticky-col edit-load-col" rowspan="2">النصاب والمناوبات</th>' +
+    var totalCols = 3 + periods.reduce(function (a, b) {
+      return a + b;
+    }, 0);
+    var colgroup = '<colgroup><col class="school-teacher-col">' +
+      '<col class="school-load-col">' +
+      '<col class="school-duty-count-col">' +
+      periods.map(function (n) {
+        var out = '';
+        for (var i = 0; i < n; i++) out += '<col>';
+        return out;
+      }).join('') + '</colgroup>';
+    var head = '<tr><th class="start school-teacher-col" rowspan="2">المعلم</th>' +
+      '<th class="school-load-col" rowspan="2">النصاب</th>' +
+      '<th class="school-duty-count-col" rowspan="2">المناوبات</th>' +
       App.days().map(function (d) {
         return '<th class="day-group day-end" colspan="' +
-          (periods[d.index] + boundariesFor(d.index).length) +
-          '">' + esc(d.name) + '</th>';
+          periods[d.index] + '">' + esc(d.name) + '</th>';
       }).join('') + '</tr><tr>' + App.days().map(function (d) {
-        var bounds = boundariesFor(d.index), out = '';
-        for (var p = 0; p <= periods[d.index]; p++) {
-          if (bounds.indexOf(p) >= 0)
-            out += '<th class="period-head duty-boundary" ' +
-              'title="حد المناوبة">●</th>';
-          if (p < periods[d.index])
-            out += '<th class="period-head">' + (p + 1) + '</th>';
-        }
+        var out = '';
+        for (var p = 1; p <= periods[d.index]; p++)
+          out += '<th class="period-head">' + p + '</th>';
         return out;
       }).join('') + '</tr>';
-    return '<div class="table-wrap teacher-rows-wrap">' +
+    return '<div class="table-wrap teacher-rows-wrap school-duty-wrap">' +
       '<table class="tt-grid teacher-rows school-duty-grid">' +
+      colgroup +
       '<thead>' + head + '</thead><tbody>' +
       rows.map(rowHTML).join('') +
-      (admins.length
-        ? '<tr><td colspan="100" class="muted">مناوبون إداريون بلا جدول</td></tr>' +
-          admins.map(rowHTML).join('')
+      (noTable.length
+        ? '<tr class="school-no-table-row"><td colspan="' +
+          totalCols + '">مناوبون بلا جدول</td></tr>' +
+          noTable.map(rowHTML).join('')
         : '') +
       '</tbody></table></div>';
   }
@@ -8083,12 +8087,14 @@
       '<span class="duty-dot break1"></span> فسحة أولى ' +
       '<span class="duty-dot break2"></span> فسحة ثانية ' +
       '<span class="duty-dot end"></span> آخر الدوام والباصات — ' +
-      'اضغط نقطة فتظهر دوائر فارغة للأماكن المقترحة، ' +
-      'واضغط دائرة فتنتقل إليها.</p>';
+      'اضغط نقطة فتظهر دوائر فارغة عند المعلمين الصالحين ' +
+      'لاستلامها، واضغط دائرة فتنتقل إليه. تغيير المكان ' +
+      'من جدول المناوبات.</p>';
     var body = '<div class="btn-row no-print">' +
       '<button type="button" class="btn small" id="schoolZoomOut">➖ تصغير</button>' +
       '<span id="schoolZoomLabel">100%</span>' +
       '<button type="button" class="btn small" id="schoolZoomIn">➕ تكبير</button>' +
+      '<button type="button" class="btn small" id="schoolDutyFullscreen">⛶ ملء الشاشة</button>' +
       '<span class="spacer"></span>' +
       '<button type="button" class="btn small" id="schoolDutyPrint">🖨️ طباعة هذا الجدول</button>' +
       '</div>' + legend + '<div id="schoolDutyBar"></div>' +
@@ -8102,6 +8108,8 @@
       ],
       onOpen: function (root) {
         root.classList.add('school-duty-modal');
+        if (root.parentElement)
+          root.parentElement.classList.add('school-duty-backdrop');
         var wrap = root.querySelector('#schoolDutyGridWrap');
         function render() {
           /* Delete a duty and leave it vacant (Mahmoud
@@ -8122,12 +8130,29 @@
             Math.round(schoolDutyZoom * 100) + '%';
         }
         render();
+        var fsBtn = root.querySelector('#schoolDutyFullscreen');
+        function syncFullscreenLabel() {
+          if (!document.body.contains(root)) {
+            document.removeEventListener('fullscreenchange',
+              syncFullscreenLabel);
+            return;
+          }
+          if (fsBtn) fsBtn.textContent =
+            document.fullscreenElement === root
+              ? '⛶ إنهاء ملء الشاشة' : '⛶ ملء الشاشة';
+        }
+        document.addEventListener('fullscreenchange',
+          syncFullscreenLabel);
+        syncFullscreenLabel();
         root.addEventListener('click', function (e) {
           var btn = e.target.closest ? e.target.closest('button') : null;
           if (!btn) return;
           if (btn.id === 'schoolZoomIn') {
             schoolDutyZoom = Math.min(2.5, schoolDutyZoom + 0.15);
             render(); return;
+          }
+          if (btn.id === 'schoolDutyFullscreen') {
+            App.toggleFullscreen(root); return;
           }
           if (btn.id === 'schoolZoomOut') {
             schoolDutyZoom = Math.max(0.4, schoolDutyZoom - 0.15);
@@ -8145,6 +8170,10 @@
               'th,td{border:1px solid #999;padding:2px;text-align:center}' +
               'th.start{text-align:right}.duty-dot{display:inline-block;width:11px;height:11px;border-radius:50%;margin:1px;-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
               '.morning{background:#2563eb}.break1{background:#eab308}.break2{background:#f97316}.end{background:#dc2626}' +
+              'table{table-layout:fixed}col.school-teacher-col{width:150px}col.school-load-col{width:42px}col.school-duty-count-col{width:52px}' +
+              'td.cell{position:relative;background:#f3f4f6;color:#6b7280}.duty-boundary-dots{position:absolute;top:50%;display:flex;flex-direction:column;gap:1px;z-index:2}' +
+              '.duty-boundary-dots.start{right:0;transform:translate(50%,-50%)}.duty-boundary-dots.end{left:0;transform:translate(-50%,-50%)}' +
+              '.school-no-table-row td{text-align:right;font-weight:700;background:#eef2f7}' +
               '.duty-count-badge{border-radius:8px;padding:0 5px;background:#e5e7eb;-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
               '.high{background:#fecaca}.low{background:#bbf7d0}</style></head><body>' +
               '<h2>الجدول المدرسي والمناوبات</h2>' + legend +
@@ -8177,7 +8206,7 @@
                 personId: parts[3] };
             render();
             if (!Object.keys(schoolDutyTargets(schoolDutySelected)).length)
-              App.toast('لا مكان مقترحاً صالحاً لنقل هذه المناوبة اليوم.',
+              App.toast('لا معلم صالحاً لاستلام هذه المناوبة اليوم.',
                 'warn');
           }
         });
