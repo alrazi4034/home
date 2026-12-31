@@ -15,7 +15,7 @@
   // razi-build meta in timetable.html. Drafts are stamped with it so
   // an update can clean what an older build left behind instead of
   // Mahmoud clearing the cache by hand (2026-12-24).
-  var APP_BUILD = '20261231a';
+  var APP_BUILD = '20261231b';
   // «جرّب بنقرة واحدة» (Mahmoud 2026-12-23): the page reloaded in a
   // hidden iframe with ?selftest=1 runs on school-sized dummy data
   // only. It must never read the real draft, never write localStorage
@@ -3917,13 +3917,22 @@
         vm.value = 'teacherRows';
         vm.dispatchEvent(new w.Event('change', { bubbles: true }));
 
-        // Duties steps: periods start empty, so add a place to
-        // the first period and set its count before distributing
-        // (the old test clicked hidden buttons with no setup).
+        // Duties steps: periods start empty, so drag a place
+        // chip from the top into the first period and set its
+        // count before distributing (Mahmoud 2026-12-31: no
+        // add-place row under the table, drag only).
         click(q('#mainTabs .tab-btn[data-tab="duties"]'));
         click(q('[data-duty-step="2"]'));
-        if (!q('[data-period-place-required]'))
-          click(q('[data-add-place-period]'));
+        if (!q('[data-period-place-required]')) {
+          var chip = q('[data-place-chip]');
+          var zone = q('[data-duty-drop-period]');
+          if (chip && zone) {
+            chip.dispatchEvent(new w.Event('dragstart',
+              { bubbles: true }));
+            zone.dispatchEvent(new w.Event('drop',
+              { bubbles: true, cancelable: true }));
+          }
+        }
         var earlyReq = q('[data-period-place-required]');
         if (earlyReq) {
           earlyReq.value = '2';
@@ -4087,10 +4096,10 @@
           var choiceText = (modalEl() || {}).textContent || '';
           check('ضغط الحصة يفتح نافذة: توزيع وتبديل نفس الشعبة وشعب مختلفة وليوم آخر بنوعيه',
             choiceText.indexOf('توزيع') >= 0 &&
-            choiceText.indexOf('تبديل (نفس الشعبة)') >= 0 &&
-            choiceText.indexOf('تبديل (شعب مختلفة)') >= 0 &&
-            choiceText.indexOf('تبديل ليوم آخر (نفس الشعبة)') >= 0 &&
-            choiceText.indexOf('تبديل ليوم آخر (شعب مختلفة)') >= 0,
+            choiceText.indexOf('تبديل اليوم نفس الشعبة') >= 0 &&
+            choiceText.indexOf('تبديل اليوم بأي شعبة') >= 0 &&
+            choiceText.indexOf('تبديل يوم آخر بنفس الشعبة') >= 0 &&
+            choiceText.indexOf('تبديل يوم آخر بأي شعبة') >= 0,
             choiceText.slice(0, 120));
           var distAction = mActions().filter(function (b) {
             return b.textContent.trim() === 'توزيع';

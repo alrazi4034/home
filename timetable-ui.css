@@ -1132,3 +1132,20 @@ table.duty-summary th.duty-alert-col,table.duty-summary td.duty-alert-col{min-wi
 .duty-quota-btn:active{transform:scale(.92)}
 .duty-quota-over{color:#b91c1c}
 tr.duty-quota-need td{background:#f1f5f9}
+
+/* School timetable with duty dots (Mahmoud 2026-12-31) */
+.school-duty-grid td.duty-dots-col{min-width:34px;text-align:center;white-space:normal}
+.duty-dot{display:inline-block;width:14px;height:14px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px #999;cursor:pointer;margin:1px;padding:0;vertical-align:middle}
+.duty-dot.morning{background:#2563eb}.duty-dot.break1{background:#eab308}
+.duty-dot.break2{background:#f97316}.duty-dot.end{background:#dc2626}
+.duty-dot.selected{box-shadow:0 0 0 3px #111}
+.duty-dot-empty{display:inline-block;width:14px;height:14px;border-radius:50%;border:2px dashed #16a34a;background:#fff;cursor:pointer;margin:1px;padding:0;vertical-align:middle}
+.duty-count-badge{display:inline-block;border-radius:8px;padding:0 6px;font-weight:700;background:#e5e7eb}
+.duty-count-badge.high{background:#fecaca;color:#991b1b}
+.duty-count-badge.low{background:#bbf7d0;color:#166534}
+.school-duty-legend .duty-dot{cursor:default}
+.modal.school-duty-modal{max-width:97vw;width:97vw;max-height:96vh}
+/* Grey lessons, focus on the duty dots (Mahmoud 2026-12-31) */
+.school-duty-grid td.cell{background:#f3f4f6;color:#6b7280}
+.school-duty-grid .section-label{color:#6b7280;font-weight:400}
+.school-duty-grid td.duty-boundary,.school-duty-grid th.duty-boundary{min-width:20px;width:20px;padding:1px;background:#fff;border-left:2px solid #9ca3af;border-right:2px solid #9ca3af}

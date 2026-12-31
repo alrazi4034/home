@@ -348,7 +348,30 @@
     return aliases[raw] || 'basic';
   }
   function isGroupTeacher(teacher) {
+    /* Type field ONLY, like reserve (Mahmoud 2026-12-31): his
+       English teacher was typed «مجموعات» by mistake in his own
+       data and he corrected the data himself; the program must
+       NOT silently reinterpret the label from the subject, or
+       the data error hides and returns on re-import. Instead
+       the teachers step names a «مجموعات» teacher who holds
+       plan-subject sections so he can fix the type. */
     return GROUP_TEACHER_TYPES.indexOf(teacherTypeOf(teacher)) >= 0;
+  }
+  /* A «مجموعات» teacher holding manual sections in a plan
+     subject: almost certainly a wrong type in the data (his
+     English teacher, 20 lessons, 2026-12-31). Named in the
+     teachers-step warning; never auto-corrected. */
+  function groupTeacherWithPlanSections(teacher) {
+    if (teacherTypeOf(teacher) !== 'group') return false;
+    if (!arr(teacher && teacher.classes).length) return false;
+    var subjects = arr(teacher && teacher.subjects);
+    if (!subjects.length && teacher && teacher.subject)
+      subjects = [teacher.subject];
+    return subjects.some(function (x) {
+      var c = canonicalSubject(x);
+      return c && SUPPORT_SUBJECTS.indexOf(c) < 0 &&
+        c !== 'احتياط' && c !== 'ريادة';
+    });
   }
   /* رائد الصف: stored as the portal writes it ('5/1' or '51'); normalized
      to a class code for matching. Editing it in the teachers table keeps
@@ -1982,9 +2005,17 @@
              fixed every day, as he typed it. */
           var canon = stateOpt
             ? dutyCanonicalTiming(stateOpt, p.start, p.end) : null;
-          if (canon) {
+          if (canon && !p.customTiming) {
             out.kind = canon.kind; out.group = canon.group;
           } else {
+            /* He explicitly chose «توقيت آخر أختاره» (Mahmoud
+               2026-12-31): it stays «آخر» with his name and
+               clock, even when the clock he starts from is an
+               official slot — canonicalising it snapped the
+               dropdown back to the official timing and his
+               choice looked unactivated. Kind/group still
+               classify from the clock for conflicts/mixing. */
+            if (p.customTiming) out.customTiming = true;
             out.start = String(p.start); out.end = String(p.end);
             if (stateOpt) {
               var cls = dutyClassifyTiming(stateOpt, out.start, out.end);
@@ -1994,6 +2025,8 @@
         }
         else cleanedPeriodTimes++;
       }
+      if (p && p.customTiming && !out.start)
+        out.customTiming = true;
       return out;
     }) : d.periods;
     var originalPlaces = Array.isArray(r.places) && r.places.length ? r.places.map(function (p, i) {
@@ -5521,8 +5554,13 @@
     // Pure read: heal legacy cover records on a clone so the
     // «(N سد شاغر)» counter agrees with the chips dialog even when
     // the live state was never migrated (overloadedTeacherLessons
-    // no longer mutates live state to achieve this).
-    state = migrateRedistributedLessons(clone(state || {}));
+    // no longer mutates live state to achieve this). With no
+    // legacy records there is nothing to heal: cloning the whole
+    // state (468 cells + every event) on every load read was
+    // 40% of cover-ranking time (measured 2026-12-31).
+    if (arr(state && state.redistributedLessons).length)
+      state = migrateRedistributedLessons(clone(state || {}));
+    else state = state || {};
     var cells = cellsOf(state);
     var alloc = ((state && state.vacancy) || {}).allocations || {};
     var out = {};
@@ -6848,7 +6886,13 @@
       movedTotal: moves.reduce(function (a, m) { return a + m.count; }, 0),
       uncoveredTeachers: uncoveredTeachers,
       uncoveredDetails: uncoveredDetails,
-      uncoveredTotal: uncoveredTeachers.reduce(function (a, t) { return a + t.deficit; }, 0),
+      /* Total over the details actually listed: teacher-attributed
+         deficits PLUS ownerless positions with no candidate teacher.
+         Summing only the former printed «عجز غير مغطى: 0 حصة في
+         4 موضعاً» (Mahmoud 2026-12-31). */
+      uncoveredTotal: uncoveredDetails.reduce(function (a, d) {
+        return a + Math.max(0, num(d.count));
+      }, 0),
       vacancy: { subject: vSubject, total: vTotal, allocated: allocated,
         uncovered: Math.max(0, vTotal - allocated),
         overAllocated: Math.max(0, allocated - vTotal),
@@ -17062,14 +17106,23 @@
      as usual, with no warning. The one exception is a full-day free
      condition of any reason: no cover on a full free day. Generation
      still honours every free condition (isFreeBlocked). */
+  /* periodsPerDay without configOf(): configOf rebuilds the
+     whole plan/constraints/activity config, and cover ranking
+     asked it per teacher per slot (~1000x per rank, measured
+     2026-12-31 — the reserve page's heaviness). */
+  function periodsPerDayOf(state) {
+    var c = (state && state.config) || {};
+    return arr(c.periodsPerDay).length
+      ? c.periodsPerDay : CONFIG.periodsPerDay;
+  }
   function coverBlockReason(state, teacher, subject, day, period) {
     var t = teacher && typeof teacher === 'object' ? teacher
       : teacherById(state, teacher);
     if (!t) return null;
-    var ppd = configOf(state).periodsPerDay;
-    var dayPeriods = num(ppd[day]);
-    var fullDay = false;
     var conds = arr(state && state.freeConditions);
+    if (!conds.length) return null;
+    var dayPeriods = num(periodsPerDayOf(state)[day]);
+    var fullDay = false;
     // Subject/department scope hits the TEACHER whose subjects or
     // department it names, whatever subject the covered lesson is
     // (2026-12-26 bundle): a delegated maths teacher covering an
@@ -17115,9 +17168,10 @@
   function coverEffectiveLoad(state, teacher, load) {
     var t = teacher && typeof teacher === 'object' ? teacher
       : teacherById(state, teacher);
-    var ppd = configOf(state).periodsPerDay;
+    var ppd = periodsPerDayOf(state);
     var totalSlots = ppd.reduce(function (a, b) { return a + num(b); }, 0);
     if (!t || !totalSlots) return num(load);
+    if (!arr(state && state.freeConditions).length) return num(load);
     // Multi-subject teacher: delegation by any of his subjects/
     // department removes the slot once (coverBlockReason already
     // resolves scope against the teacher, not the lesson).
@@ -17278,13 +17332,26 @@
     arr(ctx.absentIds).forEach(function (id) { absent[String(id)] = 1; });
     if (ctx.absentTeacherId != null) absent[String(ctx.absentTeacherId)] = 1;
     var occ = slotOccupancy(state, ctx.day, ctx.period, events, cancellations, ctx);
-    var loads = teacherLoads(state);
-    var ppd = configOf(state).periodsPerDay;
+    /* Shared rank cache (Mahmoud 2026-12-31, reserve page
+       heaviness measured: absencePlan ~2s on the server for
+       12 lessons = 36 ranks x ~55ms, each re-deriving loads,
+       duties, effective loads and free-block checks that do
+       not change between ranks of one plan). Callers that
+       rank repeatedly for one unchanged state pass
+       ctx._rankCache; it is never kept across state edits
+       because each plan/proposal call creates a fresh one. */
+    var rc = ctx._rankCache || {};
+    if (!rc.loads) rc.loads = teacherLoads(state);
+    var loads = rc.loads;
+    var ppd = periodsPerDayOf(state);
     var dayPeriods = Math.max(1, num(ppd[ctx.day], 8));
-    var mc = constraintsOf(state).filter(function (c) {
-      return c.key === 'maxConsecutive';
-    })[0];
-    var runLimit = (mc && mandatoryRunLimit(mc)) || 4;
+    if (rc.runLimit == null) {
+      var mc = constraintsOf(state).filter(function (c) {
+        return c.key === 'maxConsecutive';
+      })[0];
+      rc.runLimit = (mc && mandatoryRunLimit(mc)) || 4;
+    }
+    var runLimit = rc.runLimit;
     /* Speed (Claude 15 / Instinct 11, verified: ~65ms a rank,
        seconds for a multi-absence day): everything that does
        not depend on the candidate is computed once — today's
@@ -17292,14 +17359,21 @@
        counts week/month/term, today's events with their
        cancelled flag, and break-duty alerts (dutiesOf was
        re-normalizing the whole duties object per teacher). */
-    var baseToday = {}, lessonOwnerToday = {};
-    cellsOf(state).forEach(function (c) {
-      if (c.day !== ctx.day || c.formal) return;
-      (baseToday[String(c.teacherId)] =
-        baseToday[String(c.teacherId)] || {})[c.period] = 1;
-      lessonOwnerToday[c.period + '|' + String(c.classId)] =
-        c.teacherId;
-    });
+    if (!rc.baseByDay) rc.baseByDay = {};
+    var baseCache = rc.baseByDay[ctx.day];
+    if (!baseCache) {
+      baseCache = { baseToday: {}, lessonOwnerToday: {} };
+      cellsOf(state).forEach(function (c) {
+        if (c.day !== ctx.day || c.formal) return;
+        (baseCache.baseToday[String(c.teacherId)] =
+          baseCache.baseToday[String(c.teacherId)] || {})[c.period] = 1;
+        baseCache.lessonOwnerToday[c.period + '|' +
+          String(c.classId)] = c.teacherId;
+      });
+      rc.baseByDay[ctx.day] = baseCache;
+    }
+    var baseToday = baseCache.baseToday;
+    var lessonOwnerToday = baseCache.lessonOwnerToday;
     var cancelledBase = {};
     arr(cancellations).forEach(function (cn) {
       if (cn.day !== ctx.day || !eventMatchesCtx(cn, ctx)) return;
@@ -17352,9 +17426,14 @@
         cancelled: evCancelled, steps: eventSteps(ev),
         credit: coverCreditTeacherId(ev) });
     });
-    var dutyAlertByTeacher = {};
-    (function () {
-      var duties = dutiesOf(state);
+    if (!rc.dutyAlerts) rc.dutyAlerts = {};
+    var dutyAlertKey = ctx.day + '|' + ctx.period + '|' +
+      String(ctx.classId);
+    var dutyAlertByTeacher = rc.dutyAlerts[dutyAlertKey];
+    if (!dutyAlertByTeacher) {
+      dutyAlertByTeacher = {};
+      rc.dutyAlerts[dutyAlertKey] = dutyAlertByTeacher;
+      var duties = rc.duties || (rc.duties = dutiesOf(state));
       var lt = ctx.classId ? periodTime(state, ctx.day, ctx.period,
         ctx.classId) : null;
       duties.periods.forEach(function (per) {
@@ -17374,7 +17453,7 @@
           });
         });
       });
-    })();
+    }
     var candidates = [];
     teachersOf(state).forEach(function (t) {
       if (absent[String(t.id)]) return;
@@ -17384,7 +17463,12 @@
       if (ctx.excludeReserveTeachers &&
           teacherTypeOf(t) === 'reserve') return;
       if (occ.busy[t.id]) return;                       // real lesson / approved cover / swap
-      if (isCoverBlocked(state, t, ctx.subject, ctx.day, ctx.period)) return;
+      if (!rc.blocked) rc.blocked = {};
+      var blockedKey = String(t.id) + '|' + ctx.day + '|' + ctx.period;
+      if (rc.blocked[blockedKey] == null)
+        rc.blocked[blockedKey] = isCoverBlocked(state, t,
+          ctx.subject, ctx.day, ctx.period);
+      if (rc.blocked[blockedKey]) return;
       // formal lesson at this slot does NOT block (by design);
       // meeting/other free periods do not block and do not warn.
       var countRow = coverCounts[String(t.id)] ||
@@ -17484,7 +17568,12 @@
         : 'لديه ' + todayCovers + ' حصص احتياط اليوم');
       if (atMax) necessityReasons.push('بلغ الحد الأقصى للنصاب (' + load.max + ')');
       var exceptional = necessityReasons.length > 0;
-      var effectiveLoad = coverEffectiveLoad(state, t, load.base + load.vacancy);
+      if (!rc.effective) rc.effective = {};
+      var effKey = String(t.id) + '|' + (load.base + load.vacancy);
+      if (rc.effective[effKey] == null)
+        rc.effective[effKey] = coverEffectiveLoad(state, t,
+          load.base + load.vacancy);
+      var effectiveLoad = rc.effective[effKey];
       var todayLoad = Object.keys(todayPeriods).length;
       var todayDensity = todayLoad / dayPeriods;
       // الأعدل إجمالاً: week covers weigh most (recency), then the
@@ -17699,6 +17788,7 @@
    * chosen, and his stale exceptional:false must not survive. */
   function refreshProposalSubstitutes(state, proposals, ctx) {
     ctx = ctx || {};
+    if (!ctx._rankCache) ctx = Object.assign({}, ctx, { _rankCache: {} });
     var absence = absenceOf(state);
     var baseEvents = ctx.events || absence.events;
     proposals.forEach(function (p, i) {
@@ -17712,7 +17802,7 @@
         absentIds: p.absentIds,
         excludeReserveTeachers: !!ctx.excludeReserveTeachers,
         events: others,
-        cancellations: ctx.cancellations || absence.cancellations
+        cancellations: ctx.cancellations || absence.cancellations, _rankCache: ctx._rankCache
       }, true).forEach(function (x) { fresh[String(x.teacherId)] = x; });
       p.substitutes = p.substitutes.filter(function (x) {
         /* Excluded reserve teachers must not survive as stale
@@ -17746,6 +17836,7 @@
    */
   function proposeCovers(state, ctx) {
     ctx = ctx || {};
+    if (!ctx._rankCache) ctx = Object.assign({}, ctx, { _rankCache: {} });
     var absence = absenceOf(state);
     var workingEvents = clone(ctx.events || absence.events);
     var collected = collectCoverNeeds(state, ctx);
@@ -17758,7 +17849,7 @@
         classId: need.classId, subject: need.subject, absentIds: need.absentIds,
         excludeReserveTeachers: !!ctx.excludeReserveTeachers,
         events: ctx.events || absence.events,
-        cancellations: ctx.cancellations || absence.cancellations
+        cancellations: ctx.cancellations || absence.cancellations, _rankCache: ctx._rankCache
       });
       // The automatic proposal itself is sequenced against earlier proposals
       // (workingEvents) so the same teacher is never proposed twice at a slot.
@@ -17766,7 +17857,7 @@
         date: ctx.date, weekId: ctx.weekId, day: need.day, period: need.period,
         classId: need.classId, subject: need.subject, absentIds: need.absentIds,
         excludeReserveTeachers: !!ctx.excludeReserveTeachers,
-        events: workingEvents, cancellations: ctx.cancellations || absence.cancellations
+        events: workingEvents, cancellations: ctx.cancellations || absence.cancellations, _rankCache: ctx._rankCache
       });
       var proposed = sequenced.filter(function (x) { return !x.isGroupTeacher; })[0] || null;
       if (proposed && !substitutes.some(function (x) { return String(x.teacherId) === String(proposed.teacherId); }))
@@ -17812,6 +17903,7 @@
      the reason, never silently distributed instead. */
   function absencePlan(state, ctx) {
     ctx = ctx || {};
+    if (!ctx._rankCache) ctx = Object.assign({}, ctx, { _rankCache: {} });
     var distribution = proposeCovers(state, ctx);
     var records = absenceOf(state).records.filter(function (r) {
       return r.day === ctx.day && eventMatchesCtx(r, ctx);
@@ -17877,7 +17969,7 @@
         absentIds: need.absentIds, events: workingEvents,
         swapScope: ctx.swapScope || null,
         excludeReserveTeachers: !!ctx.excludeReserveTeachers,
-        cancellations: ctx.cancellations || absenceOf(state).cancellations
+        cancellations: ctx.cancellations || absenceOf(state).cancellations, _rankCache: ctx._rankCache
       });
       if (!swap || !swap.ok) {
         return { date: need.date, weekId: need.weekId, day: need.day,
@@ -17926,7 +18018,8 @@
    * never auto-suggested); capacity is distinct periods, since
    * nobody covers two sections in one period. */
   function eligibleCoverPlan(state, ctx, opts) {
-    ctx = ctx || {}; opts = opts || {};
+    ctx = ctx || {};
+    if (!ctx._rankCache) ctx = Object.assign({}, ctx, { _rankCache: {} }); opts = opts || {};
     var absence = absenceOf(state);
     var collected = collectCoverNeeds(state, ctx);
     var needs = collected.needs;
@@ -17941,7 +18034,7 @@
         period: need.period, classId: need.classId,
         subject: need.subject, absentIds: need.absentIds,
         excludeReserveTeachers: !!ctx.excludeReserveTeachers,
-        events: events, cancellations: cancellations
+        events: events, cancellations: cancellations, _rankCache: ctx._rankCache
       }, true);
       cands.forEach(function (cand) {
         var id = String(cand.teacherId);
@@ -18224,7 +18317,8 @@
           excludeReserveTeachers: !!ctx.excludeReserveTeachers,
           events: ctx.events || absenceOf(state).events,
           cancellations: ctx.cancellations ||
-            absenceOf(state).cancellations
+            absenceOf(state).cancellations,
+          _rankCache: ctx._rankCache
         }, true).filter(function (x) {
           return String(x.teacherId) === String(a.teacherId);
         })[0];
@@ -18339,6 +18433,7 @@
    */
   function visualCoverCandidates(state, ctx, proposals, index) {
     ctx = ctx || {};
+    if (!ctx._rankCache) ctx = Object.assign({}, ctx, { _rankCache: {} });
     var p = arr(proposals)[index];
     if (!p) return { eligible: [], ineligible: [] };
     var absence = absenceOf(state);
@@ -18357,7 +18452,7 @@
       date: ctx.date, weekId: ctx.weekId, day: p.day, period: p.period,
       classId: p.classId, subject: p.subject, absentIds: absentIds,
       excludeReserveTeachers: !!ctx.excludeReserveTeachers,
-      events: events, cancellations: cancellations
+      events: events, cancellations: cancellations, _rankCache: ctx._rankCache
     }).map(function (x, i) { var c = clone(x); c.priority = i + 1; return c; });
     var eligibleIds = {};
     eligible.forEach(function (x) { eligibleIds[String(x.teacherId)] = 1; });
@@ -18370,7 +18465,7 @@
       date: ctx.date, weekId: ctx.weekId, day: p.day, period: p.period,
       classId: p.classId, subject: p.subject, absentIds: absentIds,
       excludeReserveTeachers: !!ctx.excludeReserveTeachers,
-      events: events, cancellations: cancellations
+      events: events, cancellations: cancellations, _rankCache: ctx._rankCache
     }, true).forEach(function (x) { necById[String(x.teacherId)] = x; });
     var ineligible = [];
     teachersOf(state).forEach(function (t) {
@@ -19022,6 +19117,7 @@
   }
   function proposeSwap(state, ctx) {
     ctx = ctx || {};
+    if (!ctx._rankCache) ctx = Object.assign({}, ctx, { _rankCache: {} });
     var absence = absenceOf(state);
     var events = ctx.events || absence.events;
     var cancellations = ctx.cancellations || absence.cancellations;
@@ -19051,7 +19147,7 @@
         date: ctx.date, weekId: ctx.weekId, day: ctx.day, period: ctx.period,
         classId: ctx.classId, subject: ctx.subject, absentIds: absentIds,
         excludeReserveTeachers: !!ctx.excludeReserveTeachers,
-        events: events, cancellations: cancellations
+        events: events, cancellations: cancellations, _rankCache: ctx._rankCache
       }, true);
       freeNow = freeNow.filter(function (x) { return !x.isGroupTeacher; });
       for (var fi = 0; fi < freeNow.length; fi++) {
@@ -19106,7 +19202,7 @@
         date: ctx.date, weekId: ctx.weekId, day: ctx.day, period: ctx.period,
         classId: classId, subject: subject, absentIds: absentIds.concat(excludeIds),
         excludeReserveTeachers: !!ctx.excludeReserveTeachers,
-        events: events, cancellations: cancellations
+        events: events, cancellations: cancellations, _rankCache: ctx._rankCache
       }, true).filter(function (x) { return !x.isGroupTeacher; });
     }
     for (var bi = 0; bi < busyTeachers.length; bi++) {
@@ -19166,6 +19262,7 @@
    */
   function proposeCrossDaySwap(state, ctx) {
     ctx = ctx || {};
+    if (!ctx._rankCache) ctx = Object.assign({}, ctx, { _rankCache: {} });
     var absence = absenceOf(state);
     var events = ctx.events || absence.events;
     var cancellations = ctx.cancellations || absence.cancellations;
@@ -19183,7 +19280,7 @@
       date: ctx.date, weekId: ctx.weekId, day: ctx.day, period: ctx.period,
       classId: ctx.classId, subject: ctx.subject, absentIds: absentIds,
       excludeReserveTeachers: !!ctx.excludeReserveTeachers,
-      events: events, cancellations: cancellations
+      events: events, cancellations: cancellations, _rankCache: ctx._rankCache
     }, true);
     var absentTeacher = teacherById(state, ctx.absentTeacherId);
     var best = null;
@@ -19311,6 +19408,7 @@
    */
   function reshapeDay(state, ctx) {
     ctx = ctx || {};
+    if (!ctx._rankCache) ctx = Object.assign({}, ctx, { _rankCache: {} });
     var absence = absenceOf(state);
     var events = ctx.events || absence.events;
     var cancellations = ctx.cancellations || absence.cancellations;
@@ -19329,7 +19427,7 @@
         date: ctx.date, weekId: ctx.weekId, day: need.day, period: need.period,
         classId: need.classId, subject: need.subject, absentIds: need.absentIds,
         excludeReserveTeachers: !!ctx.excludeReserveTeachers,
-        events: events, cancellations: cancellations
+        events: events, cancellations: cancellations, _rankCache: ctx._rankCache
       }, true);
       cands = cands.filter(function (c) { return !c.isGroupTeacher; });
       cands.forEach(function (c) {
@@ -19389,7 +19487,7 @@
           date: ctx.date, weekId: ctx.weekId, day: need.day, period: need.period,
           classId: need.classId, subject: need.subject, absentIds: need.absentIds,
           excludeReserveTeachers: !!ctx.excludeReserveTeachers,
-          events: events, cancellations: cancellations
+          events: events, cancellations: cancellations, _rankCache: ctx._rankCache
         }),
         proposedTeacherId: tag ? tag.teacherId : null,
         exceptional: tag ? !!tag.exceptional : false,
@@ -21070,6 +21168,7 @@
     visibleSubjectsForDisplay: visibleSubjectsForDisplay,
     teacherTypeOf: teacherTypeOf,
     isGroupTeacher: isGroupTeacher,
+    groupTeacherWithPlanSections: groupTeacherWithPlanSections,
     GROUP_TEACHER_TYPES: GROUP_TEACHER_TYPES,
     syncPlanFromActivityThird: syncPlanFromActivityThird,
     applyPlanCellEdit: applyPlanCellEdit,

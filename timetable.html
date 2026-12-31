@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="razi-build" content="20261231a">
+<meta name="razi-build" content="20261231b">
 <script>
 /* Self-update guard (Mahmoud 2026-12-24): he must never clear the
    cache by hand to receive a new build. The HTML itself is the one
@@ -44,7 +44,7 @@
 <title>إدارة الجدول المدرسي — مدرسة الرازي</title>
 <link rel="icon" type="image/png" href="./school_logo.png?v=20261223">
 <link rel="apple-touch-icon" href="./school_logo.png?v=20261223">
-<link rel="stylesheet" href="./timetable-ui.css?v=20261231a">
+<link rel="stylesheet" href="./timetable-ui.css?v=20261231b">
 </head>
 <body>
 <header class="app-header" id="appHeader"></header>
@@ -197,6 +197,7 @@
       <h2>🧑‍🏫 توزيع الاحتياط والتبديل</h2>
       <div class="btn-row no-print">
         <button type="button" class="btn primary" id="proposeBtn" title="توزيع ذكي: توزيع بديل لكل حصة متأثرة بالغياب">🧠 توزيع ذكي</button>
+        <button type="button" class="btn" id="reproposeBtn" title="إعادة توزيع ذكي: يلغي تغييراتك واختياراتك اليدوية في هذا اليوم ويوزع الحصص من جديد كلها توزيعاً">🔄 إعادة توزيع ذكي</button>
         <button type="button" class="btn small" id="excludeReserveBtn" aria-pressed="false" title="استبعاد معلمي الاحتياط من الاقتراح أو شملهم فيه">🚫 استبعاد معلمي الاحتياط: معطّل</button>
         <span class="spacer"></span>
         <button type="button" class="btn primary" id="approveCoversBtn" title="اعتماد البدائل المختارة وحفظها أحداثاً في المسودة" disabled>✅ اعتماد الاحتياط المختار</button>
@@ -278,6 +279,7 @@
       </div>
       <div class="duty-step" data-duty-step-panel="4" hidden>
         <div class="btn-row no-print">
+          <button type="button" class="btn primary" id="schoolDutyBtn">🏫 عرض الجدول المدرسي</button>
           <button type="button" class="btn danger" id="dutiesClearAllBtn">مسح الكل</button>
           <span class="spacer"></span>
           <button type="button" class="btn" id="dutiesPrintBtn">🖨️ طباعة المناوبات A4 بالطول</button>
@@ -303,7 +305,8 @@
             <label class="checks"><input type="radio" name="busPerMonitor" value="multiple"> مناوب لأكثر من حافلة عند الحاجة</label>
           </div>
         </div>
-        <div class="btn-row no-print"><button type="button" class="btn" id="addBusSupervisorBtn">➕ إضافة مكان</button></div>
+        <h3>أماكن غير الباصات</h3>
+        <div class="btn-row no-print"><button type="button" class="btn" id="addBusSupervisorBtn">➕ إضافة مكان غير الباصات</button></div>
         <div id="busSupervisors"></div>
       </div>
       <div class="duty-step" data-bus-step-panel="3" hidden>
@@ -631,10 +634,10 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="./datalink.js?v=20261231a"></script>
-<script src="./timetable-core.js?v=20261231a"></script>
-<script src="./timetable-app.js?v=20261231a"></script>
-<script src="./qrcode-lib.js?v=20261231a"></script>
+<script src="./datalink.js?v=20261231b"></script>
+<script src="./timetable-core.js?v=20261231b"></script>
+<script src="./timetable-app.js?v=20261231b"></script>
+<script src="./qrcode-lib.js?v=20261231b"></script>
 <script>
 (function () {
   'use strict';
@@ -2172,6 +2175,21 @@
               (-tt.diff) + ' حصة ناقصة') +
               (tt.unassigned ? '، منها ' + tt.unassigned +
                 ' حصة بلا معلم مسند لشعبتها' : '') + '.');
+        /* Name the likely data error instead of silently
+           reinterpreting it (Mahmoud 2026-12-31): a «مجموعات»
+           teacher holding plan-subject sections counts zero
+           by his type; if he is a subject teacher, his type
+           in the data is what must be corrected. */
+        var mistyped = s.teachers.filter(function (t) {
+          var gr = App.coreCall('groupTeacherWithPlanSections', [t]);
+          return !gr.missing && !gr.error && !!gr.value;
+        });
+        if (mistyped.length)
+          totalsEl.innerHTML += '<br>⚠️ انتبه: ' +
+            mistyped.map(function (t) {
+              return '<b>' + esc(t.name) + '</b>';
+            }).join('، ') +
+            ' نوعه «مجموعات» وله شعب في مادة من الخطة، فلا تُحسب حصصه في الأنصبة. إن كان معلم مادة فصحّح نوعه إلى «أساسي» في جدول المعلمين وفي بيانات المدرسة.';
       }
     }
     var legacyWarn = $('#legacyDistributionWarning');
@@ -7157,12 +7175,15 @@
     }).join('');
   }
   function periodTimingValue(per) {
+    /* «توقيت آخر أختاره» stays آخر (Mahmoud 2026-12-31):
+       his explicit choice is not reclassified back to the
+       official timing it started from. */
+    if (per.customTiming) return 'custom:both';
     if (per.start && per.end) {
-      var cls = App.coreCall('dutyClassifyTiming',
+      var canon = App.coreCall('dutyCanonicalTiming',
         [S(), per.start, per.end]);
-      if (!cls.missing && !cls.error && cls.value &&
-          cls.value.kind !== 'custom')
-        return cls.value.kind + ':' + cls.value.group;
+      if (!canon.missing && !canon.error && canon.value)
+        return canon.value.kind + ':' + canon.value.group;
       return 'custom:both';
     }
     var value = (per.kind || 'break') + ':' + (per.group || 'both');
@@ -7195,11 +7216,6 @@
       '</div></div>';
     html += duties.periods.map(function (per) {
       var places = App.dutyPlacesForPeriod(duties, per.id);
-      var inPeriod = {};
-      places.forEach(function (pl) { inPeriod[String(pl.id)] = 1; });
-      var available = duties.places.filter(function (pl) {
-        return !inPeriod[String(pl.id)];
-      });
       var perSlot = App.dutyPeriodTime(per.id, 0) ||
         App.dutyPeriodTime(per.id, 1);
       return '<div class="duty-period-block" data-duty-drop-period="' +
@@ -7207,12 +7223,18 @@
         ' <button type="button" class="btn small" data-period-rename="' + esc(per.id) +
         '" title="تعديل اسم الفترة">✏️</button>' +
         ' <button type="button" class="btn small danger" data-period-del="' + esc(per.id) +
-        '" title="حذف الفترة">🗑️ حذف الفترة</button></h3>' +
+        '" title="حذف الفترة" aria-label="حذف الفترة">🗑️</button></h3>' +
         '<div class="duty-add-row"><div class="field">' +
         '<label>توقيت فترة المناوبة</label>' +
         '<select data-period-timing="' + esc(per.id) +
         '" aria-label="توقيت فترة المناوبة">' +
         dutyTimingOptions(periodTimingValue(per)) + '</select></div>' +
+        (periodTimingValue(per) === 'custom:both'
+          ? '<div class="field"><label>اسم الفترة</label>' +
+            '<input type="text" data-period-name="' + esc(per.id) +
+            '" value="' + esc(per.name) +
+            '" aria-label="اسم فترة المناوبة"></div>'
+          : '') +
         '<div class="field"><label>من</label>' +
         '<input type="time" data-period-start="' + esc(per.id) +
         '" value="' + esc(per.start || (perSlot && perSlot.start) || '') +
@@ -7232,22 +7254,12 @@
             esc(per.id) + ':' + esc(pl.id) + '" value="' + pl.required + '"></td>' +
             '<td><button type="button" class="btn small danger" data-period-place-del="' +
             esc(per.id) + ':' + esc(pl.id) + '" title="حذف المكان من هذه الفترة">🗑️</button></td></tr>';
-        }).join('') : '<tr><td colspan="3" class="muted">فترة فارغة؛ اسحب مكاناً إليها أو أضفه من أسفل هذا الجدول.</td></tr>') +
-        '</tbody></table></div>' +
-        '<div class="duty-add-row">' +
-        '<div class="field"><label>إضافة مكان إلى «' + esc(per.name) + '»</label>' +
-        '<select data-add-place-select="' + esc(per.id) + '">' +
-        (available.length ? available.map(function (pl) {
-          return '<option value="' + esc(pl.id) + '">' + esc(pl.name) + '</option>';
-        }).join('') : '<option value="">كل الأماكن موجودة هنا</option>') +
-        '</select></div>' +
-        '<div class="field"><label>العدد المطلوب</label>' +
-        '<input type="number" min="0" max="10" value="1" style="width:70px" ' +
-        'data-add-place-required="' + esc(per.id) + '"></div>' +
-        '<button type="button" class="btn small" data-add-place-period="' +
-        esc(per.id) + '">➕ إضافة مكان</button></div></div>';
+        }).join('') : '<tr><td colspan="3" class="muted">فترة فارغة؛ اسحب مكاناً إليها من الأعلى.</td></tr>') +
+        '</tbody></table></div></div>';
     }).join('');
     html += '<div class="duty-add-row">' +
+      '<button type="button" class="btn small" id="showAddPeriodBtn">➕ إضافة فترة مناوبة</button></div>' +
+      '<div class="duty-add-row" id="addPeriodForm" hidden>' +
       '<div class="field"><label for="newPeriodName">فترة مناوبة جديدة</label>' +
       '<input type="text" id="newPeriodName" placeholder="مثال: الفسحة الثانية خامس وسادس"></div>' +
       '<div class="field"><label for="newPeriodKind">توقيت فترة المناوبة</label><select id="newPeriodKind">' +
@@ -7620,7 +7632,7 @@
         return '<th>' + esc(d.name) + '</th>';
       }).join('') + '<th></th></tr></thead><tbody>' +
       (supRows || '<tr><td colspan="8" class="muted">لا أماكن بعد؛ ' +
-        'أضف مدخلاً أو مخرجاً من «إضافة مكان» وعيّن مناوبه، ' +
+        'أضف مدخلاً أو مخرجاً من «إضافة مكان غير الباصات» وعيّن مناوبه، ' +
         'وأضف المكان نفسه مرة أخرى لمناوب ثانٍ. تعبئة «كل الأيام» ' +
         'تعمم على الأيام كلها، وإن اختلفوا عبّئ كل يوم يدوياً.</td></tr>') +
       '</tbody></table></div>';
@@ -7704,6 +7716,479 @@
             '</td></tr>';
         }).join('') + '</tbody></table></div>';
     }
+  }
+  /* «عرض الجدول المدرسي» (Mahmoud 2026-12-31): the full school
+     timetable beside the normal duty display, in a popup with
+     whole-table zoom, editing inside, then «حفظ التعديلات»
+     saves onto the duties; printing this table too. Coloured
+     dot per duty timing in front of each teacher (in a slim
+     duty column at each day's start): blue morning, yellow
+     first break (5+6), orange second break (7+8), red end of
+     day and buses (ten minutes from the end of the day,
+     Friday 10:15-10:25). Clicking a dot shows suggested
+     places to move it as empty circles; clicking one moves
+     it. Beside each load, his duty count with high/low
+     coloured. Admin monitors with no timetable are added
+     under the table with an empty row. Buses live in the bus
+     خانة, not ordinary duties, with non-bus places there. */
+  var schoolDutyDraft = null, schoolDutySelected = null,
+    schoolDutyZoom = 1;
+  function dutyDotClass(per) {
+    if (per.kind === 'assembly') return 'morning';
+    if (per.group === 'g56') return 'break1';
+    return 'break2';
+  }
+  function schoolDutyCounts(draft) {
+    var counts = dutyCountsOf(draft);
+    Object.keys(draft.buses.assignments || {}).forEach(function (bus) {
+      Object.keys(draft.buses.assignments[bus] || {})
+        .forEach(function (day) {
+          var id = draft.buses.assignments[bus][day];
+          if (id) counts[id] = (counts[id] || 0) + 1;
+        });
+    });
+    (draft.buses.supervisors || []).forEach(function (row) {
+      Object.keys(row.days || {}).forEach(function (day) {
+        var id = row.days[day];
+        if (id) counts[id] = (counts[id] || 0) + 1;
+      });
+    });
+    return counts;
+  }
+  function schoolDutyTargets(sel) {
+    if (!sel) return {};
+    var temp = JSON.parse(JSON.stringify(S()));
+    temp.duties = schoolDutyDraft;
+    var out = {};
+    if (sel.type === 'duty') {
+      var r = App.coreCall('dutyManualOptions',
+        [temp, sel.day, sel.periodId, sel.personId, sel.placeId]);
+      var people = (!r.missing && !r.error && Array.isArray(r.value))
+        ? r.value : [];
+      people.forEach(function (tc) {
+        if (String(tc.id) !== String(sel.personId))
+          out[String(tc.id)] = 1;
+      });
+    } else {
+      var supThatDay = {}, busThatDay = {};
+      (schoolDutyDraft.buses.supervisors || [])
+        .forEach(function (row, ri) {
+          var id = row.days && row.days[sel.day];
+          if (id && !(sel.type === 'bussup' && ri === sel.row))
+            supThatDay[String(id)] = 1;
+        });
+      Object.keys(schoolDutyDraft.buses.assignments || {})
+        .forEach(function (bus) {
+          var id = schoolDutyDraft.buses.assignments[bus][sel.day];
+          if (id && !(sel.type === 'bus' &&
+              String(bus) === String(sel.bus)))
+            busThatDay[String(id)] = 1;
+        });
+      var eligible = null;
+      if (sel.type === 'bus') {
+        var er = App.coreCall('busEligibleTeachers',
+          [temp, sel.day, schoolDutyDraft]);
+        if (!er.missing && !er.error && Array.isArray(er.value))
+          eligible = {};
+        if (eligible) er.value.forEach(function (tc) {
+          eligible[String(tc.id)] = 1;
+        });
+      }
+      busPeopleList().forEach(function (tc) {
+        var id = String(tc.id);
+        if (id === String(sel.personId) || supThatDay[id]) return;
+        if (sel.type === 'bussup' && busThatDay[id]) return;
+        if (eligible && !eligible[id]) return;
+        out[id] = 1;
+      });
+    }
+    return out;
+  }
+  function dutyBoundary(per, day, lastPeriod) {
+    /* Dots sit on the middle of the borders (Mahmoud
+       2026-12-31): before lesson 1, between 2 and 3 for the
+       young break, between 3 and 4 for the older break, after
+       the last lesson at the end of the day. */
+    if (per.start) {
+      var r = App.coreCall('scheduleFor',
+        [S(), per.group === 'g78' ? 'g78' : 'g56', day]);
+      if (!r.missing && !r.error && Array.isArray(r.value)) {
+        var n = 0;
+        r.value.forEach(function (row) {
+          if (row.kind === 'lesson' && row.end <= per.start) n++;
+        });
+        return Math.min(n, lastPeriod);
+      }
+    }
+    if (per.kind === 'assembly') return 0;
+    if (per.kind === 'prayer') return Math.min(6, lastPeriod);
+    if (per.group === 'g78') return Math.min(3, lastPeriod);
+    return Math.min(2, lastPeriod);
+  }
+  function schoolDutyVacant(draft) {
+    var vacant = false;
+    draft.periods.forEach(function (per) {
+      App.dutyPlacesForPeriod(draft, per.id).forEach(function (pl) {
+        for (var day = 0; day < 5; day++) {
+          var assigned = (((draft.assignments[per.id] || {})[pl.id] ||
+            {})[day] || []).filter(Boolean).length;
+          if (assigned < pl.required) vacant = true;
+        }
+      });
+    });
+    for (var day2 = 0; day2 < 5; day2++) {
+      var busAssigned = 0;
+      Object.keys(draft.buses.assignments || {}).forEach(function (bus) {
+        if (draft.buses.assignments[bus][day2]) busAssigned++;
+      });
+      if (busAssigned < (draft.buses.count || 0)) vacant = true;
+      (draft.buses.supervisors || []).forEach(function (row) {
+        if (!(row.days && row.days[day2])) vacant = true;
+      });
+    }
+    return vacant;
+  }
+  function schoolDutyDeleteSelected() {
+    var sel = schoolDutySelected, draft = schoolDutyDraft;
+    if (!sel) return;
+    if (sel.type === 'duty') {
+      var arr = draft.assignments[sel.periodId][sel.placeId][sel.day];
+      if (String(arr[sel.index]) === String(sel.personId))
+        arr.splice(sel.index, 1);
+    } else if (sel.type === 'bus') {
+      delete draft.buses.assignments[sel.bus][sel.day];
+    } else if (sel.type === 'bussup') {
+      draft.buses.supervisors[sel.row].days[sel.day] = null;
+      if (String(draft.buses.supervisors[sel.row].all) ===
+          String(sel.personId))
+        draft.buses.supervisors[sel.row].all = null;
+    }
+    schoolDutySelected = null;
+  }
+  function schoolDutyGridHTML(forPrint) {
+    var draft = schoolDutyDraft;
+    var rows = App.teacherRowsData ? App.teacherRowsData() : [];
+    var inRows = {};
+    rows.forEach(function (r) { inRows[String(r.teacherId)] = 1; });
+    var people = dutyPeopleList().concat(busPeopleList());
+    var seenPeople = {}, admins = [];
+    people.forEach(function (tc) {
+      if (seenPeople[String(tc.id)] || inRows[String(tc.id)]) return;
+      seenPeople[String(tc.id)] = 1;
+      admins.push({ teacherId: tc.id, name: tc.name,
+        displayName: tc.name, load: { total: null }, cells: [],
+        admin: true });
+    });
+    var counts = schoolDutyCounts(draft);
+    var rosterIds = {};
+    people.forEach(function (tc) { rosterIds[String(tc.id)] = 1; });
+    var vals = Object.keys(rosterIds).map(function (id) {
+      return counts[id] || 0;
+    });
+    var avg = vals.length ? vals.reduce(function (a, b) {
+      return a + b; }, 0) / vals.length : 0;
+    var placeName = {};
+    draft.places.forEach(function (pl) {
+      placeName[String(pl.id)] = pl.name;
+    });
+    var targets = forPrint ? {} :
+      schoolDutyTargets(schoolDutySelected);
+    var periods = App.days().map(function (d) {
+      var max = 0;
+      rows.forEach(function (r) {
+        r.cells.forEach(function (c) {
+          if (c.day === d.index && c.period > max) max = c.period;
+        });
+      });
+      return max || (d.index === 4 ? 4 : 8);
+    });
+    function dotsFor(personId, day, boundary) {
+      var out = '';
+      draft.periods.forEach(function (per) {
+        if (dutyBoundary(per, day, periods[day]) !== boundary) return;
+        var byPlace = draft.assignments[per.id] || {};
+        Object.keys(byPlace).forEach(function (placeId) {
+          ((byPlace[placeId] || {})[day] || [])
+            .forEach(function (id, idx) {
+              if (String(id) !== String(personId)) return;
+              var sel = schoolDutySelected &&
+                schoolDutySelected.type === 'duty' &&
+                schoolDutySelected.periodId === per.id &&
+                String(schoolDutySelected.placeId) === String(placeId) &&
+                schoolDutySelected.day === day &&
+                String(schoolDutySelected.personId) === String(personId) &&
+                schoolDutySelected.index === idx;
+              var dotLabel = per.kind === 'assembly'
+                ? 'مناوبة صباحية'
+                : per.group === 'g56'
+                  ? 'مناوبة فسحة أولى خامس وسادس'
+                  : per.group === 'g78'
+                    ? 'مناوبة فسحة ثانية سابع وثامن'
+                    : 'مناوبة ' + per.name;
+              out += '<button type="button" class="duty-dot ' +
+                dutyDotClass(per) + (sel ? ' selected' : '') +
+                '" data-school-dot="duty|' + esc(per.id) + '|' +
+                esc(placeId) + '|' + day + '|' + esc(personId) +
+                '|' + idx + '" title="' + esc(dotLabel + ' في ' +
+                (placeName[String(placeId)] || placeId)) +
+                '" aria-label="' + esc(dotLabel + ' في ' +
+                (placeName[String(placeId)] || '')) + '"></button>';
+            });
+        });
+      });
+      if (boundary === periods[day])
+      Object.keys(draft.buses.assignments || {}).forEach(function (bus) {
+        var id = draft.buses.assignments[bus][day];
+        if (!id || String(id) !== String(personId)) return;
+        var sel = schoolDutySelected &&
+          schoolDutySelected.type === 'bus' &&
+          String(schoolDutySelected.bus) === String(bus) &&
+          schoolDutySelected.day === day;
+        out += '<button type="button" class="duty-dot end' +
+          (sel ? ' selected' : '') + '" data-school-dot="bus|' +
+          esc(bus) + '|' + day + '|' + esc(personId) +
+          '" title="مناوبة آخر الدوام في حافلة ' + esc(bus) +
+          '" aria-label="مناوبة آخر الدوام في حافلة ' +
+          esc(bus) + '"></button>';
+      });
+      if (boundary === periods[day])
+      (draft.buses.supervisors || []).forEach(function (row, ri) {
+        var id = row.days && row.days[day];
+        if (!id || String(id) !== String(personId)) return;
+        var sel = schoolDutySelected &&
+          schoolDutySelected.type === 'bussup' &&
+          schoolDutySelected.row === ri &&
+          schoolDutySelected.day === day;
+        out += '<button type="button" class="duty-dot end' +
+          (sel ? ' selected' : '') + '" data-school-dot="bussup|' +
+          ri + '|' + day + '|' + esc(personId) +
+          '" title="مناوبة آخر الدوام في ' + esc(row.name) +
+          '" aria-label="مناوبة آخر الدوام في ' +
+          esc(row.name) + '"></button>';
+      });
+      var selBoundary = !schoolDutySelected ? -1
+        : schoolDutySelected.type === 'duty'
+          ? dutyBoundary(draft.periods.filter(function (per) {
+              return per.id === schoolDutySelected.periodId;
+            })[0] || {}, day, periods[day])
+          : periods[day];
+      if (!forPrint && schoolDutySelected &&
+          schoolDutySelected.day === day &&
+          boundary === selBoundary &&
+          targets[String(personId)])
+        out += '<button type="button" class="duty-dot-empty" ' +
+          'data-school-target="' + esc(personId) +
+          '" title="انقل المناوبة إلى هنا" ' +
+          'aria-label="انقل المناوبة إلى هنا"></button>';
+      return out;
+    }
+    function boundariesFor(day) {
+      var set = { 0: 1 };
+      set[Math.min(2, periods[day])] = 1;
+      set[Math.min(3, periods[day])] = 1;
+      set[periods[day]] = 1;
+      draft.periods.forEach(function (per) {
+        set[dutyBoundary(per, day, periods[day])] = 1;
+      });
+      return Object.keys(set).map(Number).sort(function (a, b) {
+        return a - b;
+      });
+    }
+    function rowHTML(r) {
+      var n = counts[r.teacherId] || 0;
+      var badgeCls = n >= avg + 2 ? ' high'
+        : (n <= avg - 2 ? ' low' : '');
+      var html = '<tr><th class="start sticky-col edit-teacher-col">' +
+        esc(r.displayName || r.name) +
+        (r.admin ? ' <span class="teacher-meta">إداري</span>' : '') +
+        '</th><td class="sticky-col edit-load-col">' +
+        (r.load && r.load.total != null ? '<b>' + r.load.total +
+          '</b> ' : '') +
+        '<span class="duty-count-badge' + badgeCls +
+        '" title="عدد المناوبات">مناوبات ' + n + '</span></td>';
+      App.days().forEach(function (d) {
+        var bounds = boundariesFor(d.index);
+        for (var p = 0; p <= periods[d.index]; p++) {
+          if (bounds.indexOf(p) >= 0)
+            html += '<td class="duty-dots-col duty-boundary">' +
+              dotsFor(r.teacherId, d.index, p) + '</td>';
+          if (p === periods[d.index]) break;
+          var cell = r.cells.filter(function (c) {
+            return c.day === d.index && c.period === p + 1;
+          })[0];
+          html += '<td class="cell teacher-cell' +
+            (p + 1 === periods[d.index] ? ' day-end' : '') + '">' +
+            (cell && !cell.empty
+              ? '<span class="section-label">' + esc(cell.label) +
+                '</span>'
+              : '—') + '</td>';
+        }
+      });
+      return html + '</tr>';
+    }
+    var head = '<tr><th class="start sticky-col edit-teacher-col" rowspan="2">المعلم</th>' +
+      '<th class="sticky-col edit-load-col" rowspan="2">النصاب والمناوبات</th>' +
+      App.days().map(function (d) {
+        return '<th class="day-group day-end" colspan="' +
+          (periods[d.index] + boundariesFor(d.index).length) +
+          '">' + esc(d.name) + '</th>';
+      }).join('') + '</tr><tr>' + App.days().map(function (d) {
+        var bounds = boundariesFor(d.index), out = '';
+        for (var p = 0; p <= periods[d.index]; p++) {
+          if (bounds.indexOf(p) >= 0)
+            out += '<th class="period-head duty-boundary" ' +
+              'title="حد المناوبة">●</th>';
+          if (p < periods[d.index])
+            out += '<th class="period-head">' + (p + 1) + '</th>';
+        }
+        return out;
+      }).join('') + '</tr>';
+    return '<div class="table-wrap teacher-rows-wrap">' +
+      '<table class="tt-grid teacher-rows school-duty-grid">' +
+      '<thead>' + head + '</thead><tbody>' +
+      rows.map(rowHTML).join('') +
+      (admins.length
+        ? '<tr><td colspan="100" class="muted">مناوبون إداريون بلا جدول</td></tr>' +
+          admins.map(rowHTML).join('')
+        : '') +
+      '</tbody></table></div>';
+  }
+  function schoolDutyMoveTo(targetId) {
+    var sel = schoolDutySelected;
+    if (!sel) return;
+    var draft = schoolDutyDraft;
+    if (sel.type === 'duty') {
+      var arr = draft.assignments[sel.periodId][sel.placeId][sel.day];
+      if (String(arr[sel.index]) !== String(sel.personId)) return;
+      arr[sel.index] = targetId;
+    } else if (sel.type === 'bus') {
+      draft.buses.assignments[sel.bus][sel.day] = targetId;
+      draft.buses.manual = draft.buses.manual || {};
+      draft.buses.manual[sel.bus] = draft.buses.manual[sel.bus] || {};
+      draft.buses.manual[sel.bus][sel.day] = true;
+    } else if (sel.type === 'bussup') {
+      draft.buses.supervisors[sel.row].days[sel.day] = targetId;
+      if (String(draft.buses.supervisors[sel.row].all) ===
+          String(sel.personId))
+        draft.buses.supervisors[sel.row].all = null;
+    }
+    schoolDutySelected = null;
+  }
+  function openSchoolDuty() {
+    schoolDutyDraft = JSON.parse(JSON.stringify(App.dutiesOf(S())));
+    schoolDutySelected = null;
+    schoolDutyZoom = 1;
+    var legend = '<p class="school-duty-legend">' +
+      '<span class="duty-dot morning"></span> صباحية ' +
+      '<span class="duty-dot break1"></span> فسحة أولى ' +
+      '<span class="duty-dot break2"></span> فسحة ثانية ' +
+      '<span class="duty-dot end"></span> آخر الدوام والباصات — ' +
+      'اضغط نقطة فتظهر دوائر فارغة للأماكن المقترحة، ' +
+      'واضغط دائرة فتنتقل إليها.</p>';
+    var body = '<div class="btn-row no-print">' +
+      '<button type="button" class="btn small" id="schoolZoomOut">➖ تصغير</button>' +
+      '<span id="schoolZoomLabel">100%</span>' +
+      '<button type="button" class="btn small" id="schoolZoomIn">➕ تكبير</button>' +
+      '<span class="spacer"></span>' +
+      '<button type="button" class="btn small" id="schoolDutyPrint">🖨️ طباعة هذا الجدول</button>' +
+      '</div>' + legend + '<div id="schoolDutyBar"></div>' +
+      '<div id="schoolDutyGridWrap" style="overflow:auto"></div>';
+    App.modal({
+      title: '🏫 الجدول المدرسي والمناوبات',
+      bodyHTML: body, wide: true,
+      actions: [
+        { label: 'حفظ التعديلات', kind: 'primary', value: true },
+        { label: 'إغلاق بدون حفظ', value: false }
+      ],
+      onOpen: function (root) {
+        root.classList.add('school-duty-modal');
+        var wrap = root.querySelector('#schoolDutyGridWrap');
+        function render() {
+          /* Delete a duty and leave it vacant (Mahmoud
+             2026-12-31), with only the warning above that a
+             place is without a monitor. */
+          root.querySelector('#schoolDutyBar').innerHTML =
+            (schoolDutyVacant(schoolDutyDraft)
+              ? '<div class="alert warn">⚠️ يوجد مكان بلا مناوب</div>'
+              : '') +
+            (schoolDutySelected
+              ? '<div class="btn-row"><button type="button" ' +
+                'class="btn small danger" id="schoolDutyDelete">' +
+                '🗑️ حذف المناوبة وتركها ناقصة</button></div>'
+              : '');
+          wrap.innerHTML = '<div style="zoom:' + schoolDutyZoom +
+            '">' + schoolDutyGridHTML(false) + '</div>';
+          root.querySelector('#schoolZoomLabel').textContent =
+            Math.round(schoolDutyZoom * 100) + '%';
+        }
+        render();
+        root.addEventListener('click', function (e) {
+          var btn = e.target.closest ? e.target.closest('button') : null;
+          if (!btn) return;
+          if (btn.id === 'schoolZoomIn') {
+            schoolDutyZoom = Math.min(2.5, schoolDutyZoom + 0.15);
+            render(); return;
+          }
+          if (btn.id === 'schoolZoomOut') {
+            schoolDutyZoom = Math.max(0.4, schoolDutyZoom - 0.15);
+            render(); return;
+          }
+          if (btn.id === 'schoolDutyPrint') {
+            var w = window.open('', '_blank');
+            if (!w) {
+              App.toast('تعذّر فتح نافذة الطباعة.', 'warn'); return;
+            }
+            w.document.write('<!DOCTYPE html><html dir="rtl" lang="ar">' +
+              '<head><meta charset="utf-8"><title>الجدول المدرسي والمناوبات</title>' +
+              '<style>@page{size:A3 landscape;margin:8mm}' +
+              'body{font-family:sans-serif}table{border-collapse:collapse;width:100%;font-size:10px}' +
+              'th,td{border:1px solid #999;padding:2px;text-align:center}' +
+              'th.start{text-align:right}.duty-dot{display:inline-block;width:11px;height:11px;border-radius:50%;margin:1px;-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
+              '.morning{background:#2563eb}.break1{background:#eab308}.break2{background:#f97316}.end{background:#dc2626}' +
+              '.duty-count-badge{border-radius:8px;padding:0 5px;background:#e5e7eb;-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
+              '.high{background:#fecaca}.low{background:#bbf7d0}</style></head><body>' +
+              '<h2>الجدول المدرسي والمناوبات</h2>' + legend +
+              schoolDutyGridHTML(true) + '</body></html>');
+            w.document.close();
+            w.focus();
+            setTimeout(function () { w.print(); }, 250);
+            return;
+          }
+          if (btn.id === 'schoolDutyDelete') {
+            schoolDutyDeleteSelected();
+            render(); return;
+          }
+          if (btn.dataset.schoolTarget) {
+            schoolDutyMoveTo(btn.dataset.schoolTarget);
+            render(); return;
+          }
+          if (btn.dataset.schoolDot) {
+            var parts = btn.dataset.schoolDot.split('|');
+            if (parts[0] === 'duty')
+              schoolDutySelected = { type: 'duty', periodId: parts[1],
+                placeId: parts[2], day: Number(parts[3]),
+                personId: parts[4], index: Number(parts[5]) };
+            else if (parts[0] === 'bus')
+              schoolDutySelected = { type: 'bus', bus: parts[1],
+                day: Number(parts[2]), personId: parts[3] };
+            else
+              schoolDutySelected = { type: 'bussup',
+                row: Number(parts[1]), day: Number(parts[2]),
+                personId: parts[3] };
+            render();
+            if (!Object.keys(schoolDutyTargets(schoolDutySelected)).length)
+              App.toast('لا مكان مقترحاً صالحاً لنقل هذه المناوبة اليوم.',
+                'warn');
+          }
+        });
+      }
+    }).then(function (ok) {
+      if (!ok) { schoolDutyDraft = null; return; }
+      var draft = schoolDutyDraft;
+      schoolDutyDraft = null;
+      App.update(function (s) { s.duties = draft; }, 'duties');
+      App.toast('حُفظت تعديلات المناوبات على الجدول.');
+    });
   }
   function renderDuties() {
     var duties = App.dutiesOf(S());
@@ -8041,6 +8526,25 @@
             fv.value.warnings.length - 1], 'warn');
         }, 0);
     }
+    if (ds.periodName) {
+      var newPeriodName = e.target.value.trim();
+      if (!newPeriodName) { renderDuties(); return; }
+      if (App.dutiesOf(S()).periods.some(function (per) {
+            return String(per.id) !== ds.periodName &&
+              per.name === newPeriodName;
+          })) {
+        App.toast('توجد فترة بهذا الاسم أصلاً.', 'warn');
+        renderDuties(); return;
+      }
+      App.update(function (s) {
+        s.duties = App.dutiesOf(s);
+        s.duties.periods.forEach(function (per) {
+          if (String(per.id) === ds.periodName)
+            per.name = newPeriodName;
+        });
+      }, 'duties');
+      return;
+    }
     if (ds.periodTiming || ds.periodStart || ds.periodEnd) {
       var timingPerId = ds.periodTiming || ds.periodStart ||
         ds.periodEnd;
@@ -8068,6 +8572,14 @@
         if (!per) return;
         if (useClock) {
           per.start = startVal; per.end = endVal;
+          /* Explicit «توقيت آخر» stays آخر (Mahmoud
+             2026-12-31) with name + clock fields open; a
+             clock typed under an official choice still
+             canonicalises in normalize when it is exactly
+             an official slot. */
+          if (timingSel && timingSel.value === 'custom:both')
+            per.customTiming = true;
+          else delete per.customTiming;
           var cls = App.coreCall('dutyClassifyTiming',
             [s, startVal, endVal]);
           if (!cls.missing && !cls.error && cls.value) {
@@ -8077,6 +8589,7 @@
           var kg = String(timingSel.value).split(':');
           per.kind = kg[0]; per.group = kg[1];
           delete per.start; delete per.end;
+          delete per.customTiming;
         }
         // Re-normalize: assignments on days the new timing does
         // not exist / now clashing are cleaned and counted.
@@ -8084,6 +8597,10 @@
       }, 'duties');
       var timingDropped = timingBefore -
         dutyAssignmentTotal(App.dutiesOf(S()));
+      if (ds.periodTiming && timingSel &&
+          timingSel.value === 'custom:both')
+        App.toast('بقي التوقيت «آخر»؛ اكتب اسم الفترة ' +
+          'وحدد توقيتها من «من» و«إلى».');
       if (timingDropped > 0)
         App.toast('⚠️ أُلغي ' + timingDropped +
           ' تعيين مناوبة لم يعد صالحاً بالتوقيت الجديد ' +
@@ -8406,18 +8923,6 @@
       return;
     }
     var ds0 = btn.dataset || {};
-    if (ds0.addPlacePeriod) {
-      var selEl = document.querySelector(
-        '[data-add-place-select="' + ds0.addPlacePeriod + '"]');
-      var reqEl = document.querySelector(
-        '[data-add-place-required="' + ds0.addPlacePeriod + '"]');
-      if (!selEl || !selEl.value) {
-        App.toast('لا مكان متاحاً لإضافته إلى هذه الفترة.', 'warn'); return;
-      }
-      addDutyPlaceToPeriod(ds0.addPlacePeriod, selEl.value,
-        Math.min(10, Math.max(0, App.num(reqEl && reqEl.value, 1))));
-      return;
-    }
     if (ds0.placeRename) {
       var placeNow = App.dutiesOf(S()).places.filter(function (pl) {
         return String(pl.id) === ds0.placeRename;
@@ -8515,6 +9020,16 @@
       } else doMainExempt();
       return;
     }
+    if (btn.id === 'showAddPeriodBtn') {
+      /* Only the button shows (Mahmoud 2026-12-31); pressing
+         it reveals the name/timing/from-to fields. */
+      var addForm = document.getElementById('addPeriodForm');
+      if (addForm) addForm.hidden = false;
+      btn.hidden = true;
+      var nameEl = document.getElementById('newPeriodName');
+      if (nameEl) nameEl.focus();
+      return;
+    }
     if (btn.id === 'addPeriodBtn') {
       var pname = document.getElementById('newPeriodName').value.trim();
       if (!pname) { App.toast('أدخل اسم الفترة أولاً.', 'warn'); return; }
@@ -8539,6 +9054,7 @@
         s.duties = App.dutiesOf(s);
         var id = App.uid('period');
         var per = { id: id, name: pname, kind: kindGroup[0], group: kindGroup[1] };
+        if (kindGroup[0] === 'custom') per.customTiming = true;
         // A clock time he typed wins over the label: kind/band
         // are classified from it (Mahmoud 2026-12-29 night).
         if (start && end) {
@@ -8895,6 +9411,7 @@
   }
   $('#dutiesClearBtn').addEventListener('click', clearAllDuties);
   $('#dutiesClearAllBtn').addEventListener('click', clearAllDuties);
+  $('#schoolDutyBtn').addEventListener('click', openSchoolDuty);
   $('#dutiesPrintBtn').addEventListener('click', function () { App.printDuties(); });
   function printDutiesOnePage() { App.printDuties({ onePage: true }); }
   $('#dutiesPrintOnePageBtn').addEventListener('click', printDutiesOnePage);
@@ -9062,6 +9579,18 @@
   var SELFTEST = !!(App.isSelfTest && App.isSelfTest());
   var proposals = null; // last smart-distribution result for current date
   var proposalsKey = '';
+  /* Approving ONE swap must not recompute the rest
+     (Mahmoud 2026-12-31): the other proposals keep their
+     method and manual choices exactly; only the approved
+     lesson leaves the list. This flag tells renderAll the
+     state change was that single approval. */
+  var keepProposalsOnce = false;
+  /* Per-render caches (Mahmoud 2026-12-31 heaviness): hover
+     titles and day shapes were rebuilt per cell/candidate,
+     each scanning all cells and events. Reset at the start
+     of every render that uses them, so they can never go
+     stale across a change. */
+  var hoverCache = {}, shapesMemo = {}, coveredCache = {};
   /* One cover display only (Mahmoud 2026-12-29): العرض
      المختصر always; الجدول كامل and طريقة العرض are deleted. */
   var visualSelected = null; // proposal index selected in the visual grid
@@ -9688,55 +10217,55 @@
      «غطى 3 حصص اليوم» beside his name. */
   function coveredTodayCount(teacherId, exceptIndex) {
     if (!teacherId) return 0;
-    var c = ctx(), n = 0;
-    function cancelled(date, weekId, day, period, classId) {
-      var lc = App.coreCall('lessonCancelled',
-        [S().absence, date, weekId, day, period, classId]);
-      return !lc.missing && !lc.error && !!lc.value;
-    }
-    (S().absence.events || []).forEach(function (ev) {
-      if (ev.type !== 'cover' && ev.type !== 'swap') return;
-      /* Approved cover taught today; a lesson cancelled after
-         approval was never taught and must not count
-         (audit 2026-12-29). */
-      if (ev.date === c.date &&
-          String(ev.coverTeacherId) === String(teacherId) &&
-          !cancelled(ev.date, ev.weekId, ev.day, ev.period,
-            ev.classId)) n++;
-      /* Chain steps taught today by intermediate teachers. */
-      if (ev.date === c.date) (ev.chain || []).forEach(
-        function (st) {
-          if (String(st.teacherId) === String(teacherId) &&
-              (st.day != null ? st.day : ev.day) === c.day &&
-              String(ev.coverTeacherId) !== String(teacherId))
-            n++;
-        });
-      /* Partner lesson: the absent teacher teaches it on the
-         partner date — today for a same-day swap, and today
-         again when a cross-day swap rolls into today
-         (incoming). Both were missing from the count. */
-      if (ev.type === 'swap' && ev.swapWith &&
-          String(ev.absentTeacherId) === String(teacherId)) {
-        var pd = App.coreCall('swapPartnerDate', [ev]);
-        var partnerDate = (!pd.missing && !pd.error)
-          ? pd.value : null;
-        if (partnerDate === c.date &&
-            !cancelled(partnerDate, ev.weekId, ev.swapWith.day,
-              ev.swapWith.period, ev.swapWith.classId)) n++;
+    /* One pass for every teacher (Mahmoud 2026-12-31
+       heaviness): this was re-scanned per candidate in the
+       distribution window, with a core call per event. */
+    var cacheKey = String(exceptIndex);
+    var counts = coveredCache[cacheKey];
+    if (!counts) {
+      counts = {};
+      coveredCache[cacheKey] = counts;
+      var c = ctx();
+      function bump(id) {
+        if (id != null) counts[String(id)] =
+          (counts[String(id)] || 0) + 1;
       }
-    });
-    (proposals || []).forEach(function (q, qi) {
-      if (qi === exceptIndex) return;
-      if (String(chosenOf(q)) === String(teacherId)) n++;
-      /* Same-day swap proposal: absent teacher takes the
-         partner's lesson today too. */
-      if (q.method === 'smartSwap' && q.swapWith &&
-          q.swapWith.day === c.day &&
-          String(q.absentTeacherId) === String(teacherId) &&
-          String(chosenOf(q)) === String(q.proposedTeacherId))
-        n++;
-    });
-    return n;
+      function cancelled(date, weekId, day, period, classId) {
+        var lc = App.coreCall('lessonCancelled',
+          [S().absence, date, weekId, day, period, classId]);
+        return !lc.missing && !lc.error && !!lc.value;
+      }
+      (S().absence.events || []).forEach(function (ev) {
+        if (ev.type !== 'cover' && ev.type !== 'swap') return;
+        if (ev.date === c.date &&
+            !cancelled(ev.date, ev.weekId, ev.day, ev.period,
+              ev.classId)) bump(ev.coverTeacherId);
+        if (ev.date === c.date) (ev.chain || []).forEach(
+          function (st) {
+            if ((st.day != null ? st.day : ev.day) === c.day &&
+                String(ev.coverTeacherId) !== String(st.teacherId))
+              bump(st.teacherId);
+          });
+        if (ev.type === 'swap' && ev.swapWith) {
+          var pd = App.coreCall('swapPartnerDate', [ev]);
+          var partnerDate = (!pd.missing && !pd.error)
+            ? pd.value : null;
+          if (partnerDate === c.date &&
+              !cancelled(partnerDate, ev.weekId, ev.swapWith.day,
+                ev.swapWith.period, ev.swapWith.classId))
+            bump(ev.absentTeacherId);
+        }
+      });
+      (proposals || []).forEach(function (q, qi) {
+        if (qi === exceptIndex) return;
+        bump(chosenOf(q));
+        if (q.method === 'smartSwap' && q.swapWith &&
+            q.swapWith.day === c.day &&
+            String(chosenOf(q)) === String(q.proposedTeacherId))
+          bump(q.absentTeacherId);
+      });
+    }
+    return counts[String(teacherId)] || 0;
   }
   function coveredWarningHTML(teacherId, exceptIndex) {
     var n = coveredTodayCount(teacherId, exceptIndex);
@@ -9756,6 +10285,8 @@
      showing yesterday's shapes for the whole session. */
   function dayShapesHTML(teacherId, day) {
     if (!teacherId) return '';
+    var cacheKey = String(teacherId) + '|' + day;
+    if (shapesMemo[cacheKey] != null) return shapesMemo[cacheKey];
     var c = ctx(), s = S();
     var periods = App.periodsArray(s)[day] || 8;
     var busy = {}, cover = {};
@@ -9815,10 +10346,12 @@
     for (var per = 1; per <= periods; per++)
       shapes.push(cover[per] ? '🟥'
         : busy[per] ? (numbered[per - 1] || per) : '❎');
-    return '<span class="day-shapes" dir="rtl" title="جدول البديل اليوم: الأولى من اليمين الحصة 1 — المشغولة برقمها 1️⃣، ❎ فارغة، 🟥 احتياط">' +
+    var html = '<span class="day-shapes" dir="rtl" title="جدول البديل اليوم: الأولى من اليمين الحصة 1 — المشغولة برقمها 1️⃣، ❎ فارغة، 🟥 احتياط">' +
       shapes.map(function (sh) {
         return '<span class="day-shape">' + sh + '</span>';
       }).join('') + '</span>';
+    shapesMemo[cacheKey] = html;
+    return html;
   }
   /* Detailed cover table (Mahmoud 2026-12-27): first column is
      the absent teacher and his subject in one merged cell, with
@@ -9909,7 +10442,7 @@
        pick with no warning. Snapshot, restore what is still
        available, name what was lost. Selection follows the
        lesson's identity, not its old index. */
-    var snapManual = snapshotManualChoices();
+    var snapManual = opts.fresh ? {} : snapshotManualChoices();
     function selectedKey(idx) {
       return (proposals && idx != null && proposals[idx])
         ? methodKey(proposals[idx]) : null;
@@ -9951,7 +10484,36 @@
         : 'لا حصص تحتاج تغطية في هذا اليوم.', needDecision ? 'warn' : '');
     return restored;
   }
-  $('#proposeBtn').addEventListener('click', runPropose);
+  $('#proposeBtn').addEventListener('click', function () {
+    runPropose();
+  });
+  /* «إعادة توزيع ذكي» (Mahmoud 2026-12-31): after many changes,
+     start the day's distribution again from new — every lesson
+     back to distribution, manual picks dropped, approved
+     events untouched. Confirms first when something of his
+     would actually be lost. */
+  $('#reproposeBtn').addEventListener('click', function () {
+    var manual = Object.keys(snapshotManualChoices()).length;
+    var swapped = (proposals || []).filter(function (p) {
+      return p.method && p.method !== 'distribution';
+    }).length;
+    function go() {
+      lessonMethods = {};
+      visualSelected = null;
+      runPropose({ fresh: true, quiet: true });
+      App.toast('أُعيد التوزيع الذكي من جديد: كل الحصص توزيع، ' +
+        'واختياراتك اليدوية السابقة أُلغيت. المعتمد لم يُمس.');
+    }
+    if (!manual && !swapped) { go(); return; }
+    App.confirm('🔄 إعادة توزيع ذكي',
+      '<p>إعادة توزيع حصص هذا اليوم من جديد؟ ستعود كلها ' +
+      '«توزيع» ويُلغى ' + manual + ' اختيار يدوي' +
+      (swapped ? ' و' + swapped + ' تبديل مقترح' : '') +
+      '. الأحداث المعتمدة لا تُمس.</p>',
+      'إعادة التوزيع من جديد').then(function (ok) {
+        if (ok) go();
+      });
+  });
   $('#excludeReserveBtn').addEventListener('click', function () {
     excludeReserveTeachers = !excludeReserveTeachers;
     if (!SELFTEST) try {
@@ -10156,14 +10718,22 @@
         swapWith: prop.swapWith || null, chain: prop.chain || null
       };
       if (!validateEventsOrToast([ev])) return;
-      var snapSwap = snapshotManualChoices();
+      /* One lesson changes, the rest stay exactly as they
+         were (Mahmoud 2026-12-31): remove only this proposal,
+         keep every other method and manual choice, and do
+         not re-run the whole distribution. */
+      keepProposalsOnce = true;
       var added = addEvents([ev]);
-      proposals = null;
-      renderAll();
-      if (!proposals) ensureProposals();
-      if (proposals && !proposals.length &&
-          approvedProposals().length) proposals = null;
-      restoreManualChoices(snapSwap);
+      keepProposalsOnce = false;
+      if (added && proposals) {
+        var at = proposals.findIndex(function (q) {
+          return methodKey(q) === methodKey(p);
+        });
+        if (at >= 0) proposals.splice(at, 1);
+        delete lessonMethods[methodKey(p)];
+        if (!proposals.length && approvedProposals().length)
+          proposals = null;
+      }
       renderProposals(); renderVisual();
       App.toast(added ? 'اعتُمد التبديل وحُفظ في المسودة، ويظهر في يوميه.' : 'هذا الحدث معتمد أصلاً؛ لم يُكرَّر.', added ? '' : 'warn');
     });
@@ -10193,6 +10763,7 @@
     return [];
   }
   function renderDayView() {
+    hoverCache = {}; shapesMemo = {}; coveredCache = {};
     var day = Number($('#viewDaySelect').value || 0);
     var rows = dayViewRows(day);
     var periods = App.periodsArray(S())[day] || 8;
@@ -10390,8 +10961,15 @@
      day shapes with his cover. */
   function teacherHoverTitle(teacherId, cand) {
     if (!teacherId) return '';
+    var cacheKey = String(teacherId) + '|' +
+      (cand && cand.coversThisWeek != null
+        ? cand.coversThisWeek : '') + '|' +
+      (cand && cand.coversThisMonth != null
+        ? cand.coversThisMonth : '');
+    if (hoverCache[cacheKey] != null) return hoverCache[cacheKey];
     var c = ctx(), s = S();
-    var loads = App.teacherLoads(s) || {};
+    if (!hoverCache._loads) hoverCache._loads = App.teacherLoads(s) || {};
+    var loads = hoverCache._loads;
     var ld = loads[teacherId] || {};
     var weekly = ld.total != null ? ld.total : 0;
     var todayLessons = App.cells().filter(function (cell) {
@@ -10418,11 +10996,13 @@
     }
     var shapesEl = document.createElement('span');
     shapesEl.innerHTML = dayShapesHTML(teacherId, c.day);
-    return App.teacherName(teacherId) + ' — حصصه الأسبوعية ' +
+    var title = App.teacherName(teacherId) + ' — حصصه الأسبوعية ' +
       weekly + '، اليوم ' + todayLessons +
       ' حصة، احتياط الأسبوع ' + week +
       '، احتياط الشهر ' + month +
       '، جدوله اليوم من اليمين: ' + shapesEl.textContent;
+    hoverCache[cacheKey] = title;
+    return title;
   }
   /* العرض المختصر وحده (Mahmoud 2026-12-29): absent teacher
      and his affected lessons, distributed or swapped, same
@@ -10567,6 +11147,7 @@
       }).join('') + '</tbody></table></div>';
   }
   function renderVisual() {
+    hoverCache = {}; shapesMemo = {}; coveredCache = {};
     var panel = $('#visualPanel');
     if (!proposals && ctx().day != null) ensureProposals();
     var c = ctx(), s = S();
@@ -10669,6 +11250,7 @@
   function distributionModal(idx) {
     var p = proposals && proposals[idx];
     if (!p) return;
+    hoverCache = {}; shapesMemo = {}; coveredCache = {};
     visualSelected = idx;
     var chosen = chosenOf(p);
     var subs = availableSubs(idx);
@@ -10751,11 +11333,11 @@
         { label: 'إلغاء', value: null }
       ] : [
         { label: 'توزيع', kind: 'primary', value: 'distribution' },
-        { label: 'تبديل (نفس الشعبة)', value: 'swap-section' },
-        { label: 'تبديل (شعب مختلفة)', value: 'swap-differentSection' },
-        { label: 'تبديل ليوم آخر (نفس الشعبة)',
+        { label: 'تبديل اليوم نفس الشعبة', value: 'swap-section' },
+        { label: 'تبديل اليوم بأي شعبة', value: 'swap-differentSection' },
+        { label: 'تبديل يوم آخر بنفس الشعبة',
           value: 'cross-section' },
-        { label: 'تبديل ليوم آخر (شعب مختلفة)',
+        { label: 'تبديل يوم آخر بأي شعبة',
           value: 'cross-differentSection' },
         { label: 'إلغاء', value: null }
       ]
@@ -10763,6 +11345,15 @@
       if (!choice) return;
       var snap = snapshotManualChoices();
       if (approvedInfo) {
+        /* Methods for the recompute come from the proposals
+           on screen only; stale entries from earlier
+           exploration must not turn other lessons to swap. */
+        var currentMethods = {};
+        (proposals || []).forEach(function (q) {
+          if (q.method && q.method !== 'distribution')
+            currentMethods[methodKey(q)] = q.method;
+        });
+        lessonMethods = currentMethods;
         App.update(function (s) {
           s.absence.events = (s.absence.events || []).filter(
             function (x) {
@@ -10787,14 +11378,39 @@
       visualSelected = idx;
       if (choice === 'distribution') {
         if (p.method !== 'distribution') {
+          /* Convert THIS lesson only (Mahmoud 2026-12-31):
+             re-ranking the whole day changed the rest. */
           lessonMethods[methodKey(p)] = 'distribution';
-          runPropose({ quiet: true });
-          idx = proposals ? proposals.findIndex(function (q) {
-            return String(q.absentTeacherId) === String(absentId) &&
-              q.period === period &&
-              String(q.classId) === String(classId);
-          }) : -1;
-          if (idx < 0) return;
+          var c2 = ctx();
+          var othersR = App.coreCall('proposalChoiceEvents',
+            [proposals, idx, { date: c2.date, weekId: c2.weekId }]);
+          var rankR = App.coreCall('rankSubstitutes', [S(), {
+            date: c2.date, weekId: c2.weekId, day: p.day,
+            period: p.period, classId: p.classId,
+            subject: p.subject, absentIds: p.absentIds,
+            excludeReserveTeachers: excludeReserveTeachers,
+            events: (S().absence.events || []).concat(
+              (!othersR.missing && !othersR.error &&
+                Array.isArray(othersR.value)) ? othersR.value : [])
+          }]);
+          var subs = (!rankR.missing && !rankR.error &&
+            Array.isArray(rankR.value)) ? rankR.value : [];
+          var proposed = subs.filter(function (x) {
+            return !x.isGroupTeacher;
+          })[0] || null;
+          p.method = 'distribution';
+          p.swapWith = null; p.swapEvent = null; p.chain = null;
+          p.substitutes = subs;
+          p.proposedTeacherId = proposed
+            ? proposed.teacherId : null;
+          delete p.chosenTeacherId;
+          p.needsDecision = !proposed;
+          p.exceptional = proposed ? !!proposed.exceptional : false;
+          p.necessityReasons = proposed
+            ? (proposed.necessityReasons || []) : [];
+          p.reason = proposed ? proposed.reason
+            : 'لا يوجد بديل صالح — تحتاج قراراً';
+          renderProposals(); renderVisual();
         }
         distributionModal(idx);
         return;
@@ -10803,7 +11419,14 @@
       var scope = choice.indexOf('section') >= 0 &&
         choice.indexOf('differentSection') < 0
         ? 'section' : 'differentSection';
-      lessonMethods[methodKey(p)] = cross ? 'crossSwap' : 'smartSwap';
+      /* Do NOT record the swap method yet (Mahmoud
+         2026-12-31): merely exploring a swap, cancelling its
+         preview, or finding none possible left lessonMethods
+         marked smartSwap, and the next recompute turned that
+         lesson — and every lesson explored before it — blue
+         «تبديل يحتاج قراراً» although he had chosen swap for
+         one lesson only. The method is recorded by the
+         approved event itself; nothing else needs it. */
       proposeSwapFor(idx, cross, scope);
     });
   }
@@ -10856,12 +11479,15 @@
     var panel = document.getElementById('panel-reserve');
     return !!(panel && panel.classList.contains('active'));
   }
+  var dayViewDirty = true, reportDirty = true;
   function renderAll(state, label) {
     // Any state change invalidates the preview: proposals were
     // computed against the old state and must be re-proposed.
-    if (label) {
+    // Except approving one swap, which keeps the rest as-is.
+    if (label && !keepProposalsOnce) {
       proposals = null; visualSelected = null;
     }
+    dayViewDirty = true; reportDirty = true;
     if (!reserveVisible()) { reserveDirty = true; return; }
     reserveDirty = false;
     renderForms();
@@ -10870,9 +11496,34 @@
     }
     renderProposals();
     renderVisual();
-    renderDayView();
-    renderReport();
+    /* عرض اليوم والتقارير لا يُبنيان إلا عند فتحهما
+       (Mahmoud 2026-12-31, heaviness): both were rebuilt on
+       every change although folded/hidden — عرض اليوم alone
+       built a hover title for every one of its ~104 cells. */
+    var dayBody = $('#dayViewBody');
+    if (dayBody && !dayBody.hidden) {
+      renderDayView(); dayViewDirty = false;
+    }
+    var repPanel = $('#subpanel-reports');
+    if (repPanel && repPanel.classList.contains('active') &&
+        !repPanel.hidden) {
+      renderReport(); reportDirty = false;
+    }
   }
+  var dayFoldBtn = $('#dayViewFoldBtn');
+  if (dayFoldBtn) dayFoldBtn.addEventListener('click', function () {
+    var body = $('#dayViewBody');
+    if (body && !body.hidden && dayViewDirty) {
+      renderDayView(); dayViewDirty = false;
+    }
+  });
+  App.$all('[data-reserve-tab]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      if (btn.dataset.reserveTab === 'reports' && reportDirty) {
+        renderReport(); reportDirty = false;
+      }
+    });
+  });
   initDate();
   App.onChange(renderAll);
   var mainTabsEl = document.getElementById('mainTabs');
