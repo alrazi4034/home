@@ -7350,6 +7350,38 @@
       availableDays: availableDays, fridayAvailable: fridayAvailable };
   }
   var fridayYardCache = new WeakMap();
+  /* Friday relief (Mahmoud 2026-12-31): density is load over
+     attending weighted days — Mon-Thu count 1 each, Friday
+     counts 1/2; no delegation divides by 4.5, two delegated
+     long days by 2.5, delegated Thu+Fri by 3. Density of 5.5 or
+     more is the first Friday priority. Relief itself is the
+     Friday count that brings the long days' ceiling down:
+     reliefWant = load - 5 x attending long days (capped by
+     Friday), so 21 needs 1 Friday lesson to avoid a forced 6,
+     24 needs 4 to reach 5s, 15 over two long days needs 4 to
+     come down from 7s to 6s. A marginal lesson that crosses a
+     ceiling (7->6 or 6->5) is priced far above one that only
+     thins density. */
+  function fridayReliefWeightFor(load, attendingLong, at, reliefWant,
+      highDensity) {
+    if (!(attendingLong > 0) || at >= reliefWant) return 0;
+    var before = Math.ceil((load - at) / attendingLong);
+    var after = Math.ceil((load - at - 1) / attendingLong);
+    if (after < before) return highDensity ? 900 : 200;
+    return highDensity ? 350 : 50;
+  }
+  function fridayReliefWeight(target, at) {
+    if (!target) return 0;
+    return fridayReliefWeightFor(num(target.load),
+      num(target.attendingLongDays), num(at),
+      num(target.reliefWant), !!target.highDensity);
+  }
+  function fridayReliefMarginalSum(target, from, to) {
+    var sum = 0;
+    for (var n = Math.max(0, num(from)); n < num(to); n++)
+      sum += fridayReliefWeight(target, n);
+    return sum;
+  }
   /* fridayFillTargets(state, constraint, totals, ppd?, subjectsByTeacher?)
      -> {teacherId: {want, priority, category, categoryLabel, tier,
      subjectWeekly, longDayDensity, fullFreeLongDays,
@@ -7433,12 +7465,15 @@
       });
       var longDensity = attendingLong > 0
         ? load / attendingLong : 0;
+      var weightedDays = attendingLong +
+        (d.fridayAvailable > 0 ? 0.5 : 0);
+      var density = weightedDays > 0 ? load / weightedDays : 0;
+      var highDensity = density >= 5.5;
       var weekly = subjectWeekly[String(t.id)] || 0;
       var tier, category, label, want;
-      if (load >= 26 ||
-          (fullFreeLong > 0 && longDensity > 5.5)) {
+      if (highDensity) {
         tier = 1; category = 'first';
-        label = 'أولوية أولى لملء الجمعة'; want = 4;
+        label = 'أولوية أولى لتخفيف التكدس'; want = 4;
       } else if (weekly >= 7) {
         tier = 2; category = 'subject7';
         label = 'مادة 7 حصص أسبوعياً'; want = 3;
@@ -7447,27 +7482,47 @@
         label = 'مادة 6 حصص أسبوعياً'; want = 2;
       } else {
         tier = 4; category = 'rest';
-        label = 'بقية المعلمين'; want = 1;
+        label = 'بقية المعلمين';
+        // Under load 10 may have an empty Friday (Mahmoud
+        // 2026-12-31), so no rest want is claimed for him.
+        want = load >= 10 ? 1 : 0;
       }
       want = Math.min(want, load, d.fridayAvailable,
         num(ppd[shortDay]),
         pairs[String(t.id)] > 0 ? pairs[String(t.id)] : want);
       if (want <= 0) return;
+      var presenceCap = Math.min(load, d.fridayAvailable,
+        num(ppd[shortDay]),
+        pairs[String(t.id)] > 0 ? pairs[String(t.id)] : 2);
       rows.push({ teacher: t, load: load, density: d, tier: tier,
         category: category, categoryLabel: label, want: want,
+        // Fixed Friday presence (Mahmoud 2026-12-31): load >= 10
+        // attends Friday with at least one lesson, preferably
+        // two; below 10 may be empty. Independent of the
+        // fridayFill constraint priority he chooses.
+        presenceMin: load >= 10 ? Math.min(1, presenceCap) : 0,
+        presenceWant: load >= 10 ? Math.min(2, presenceCap) : 0,
+        density: Math.round(density * 100) / 100,
+        weightedDays: weightedDays, highDensity: highDensity,
+        reliefWant: Math.min(presenceCap,
+          Math.max(0, load - 5 * attendingLong)),
         subjectWeekly: weekly, longDayDensity:
           Math.round(longDensity * 100) / 100,
         fullFreeLongDays: fullFreeLong,
         attendingLongDays: attendingLong });
     });
     rows.sort(function (a, b) {
-      return a.tier - b.tier || b.load - a.load ||
+      return a.tier - b.tier || b.density - a.density ||
+        b.load - a.load ||
         b.density.effectiveLoad - a.density.effectiveLoad ||
         String(a.teacher.name).localeCompare(String(b.teacher.name)) ||
         String(a.teacher.id).localeCompare(String(b.teacher.id));
     });
     rows.forEach(function (r, i) {
       out[r.teacher.id] = { want: r.want,
+        presenceMin: r.presenceMin, presenceWant: r.presenceWant,
+        density: r.density, weightedDays: r.weightedDays,
+        highDensity: r.highDensity, reliefWant: r.reliefWant,
         priority: c.priority || 'optional',
         category: r.category, categoryLabel: r.categoryLabel,
         tier: r.tier, subjectWeekly: r.subjectWeekly,
@@ -7494,12 +7549,12 @@
      lesson below his want. */
   function fridayShortfallWeight(target, atCount) {
     if (!target) return 0;
-    var table = { first: [220, 180, 140, 100],
+    var table = { first: [260, 230, 200, 170],
       subject7: [150, 110, 70, 25],
       subject6: [130, 85, 35, 12],
       rest: [110, 55, 20, 6],
       // Legacy categories in saved details, priced as before.
-      high: [220, 180, 140, 100], mid: [130, 85, 35, 12],
+      high: [260, 230, 200, 170], mid: [130, 85, 35, 12],
       low: [110, 55, 20, 6] };
     var row = table[target.category] || table.rest;
     var at = atCount != null ? num(atCount)
@@ -7520,7 +7575,7 @@
     var cons = constraintsOf(state).filter(function (c) {
       return c.key === 'fridayFill';
     })[0];
-    if (!cons || !cons.enabled || cons.priority === 'off') return 0;
+    var fillOn = !!(cons && cons.enabled && cons.priority !== 'off');
     var ppd = configOf(state).periodsPerDay;
     var shortDay = shortDayOf(ppd);
     if (shortDay < 0) return 0;
@@ -7528,7 +7583,9 @@
     // candidates and pass a cache so they are built once.
     var targets = cache && cache.fridayTargets
       ? cache.fridayTargets
-      : fridayFillTargets(state, cons, requiredTotalsMap(state), ppd);
+      : fridayFillTargets(state,
+          fillOn ? cons : { enabled: true, priority: 'optional' },
+          requiredTotalsMap(state), ppd);
     if (cache) cache.fridayTargets = targets;
     var fri = {};
     arr(cells).forEach(function (c) {
@@ -7540,6 +7597,9 @@
       var w = targets[tid];
       var want = Math.min(w.want, num(ppd[shortDay]));
       var have = fri[tid] || 0;
+      if (have < num(w.reliefWant))
+        score += fridayReliefMarginalSum(w, have, num(w.reliefWant));
+      if (!fillOn) return;
       // Below the want: full marginal price. Above it: a third,
       // so extra Friday lessons still go to the higher priority
       // and heavier load first (fairness), never a penalty for
@@ -7573,15 +7633,19 @@
     var cons = constraintsOf(state).filter(function (c) {
       return c.key === 'fridayFill';
     })[0];
-    if (!cons || !cons.enabled || cons.priority === 'off')
-      return cellsIn;
     var ppd = configOf(state).periodsPerDay;
     var shortDay = shortDayOf(ppd);
     if (shortDay < 0) return cellsIn;
     var cells = arr(cellsIn).map(function (c) {
       return Object.assign({}, c);
     });
-    var targets = fridayFillTargets(state, cons,
+    // Fixed Friday presence runs even when Mahmoud switches
+    // fridayFill off: targets are then built only to know each
+    // teacher's presenceMin/presenceWant, and the pursuit below
+    // is capped at presenceWant instead of the fill want.
+    var fillOn = !!(cons && cons.enabled && cons.priority !== 'off');
+    var targets = fridayFillTargets(state,
+      fillOn ? cons : { enabled: true, priority: 'optional' },
       requiredTotalsMap(state), ppd);
     if (!Object.keys(targets).length) return cells;
     var changedPenalty = num(opts.changedPenalty);
@@ -7597,6 +7661,32 @@
     var baseFri = fridayShortfallScore(state, cells, scoreCache);
     var baseMand = mandatoryCount(cells);
     var baseConf = validateCells(state, cells).length;
+    function pursuitWant(t) {
+      if (!t) return 0;
+      return Math.min(num(ppd[shortDay]), Math.max(
+        fillOn ? num(t.want) : 0, num(t.presenceWant),
+        num(t.reliefWant)));
+    }
+    function swapGain(a, b, ta, tb, friCount) {
+      var gain = fridayShortfallWeight(ta,
+          friCount[String(a.teacherId)] || 0) -
+        (tb ? fridayShortfallWeight(tb,
+          Math.max(0, (friCount[String(b.teacherId)] || 0) - 1)) *
+          ((friCount[String(b.teacherId)] || 0) <=
+            Math.min(tb.want, num(ppd[shortDay])) ? 1 : 0.3)
+          : 0);
+      // Fixed presence: emptying/filling a load>=10 teacher's
+      // Friday outweighs ordinary fill marginals; the second
+      // lesson is a strong preference, not a mandate.
+      var aFri = friCount[String(a.teacherId)] || 0;
+      var bFri = friCount[String(b.teacherId)] || 0;
+      if (aFri === 0 && num(ta.presenceMin) > 0) gain += 500;
+      else if (aFri === 1 && num(ta.presenceWant) >= 2) gain += 60;
+      if (tb && bFri === 2 && num(tb.presenceWant) >= 2) gain -= 60;
+      gain += fridayReliefWeight(ta, aFri);
+      if (tb && bFri > 0) gain -= fridayReliefWeight(tb, bFri - 1);
+      return gain;
+    }
     for (var swapN = 0; swapN < maxSwaps; swapN++) {
       var friCount = {}, teacherSlot = {}, csDay = {};
       cells.forEach(function (c) {
@@ -7615,7 +7705,7 @@
         if (a.formal || a.day === shortDay || a.homeroom) return;
         var ta = targets[String(a.teacherId)];
         if (!ta) return;
-        var wantA = Math.min(ta.want, num(ppd[shortDay]));
+        var wantA = pursuitWant(ta);
         if ((friCount[String(a.teacherId)] || 0) >= wantA) return;
         cells.forEach(function (b, bi) {
           if (b.formal || b.day !== shortDay || b.homeroom) return;
@@ -7643,13 +7733,7 @@
               shortDay, b.period)) return;
           if (tB && isFreeBlocked(state, tB, b.subject,
               a.day, a.period)) return;
-          var gain = fridayShortfallWeight(ta,
-              friCount[String(a.teacherId)] || 0) -
-            (tb ? fridayShortfallWeight(tb,
-              Math.max(0, (friCount[String(b.teacherId)] || 0) - 1)) *
-              ((friCount[String(b.teacherId)] || 0) <=
-                Math.min(tb.want, num(ppd[shortDay])) ? 1 : 0.3)
-              : 0);
+          var gain = swapGain(a, b, ta, tb, friCount);
           if (gain <= changedPenalty) return;
           if (!best || gain > best.gain)
             best = { ai: ai, bi: bi, gain: gain };
@@ -7671,7 +7755,7 @@
         var fri = fridayShortfallScore(state, cells, scoreCache);
         var mand = mandatoryCount(cells);
         var conf = validateCells(state, cells).length;
-        var net = (baseFri - fri) - Math.max(0, prog - baseProg) -
+        var net = (baseFri - fri) + (baseProg - prog) -
           changedPenalty;
         if (conf <= baseConf && mand <= baseMand &&
             net > 0) {
@@ -7688,7 +7772,7 @@
           if (a.formal || a.day === shortDay || a.homeroom) return;
           var ta = targets[String(a.teacherId)];
           if (!ta) return;
-          var wantA = Math.min(ta.want, num(ppd[shortDay]));
+          var wantA = pursuitWant(ta);
           if ((friCount[String(a.teacherId)] || 0) >= wantA) return;
           cells.forEach(function (b, bi) {
             if (tried[ai + '|' + bi]) return;
@@ -7713,14 +7797,7 @@
                 shortDay, b.period)) return;
             if (tB && isFreeBlocked(state, tB, b.subject,
                 a.day, a.period)) return;
-            var gain = fridayShortfallWeight(ta,
-                friCount[String(a.teacherId)] || 0) -
-              (tb ? fridayShortfallWeight(tb,
-                Math.max(0,
-                  (friCount[String(b.teacherId)] || 0) - 1)) *
-                ((friCount[String(b.teacherId)] || 0) <=
-                  Math.min(tb.want, num(ppd[shortDay])) ? 1 : 0.3)
-                : 0);
+            var gain = swapGain(a, b, ta, tb, friCount);
             if (gain <= changedPenalty) return;
             if (!best || gain > best.gain)
               best = { ai: ai, bi: bi, gain: gain };
@@ -8050,7 +8127,7 @@
       priority: 'mandatory', value: 4, firstLimitPriority: 'mandatory',
       optionalValue: 3, secondLimitPriority: 'optional' },
     { key: 'fridayFill', label: 'أولوية تعبئة الجمعة للأعلى كثافة',
-      desc: 'تعبئة الجمعة أولويات لا أربع حصص إلزاماً للجميع (محمود 2026-12-27): الأولوية الأولى أربع حصص لمن نصابه 26 فأعلى، ولمن عنده تفريغ أو انتداب أيام كاملة وزادت كثافة حصصه في أيامه الطويلة التي يداومها عن متوسط 5.5 حصة في اليوم الطويل، مثل 15 حصة يداوم الاثنين والخميس والجمعة فكثافته 15 ÷ 2 = 7.5 فيأخذ أربع جمعة تريّح يوميه الطويلين. والأولوية الثانية لمعلمي مادة سبع حصص أسبوعياً ثلاث حصص، ثم مادة ست حصص حصتان، ثم بقية المعلمين حصة، عدلاً ولا جمعة فارغة إلا للضرورة. وإن تعذرت الأربع حاول البرنامج الثلاث ثم الحصتين، ولا يتجاهل المعلم كلياً عند الفشل، وتجاوز المطلوب لا يعاقب عليه حتى تبقى حصة المادة اليومية ممكنة. من كان مفرغاً يوم الجمعة كله لا تطلب له حصص جمعة. أولوية واحدة للقيد كله تحددها أنت: إلزامي أو إن أمكن أو عدم تطبيق.',
+      desc: 'تعبئة الجمعة أولويات لا أربع حصص إلزاماً للجميع: الأولوية الأولى تخفيف التكدس على أصحاب النصاب العالي، وكثافة المعلم نصابه مقسوماً على أيام حضوره، الاثنين إلى الخميس واحد لكل يوم والجمعة نصف، فبلا انتداب يقسم على 4.5 وانتداب يومين طويلين على 2.5 وانتداب الخميس والجمعة على 3، ومن كثافته 5.5 فأعلى فتعبئة جمعته أولاً لأنها تنزل يومه المكدس من سبع إلى ست أو من ست إلى خمس. ثم معلمو مادة سبع حصص أسبوعياً ثلاث حصص، ثم مادة ست حصص حصتان، ثم بقية المعلمين بالعدل. وحضور الجمعة نفسه وضع افتراضي ثابت: من نصابه عشر حصص فأكثر له حصة جمعة على الأقل ويفضل حصتان، ومن دون العشر يجوز أن تكون جمعته فارغة، ولو أوقفت هذا القيد. وإن تعذرت الأربع حاول البرنامج الثلاث ثم الحصتين، ولا يتجاهل المعلم كلياً عند الفشل. من كان مفرغاً يوم الجمعة كله لا تطلب له حصص جمعة. أولوية واحدة للقيد كله تحددها أنت: إلزامي أو إن أمكن أو عدم تطبيق.',
       priority: 'optional' },
     { key: 'minDailyFree', label: 'أقل عدد فراغ في اليوم للمعلم',
       desc: 'في كل يوم عدا الجمعة لا تقل حصص الفراغ للمعلم، أي حصص اليوم التي لا يدرّس فيها، عن العدد الذي تختاره: حصة أو حصتين أو ثلاث. الجمعة مستثناة من هذا القيد أصلاً بأي عدد وأي أولوية، فلا يمنع أربع حصص جمعة للأعلى كثافة. أنت من يقرر العدد والأولوية إلزامي أو إن أمكن أو عدم تطبيق.',
@@ -8071,7 +8148,7 @@
       desc: 'أولوية برمجية ثابتة لا قيداً يختار أولويته، وهي وضع البرنامج الافتراضي: خمس حصص فأقل لا تتكرر للشعبة في يوم واحد إلا لضرورة كالجمعة أربع حصص والمعلم يعلّم أكثر من أربع شعب أو مفرّغ أياماً معينة. والحضور اليومي بحسب نصاب المادة في الخطة: ست أو سبع حصص أسبوعياً تدرّس كل يوم ولا يتنازل عنها إلا للضرورة القصوى، وخمس حصص أولوية ثانية يفضل حضورها كل يوم ويتنازل عن يوم واحد كحد أقصى للشعبة عند الحاجة. وحصتا المادة في يوم متفرقتان بطبيعتهما ما لم تختر المادة في قيد الحصتين المتتاليتين.',
       priority: 'fixed', fixed: true },
     { key: 'dayBalance', label: 'توزيع متناسق على الأيام',
-      desc: 'أولوية برمجية ثابتة لا قيداً يختار أولويته: لا تكديس، فلا يوم للمعلم بحصتين وآخر بسبع؛ حصصه موزعة بتناسق على أيام دوامه، ولا جمعة فارغة كلها لمن نصابه عشر حصص فأكثر.',
+      desc: 'أولوية برمجية ثابتة لا قيداً يختار أولويته: لا تكديس، فلا يوم للمعلم بحصتين وآخر بسبع؛ حصصه موزعة بتناسق على أيام دوامه، وحضور الجمعة إلزامي لمن نصابه عشر حصص فأكثر بحصة على الأقل ويفضل حصتان، ومن دون العشر يجوز أن تكون جمعته فارغة.',
       priority: 'fixed', fixed: true },
     { key: 'subjectSpread', label: 'انتشار حصص المادة على أيام الأسبوع',
       desc: 'حصص المادة للشعبة منتشرة على الأيام لا مكدسة في يوم أو يومين.',
@@ -8946,7 +9023,8 @@
     // stacking range >= 4, empty Friday at load >= 10. Necessity
     // repeats and mild imbalance never appear there.
     var repeatEvents = [], repeatDetails = [], missingDailyDetails = [],
-      stackingDetails = [], fridayEmptyDetails = [];
+      stackingDetails = [], fridayEmptyDetails = [],
+      fridayBelowTwoDetails = [];
     // Mahmoud 2026-12-26 notes on his generated PDF: a subject
     // twice for one section on Friday (4 periods only) wastes a
     // core slot, a triple in one day must lighten, and no teacher
@@ -9081,7 +9159,8 @@
       }
     });
     var stackingTeachers = 0, stackingExcess = 0, maxDayRange = 0;
-    var fridayEmpty = 0;
+    var fridayEmpty = 0, fridayBelowTwo = 0;
+    var fridayReliefShortfall = 0, fridayReliefScore = 0;
     var heavyDayBeforeFriday = 0, heavyDayDetails = [];
     teachersOf(state).forEach(function (t) {
       if (isGroupTeacher(t)) return;
@@ -9118,12 +9197,34 @@
         stackingExcess += Math.max(0, range - 3);
       }
       if (load >= 10 && shortDay >= 0 &&
-          days.indexOf(shortDay) >= 0 &&
-          !(td[String(t.id) + '|' + shortDay] > 0)) {
-        fridayEmpty++;
-        (wantDetails ? fridayEmptyDetails : []).push({ teacherId: String(t.id),
-          name: t.name, load: load, day: shortDay,
-          dayName: CONFIG.DAYS[shortDay] });
+          days.indexOf(shortDay) >= 0) {
+        var friLoad = td[String(t.id) + '|' + shortDay] || 0;
+        if (!friLoad) {
+          fridayEmpty++;
+          (wantDetails ? fridayEmptyDetails : []).push({
+            teacherId: String(t.id), name: t.name, load: load,
+            day: shortDay, dayName: CONFIG.DAYS[shortDay] });
+        }
+        var weightedDaysP = stackDays.length + 0.5;
+        var densityP = weightedDaysP > 0 ? load / weightedDaysP : 0;
+        var reliefWantP = Math.min(num(ppd[shortDay]), load,
+          Math.max(0, load - 5 * stackDays.length));
+        if (friLoad < reliefWantP) {
+          fridayReliefShortfall += reliefWantP - friLoad;
+          for (var rn = friLoad; rn < reliefWantP; rn++)
+            fridayReliefScore += fridayReliefWeightFor(load,
+              stackDays.length, rn, reliefWantP, densityP >= 5.5);
+        }
+        if (friLoad === 1) {
+          // Second Friday lesson preferred, not mandatory:
+          // two for every load>=10 teacher would take 46 of
+          // Friday's 52 slots on Mahmoud's school and starve
+          // daily 6/7 presence (measured 2026-12-31).
+          fridayBelowTwo++;
+          (wantDetails ? fridayBelowTwoDetails : []).push({
+            teacherId: String(t.id), name: t.name, load: load,
+            day: shortDay, dayName: CONFIG.DAYS[shortDay] });
+        }
       }
       // Mahmoud 2026-12-26: 7 lessons Mon-Thu only once Friday is
       // full (4). A freed Friday therefore caps Mon-Thu at 6.
@@ -9157,9 +9258,10 @@
       repeatNecessity * 20 +
       missingDailyByWeekly[7] * 3000 + missingDailyByWeekly[6] * 2600 +
       missingDailyByWeekly[5] * 900 + missingDaily5Excess * 3000 +
-      stackingExcess * 30 + fridayEmpty * 80 +
+      stackingExcess * 30 + fridayEmpty * 3600 +
+      fridayBelowTwo * 80 + fridayReliefScore +
       fridayRepeat * 600 + tripleDay * 4000 +
-      heavyDayBeforeFriday * 120 + adjacentRepeat * 230;
+      heavyDayBeforeFriday * 300 + adjacentRepeat * 2500;
     return { repeatExcess: repeatExcessN,
       lowRepeatExcess: lowRepeatExcess,
       repeatNecessity: repeatNecessity,
@@ -9170,7 +9272,10 @@
       missingDaily5Excess: missingDaily5Excess,
       stackingTeachers: stackingTeachers,
       stackingExcess: stackingExcess, maxDayRange: maxDayRange,
-      fridayEmpty: fridayEmpty, score: score,
+      fridayEmpty: fridayEmpty, fridayBelowTwo: fridayBelowTwo,
+      fridayReliefShortfall: fridayReliefShortfall,
+      fridayReliefScore: fridayReliefScore,
+      score: score,
       fridayRepeat: fridayRepeat,
       fridayRepeatDetails: fridayRepeatDetails,
       tripleDay: tripleDay, tripleDetails: tripleDetails,
@@ -9181,7 +9286,8 @@
       repeatDetails: repeatDetails,
       missingDailyDetails: missingDailyDetails,
       stackingDetails: stackingDetails,
-      fridayEmptyDetails: fridayEmptyDetails };
+      fridayEmptyDetails: fridayEmptyDetails,
+      fridayBelowTwoDetails: fridayBelowTwoDetails };
   }
 
   /* ---------- generation fingerprint (Mahmoud 2026-12-23) ----------
@@ -10588,14 +10694,19 @@
       });
       var teacherTargets = {};
       var fridayWantByTeacher = fridayFillTargets(state,
-        consByKey.fridayFill, teacherTotals, ppdArr,
-        subjectsByTeacherAll);
+        consByKey.fridayFill && consByKey.fridayFill.enabled &&
+          consByKey.fridayFill.priority !== 'off'
+          ? consByKey.fridayFill
+          : { enabled: true, priority: 'optional' },
+        teacherTotals, ppdArr, subjectsByTeacherAll);
       Object.keys(teacherTotals).forEach(function (tid) {
         teacherTargets[tid] = teacherDayTargets(state,
           teacherById(state, tid) || { id: tid },
           teacherTotals[tid], ppdArr,
           fridayWantByTeacher[tid]
-            ? Math.min(fridayWantByTeacher[tid].want,
+            ? Math.min(Math.max(fridayWantByTeacher[tid].want,
+                num(fridayWantByTeacher[tid].reliefWant),
+                num(fridayWantByTeacher[tid].presenceWant)),
                 num(ppdArr[shortDay])) : null,
           Object.keys(subjectsByTeacherAll[tid] || {}));
       });
@@ -10698,9 +10809,14 @@
         p += ((dayLoad + 1 - target) * (dayLoad + 1 - target) -
               (dayLoad - target) * (dayLoad - target)) * wDev;
         if (isShort && dayLoad === 0 && total >= 10) p -= 800;
+        else if (isShort && dayLoad === 1 && total >= 10) p -= 100;
         if (isShort) {
           var fw = fridayWantByTeacher[u.teacherId];
-          if (fw) {
+          if (fw && dayLoad < num(fw.reliefWant))
+            p -= fridayReliefWeight(fw, dayLoad) * 0.7;
+          if (fw && consByKey.fridayFill &&
+              consByKey.fridayFill.enabled &&
+              consByKey.fridayFill.priority !== 'off') {
             var want = Math.min(fw.want, num(ppdArr[slot.day]));
             // Friday priority order (Mahmoud 2026-12-27): the
             // marginal bonus falls by tier and lesson number, so
@@ -10819,7 +10935,7 @@
         if (!doubleSubjectChosen && csPeriods.some(function (x) {
               return Math.abs(x - slot.period) === 1;
             }))
-          p += 1500;
+          p += 4000;
         if (!doubleExemptHere && weeklyForClass <= 5 &&
             csPeriods.length >= 1)
           p += repeatW;
@@ -11127,7 +11243,11 @@
       var ppdArr = configOf(state).periodsPerDay;
       var totalSlotsAll = ppdArr.reduce(function (a, b) { return a + num(b); }, 0) || 36;
       var fridayTargetsS = fridayFillTargets(state,
-        consByKey.fridayFill, totals, ppdArr);
+        consByKey.fridayFill && consByKey.fridayFill.enabled &&
+          consByKey.fridayFill.priority !== 'off'
+          ? consByKey.fridayFill
+          : { enabled: true, priority: 'optional' },
+        totals, ppdArr);
       Object.keys(totals).forEach(function (tid) {
         var friDensity = { target: fridayTargetsS[tid] };
         for (var day = 0; day < ppdArr.length; day++) {
@@ -11142,8 +11262,11 @@
           var w = isShortDay ? 40 : 3;
           score += dev * dev * w;
           if (isShortDay) {
-            var fw = fridayFillWant(consByKey.fridayFill, totals[tid],
-              friDensity);
+            var fw = consByKey.fridayFill &&
+                consByKey.fridayFill.enabled &&
+                consByKey.fridayFill.priority !== 'off'
+              ? fridayFillWant(consByKey.fridayFill, totals[tid],
+                  friDensity) : null;
             if (fw) {
               var want = Math.min(fw.want, num(ppdArr[day]));
               if (load < want) score +=
@@ -11556,7 +11679,11 @@
     });
     var totalsObj = {};
     teachers.forEach(function (t, ti) { totalsObj[t.id] = teacherTotals[ti]; });
-    var fridayTargets = fridayFillTargets(state, consByKey.fridayFill,
+    var fridayTargets = fridayFillTargets(state,
+      consByKey.fridayFill && consByKey.fridayFill.enabled &&
+        consByKey.fridayFill.priority !== 'off'
+        ? consByKey.fridayFill
+        : { enabled: true, priority: 'optional' },
       totalsObj, ppd, subjectsByTeacher);
     var teacherTargets = [], teacherFridayWant = [];
     teachers.forEach(function (t, ti) {
@@ -11564,7 +11691,8 @@
       teacherFridayWant.push(fw);
       teacherTargets.push(teacherDayTargets(state, t,
         teacherTotals[ti], ppd,
-        fw ? Math.min(fw.want, num(ppd[shortDay])) : null,
+        fw ? Math.min(Math.max(fw.want, num(fw.reliefWant),
+            num(fw.presenceWant)), num(ppd[shortDay])) : null,
         Object.keys(subjectsByTeacher[t.id] || {})));
     });
     // Ideal Mon-Thu mean per teacher (Friday ignored) for the
@@ -11691,12 +11819,12 @@
       // day of the same section adds dailySubject5Excess in
       // csCost, so at most one day is ever conceded.
       noRepeat: 3600, noRepeatNecessity: 100,
-      dailySubject7: 7000, dailySubject6: 6500, dailySubject5: 5200,
+      dailySubject7: 7600, dailySubject6: 7100, dailySubject5: 5200,
       dailySubject5Excess: 3000,
-      fridayEmpty: 4000,
+      fridayEmpty: 7000, fridayBelowTwo: 300,
       // Mahmoud 2026-12-26: Friday duplicate for one section,
       // triple in one day, and 7 Mon-Thu before a full Friday.
-      fridayRepeat: 3600, tripleDay: 15000, adjacentRepeat: 5000,
+      fridayRepeat: 3600, tripleDay: 15000, adjacentRepeat: 7250,
       heavyBeforeFriday: 5000,
       spread: priW('subjectSpread', 9000, 20),
       dayBalanceMand: 0,
@@ -11883,10 +12011,19 @@
         var devI = load - idealMean[t];
         cost += devI * devI * W.idealBalance;
       }
-      // Rule 4: Friday wholly empty only under load 10 (or freed).
-      if (d === shortDay && load === 0 && teacherTotals[t] >= 10 &&
-          teacherFridayAvailable[t])
-        cost += W.fridayEmpty;
+      // Rule 4 (Mahmoud 2026-12-31): Friday attendance is
+      // mandatory at load >= 10 — at least one lesson, priced
+      // above a missing daily 6/7 day (6500/7000) so activity
+      // and secondary subjects are not emptied for core
+      // presence, below his mandatory constraints (9000),
+      // conflicts and the triple. The second lesson is a
+      // strong preference only. Under load 10, or freed all
+      // Friday, an empty Friday is allowed.
+      if (d === shortDay && teacherTotals[t] >= 10 &&
+          teacherFridayAvailable[t]) {
+        if (load === 0) cost += W.fridayEmpty;
+        else if (load === 1) cost += W.fridayBelowTwo;
+      }
       if (W.minFree && d !== shortDay && teacherTotals[t] > 0 &&
           num(ppd[d]) > 0) {
         var freeShort = num(consByKey.minDailyFree.value, 1) -
@@ -11912,9 +12049,19 @@
       if (d === shortDay) {
         var fw = teacherFridayWant[t];
         if (fw) {
+          // Relief is not priced twice when Mahmoud set Friday
+          // fill mandatory: the mandatory pricing below already
+          // covers the same Friday lessons, and double pricing
+          // blocked completion (460/468, test 142).
+          if (load < num(fw.reliefWant) &&
+              !(consByKey.fridayFill && consByKey.fridayFill.enabled &&
+                consByKey.fridayFill.priority === 'mandatory'))
+            cost += fridayReliefMarginalSum(fw, load,
+              num(fw.reliefWant)) * (fw.highDensity ? 3.5 : 1.2);
           var want = Math.min(fw.want, num(ppd[d]));
-          if (load < want)
-            // First Friday priority (load 26+ / dense delegated)
+          if (consByKey.fridayFill && consByKey.fridayFill.enabled &&
+              consByKey.fridayFill.priority !== 'off' && load < want)
+            // First Friday priority (density above 5.5)
             // marginals at factor 10 are ~4180/3420/2660/1900:
             // below daily presence since Mahmoud's 2026-12-31
             // default (6/7 at 6500/7000 utmost necessity only,
@@ -11937,8 +12084,10 @@
                 : fw.tier === 1 ? 10 : 1.5) +
               (fw.priority === 'mandatory'
                 ? (want - load) * 9000 * mandatoryScale : 0);
-          else cost += fridayMarginalSum(fw, load, num(ppd[d])) *
-            0.45;
+          else if (consByKey.fridayFill &&
+              consByKey.fridayFill.enabled &&
+              consByKey.fridayFill.priority !== 'off')
+            cost += fridayMarginalSum(fw, load, num(ppd[d])) * 0.45;
         }
       }
       return cost;
@@ -12183,9 +12332,11 @@
           // teacher below his Friday want — his weekday lessons on
           // a day above target are the movers toward Friday.
           var fwBad = shortDay >= 0 ? teacherFridayWant[u.t] : null;
-          if (fwBad && fwBad.tier <= 2 && d !== shortDay &&
+          if (fwBad && (fwBad.tier <= 2 ||
+                num(fwBad.reliefWant) > 0) && d !== shortDay &&
               tDayCount[u.t * 5 + shortDay] <
-                Math.min(fwBad.want, num(ppd[shortDay])) &&
+                Math.min(Math.max(fwBad.want, num(fwBad.reliefWant)),
+                  num(ppd[shortDay])) &&
               tLoad - tTarget > 0.5) bad = true;
         }
         if (optionalFocus && W.spread && csDayCount[cs * 5 + d] >
@@ -12319,9 +12470,11 @@
                 aDay !== shortDay &&
                 ((teacherTotals[a.t] >= 10 &&
                   tDayCount[a.t * 5 + shortDay] === 0) ||
-                 (fwA && fwA.tier <= 2 &&
+                 (fwA && (fwA.tier <= 2 ||
+                    num(fwA.reliefWant) > 0) &&
                   tDayCount[a.t * 5 + shortDay] <
-                   Math.min(fwA.want, num(ppd[shortDay])))))
+                   Math.min(Math.max(fwA.want, num(fwA.reliefWant)),
+                     num(ppd[shortDay])))))
               targetDay = shortDay;
             else if (csWeekly[aCs] >= 6 && csWeekly[aCs] <= 7 &&
                 csDayCount[aCs * 5 + aDay] >= 2) {
@@ -14258,6 +14411,10 @@
          fill and every other fixed rule; then 5/week days past
          the one allowed per section, then all missing 5/week
          days (preferably none). */
+      fridayEmpty: num(prog.fridayEmpty),
+      fridayBelowTwo: num(prog.fridayBelowTwo),
+      fridayReliefShortfall: num(prog.fridayReliefShortfall),
+      fridayReliefScore: num(prog.fridayReliefScore),
       daily67Missing: num(prog.missingDaily67),
       daily5Excess: num(prog.missingDaily5Excess),
       daily5Missing: num(prog.missingDailyByWeekly &&
@@ -14303,10 +14460,17 @@
       (a.tripleDay != null ? a.tripleDay : a.redLines || 0) -
         (b.tripleDay != null ? b.tripleDay : b.redLines || 0) ||
       (a.loadOverrun || 0) - (b.loadOverrun || 0) ||
+      // Friday attendance at load >= 10 is mandatory default
+      // (Mahmoud 2026-12-31): a copy emptying an activity or
+      // secondary teacher's Friday loses to one conceding a
+      // daily-presence day instead.
+      (a.fridayEmpty || 0) - (b.fridayEmpty || 0) ||
       (a.daily67Missing || 0) - (b.daily67Missing || 0) ||
       (a.daily5Excess || 0) - (b.daily5Excess || 0) ||
+      (a.fridayReliefScore || 0) - (b.fridayReliefScore || 0) ||
       (a.daily5Missing || 0) - (b.daily5Missing || 0) ||
       (a.otherRedLines || 0) - (b.otherRedLines || 0) ||
+      (a.fridayBelowTwo || 0) - (b.fridayBelowTwo || 0) ||
       // Friday fill for the highest density first (2026-12-25
       // photo): density-weighted shortfall, so a copy that fills
       // rank 1 and leaves the lowest density short beats the
@@ -21535,6 +21699,7 @@
     homeroomConstraintOf: homeroomConstraintOf,
     homeroomSubjectOf: homeroomSubjectOf,
     fridayFillWant: fridayFillWant,
+    fridayReliefWeight: fridayReliefWeight,
     teacherFridayDensity: teacherFridayDensity,
     fridayFillTargets: fridayFillTargets,
     fridayShortfallWeight: fridayShortfallWeight,
