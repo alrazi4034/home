@@ -7516,7 +7516,7 @@
       sum += fridayShortfallWeight(target, n);
     return sum;
   }
-  function fridayShortfallScore(state, cells) {
+  function fridayShortfallScore(state, cells, cache) {
     var cons = constraintsOf(state).filter(function (c) {
       return c.key === 'fridayFill';
     })[0];
@@ -7524,8 +7524,12 @@
     var ppd = configOf(state).periodsPerDay;
     var shortDay = shortDayOf(ppd);
     if (shortDay < 0) return 0;
-    var targets = fridayFillTargets(state, cons,
-      requiredTotalsMap(state), ppd);
+    // Targets depend on state only; repair searches score many
+    // candidates and pass a cache so they are built once.
+    var targets = cache && cache.fridayTargets
+      ? cache.fridayTargets
+      : fridayFillTargets(state, cons, requiredTotalsMap(state), ppd);
+    if (cache) cache.fridayTargets = targets;
     var fri = {};
     arr(cells).forEach(function (c) {
       if (!c.formal && c.day === shortDay)
@@ -7587,8 +7591,10 @@
         .filter(function (v) { return v.priority === 'mandatory'; })
         .reduce(function (a, v) { return a + v.count; }, 0);
     }
-    var baseProg = programmingRuleViolations(state, cells).score;
-    var baseFri = fridayShortfallScore(state, cells);
+    var scoreCache = {};
+    var baseProg = programmingRuleViolations(state, cells,
+      { cache: scoreCache }).score;
+    var baseFri = fridayShortfallScore(state, cells, scoreCache);
     var baseMand = mandatoryCount(cells);
     var baseConf = validateCells(state, cells).length;
     for (var swapN = 0; swapN < maxSwaps; swapN++) {
@@ -7660,8 +7666,9 @@
         var ad = a2.day, ap = a2.period;
         a2.day = b2.day; a2.period = b2.period;
         b2.day = ad; b2.period = ap;
-        var prog = programmingRuleViolations(state, cells).score;
-        var fri = fridayShortfallScore(state, cells);
+        var prog = programmingRuleViolations(state, cells,
+          { cache: scoreCache }).score;
+        var fri = fridayShortfallScore(state, cells, scoreCache);
         var mand = mandatoryCount(cells);
         var conf = validateCells(state, cells).length;
         var net = (baseFri - fri) - Math.max(0, prog - baseProg) -
@@ -7727,16 +7734,15 @@
 
 
   /* dailySubjectRepair(state, cells, opts) — deterministic
-     graduated daily presence (Mahmoud 2026-12-26): weights alone
-     left the 7/week subject absent Friday for several sections
-     while lower-count subjects held Friday slots. This phase
-     swaps a doubled weekday lesson of a missing 7/6/5 subject
-     (strongest weekly count first, whatever the subject's name)
-     with a same-section lesson of a lower weekly count on the
-     missing day, accepting only swaps that improve the
-     programming score with no new conflict and no mandatory
-     worsening. Other subjects keep Friday whenever the swap
-     does not pay. */
+     daily presence, program default (Mahmoud 2026-12-31):
+     6/7 every day, conceded only under utmost necessity;
+     5 second priority, at most one missing day per section.
+     This phase swaps a doubled weekday lesson of a missing
+     7/6/5 subject (strongest weekly count first, whatever the
+     subject's name) with a same-section lesson of a lower
+     weekly count on the missing day, accepting only swaps
+     that improve the programming score with no new conflict
+     and no mandatory worsening. */
   function dailySubjectRepair(state, cellsIn, opts) {
     opts = opts || {};
     var cells = arr(cellsIn).map(function (c) {
@@ -7751,34 +7757,47 @@
         .filter(function (v) { return v.priority === 'mandatory'; })
         .reduce(function (a, v) { return a + v.count; }, 0);
     }
-    // Friday shortfall counts in the acceptance score: this
-    // phase runs after fridayFillRepair and used to steal a
-    // first-priority teacher's Friday lesson for a 5/week
-    // subject's daily presence (prog gain 60, Friday cost
-    // unpriced), undoing the Friday fill (audit 2026-12-27).
-    // At scale 1 a tier-1 Friday lesson (~190-418) outweighs
-    // daily-5 (60) and daily-6 (110) but not daily-7 (420).
+    // Friday shortfall counts in the acceptance score at scale
+    // 1: since Mahmoud's 2026-12-31 default a missing 6/7 day
+    // (2600/3000) and a missing 5 day (900, plus 3000 past the
+    // one allowed) each outweigh a tier-1 Friday lesson
+    // (~190-451), so this phase may take a Friday slot for
+    // daily presence and fridayFillRepair may not take it back.
+    var scoreCache = {};
     function dailyScore(list) {
-      return programmingRuleViolations(state, list).score +
-        fridayShortfallScore(state, list);
+      return programmingRuleViolations(state, list,
+        { cache: scoreCache }).score +
+        fridayShortfallScore(state, list, scoreCache);
     }
     var baseScore = dailyScore(cells);
     var baseMand = mandatoryCount(cells);
     var baseConf = validateCells(state, cells).length;
     for (var swapN = 0; swapN < maxSwaps; swapN++) {
-      var prog = programmingRuleViolations(state, cells);
+      var prog = programmingRuleViolations(state, cells,
+        { cache: scoreCache });
+      var missPerCs = {};
+      prog.missingDailyDetails.forEach(function (d) {
+        var k = d.classId + '|' + d.subject;
+        missPerCs[k] = (missPerCs[k] || 0) + 1;
+      });
       var missing = prog.missingDailyDetails.slice().sort(function (a, b) {
-        return b.weekly - a.weekly;
+        // 6/7 first, then a 5/week section past its one allowed
+        // missing day, then the rest (Mahmoud 2026-12-31).
+        return b.weekly - a.weekly ||
+          (missPerCs[b.classId + '|' + b.subject] || 0) -
+            (missPerCs[a.classId + '|' + a.subject] || 0);
       });
       if (!missing.length) break;
-      var csDay = {}, teacherSlot = {};
-      cells.forEach(function (c) {
+      var csDay = {}, teacherSlot = {}, classSlotCell = {};
+      cells.forEach(function (c, ci) {
         if (c.formal) return;
         var k = String(c.classId) + '|' +
           canonicalSubject(c.subject) + '|' + c.day;
         csDay[k] = (csDay[k] || 0) + 1;
         teacherSlot[String(c.teacherId) + '|' + c.day + '|' +
           c.period] = 1;
+        classSlotCell[String(c.classId) + '|' + c.day + '|' +
+          c.period] = ci;
       });
       var best = null;
       missing.forEach(function (m) {
@@ -7798,8 +7817,13 @@
             if (String(b.teacherId) === String(a.teacherId)) return;
             var bWeekly = planWeekly[String(b.classId) + '|' +
               canonicalSubject(b.subject)] || 0;
-            // Only a lower weekly count yields its day.
-            if (bWeekly >= m.weekly) return;
+            // A lower weekly count yields its day; an equal or
+            // higher one yields only a doubled lesson that day,
+            // so moving it opens no new missing day.
+            if (bWeekly >= m.weekly &&
+                (csDay[String(b.classId) + '|' +
+                  canonicalSubject(b.subject) + '|' + b.day] || 0) < 2)
+              return;
             if (teacherSlot[String(a.teacherId) + '|' + b.day +
                 '|' + b.period]) return;
             if (teacherSlot[String(b.teacherId) + '|' + a.day +
@@ -7830,11 +7854,100 @@
           });
         });
       });
+      // Rectangle rotation: the missing subject's teacher is
+      // often full on the missing day with a repeat for another
+      // section (science Friday 4 lessons, one section twice,
+      // another absent), so no direct swap can land. Rotate
+      // a (missing subject, doubled weekday) with c (its class
+      // on the missing day at b's period) and b (same teacher,
+      // another section, missing day) with d (b's class at a's
+      // weekday slot): every lesson keeps class, subject and
+      // teacher, only times move, manual sections untouched.
+      missing.forEach(function (m) {
+        cells.forEach(function (a, ai) {
+          if (a.formal || a.homeroom) return;
+          if (String(a.classId) !== String(m.classId) ||
+              canonicalSubject(a.subject) !==
+                canonicalSubject(m.subject) ||
+              a.day === m.day) return;
+          if ((csDay[String(a.classId) + '|' +
+              canonicalSubject(a.subject) + '|' + a.day] || 0) < 2)
+            return;
+          cells.forEach(function (b, bi) {
+            if (b.formal || b.homeroom || b.day !== m.day) return;
+            if (String(b.teacherId) !== String(a.teacherId)) return;
+            if (String(b.classId) === String(a.classId)) return;
+            // b leaving the missing day must not open a daily
+            // absence of its own: only a doubled lesson that
+            // day, or a subject under 5/week, can rotate.
+            var bWeeklyR = planWeekly[String(b.classId) + '|' +
+              canonicalSubject(b.subject)] || 0;
+            if (bWeeklyR >= 5 &&
+                (csDay[String(b.classId) + '|' +
+                  canonicalSubject(b.subject) + '|' + b.day] || 0) < 2)
+              return;
+            var ci2 = classSlotCell[String(a.classId) + '|' +
+              m.day + '|' + b.period];
+            var di2 = classSlotCell[String(b.classId) + '|' +
+              a.day + '|' + a.period];
+            if (ci2 == null || di2 == null) return;
+            var c2 = cells[ci2], d2 = cells[di2];
+            if (c2.formal || c2.homeroom || d2.formal || d2.homeroom)
+              return;
+            if (String(c2.teacherId) === String(a.teacherId) ||
+                String(d2.teacherId) === String(a.teacherId))
+              return;
+            var quad = [[a, m.day, b.period], [c2, a.day, a.period],
+              [b, a.day, a.period], [d2, m.day, b.period]];
+            var seenT = {}, okQuad = true;
+            quad.forEach(function (q) {
+              var tk = String(q[0].teacherId) + '|' + q[1] + '|' + q[2];
+              if (seenT[tk]) okQuad = false;
+              seenT[tk] = 1;
+              var tQ = teacherById(state, q[0].teacherId);
+              if (tQ && isFreeBlocked(state, tQ, q[0].subject,
+                  q[1], q[2])) okQuad = false;
+            });
+            if (!okQuad) return;
+            var orig = quad.map(function (q) {
+              return [q[0].day, q[0].period];
+            });
+            quad.forEach(function (q) {
+              q[0].day = q[1]; q[0].period = q[2];
+            });
+            var score = dailyScore(cells);
+            var mand = null, conf = null;
+            if (score < baseScore - changedPenalty &&
+                (!best || score < best.score)) {
+              mand = mandatoryCount(cells);
+              conf = validateCells(state, cells).length;
+            }
+            quad.forEach(function (q, qi) {
+              q[0].day = orig[qi][0]; q[0].period = orig[qi][1];
+            });
+            if (mand == null || conf > baseConf || mand > baseMand)
+              return;
+            best = { rect: [ai, ci2, bi, di2], score: score,
+              mand: mand, conf: conf };
+          });
+        });
+      });
       if (!best) break;
-      var x = cells[best.ai], y = cells[best.bi];
-      var xd = x.day, xp = x.period;
-      x.day = y.day; x.period = y.period;
-      y.day = xd; y.period = xp;
+      if (best.rect) {
+        var ra = cells[best.rect[0]], rc = cells[best.rect[1]],
+          rb = cells[best.rect[2]], rd = cells[best.rect[3]];
+        var rDay = rb.day, rPer = rb.period,
+          rADay = ra.day, rAPer = ra.period;
+        ra.day = rDay; ra.period = rPer;
+        rc.day = rADay; rc.period = rAPer;
+        rb.day = rADay; rb.period = rAPer;
+        rd.day = rDay; rd.period = rPer;
+      } else {
+        var x = cells[best.ai], y = cells[best.bi];
+        var xd = x.day, xp = x.period;
+        x.day = y.day; x.period = y.period;
+        y.day = xd; y.period = xp;
+      }
       baseScore = best.score; baseMand = best.mand;
       baseConf = best.conf;
     }
@@ -7955,7 +8068,7 @@
     // days. `fixed` entries are filtered out of the constraints UI;
     // saved priorities for them in old files are ignored.
     { key: 'noRepeatSubjectDay', label: 'لا تكرار للمادة للشعبة في اليوم بحسب نصابها',
-      desc: 'أولوية برمجية ثابتة لا قيداً يختار أولويته: خمس حصص فأقل لا تتكرر للشعبة في يوم واحد إلا لضرورة كالجمعة أربع حصص والمعلم يعلّم أكثر من أربع شعب أو مفرّغ أياماً معينة. واليومية متدرجة بحسب نصاب المادة في الخطة لا بقوة واحدة: سبع حصص أسبوعياً أولوية كبرى تدرّس كل يوم، ثم ست حصص، ثم خمس حصص إن أمكن، حتى تبقى في الجمعة حصص لبقية المواد أيضاً. وحصتا المادة في يوم متفرقتان بطبيعتهما ما لم تختر المادة في قيد الحصتين المتتاليتين.',
+      desc: 'أولوية برمجية ثابتة لا قيداً يختار أولويته، وهي وضع البرنامج الافتراضي: خمس حصص فأقل لا تتكرر للشعبة في يوم واحد إلا لضرورة كالجمعة أربع حصص والمعلم يعلّم أكثر من أربع شعب أو مفرّغ أياماً معينة. والحضور اليومي بحسب نصاب المادة في الخطة: ست أو سبع حصص أسبوعياً تدرّس كل يوم ولا يتنازل عنها إلا للضرورة القصوى، وخمس حصص أولوية ثانية يفضل حضورها كل يوم ويتنازل عن يوم واحد كحد أقصى للشعبة عند الحاجة. وحصتا المادة في يوم متفرقتان بطبيعتهما ما لم تختر المادة في قيد الحصتين المتتاليتين.',
       priority: 'fixed', fixed: true },
     { key: 'dayBalance', label: 'توزيع متناسق على الأيام',
       desc: 'أولوية برمجية ثابتة لا قيداً يختار أولويته: لا تكديس، فلا يوم للمعلم بحصتين وآخر بسبع؛ حصصه موزعة بتناسق على أيام دوامه، ولا جمعة فارغة كلها لمن نصابه عشر حصص فأكثر.',
@@ -8695,13 +8808,18 @@
           section in one day, except necessity: Friday has fewer
           periods than the sections its teacher teaches (4 periods,
           more than 4 sections), or the teacher is freed whole days;
-       2. daily presence is graduated by the subject's weekly plan
-          count, never one strength for all core subjects (Mahmoud
-          2026-12-26, his generated PDF: maths absent Friday for 6
-          of 13 sections while lower subjects took Friday slots):
-          7/week strongest (maths), then 6/week, then 5/week if
-          possible, so Friday still has room for the other
-          subjects. A day its teacher is freed whole is exempt;
+       2. daily presence by the subject's weekly plan count is the
+          program default, no constraint for Mahmoud to set
+          (2026-12-31): a 6 or 7/week subject appears every day
+          for every section and is conceded only under utmost
+          necessity (completion, conflicts, delegation, his own
+          mandatory constraints, the triple red line); a 5/week
+          subject is second priority — preferably daily too, and
+          at most ONE missing day per section when needed, a
+          second missing day for the same section priced far
+          above the first. A day its teacher is freed whole is
+          exempt, as is the Friday miss of a 5/week section whose
+          teacher teaches more sections than Friday has periods;
        3. no stacking: a teacher's attending days are not 2 lessons
           one day and 7 another (range over attending days);
        4. no teacher's Friday is wholly empty unless his load is
@@ -8819,6 +8937,10 @@
     var repeatExcessN = 0, repeatNecessity = 0, missingDaily = 0;
     var lowRepeatExcess = 0;
     var missingDailyByWeekly = { 5: 0, 6: 0, 7: 0 };
+    // Missing days per class+subject, so a 5/week subject missing
+    // a SECOND day for the same section (past Mahmoud's one-day
+    // allowance, 2026-12-31) is counted and priced apart.
+    var missingPerCs = {};
     // Strongest errors only, for the highlight menu (Mahmoud
     // 2026-12-25): avoidable repeats, missing daily subjects,
     // stacking range >= 4, empty Friday at load >= 10. Necessity
@@ -8901,17 +9023,22 @@
               dayName: CONFIG.DAYS[d], count: n, weekly: weekly,
               excess: excess });
         }
-        // Mahmoud 2026-12-26: core subjects are daily as a
-        // graduated priority by weekly count (7 strongest, then
-        // 6, then 5 if possible), not forced daily at one
-        // strength. The one
-        // impossibility: a teacher of more than 4 sections cannot
-        // give the fifth section Friday (4 periods), so a Friday
-        // miss for weekly-5 is exempt then; Mon-Thu never is.
+        // Mahmoud 2026-12-31: 6/7 daily, conceded only under
+        // utmost necessity; 5 daily second priority, at most one
+        // missing day per section. The one impossibility: a
+        // teacher of more sections than the short day has
+        // periods cannot give every section that day (normal
+        // Friday 4 periods, Ramadan Friday 3 — pre-upload audit
+        // 2026-12-31: the hard-coded 4 charged a Ramadan science
+        // teacher of 4 sections for a Friday miss no timetable
+        // can avoid), so a short-day miss for weekly-5 is exempt
+        // then; Mon-Thu never is.
         if (weekly === 5 && n === 0 && !freedWholeDay(tid, subject, d) &&
             !(d === shortDay &&
-              (sectionsOf[String(tid) + '|' + subject] || 0) > 4)) {
+              (sectionsOf[String(tid) + '|' + subject] || 0) >
+                num(ppd[shortDay]))) {
           missingDaily++; missingDailyByWeekly[5]++;
+          missingPerCs[tk] = (missingPerCs[tk] || 0) + 1;
           (wantDetails ? missingDailyDetails : []).push({ classId: tk.split('|')[0],
             classLabel: classLabel(tk.split('|')[0]),
             subject: subject, teacherId: tid, day: d,
@@ -9015,16 +9142,23 @@
         }
       }
     });
-    // Graduated daily weights: one missing 7/week day outweighs
-    // two missing 6/week days, which outweigh three missing
-    // 5/week days, so Friday is yielded to other subjects before
-    // maths loses its day (Mahmoud 2026-12-26).
+    // Daily-presence weights (Mahmoud 2026-12-31): a missing
+    // 6/7 day outweighs every other fixed rule here and any
+    // Friday-fill gain (a tier-1 Friday lesson is worth ~451 at
+    // most), so Friday fill can never buy a core subject's day.
+    // A missing 5/week day (900) still outweighs that Friday
+    // gain — second priority, preferably none — and each
+    // missing day past the one allowed per section adds 3000.
+    var missingDaily5Excess = 0;
+    Object.keys(missingPerCs).forEach(function (k) {
+      missingDaily5Excess += Math.max(0, missingPerCs[k] - 1);
+    });
     var score = repeatExcessN * 230 + lowRepeatExcess * 230 +
       repeatNecessity * 20 +
-      missingDailyByWeekly[7] * 420 + missingDailyByWeekly[6] * 110 +
-      missingDailyByWeekly[5] * 60 +
+      missingDailyByWeekly[7] * 3000 + missingDailyByWeekly[6] * 2600 +
+      missingDailyByWeekly[5] * 900 + missingDaily5Excess * 3000 +
       stackingExcess * 30 + fridayEmpty * 80 +
-      fridayRepeat * 150 + tripleDay * 1000 +
+      fridayRepeat * 600 + tripleDay * 4000 +
       heavyDayBeforeFriday * 120 + adjacentRepeat * 230;
     return { repeatExcess: repeatExcessN,
       lowRepeatExcess: lowRepeatExcess,
@@ -9032,6 +9166,8 @@
       repeatTotal: repeatExcessN + repeatNecessity,
       missingDaily: missingDaily,
       missingDailyByWeekly: missingDailyByWeekly,
+      missingDaily67: missingDailyByWeekly[6] + missingDailyByWeekly[7],
+      missingDaily5Excess: missingDaily5Excess,
       stackingTeachers: stackingTeachers,
       stackingExcess: stackingExcess, maxDayRange: maxDayRange,
       fridayEmpty: fridayEmpty, score: score,
@@ -9509,7 +9645,7 @@
       });
     });
     var gDaily = fixedGroup('dailySubject',
-      'مادة بلا حصة في يوم (7 أولاً ثم 6 ثم 5)', 'noRepeatSubjectDay',
+      'مادة بلا حصة في يوم (6 و7 لا تنازل إلا للضرورة القصوى، و5 يوم واحد كحد أقصى)', 'noRepeatSubjectDay',
       prog.missingDailyDetails, prog.missingDaily);
     prog.missingDailyDetails.forEach(function (d) {
       if (d.teacherId != null) addTeacher(gDaily, d.teacherId);
@@ -10129,7 +10265,7 @@
           arr(state && state.classes)),
         load: load, maxLoad: max, score: score, band: qualityBand(score),
         evaluation: score >= 85 ? 'ممتاز' : score >= 65 ? 'جيد' : 'يحتاج مراجعة',
-        notes: notes.slice(0, 4), friday: friday, maxRun: maxRun, gaps: gaps,
+        notes: notes.slice(0, 3), friday: friday, maxRun: maxRun, gaps: gaps,
         dayDeviation: Math.round(dev * 10) / 10 };
     });
     rows.sort(function (a, b) {
@@ -10649,13 +10785,13 @@
           Math.abs(csPeriods[0] - slot.period) === 1;
         var effectiveAvail = availDays +
           (doubleChosen && !doubleAlready ? 1 : 0);
-        // Graduated daily urgency by weekly count (Mahmoud
-        // 2026-12-26): a 7/week subject claims its day first
-        // (Friday included), then 6/week, then 5/week if
-        // possible, so other subjects still reach Friday.
-        var dailyUrgencyW = weeklyForClass === 7 ? 4000
-          : weeklyForClass === 6 ? 2000
-          : weeklyForClass === 5 ? 1400 : 2000;
+        // Daily urgency by weekly count, program default
+        // (Mahmoud 2026-12-31): 6/7 claim their day first
+        // (Friday included) and yield only to utmost necessity;
+        // 5 is second priority, at most one day conceded.
+        var dailyUrgencyW = weeklyForClass === 7 ? 6000
+          : weeklyForClass === 6 ? 5500
+          : weeklyForClass === 5 ? 4000 : 2000;
         if (!csPeriods.length && remainingSubject >= effectiveAvail &&
             availDays > 0)
           p -= dailyUrgencyW;
@@ -11170,6 +11306,13 @@
         }
       }
     }
+    // Alternate twice: a Friday-fill swap can open the slot a
+    // daily-presence swap needs, and daily presence (6/7 utmost,
+    // 5 second) is priced above Friday fill so the second
+    // Friday pass cannot take a daily subject's day back
+    // (Mahmoud 2026-12-31).
+    cells = fridayFillRepair(state, cells, {});
+    cells = dailySubjectRepair(state, cells, {});
     cells = fridayFillRepair(state, cells, {});
     cells = dailySubjectRepair(state, cells, {});
     return finalizeGeneration(state, cells, unplaced, best.score,
@@ -11536,12 +11679,20 @@
       // conflicts and mandatory limits, above every إن أمكن weight:
       // avoidable repeat 2400 (necessity 100, in tsCost), an empty
       // Friday at load >= 10 2400, stacking priced in tDayCost.
-      // Daily presence graduated by weekly count (2026-12-26):
-      // 7/week 4200 (above a repeat or a Friday duplicate, so
-      // maths keeps every day), 6/week 1500, 5/week 500 if
-      // possible, leaving Friday room for the other subjects.
+      // Daily presence, program default (Mahmoud 2026-12-31):
+      // 6/7 every day, conceded only under utmost necessity —
+      // priced above repeats, adjacent pairs, heavy days, empty
+      // Friday and every Friday-fill marginal (~4180 at most),
+      // below conflicts, delegation, his mandatory constraints
+      // and the triple red line. 5/week is second priority:
+      // 5200 for the first missing day of a section (above
+      // Friday-fill marginals, repeats and adjacent pairs, so
+      // preferably none is conceded), and each further missing
+      // day of the same section adds dailySubject5Excess in
+      // csCost, so at most one day is ever conceded.
       noRepeat: 3600, noRepeatNecessity: 100,
-      dailySubject7: 6000, dailySubject6: 1600, dailySubject5: 900,
+      dailySubject7: 7000, dailySubject6: 6500, dailySubject5: 5200,
+      dailySubject5Excess: 3000,
       fridayEmpty: 4000,
       // Mahmoud 2026-12-26: Friday duplicate for one section,
       // triple in one day, and 7 Mon-Thu before a full Friday.
@@ -11620,13 +11771,19 @@
       var weekly = csWeekly[cs];
       if (!weekly) return 0;
       var cost = 0, n = csDayCount[cs * 5 + d];
-      // Rule 2: daily presence graduated by weekly count —
-      // 7 strongest, then 6, then 5 if possible (except a day
-      // its teacher is freed whole).
-      if (weekly >= 5 && weekly <= 7 && n === 0 && num(ppd[d]) > 0 &&
+      // Rule 2: daily presence (Mahmoud 2026-12-31) — 6/7
+      // utmost necessity only, 5 second priority (except a day
+      // its teacher is freed whole, or the short-day miss of a
+      // 5/week section whose teacher has more sections than
+      // the short day has periods: 4 normally, 3 in Ramadan).
+      // Over 7/week prices as 7, as programmingRuleViolations
+      // counts it; the search used to price it at zero
+      // (pre-upload audit 2026-12-31).
+      if (weekly >= 5 && n === 0 && num(ppd[d]) > 0 &&
           !csFreedDay[cs * 5 + d] &&
-          !(weekly === 5 && d === shortDay && csSectionsN[cs] > 4))
-        cost += weekly === 7 ? W.dailySubject7
+          !(weekly === 5 && d === shortDay &&
+            csSectionsN[cs] > num(ppd[shortDay])))
+        cost += weekly >= 7 ? W.dailySubject7
           : weekly === 6 ? W.dailySubject6 : W.dailySubject5;
       if (n > 1 && !isDoubleSubj[cs % NSUB]) {
         // Separated by nature: adjacent pairs of a non-chosen
@@ -11691,8 +11848,14 @@
               ? mcLimits[li + 1].limit : runLen;
             var bandCount = Math.min(runLen, upper) - lim.limit;
             if (bandCount > 0)
+              // A mandatory consecutive limit weighs like every
+              // other mandatory constraint (9000): at 1000 the
+              // daily-presence default (6500/7000, Mahmoud
+              // 2026-12-31) could buy a mandatory run violation,
+              // although his mandatory constraints are part of
+              // the utmost necessity daily presence yields to.
               cost += strongest === 'mandatory'
-                ? bandCount * 1000 * mandatoryScale
+                ? bandCount * 9000 * mandatoryScale
                 : lim.mitigated
                   ? bandCount * 450 + bandCount * bandCount * 60
                   : bandCount * 25;
@@ -11752,23 +11915,28 @@
           var want = Math.min(fw.want, num(ppd[d]));
           if (load < want)
             // First Friday priority (load 26+ / dense delegated)
-            // is priced above a 5/week subject's daily presence
-            // (900): at the old optional factor 1.5 his 3rd/4th
-            // Friday lesson cost only ~399/285, so daily-5
-            // teachers took his Friday slots and a 26-load PE
-            // teacher ended on 1-3 Friday lessons although the
-            // wants sum (46) fits Friday capacity (52) — pricing,
-            // not impossibility (audit 2026-12-27). Factor 10
-            // puts his marginals at ~4180/3420/2660/1900: above
-            // daily-5 and daily-6, below daily-7 (6000), so 4 is
-            // tried first and 3 then 2 remain priced, never a
-            // whole ignore.
+            // marginals at factor 10 are ~4180/3420/2660/1900:
+            // below daily presence since Mahmoud's 2026-12-31
+            // default (6/7 at 6500/7000 utmost necessity only,
+            // 5 at 5200 second priority), so Friday fill takes
+            // the slots daily subjects leave, 4 tried first and
+            // 3 then 2 still priced, never a whole ignore. When
+            // Mahmoud himself sets Friday fill mandatory, each
+            // missing lesson below his want also weighs 9000
+            // like every other mandatory constraint: the
+            // marginal alone (~4620 at most) sat BELOW a missing
+            // 6/7 day (6500/7000), so the search could buy daily
+            // presence with his mandatory Friday fill, although
+            // mandatory is part of the utmost necessity daily
+            // presence yields to (pre-upload audit 2026-12-31).
             cost += fridayMarginalSum(fw, load, want) *
               (fw.priority === 'mandatory'
                 ? 10 * mandatoryScale
                 : (consByKey.fridayFill &&
                     consByKey.fridayFill._mitigated) ? 10
-                : fw.tier === 1 ? 10 : 1.5);
+                : fw.tier === 1 ? 10 : 1.5) +
+              (fw.priority === 'mandatory'
+                ? (want - load) * 9000 * mandatoryScale : 0);
           else cost += fridayMarginalSum(fw, load, num(ppd[d])) *
             0.45;
         }
@@ -11786,6 +11954,20 @@
     }
     function csCost(cs) {
       var cost = 0, weekly = csWeekly[cs];
+      // 5/week allowance (Mahmoud 2026-12-31): the first missing
+      // day of a section costs dailySubject5 in csDayCost; every
+      // further missing day of the SAME section adds this, so
+      // the search spreads any unavoidable concession one day
+      // per section instead of dropping a subject twice.
+      if (weekly === 5) {
+        var miss5 = 0;
+        for (var md5 = 0; md5 < 5; md5++)
+          if (num(ppd[md5]) > 0 && !csFreedDay[cs * 5 + md5] &&
+              !(md5 === shortDay &&
+                csSectionsN[cs] > num(ppd[shortDay])) &&
+              csDayCount[cs * 5 + md5] === 0) miss5++;
+        if (miss5 > 1) cost += (miss5 - 1) * W.dailySubject5Excess;
+      }
       if (weekly >= 2 && W.timeFair) {
         var late = csLate[cs];
         if (late >= 2 && late >= Math.min(weekly, 2))
@@ -13347,13 +13529,16 @@
       }, 0);
       changed = Math.max(changed, droppedBase);
       // Least-change is priced like a real constraint (Claude
-      // review 2, item 1, verified): at weight 4 an optional gain
-      // (30) happily moved cells; at 100 no optional gain buys a
-      // changed cell, while a mandatory fix (100000) still does.
+      // review 2, item 1, verified): no optional or fixed-rule
+      // gain buys a changed cell, while a mandatory fix
+      // (100000), a conflict or a missing lesson still does.
+      // At 300 the daily-presence default (prog score x3, a
+      // missing 6/week day worth 7800) bought a wholesale
+      // rebuild in update-current; 3000 keeps least-harm.
       var hardScore = mandatory * 100000 + conflicts * 200000 +
-        (missing + extra) * 50000 + changed * 300;
+        (missing + extra) * 50000 + changed * 3000;
       score += conflicts * 200000 + (missing + extra) * 50000 +
-        changed * 300;
+        changed * 3000;
       return { score: score, hardScore: hardScore,
         violations: violations, mandatory: mandatory,
         conflicts: conflicts, missing: missing, extra: extra,
@@ -13859,12 +14044,11 @@
         seed: opts.seed != null ? opts.seed : 42,
         ms: opts.annealMs != null ? opts.annealMs : 3500,
         // In the repair annealer a mandatory violation weighs
-        // 4000 and a changed cell 2000 (audit 2026-12-25: at
-        // changed 5000 vs mandatory 1000 the annealer refused
-        // every swap fixing a mandatory min-daily-free
-        // violation; at changed 150 it repaired wholesale).
-        // Least-change still outweighs fixed/optional gains.
-        baseCells: baseCells, changedWeight: 2000,
+        // 36000 and a changed cell 8000: least-change outweighs
+        // fixed/optional gains including the daily-presence
+        // default (6500/7000 a missing day, Mahmoud 2026-12-31),
+        // while a mandatory fix still buys its swaps.
+        baseCells: baseCells, changedWeight: 8000,
         improveOptional: false });
       if (annealed) {
         var annealedObj = objective(annealed.cells);
@@ -13888,9 +14072,13 @@
       }
     }
     cells = fridayFillRepair(state, cells,
-      { changedPenalty: 250, maxSwaps: 8 });
+      { changedPenalty: 3000, maxSwaps: 8 });
     cells = dailySubjectRepair(state, cells,
-      { changedPenalty: 250, maxSwaps: 8 });
+      { changedPenalty: 3000, maxSwaps: 8 });
+    cells = fridayFillRepair(state, cells,
+      { changedPenalty: 3000, maxSwaps: 8 });
+    cells = dailySubjectRepair(state, cells,
+      { changedPenalty: 3000, maxSwaps: 8 });
     cells.sort(function (x, y) {
       return x.day - y.day || x.period - y.period ||
         String(x.classId).localeCompare(String(y.classId));
@@ -14061,6 +14249,19 @@
          can never buy itself with an avoidable repeat. */
       redLines: num(prog.tripleDay) + num(prog.fridayRepeat) +
         num(prog.repeatExcess) + num(prog.lowRepeatExcess),
+      tripleDay: num(prog.tripleDay),
+      otherRedLines: num(prog.fridayRepeat) +
+        num(prog.repeatExcess) + num(prog.lowRepeatExcess),
+      /* Daily presence default (Mahmoud 2026-12-31): missing
+         6/7 days are their own layer below completion, his
+         mandatory constraints and the red lines, above Friday
+         fill and every other fixed rule; then 5/week days past
+         the one allowed per section, then all missing 5/week
+         days (preferably none). */
+      daily67Missing: num(prog.missingDaily67),
+      daily5Excess: num(prog.missingDaily5Excess),
+      daily5Missing: num(prog.missingDailyByWeekly &&
+        prog.missingDailyByWeekly[5]),
       programming: prog.score,
       // x4: on the programming-score scale a tier-1 teacher's
       // 4th Friday lesson (~190) must outweigh the daily-5
@@ -14096,8 +14297,16 @@
       // still implemented as far as possible: fewer remaining
       // violations wins before quality (Mahmoud 2026-12-27).
       (a.mitigated || 0) - (b.mitigated || 0) ||
-      (a.redLines || 0) - (b.redLines || 0) ||
+      // Triple stays a red line above daily presence; the
+      // other repeats yield to it (a missing 6/7 day is what
+      // forces the repeat elsewhere, Mahmoud 2026-12-31).
+      (a.tripleDay != null ? a.tripleDay : a.redLines || 0) -
+        (b.tripleDay != null ? b.tripleDay : b.redLines || 0) ||
       (a.loadOverrun || 0) - (b.loadOverrun || 0) ||
+      (a.daily67Missing || 0) - (b.daily67Missing || 0) ||
+      (a.daily5Excess || 0) - (b.daily5Excess || 0) ||
+      (a.daily5Missing || 0) - (b.daily5Missing || 0) ||
+      (a.otherRedLines || 0) - (b.otherRedLines || 0) ||
       // Friday fill for the highest density first (2026-12-25
       // photo): density-weighted shortfall, so a copy that fills
       // rank 1 and leaves the lowest density short beats the
@@ -14838,7 +15047,7 @@
   var PROG_VIOLATION_TYPES = [
     ['repeatSubjectDay', 'تكرار مادة للشعبة في يوم (غير ضروري)',
       'repeatExcess', 'repeatDetails'],
-    ['dailySubject', 'مادة بلا حصة في يوم (7 أولاً ثم 6 ثم 5)',
+    ['dailySubject', 'مادة بلا حصة في يوم (6 و7 لا تنازل إلا للضرورة القصوى، و5 يوم واحد كحد أقصى)',
       'missingDaily', 'missingDailyDetails'],
     ['dayBalance', 'تكديس أيام معلم (فرق 4 فأكثر)',
       'stackingTeachers', 'stackingDetails'],
