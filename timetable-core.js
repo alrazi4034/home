@@ -1627,6 +1627,34 @@
      Each mode keeps its own snapshot, so returning to normal
      restores timing and duties as they were, and Ramadan edits
      stay saved for Ramadan. No button in every tab. */
+  /* Inverse of reducePlanForRamadan for a legacy Ramadan state
+     with no normal snapshot (old file / old full backup restored
+     after an update): returning to normal used to keep the
+     31-lesson plan on a 36-slot week while the UI promised 36
+     (audit 2027-01-01, second pass). Adds back the same subjects
+     the reduction cut, preserving manual deviations otherwise. */
+  function expandPlanFromRamadan(plan, hasThird) {
+    var out = clone(plan || {});
+    function total() {
+      return Object.keys(out).reduce(function (a, x) {
+        return a + num(out[x]);
+      }, 0);
+    }
+    if (total() >= 36 || total() < 28) return out;
+    var act = ACTIVITY_SUBJECTS.slice().sort(function (a, b) {
+      return num(out[b]) - num(out[a]);
+    })[0];
+    var addBack = hasThird
+      ? ['اللغة العربية', 'اللغة الانجليزية', 'الرياضيات', 'العلوم', act]
+      : ['اللغة العربية', 'الدراسات الاجتماعية', 'اللغة الانجليزية',
+        'الرياضيات', 'العلوم'];
+    var guard = 0;
+    while (total() < 36 && guard++ < 40) {
+      var subj = addBack[(guard - 1) % addBack.length];
+      if (subj) out[subj] = num(out[subj]) + 1;
+    }
+    return out;
+  }
   function modeSnapshotOf(state) {
     var cfg = (state && state.config) || {};
     return clone({
@@ -1658,6 +1686,9 @@
     // no duties: keep the current duties as that mode's starting
     // point instead of wiping them; the next switch saves them.
     if (snap.duties) state.duties = clone(snap.duties);
+    else if (state.duties) delete state.duties.quotaDraft;
+    // ^ legacy snapshot: duties carry over, but the other mode's
+    // unapproved counts draft must not leak into this mode.
     // A snapshot with a timetable restores that mode's grid exactly;
     // a legacy snapshot without one (or first Ramadan entry) starts
     // that mode empty instead of showing the other mode's grid on
@@ -1665,8 +1696,11 @@
     // snapshot, taken just before the switch.
     state.timetable = snap.timetable ? clone(snap.timetable)
       : { cells: [], unplaced: [], complete: false, generatedAt: null };
-    if (snap.loadAdjustments)
-      state.loadAdjustments = clone(snap.loadAdjustments);
+    // A snapshot saved before load adjustments existed (null)
+    // means none in that mode — keeping the other mode's leaked
+    // its caps into this mode (audit 2027-01-01, second pass).
+    state.loadAdjustments = snap.loadAdjustments
+      ? clone(snap.loadAdjustments) : {};
   }
   /* switchTimetableMode(state, 'ramadan'|'normal') -> new state (pure).
      Each mode keeps its own plan/periods/timing/duties snapshot, so
@@ -1739,9 +1773,40 @@
       }
       next.config.periodsPerDay = [7, 7, 7, 7, 3];
       next.timing = ramadanTiming();
+      // Duties carry over as a starting point, but the normal
+      // mode's unapproved counts draft does not leak into Ramadan.
+      if (next.duties) delete next.duties.quotaDraft;
       next.timetable = { cells: [], unplaced: [], complete: false,
         generatedAt: null };
     } else {
+      // Legacy Ramadan state with no normal snapshot: expand the
+      // 31-lesson plan back to the 36-slot normal week instead of
+      // leaving plan and week disagreeing (see expandPlanFromRamadan).
+      var thirdN = thirdLanguageOf(next);
+      var matrixN = planByGradeOf(next);
+      Object.keys(matrixN).forEach(function (g) {
+        matrixN[g] = expandPlanFromRamadan(matrixN[g],
+          thirdN.enabled && thirdN.grades.indexOf(Number(g)) >= 0);
+      });
+      next.config.planByGrade = matrixN;
+      var firstGradeN = Object.keys(matrixN).sort()[0];
+      next.config.plan = clone(matrixN[firstGradeN] ||
+        CONFIG.defaultPlan);
+      if (next.config.planBySection &&
+          Object.keys(next.config.planBySection).length) {
+        Object.keys(next.config.planBySection).forEach(function (cid) {
+          var row = next.config.planBySection[cid];
+          var rowTotal = Object.keys(row || {}).reduce(function (a, x) {
+            return a + num(row[x]);
+          }, 0);
+          // Only a full reduced row (31) expands; a partial
+          // per-section override is left exactly as written.
+          if (rowTotal === 31)
+            next.config.planBySection[cid] = expandPlanFromRamadan(row,
+              thirdAppliesToClass(thirdN, cid));
+        });
+      }
+      if (next.duties) delete next.duties.quotaDraft;
       next.config.periodsPerDay = CONFIG.periodsPerDay.slice();
       next.timing = defaultTiming();
       next.timetable = { cells: [], unplaced: [], complete: false,
@@ -1764,12 +1829,29 @@
   function applyRestoredTimetable(state, restored) {
     var next = clone(state || {});
     var tt = clone(restored || {});
-    if (tt.mode && (!next.config || next.config.mode !== tt.mode))
-      next = switchTimetableMode(next, tt.mode);
+    // Legacy drafts saved before the mode field existed: infer the
+    // mode from the week's slots, else a Ramadan draft landed in
+    // normal mode with Ramadan periodsPerDay on a 36-lesson plan
+    // (audit 2027-01-01, second pass).
+    var ttSlots = arr(tt.periodsPerDay).reduce(function (a, x) {
+      return a + num(x);
+    }, 0);
+    var ttMode = tt.mode === 'ramadan' || tt.mode === 'normal'
+      ? tt.mode
+      : (ttSlots === 31 ? 'ramadan' : ttSlots === 36 ? 'normal' : null);
+    if (ttMode && (!next.config || next.config.mode !== ttMode))
+      next = switchTimetableMode(next, ttMode);
     next.config = next.config || {};
     next.timetable = tt;
-    if (tt.periodsPerDay)
+    // Adopt the draft's periods only when they agree with the
+    // mode now in force; a mismatched pair cannot generate.
+    var modeNow = next.config.mode === 'ramadan' ? 'ramadan' : 'normal';
+    if (tt.periodsPerDay &&
+        ttSlots === (modeNow === 'ramadan' ? 31 : 36))
       next.config.periodsPerDay = tt.periodsPerDay.slice();
+    else if (ttMode)
+      next.config.periodsPerDay = modeNow === 'ramadan'
+        ? [7, 7, 7, 7, 3] : CONFIG.periodsPerDay.slice();
     syncRedistributedCellMoved(next);
     // Explicit restore = accept this timetable on the CURRENT
     // inputs: recompute the fingerprint so the edit grid is not
@@ -4479,7 +4561,29 @@
       Object.keys((state.duties && state.duties.assignments) || {})
         .length ||
       Object.keys((state.duties && state.duties.buses &&
-        state.duties.buses.assignments) || {}).length);
+        state.duties.buses.assignments) || {}).length ||
+      // Duties-only setup (extra people, counts draft, bus-place
+      // supervisors, permanent holders) and the other mode's grid
+      // are work too: the UI promises an automatic backup before
+      // the wipe, unconditionally (audit 2027-01-01, second pass).
+      arr(state.duties && state.duties.extraPeople).length ||
+      (state.duties && state.duties.quotaDraft) ||
+      arr(state.duties && state.duties.buses &&
+        state.duties.buses.supervisors).length ||
+      Object.keys((state.duties && state.duties.periodPlaces) || {})
+        .some(function (per) {
+          return arr(state.duties.periodPlaces[per]).some(function (e) {
+            return arr(e && e.fixedTeacherIds).length;
+          });
+        }) ||
+      Object.keys(state.lessonAssignments || {}).length ||
+      arr(state.redistributedLessons).length ||
+      ['ramadan', 'normal'].some(function (m) {
+        var snap = state.config && state.config.modeSnapshots &&
+          state.config.modeSnapshots[m];
+        return snap && snap.timetable &&
+          arr(snap.timetable.cells).length;
+      }));
     if (hasWork) {
       var made = createTimetableBackup(state, { kind: 'full',
         now: opts.now,
