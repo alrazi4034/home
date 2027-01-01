@@ -7494,7 +7494,7 @@
       var presenceCap = Math.min(load, d.fridayAvailable,
         num(ppd[shortDay]),
         pairs[String(t.id)] > 0 ? pairs[String(t.id)] : 2);
-      rows.push({ teacher: t, load: load, density: d, tier: tier,
+      rows.push({ teacher: t, load: load, densityInfo: d, tier: tier,
         category: category, categoryLabel: label, want: want,
         // Fixed Friday presence (Mahmoud 2026-12-31): load >= 10
         // attends Friday with at least one lesson, preferably
@@ -7514,7 +7514,7 @@
     rows.sort(function (a, b) {
       return a.tier - b.tier || b.density - a.density ||
         b.load - a.load ||
-        b.density.effectiveLoad - a.density.effectiveLoad ||
+        b.densityInfo.effectiveLoad - a.densityInfo.effectiveLoad ||
         String(a.teacher.name).localeCompare(String(b.teacher.name)) ||
         String(a.teacher.id).localeCompare(String(b.teacher.id));
     });
@@ -7530,11 +7530,11 @@
         fullFreeLongDays: r.fullFreeLongDays,
         attendingLongDays: r.attendingLongDays,
         rank: i + 1, population: rows.length, load: r.load,
-        effectiveLoad: Math.round(r.density.effectiveLoad * 10) / 10,
-        availableSlots: r.density.availableSlots,
-        totalSlots: r.density.totalSlots,
-        availableDays: r.density.availableDays,
-        fridayAvailable: r.density.fridayAvailable };
+        effectiveLoad: Math.round(r.densityInfo.effectiveLoad * 10) / 10,
+        availableSlots: r.densityInfo.availableSlots,
+        totalSlots: r.densityInfo.totalSlots,
+        availableDays: r.densityInfo.availableDays,
+        fridayAvailable: r.densityInfo.fridayAvailable };
     });
     return out;
   }
@@ -8098,14 +8098,38 @@
     });
     var shortCells = arr(cells).filter(function (c) { return !c.formal && c.day === shortDay; }).length;
     var zeros = shortLoads.filter(function (x) { return x === 0; }).length;
+    // Fixed Friday presence (Mahmoud 2026-12-31) in the metrics:
+    // an empty Friday is excess only for a load>=10 teacher who
+    // can attend Friday (under 10 may be empty, a Friday-delegated
+    // teacher must be), and a Friday above two is excess only
+    // above his fill/relief want — the highest density taking a
+    // full Friday (4, Ramadan 3) is the rule working, not a fault
+    // (pre-testing audit 2027-01-01: quality docked both).
+    var friTargetsM = fridayFillTargets(state,
+      { enabled: true, priority: 'optional' }, totals, ppd);
+    var eligible = 0, eligibleZeros = 0, overWant = 0;
+    active.forEach(function (t) {
+      if (isGroupTeacher(t)) return;
+      var fri = td[t.id + '|' + shortDay] || 0;
+      var w = friTargetsM[t.id];
+      if (num(totals[t.id]) >= 10 && w && num(w.presenceMin) > 0) {
+        eligible++;
+        if (!fri) eligibleZeros++;
+      }
+      var cap = w ? Math.max(num(w.want), num(w.reliefWant),
+        num(w.presenceWant)) : 2;
+      if (fri > Math.max(2, cap)) overWant++;
+    });
     return {
       maxRun: maxRun, longRuns: longRuns, noBreakDays: noBreakDays,
       shortDay: shortDay, shortDayLoads: shortLoads,
       shortDayMax: shortLoads.length ? Math.max.apply(null, shortLoads) : 0,
       shortDayZeros: zeros,
-      // Zeros beyond what Friday's lesson count makes unavoidable.
-      shortDayExcessZeros: Math.max(0, zeros - Math.max(0, active.length - shortCells)),
-      shortDayOver2: shortLoads.filter(function (x) { return x > 2; }).length,
+      // Eligible zeros beyond what Friday's capacity makes
+      // unavoidable.
+      shortDayExcessZeros: Math.max(0, eligibleZeros -
+        Math.max(0, eligible - shortCells)),
+      shortDayOver2: overWant,
       shortDayOnes: shortLoads.filter(function (x) { return x === 1; }).length,
       shortDayTwos: shortLoads.filter(function (x) { return x === 2; }).length,
       shortDayDeviation: Math.round(dev * 100) / 100,
@@ -10299,6 +10323,11 @@
     var fridayTargetsQ = fridayFillTargets(state,
       constraintsOf(state).filter(function (c) {
         return c.key === 'fridayFill'; })[0], totalsQ, ppd);
+    // Fixed presence targets regardless of the fridayFill switch:
+    // who must attend Friday (load>=10, Friday not delegated) and
+    // whose full Friday is relief, not overload.
+    var fridayPresenceQ = fridayFillTargets(state,
+      { enabled: true, priority: 'optional' }, totalsQ, ppd);
     var rows = teachersOf(state).filter(function (t) {
       return !isGroupTeacher(t);
     }).map(function (t) {
@@ -10359,9 +10388,21 @@
         score -= (friWant - friday) * 8;
         notes.push('جمعة ' + friday + ' من ' + friWant + ' (' +
           friWantInfo.categoryLabel + ')');
-      } else if (load >= 8 && friday === 0) { score -= 8; notes.push('بلا حصة جمعة'); }
-      if (friWant == null && friday > 2) {
-        score -= (friday - 2) * 10; notes.push('جمعة مثقلة: ' + friday + ' حصص');
+      } else if (load >= 10 && friday === 0 &&
+          fridayPresenceQ[t.id] &&
+          num(fridayPresenceQ[t.id].presenceMin) > 0) {
+        // Mahmoud 2026-12-31: under load 10 may be empty and a
+        // Friday-delegated teacher must be; the old load>=8 line
+        // docked both (pre-testing audit 2027-01-01).
+        score -= 8; notes.push('بلا حصة جمعة');
+      }
+      var friCapQ = fridayPresenceQ[t.id]
+        ? Math.max(2, num(fridayPresenceQ[t.id].want),
+            num(fridayPresenceQ[t.id].reliefWant),
+            num(fridayPresenceQ[t.id].presenceWant)) : 2;
+      if (friWant == null && friday > friCapQ) {
+        score -= (friday - friCapQ) * 10;
+        notes.push('جمعة مثقلة: ' + friday + ' حصص');
       }
       score = Math.max(0, Math.min(100, Math.round(score)));
       if (!notes.length) notes.push('توزيع متوازن ومريح');
@@ -10480,10 +10521,29 @@
       friWantTotal += want;
       friMissing += Math.max(0, want - (td[tid + '|' + friShort] || 0));
     });
+    // Fixed presence is rated even when he switches fridayFill
+    // off (pre-testing audit 2027-01-01: the criterion read
+    // 100 with a load-15 teacher's Friday empty).
+    var friEmptyRated = 0, friEligibleRated = 0;
+    if (!friWantTotal) {
+      var presR = fridayFillTargets(state,
+        { enabled: true, priority: 'optional' }, totals, ppd);
+      Object.keys(presR).forEach(function (tid) {
+        if (!(num(presR[tid].presenceMin) > 0)) return;
+        friEligibleRated++;
+        if (!(td[tid + '|' + friShort] > 0)) friEmptyRated++;
+      });
+    }
     add('fridayFill', 'أولوية تعبئة الجمعة للأعلى كثافة', 5,
-      friWantTotal ? 100 - friMissing / friWantTotal * 160 : 100,
-      friHigh + ' معلماً في أولويات تعبئة الجمعة، ناقصهم ' + friMissing + ' حصة جمعة عن المطلوب',
-      'الأولوية الأولى أربع حصص: نصاب 26 فأعلى أو كثافة الأيام الطويلة فوق 5.5 مع تفريغ أيام كاملة، ثم مادة 7 ثم 6 ثم بقية المعلمين، ولا جمعة فارغة إلا للضرورة.');
+      friWantTotal ? 100 - friMissing / friWantTotal * 160
+        : friEligibleRated
+          ? 100 - friEmptyRated / friEligibleRated * 160 : 100,
+      friWantTotal
+        ? friHigh + ' معلماً في أولويات تعبئة الجمعة، ناقصهم ' +
+          friMissing + ' حصة جمعة عن المطلوب'
+        : friEmptyRated + ' معلماً نصابه 10 فأكثر جمعته فارغة من ' +
+          friEligibleRated + ' يجب حضورهم الجمعة',
+      'الكثافة هي النصاب مقسوماً على أيام الحضور الموزونة (الجمعة نصف): من كثافته 5.5 فأعلى تعبئة جمعته أولاً أربعاً ثم ثلاثاً ثم حصتين، ثم مادة 7 ثم 6 ثم بقية المعلمين، وحضور الجمعة ثابت لمن نصابه 10 فأكثر بحصة على الأقل ولو أوقفت القيد، ومن دون العشر يجوز أن تكون جمعته فارغة.');
     // 7) free conditions respected
     var freeViolations = cells.filter(function (c) {
       var t = teachersOf(state).filter(function (x) { return String(x.id) === String(c.teacherId); })[0];
@@ -15213,6 +15273,15 @@
       'repeatExcess', 'repeatDetails'],
     ['dailySubject', 'مادة بلا حصة في يوم (6 و7 لا تنازل إلا للضرورة القصوى، و5 يوم واحد كحد أقصى)',
       'missingDaily', 'missingDailyDetails'],
+    // The total alone hid hierarchy breaks (pre-testing audit
+    // 2027-01-01): moving a missing day from a 5/week subject to
+    // a 7/week one, or stacking two missing days on one 5/week
+    // section past its one allowed day, kept the total equal, so
+    // «safe» redistribution and drag warnings named nothing.
+    ['dailySubject67', 'مادة 6 أو 7 بلا حصة في يوم',
+      'missingDaily67', 'missingDaily67Details'],
+    ['dailySubject5Excess', 'مادة 5 بلا حصة أكثر من يوم واحد للشعبة',
+      'missingDaily5Excess', 'missingDaily5ExcessDetails'],
     ['dayBalance', 'تكديس أيام معلم (فرق 4 فأكثر)',
       'stackingTeachers', 'stackingDetails'],
     ['fridayEmpty', 'جمعة فارغة لنصاب 10 فأكثر',
@@ -15235,6 +15304,18 @@
       });
     var prog = programmingRuleViolations(state, cells,
       { details: !!details, cache: cache || null });
+    if (details && !prog.missingDaily67Details) {
+      prog.missingDaily67Details = arr(prog.missingDailyDetails)
+        .filter(function (d) { return num(d.weekly) >= 6; });
+      var perCs = {};
+      prog.missingDaily5ExcessDetails = [];
+      arr(prog.missingDailyDetails).forEach(function (d) {
+        if (num(d.weekly) !== 5) return;
+        var k = String(d.classId) + '|' + d.subject;
+        perCs[k] = (perCs[k] || 0) + 1;
+        if (perCs[k] > 1) prog.missingDaily5ExcessDetails.push(d);
+      });
+    }
     PROG_VIOLATION_TYPES.forEach(function (x) {
       var n = num(prog[x[2]]);
       if (!(n > 0)) return;
@@ -16019,8 +16100,17 @@
       var wantC = Math.min(friWantC.want, num(ppd[shortDay]));
       if (friday < wantC) score -= (wantC - friday) * 8;
     } else {
-      if (load >= 8 && friday === 0) score -= 8;
-      if (friday > 2) score -= (friday - 2) * 10;
+      // Same fixed-presence yardstick as teacherQualitySummary:
+      // empty Friday faults only load>=10 who can attend; a full
+      // Friday up to his relief want is not overload.
+      var presC = fridayFillTargets(state,
+        { enabled: true, priority: 'optional' }, totalsC,
+        ppd)[teacherId];
+      if (load >= 10 && friday === 0 && presC &&
+          num(presC.presenceMin) > 0) score -= 8;
+      var capC = presC ? Math.max(2, num(presC.want),
+        num(presC.reliefWant), num(presC.presenceWant)) : 2;
+      if (friday > capC) score -= (friday - capC) * 10;
     }
     return { score: Math.max(0, Math.min(100, Math.round(score))),
       load: load, maxLoad: max, maxRun: maxRun, gaps: gaps };
