@@ -13720,9 +13720,12 @@
         .reduce(function (a, v) { return a + num(v.count); }, 0),
       quality: result.qualityOverall != null
         ? num(result.qualityOverall) : null,
-      changedFromBase: result.changedFromBase != null
-        ? num(result.changedFromBase)
-        : changedFromBaseCount(cells, arr(result.cells))
+      // Always measure against the CURRENT grid: a waive result's
+      // changedFromBase is counted against the waive base (or the
+      // fresh candidate it polished), so trusting it let a
+      // wholesale replacement pass as a 9-cell change with no
+      // approval modal (evening audit 2027-01-01).
+      changedFromBase: changedFromBaseCount(cells, arr(result.cells))
     };
     var reasons = [];
     if (next.conflicts > cur.conflicts)
@@ -14890,7 +14893,8 @@
     // fewest days, then fewest lessons. Partial, never whole.
     var concTeachers = {}, concSections = {}, concDays = {},
       concLessons = 0;
-    constraintViolations(state, arr(result && result.cells))
+    var concCells = arr(result && result.cells);
+    constraintViolations(state, concCells)
       .filter(function (v) {
         return v.priority === 'mandatory' || v.priority === 'optional';
       }).forEach(function (v) {
@@ -14899,6 +14903,33 @@
           if (d.teacherId) concTeachers[String(d.teacherId)] = 1;
           if (d.classId) concSections[String(d.classId)] = 1;
           if (d.day != null) concDays[String(d.day)] = 1;
+          // Details that carry no teacher/section/day of their
+          // own must not count as affecting nobody: ideal names
+          // only the teacher (its days ride in dayLoads, its
+          // sections are the ones he teaches on those days) and
+          // two-lesson spread names only subject+day (its
+          // teachers/sections are that day's cells of the
+          // subject). Counting them as 0 let such a candidate
+          // win the concession comparison blind (evening audit
+          // 2027-01-01).
+          if (v.key === 'idealDayBalance' && d.teacherId) {
+            arr(d.dayLoads).forEach(function (x) {
+              concDays[String(x.day)] = 1;
+            });
+            concCells.forEach(function (c) {
+              if (String(c.teacherId) === String(d.teacherId))
+                concSections[String(c.classId)] = 1;
+            });
+          } else if (v.key === 'twoLessonSpread' && d.subject &&
+              d.day != null) {
+            concCells.forEach(function (c) {
+              if (canonicalSubject(c.subject) ===
+                    canonicalSubject(d.subject) && c.day === d.day) {
+                concTeachers[String(c.teacherId)] = 1;
+                concSections[String(c.classId)] = 1;
+              }
+            });
+          }
         });
       });
     var conflictList = arr(result && result.conflicts);
@@ -15302,6 +15333,12 @@
     completed.lessonsComplete = !arr(completed.unplaced).length;
     completed.waivedKeys = waivedKeys;
     completed.overCapTeachers = overCap;
+    // Truthful change count against Mahmoud's current grid, not
+    // against the incomplete waive base or the fresh candidate
+    // the polish repaired (evening audit 2027-01-01).
+    if (cellsOf(state).some(function (c) { return c && !c.formal; }))
+      completed.changedFromBase =
+        changedFromBaseCount(cellsOf(state), completed.cells);
     completed._mandatoryApproved = true;
     completed.impossibleConstraints = mandatoryImpossibility(state)
       .filter(function (p) {

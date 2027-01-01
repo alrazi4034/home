@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="razi-build" content="20270101d">
+<meta name="razi-build" content="20270101e">
 <script>
 /* Self-update guard (Mahmoud 2026-12-24): he must never clear the
    cache by hand to receive a new build. The HTML itself is the one
@@ -44,7 +44,7 @@
 <title>إدارة الجدول المدرسي — مدرسة الرازي</title>
 <link rel="icon" type="image/png" href="./school_logo.png?v=20261223">
 <link rel="apple-touch-icon" href="./school_logo.png?v=20261223">
-<link rel="stylesheet" href="./timetable-ui.css?v=20270101d">
+<link rel="stylesheet" href="./timetable-ui.css?v=20270101e">
 </head>
 <body>
 <header class="app-header" id="appHeader"></header>
@@ -634,10 +634,10 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="./datalink.js?v=20270101d"></script>
-<script src="./timetable-core.js?v=20270101d"></script>
-<script src="./timetable-app.js?v=20270101d"></script>
-<script src="./qrcode-lib.js?v=20270101d"></script>
+<script src="./datalink.js?v=20270101e"></script>
+<script src="./timetable-core.js?v=20270101e"></script>
+<script src="./timetable-app.js?v=20270101e"></script>
+<script src="./qrcode-lib.js?v=20270101e"></script>
 <script>
 (function () {
   'use strict';
@@ -4453,6 +4453,24 @@
       generationWorker = new Worker(URL.createObjectURL(
         new Blob([workerSrc], { type: 'text/javascript' })));
       showBusy(text);
+      // Waive now runs repair + fresh + polish candidates and
+      // can take as long as a generation; it needs the same
+      // cancel button instead of an unclosable spinner
+      // (evening audit 2027-01-01).
+      var busyElW = document.getElementById('busyIndicator');
+      if (busyElW) {
+        var cancelBtnW = document.createElement('button');
+        cancelBtnW.type = 'button';
+        cancelBtnW.className = 'btn';
+        cancelBtnW.textContent = 'إلغاء الإكمال';
+        cancelBtnW.addEventListener('click', function () {
+          if (generationWorker) generationWorker.terminate();
+          generationWorker = null;
+          hideBusy();
+          App.toast('أُلغي الإكمال بعد التنازل؛ الجدول الحالي كما هو.', 'warn');
+        });
+        busyElW.querySelector('.busy-box').appendChild(cancelBtnW);
+      }
       generationWorker.onmessage = function (e) {
         var data = e.data || {};
         if (generationWorker) generationWorker.terminate();
