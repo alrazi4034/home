@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="razi-build" content="20270101e">
+<meta name="razi-build" content="20270101f">
 <script>
 /* Self-update guard (Mahmoud 2026-12-24): he must never clear the
    cache by hand to receive a new build. The HTML itself is the one
@@ -44,7 +44,7 @@
 <title>إدارة الجدول المدرسي — مدرسة الرازي</title>
 <link rel="icon" type="image/png" href="./school_logo.png?v=20261223">
 <link rel="apple-touch-icon" href="./school_logo.png?v=20261223">
-<link rel="stylesheet" href="./timetable-ui.css?v=20270101e">
+<link rel="stylesheet" href="./timetable-ui.css?v=20270101f">
 </head>
 <body>
 <header class="app-header" id="appHeader"></header>
@@ -566,6 +566,7 @@
         <input type="number" id="genSeed" value="42" style="width:90px" title="رقم يحدد نتيجة التوليد: نفس البذرة تعطي نفس الجدول، وتغييرها يعطي جدولاً بديلاً">
         <input type="text" id="generationDraftNote" placeholder="ملاحظة تذكير لمسودة هذا التوليد (اختياري)" aria-label="ملاحظة تذكير لمسودة التوليد" style="min-width:260px">
         <button type="button" class="btn primary" id="generateBtn" title="توليد الجدول الأسبوعي">⚙️ توليد الجدول</button>
+        <button type="button" class="btn" id="aiToolBtn" title="برومبت مجهّل الأسماء لأي أداة ذكاء اصطناعي، ومراجعة الكود الراجع خلية خلية قبل الاعتماد">🤖 Create by AI tool</button>
         <button type="button" class="btn" id="validateBtn" title="فحص الجدول الحالي بحثاً عن تعارضات">🔍 فحص التعارضات</button>
       </div>
       <div id="genResult"></div>
@@ -634,10 +635,10 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="./datalink.js?v=20270101e"></script>
-<script src="./timetable-core.js?v=20270101e"></script>
-<script src="./timetable-app.js?v=20270101e"></script>
-<script src="./qrcode-lib.js?v=20270101e"></script>
+<script src="./datalink.js?v=20270101f"></script>
+<script src="./timetable-core.js?v=20270101f"></script>
+<script src="./timetable-app.js?v=20270101f"></script>
+<script src="./qrcode-lib.js?v=20270101f"></script>
 <script>
 (function () {
   'use strict';
@@ -4885,6 +4886,150 @@
               : '')
           : ' ✅ كل القيود منفذة.'),
       mand.length || !res.complete ? 'warn' : '');
+  }
+  /* Create by AI tool (Mahmoud 2027-01-01): generic anonymized
+     prompt for any AI tool; the returned RAZI_TT_V1 code is
+     reviewed cell by cell by the core before he may approve it. */
+  $('#aiToolBtn').addEventListener('click', function () {
+    var dirtySteps = wizardDirtySteps();
+    if (dirtySteps.length) {
+      App.modal({
+        title: '⚠️ خطوات لم تُحفظ بعد',
+        bodyHTML: '<div class="alert err">' + esc(wizardDirtyLabel()) +
+          '. البرومبت الآن قد لا يعكس تعديلاتك الأخيرة.</div>' +
+          '<p>الأفضل الرجوع وحفظها بزر «حفظ» في كل خطوة، أو المتابعة رغم ذلك إن كنت متأكداً.</p>',
+        actions: [
+          { label: 'إلغاء والعودة للحفظ', kind: 'primary', value: false },
+          { label: 'المتابعة رغم ذلك', value: true }
+        ]
+      }).then(function (ok) { if (ok) openAiTool(); });
+      return;
+    }
+    openAiTool();
+  });
+  function openAiTool() {
+    var r = App.coreCall('aiToolPrompt', [S()]);
+    if (r.missing || r.error || !r.value) {
+      App.toast('تعذّر تجهيز البرومبت: ' +
+        (r.error ? r.error.message : 'الوحدة الأساسية غير محمّلة'), 'err');
+      return;
+    }
+    var info = r.value;
+    var reviewed = null;
+    App.modal({
+      title: '🤖 Create by AI tool',
+      wide: true,
+      bodyHTML:
+        '<p>انسخ البرومبت وأرسله إلى أي أداة ذكاء اصطناعي. الأسماء الحقيقية مخفية برموز، وفيه الخطة والشعب وشعب كل معلم والحصص المطلوبة والانتداب والتفريغ والقيود بأولوياتها. ' +
+        info.totalLessons + ' حصة، ' + info.teacherCount + ' معلماً، ' +
+        info.classCount + ' شعبة.</p>' +
+        (info.unassignedCount
+          ? '<div class="alert err">⚠️ في البيانات ' +
+            info.unassignedCount +
+            ' حصة بلا معلم مسند؛ صحّح الشعب أو سد الشاغر أولاً، فلن يُعتمد جدول ناقص الإسناد.</div>'
+          : '') +
+        '<div class="btn-row"><button type="button" class="btn primary" id="aiCopyPromptBtn">📋 نسخ البرومبت</button></div>' +
+        '<textarea id="aiPromptText" readonly rows="8" style="width:100%;direction:rtl"></textarea>' +
+        '<h3>الكود الراجع من الأداة</h3>' +
+        '<p class="muted">الصق الكود كما أعادته الأداة، وسيُراجع خلية خلية: تعارض، نقص أو زيادة، شعبة المعلم، مادته، والانتداب والتفريغ. الخاطئ يُرفض ولا يمس جدولك الحالي.</p>' +
+        '<textarea id="aiCodeText" rows="8" style="width:100%;direction:ltr;text-align:left" placeholder="```RAZI_TT_V1 ...```"></textarea>' +
+        '<div class="btn-row"><button type="button" class="btn primary" id="aiReviewBtn">🔍 مراجعة الكود</button>' +
+        '<button type="button" class="btn" id="aiApproveBtn" disabled>✅ اعتماد الجدول المراجَع</button></div>' +
+        '<div id="aiReviewReport"></div>',
+      actions: [{ label: 'إغلاق', value: false }],
+      onOpen: function (modalEl, close) {
+        var promptEl = modalEl.querySelector('#aiPromptText');
+        var codeEl = modalEl.querySelector('#aiCodeText');
+        var reportEl = modalEl.querySelector('#aiReviewReport');
+        var approveBtn = modalEl.querySelector('#aiApproveBtn');
+        promptEl.value = info.prompt;
+        modalEl.querySelector('#aiCopyPromptBtn')
+          .addEventListener('click', function () {
+            function fallback() {
+              promptEl.focus(); promptEl.select();
+              try { document.execCommand('copy'); } catch (e) { /* manual */ }
+              App.toast('نُسخ البرومبت؛ الصقه في أي أداة ذكاء اصطناعي.');
+            }
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(info.prompt)
+                .then(function () {
+                  App.toast('نُسخ البرومبت؛ الصقه في أي أداة ذكاء اصطناعي.');
+                }).catch(fallback);
+            } else fallback();
+          });
+        codeEl.addEventListener('input', function () {
+          reviewed = null;
+          approveBtn.disabled = true;
+        });
+        modalEl.querySelector('#aiReviewBtn')
+          .addEventListener('click', function () {
+            var rr = App.coreCall('reviewAiToolCode', [S(), codeEl.value]);
+            if (rr.missing || rr.error || !rr.value) {
+              App.toast('تعذّرت المراجعة: ' +
+                (rr.error ? rr.error.message : 'الوحدة الأساسية غير محمّلة'),
+                'err');
+              return;
+            }
+            reviewed = rr.value;
+            approveBtn.disabled = !reviewed.acceptable;
+            var html = '';
+            if (reviewed.errors.length) {
+              html += '<div class="alert err">⛔ رُفض الكود: ' +
+                reviewed.errors.length +
+                ' خطأ. جدولك الحالي لم يتغير.</div><ul>' +
+                reviewed.errors.slice(0, 30).map(function (e) {
+                  return '<li>' + esc(e) + '</li>';
+                }).join('') + '</ul>' +
+                (reviewed.errors.length > 30
+                  ? '<p class="muted">و' +
+                    (reviewed.errors.length - 30) + ' خطأ آخر.</p>' : '');
+            } else {
+              html += '<div class="alert ok">✅ الكود سليم خلية خلية: ' +
+                reviewed.totalLessons + ' من ' +
+                reviewed.expectedLessons +
+                ' حصة، بلا تعارض وبلا حصة في انتداب أو تفريغ.' +
+                (reviewed.quality
+                  ? ' تقييم البرنامج: <b>' + reviewed.quality.overall +
+                    '/100</b>.' : '') + '</div>';
+            }
+            if (reviewed.mandatoryUnmet.length)
+              html += '<div class="alert warn">⚠️ قيود إلزامية غير منفذة: ' +
+                reviewed.mandatoryUnmet.map(function (v) {
+                  return esc(v.label) + ' ×' + v.count;
+                }).join('، ') +
+                '. الاعتماد قرارك رغم ذلك.</div>';
+            if (reviewed.strengths.length)
+              html += '<h3>نقاط القوة</h3><ul>' +
+                reviewed.strengths.map(function (x) {
+                  return '<li>' + esc(x) + '</li>';
+                }).join('') + '</ul>';
+            if (reviewed.weaknesses.length)
+              html += '<h3>نقاط الضعف</h3><ul>' +
+                reviewed.weaknesses.map(function (x) {
+                  return '<li>' + esc(x) + '</li>';
+                }).join('') + '</ul>';
+            reportEl.innerHTML = html;
+          });
+        approveBtn.addEventListener('click', function () {
+          if (!reviewed || !reviewed.acceptable) return;
+          var res = {
+            cells: reviewed.cells, unplaced: [], complete: true,
+            mandatoryUnmet: reviewed.mandatoryUnmet,
+            constraintViolations: reviewed.violations,
+            qualityOverall: reviewed.quality
+              ? reviewed.quality.overall : null,
+            // He saw the mandatory shortfalls in the report and
+            // pressed approve himself; the replacement guard in
+            // applyGeneration still runs.
+            _mandatoryApproved: true
+          };
+          close(true);
+          // Same replacement guard as generation: a wholesale or
+          // worse copy needs his explicit approval with counts.
+          applyGeneration(null, res);
+        });
+      }
+    });
   }
   $('#validateBtn').addEventListener('click', function () {
     var cells = App.cells();

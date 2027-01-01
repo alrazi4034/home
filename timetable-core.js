@@ -22174,6 +22174,368 @@
     } catch (e) { return false; }
   }
 
+  /* ---------- Create by AI tool (Mahmoud 2027-01-01) ----------
+     A generic prompt for ANY AI tool: every datum the timetable
+     needs (plan, sections, manual teacher sections, required
+     lessons, blocked/delegation slots, constraints with his
+     priorities) with real names replaced by codes (T01, T02...).
+     The tool must answer with ONE code block in the exact
+     RAZI_TT_V1 format; reviewAiToolCode then checks it cell by
+     cell against the live state and rejects anything wrong —
+     the tool's own claims are never trusted. */
+  var AI_TOOL_FORMAT = 'RAZI_TT_V1';
+  function aiTeacherCodes(state) {
+    var byId = {}, byCode = {};
+    teachersOf(state).forEach(function (t, i) {
+      var code = 'T' + ('0' + (i + 1)).slice(-2);
+      if (i + 1 > 99) code = 'T' + (i + 1);
+      byId[String(t.id)] = code;
+      byCode[code] = t;
+    });
+    return { byId: byId, byCode: byCode };
+  }
+  function aiHash(text) {
+    var h = 0x811c9dc5;
+    for (var i = 0; i < text.length; i++) {
+      h ^= text.charCodeAt(i);
+      h = Math.imul(h, 0x01000193);
+    }
+    return ('0000000' + (h >>> 0).toString(16)).slice(-8);
+  }
+  function aiToolPayload(state) {
+    var codes = aiTeacherCodes(state);
+    var cfg = configOf(state);
+    var required = requiredLessons(state);
+    var totals = {}, unassigned = [], reqRows = [];
+    required.forEach(function (e) {
+      if (e.teacherId == null) {
+        unassigned.push([String(e.classId), e.subject, num(e.count),
+          e.reason || 'لا معلم مسند']);
+        return;
+      }
+      totals[String(e.teacherId)] =
+        (totals[String(e.teacherId)] || 0) + num(e.count);
+      reqRows.push([String(e.classId), e.subject,
+        codes.byId[String(e.teacherId)], num(e.count)]);
+    });
+    var teachers = teachersOf(state).filter(function (t) {
+      return totals[String(t.id)] > 0;
+    }).map(function (t) {
+      var subjects = canonicalSubjects(arr(t.subjects).length
+        ? t.subjects : [t.dept]);
+      var blocked = {};
+      subjects.forEach(function (subject) {
+        var slotsBlocked = [];
+        slots(state).forEach(function (s) {
+          if (isFreeBlocked(state, t, subject, s.day, s.period))
+            slotsBlocked.push([s.day, s.period]);
+        });
+        if (slotsBlocked.length) blocked[subject] = slotsBlocked;
+      });
+      var home = normalizeHomeroomClass(t.homeroom || t.classTeacherOf,
+        arr(state && state.classes).map(String));
+      return {
+        code: codes.byId[String(t.id)],
+        subjects: subjects,
+        classes: arr(t.classes).map(String),
+        requiredLoad: totals[String(t.id)] || 0,
+        maxLoad: effectiveMax(state, t),
+        homeroomClass: home || '',
+        blockedSlotsBySubject: blocked
+      };
+    });
+    var classes = arr(state && state.classes).map(String).map(function (cid) {
+      var plan = planForClass(state, cid), clean = {};
+      Object.keys(plan).forEach(function (subject) {
+        if (num(plan[subject]) > 0) clean[subject] = num(plan[subject]);
+      });
+      return { classId: cid, label: classLabel(cid),
+        grade: gradeOfClass(cid), weeklyPlan: clean };
+    });
+    var constraints = constraintsOf(state).map(function (c) {
+      var row = {
+        key: c.key, label: c.label,
+        priority: c.priority === 'fixed' ? 'أولوية برمجية ثابتة'
+          : c.priority === 'mandatory' ? 'إلزامي'
+          : c.priority === 'optional' ? 'إن أمكن' : 'عدم تطبيق',
+        description: c.desc
+      };
+      if (c.key === 'maxConsecutive') {
+        row.firstLimit = c.value;
+        row.firstLimitPriority = c.firstLimitPriority;
+        row.secondLimit = c.optionalValue;
+        row.secondLimitPriority = c.secondLimitPriority;
+      }
+      if (c.key === 'minDailyFree' || c.key === 'sportLate')
+        row.value = c.value;
+      if (c.key === 'homeroomLessons') {
+        row.day = c.day; row.period = c.period;
+      }
+      if (c.key === 'doubleLesson') row.subjects = arr(c.subjects);
+      return row;
+    });
+    var payload = {
+      format: AI_TOOL_FORMAT,
+      mode: cfg.mode,
+      days: CONFIG.DAYS.map(function (name, i) {
+        return { day: i, name: name, periods: num(cfg.periodsPerDay[i]) };
+      }),
+      totalRequiredLessons: reqRows.reduce(function (a, r) {
+        return a + r[3];
+      }, 0),
+      classes: classes,
+      teachers: teachers,
+      requiredLessons: reqRows,
+      requiredLessonsFormat:
+        '[classId, subject, teacherCode, count] — place EXACTLY count lessons for each row, no more, no less, and never move a lesson to another teacher, section or subject',
+      unassignedLessons: unassigned,
+      constraints: constraints
+    };
+    payload.requestId = aiHash(JSON.stringify(payload));
+    return payload;
+  }
+  function aiToolPrompt(state) {
+    var payload = aiToolPayload(state);
+    var total = payload.totalRequiredLessons;
+    var lines = [
+      'أنت خبير جداول مدرسية. صمّم جدولاً أسبوعياً كاملاً من البيانات المجهّلة أدناه، وأعد النتيجة بالصيغة المحددة حرفياً في نهاية هذا الطلب.',
+      '',
+      'قواعد صارمة لا يجوز كسرها:',
+      '1) الأسماء مخفية برموز (T01، T02...). استخدم الرموز كما هي ولا تخترع معلمين أو شعباً أو مواد.',
+      '2) ضع كل حصة مطلوبة في requiredLessons بعددها الدقيق تماماً: المجموع ' + total + ' حصة، لا ناقصة ولا زائدة، ولا تنقل حصة إلى معلم أو شعبة أو مادة أخرى؛ شعب كل معلم يدوية ملزمة.',
+      '3) لا معلم في حصتين في التوقيت نفسه، ولا شعبة في حصتين في التوقيت نفسه.',
+      '4) لا حصة في توقيت محظور على معلمها في blockedSlotsBySubject (انتداب أو تفريغ).',
+      '5) الأيام مرقمة: 0 الاثنين، 1 الثلاثاء، 2 الأربعاء، 3 الخميس، 4 الجمعة، وعدد حصص كل يوم في days، والحصة period تبدأ من 1.',
+      '6) نفّذ القيود بحسب أولوياتها في constraints: الإلزامي أولاً، ثم إن أمكن، والأولويات البرمجية الثابتة لا تُترك. «عدم تطبيق» لا يُطلب.',
+      '7) إن اضطررت إلى تنازل معين فتنازل جزئياً فقط، ولا تتنازل كلياً عن أي قيد: اجعل عدم التطبيق لأقل عدد معلمين، ثم لأقل عدد شعب، ثم لأقل أيام، ثم لأقل حصص، ووزّع الضرر بالعدل بين المعلمين والشعب بدل تركيزه على معلم أو شعبة واحدة.',
+      '8) وازن بين المعلمين والشعب والمدرسة: توزيع أيام المعلم متناسق، وحضور الجمعة لمن نصابه 10 فأكثر بحصة على الأقل ويفضل حصتان، والمواد ذات 6 أو 7 حصص أسبوعياً حاضرة كل يوم للشعبة ما أمكن، وذات 5 حصص يفضل حضورها كل يوم ولا تغيب أكثر من يوم واحد للشعبة.',
+      '9) قبل الإرسال راجع بنفسك: العدد الكلي، عدد كل صف في requiredLessons، التعارضات، والتوقيتات المحظورة.',
+      '',
+      'البيانات (JSON):',
+      JSON.stringify(payload),
+      '',
+      'صيغة الرد الإلزامية — أعد كتلة الكود التالية فقط، دون أي شرح قبلها أو بعدها، واستبدل النقاط بالحصص كلها:',
+      '```' + AI_TOOL_FORMAT,
+      '{"format":"' + AI_TOOL_FORMAT + '","requestId":"' +
+        payload.requestId + '","cells":[[day,period,"classId","teacherCode","subject"], ...]}',
+      '```',
+      'كل عنصر في cells مصفوفة من خمسة: [رقم اليوم، رقم الحصة، رمز الشعبة كنص، رمز المعلم، اسم المادة كما هو في البيانات تماماً]. مثال لعنصر واحد: [0,1,"51","T01","الرياضيات"]. عدد العناصر يجب أن يكون ' + total + ' بالضبط، وrequestId كما هو أعلاه دون تغيير.'
+    ];
+    return {
+      prompt: lines.join('\n'),
+      requestId: payload.requestId,
+      format: AI_TOOL_FORMAT,
+      totalLessons: total,
+      teacherCount: payload.teachers.length,
+      classCount: payload.classes.length,
+      unassignedCount: payload.unassignedLessons.reduce(function (a, r) {
+        return a + num(r[2]);
+      }, 0)
+    };
+  }
+  function aiToolEncodeCells(state, cells) {
+    var payload = aiToolPayload(state);
+    var codes = aiTeacherCodes(state);
+    var rows = arr(cells).filter(function (c) { return !c.formal; })
+      .map(function (c) {
+        return [num(c.day), num(c.period), String(c.classId),
+          codes.byId[String(c.teacherId)], canonicalSubject(c.subject)];
+      });
+    return '```' + AI_TOOL_FORMAT + '\n' + JSON.stringify({
+      format: AI_TOOL_FORMAT, requestId: payload.requestId, cells: rows
+    }) + '\n```';
+  }
+  /* reviewAiToolCode(state, text) — parse + cell-by-cell review.
+     Hard errors (unknown code/section/subject, wrong section or
+     subject for the teacher, missing/extra lessons against the
+     exact required rows, teacher/section double-booking, a
+     lesson inside delegation/free time, stale requestId) reject
+     the code. Mandatory-constraint shortfalls and quality are
+     reported by the program's own counters as strengths and
+     weaknesses; approval stays with Mahmoud. */
+  function reviewAiToolCode(state, text) {
+    var errors = [], warnings = [];
+    var payload = aiToolPayload(state);
+    var codes = aiTeacherCodes(state);
+    var raw = String(text == null ? '' : text).trim();
+    if (!raw) errors.push('لا كود ملصقاً بعد.');
+    var parsed = null;
+    if (raw) {
+      var start = raw.indexOf('{'), end = raw.lastIndexOf('}');
+      if (start < 0 || end <= start) {
+        errors.push('الكود الملصق ليس بصيغة ' + AI_TOOL_FORMAT +
+          ' المطلوبة.');
+      } else {
+        try { parsed = JSON.parse(raw.slice(start, end + 1)); }
+        catch (e) {
+          errors.push('تعذّرت قراءة الكود: ليس JSON سليماً (' +
+            e.message + '). اطلب من الأداة إعادة إرساله بالصيغة نفسها دون شرح.');
+        }
+      }
+    }
+    var rows = [];
+    if (parsed) {
+      if (parsed.format !== AI_TOOL_FORMAT)
+        errors.push('صيغة الكود ليست ' + AI_TOOL_FORMAT + '.');
+      if (String(parsed.requestId || '') !== payload.requestId)
+        errors.push('هذا الكود لا يطابق البيانات الحالية (requestId مختلف): ' +
+          'إما أنه لطلب قديم أو تغيّرت البيانات بعده. انسخ البرومبت من جديد وأرسله.');
+      if (!Array.isArray(parsed.cells))
+        errors.push('لا قائمة cells في الكود.');
+      else rows = parsed.cells;
+    }
+    var classSet = {};
+    arr(state && state.classes).forEach(function (c) {
+      classSet[String(c)] = 1;
+    });
+    var ppd = configOf(state).periodsPerDay;
+    var cells = [];
+    rows.forEach(function (row, i) {
+      var day, period, classId, code, subject;
+      if (Array.isArray(row)) {
+        day = num(row[0], -1); period = num(row[1], -1);
+        classId = String(row[2] == null ? '' : row[2]);
+        code = String(row[3] == null ? '' : row[3]);
+        subject = canonicalSubject(row[4] || '');
+      } else if (row && typeof row === 'object') {
+        day = num(row.day, -1); period = num(row.period, -1);
+        classId = String(row.classId == null ? '' : row.classId);
+        code = String(row.teacherCode || row.teacher || '');
+        subject = canonicalSubject(row.subject || '');
+      } else {
+        errors.push('العنصر رقم ' + (i + 1) + ' في cells ليس مصفوفة صالحة.');
+        return;
+      }
+      var teacher = codes.byCode[code];
+      if (!teacher) {
+        errors.push('رمز معلم غير معروف: ' + (code || '(فارغ)') +
+          ' في العنصر ' + (i + 1) + '.');
+        return;
+      }
+      if (!classSet[classId]) {
+        errors.push('شعبة غير معروفة: ' + (classId || '(فارغة)') +
+          ' في العنصر ' + (i + 1) + '.');
+        return;
+      }
+      if (!subject) {
+        errors.push('مادة فارغة في العنصر ' + (i + 1) + '.');
+        return;
+      }
+      if (day < 0 || day > 4 || period < 1 || period > num(ppd[day])) {
+        errors.push('توقيت خارج الجدول في العنصر ' + (i + 1) +
+          ': يوم ' + day + ' حصة ' + period + '.');
+        return;
+      }
+      cells.push({ day: day, period: period, classId: classId,
+        subject: subject, teacherId: teacher.id });
+    });
+    // Exact required multiset: missing / extra / wrong pairing.
+    var want = {}, got = {};
+    payload.requiredLessons.forEach(function (r) {
+      var t = codes.byCode[r[2]];
+      var k = r[0] + '|' + canonicalSubject(r[1]) + '|' +
+        (t ? String(t.id) : r[2]);
+      want[k] = (want[k] || 0) + num(r[3]);
+    });
+    cells.forEach(function (c) {
+      var k = c.classId + '|' + c.subject + '|' + String(c.teacherId);
+      got[k] = (got[k] || 0) + 1;
+    });
+    var missingTotal = 0, extraTotal = 0;
+    Object.keys(want).forEach(function (k) {
+      var short = want[k] - (got[k] || 0);
+      if (short > 0) {
+        missingTotal += short;
+        var p = k.split('|');
+        errors.push('ناقص ' + short + ' حصة: شعبة ' +
+          classLabel(p[0]) + '، ' + p[1] + '، ' +
+          teacherName(state, p[2]) + '.');
+      }
+    });
+    Object.keys(got).forEach(function (k) {
+      var over = got[k] - (want[k] || 0);
+      if (over > 0) {
+        extraTotal += over;
+        var p = k.split('|');
+        var t = teacherById(state, p[2]);
+        var why = t && !teacherHasClass(t, p[0])
+          ? ' — الشعبة ليست من شعب المعلم اليدوية'
+          : t && !teacherHasSubject(t, p[1])
+            ? ' — المادة ليست من مواد المعلم' : '';
+        errors.push('زائد ' + over + ' حصة غير مطلوبة: شعبة ' +
+          classLabel(p[0]) + '، ' + p[1] + '، ' +
+          teacherName(state, p[2]) + why + '.');
+      }
+    });
+    if (payload.unassignedLessons.length)
+      errors.push('في البيانات ' +
+        payload.unassignedLessons.reduce(function (a, r) {
+          return a + num(r[2]);
+        }, 0) +
+        ' حصة بلا معلم مسند أصلاً؛ صحّح الشعب أو سد الشاغر قبل اعتماد أي جدول.');
+    // Conflicts incl. delegation/free time; max-load is a named
+    // warning only (completion outranks the cap).
+    var conflicts = validateCells(state,
+      cells.concat(formalCells(state)));
+    conflicts.forEach(function (c) {
+      if (c.type === 'max-load') warnings.push(c.message);
+      else errors.push(c.message);
+    });
+    var probe = clone(state || {});
+    probe.timetable = { cells: cells, unplaced: [], complete: !errors.length };
+    var quality = cells.length ? timetableQuality(probe, cells) : null;
+    var violations = cells.length
+      ? constraintViolations(state, cells) : [];
+    var mandatoryUnmet = violations.filter(function (v) {
+      return v.priority === 'mandatory';
+    });
+    var prog = cells.length
+      ? programmingRuleViolations(state, cells) : null;
+    var strengths = [], weaknesses = [];
+    if (!errors.length)
+      strengths.push('الحصص كاملة ' + cells.length + ' من ' +
+        payload.totalRequiredLessons +
+        ' بلا تعارض وبلا حصة في انتداب أو تفريغ، وكل حصة لمعلمها وشعبتها ومادتها المطلوبة.');
+    if (quality) quality.criteria.forEach(function (c) {
+      if (c.score >= 85 && !(c.key === 'completeness' && missingTotal > 0))
+        strengths.push(c.label + ' ' + c.score + '/100: ' + c.value);
+      else if (c.score < 65)
+        weaknesses.push(c.label + ' ' + c.score + '/100: ' + c.value);
+    });
+    violations.forEach(function (v) {
+      weaknesses.push(v.label + ' (' + v.priorityLabel + '): مخالفة ' +
+        v.count + ' في ' + v.occurrences + ' موضعاً.');
+    });
+    if (prog) {
+      if (prog.tripleDay > 0)
+        weaknesses.push('ثلاث حصص مادة للشعبة في يوم ×' + prog.tripleDay + '.');
+      if (prog.fridayRepeat > 0)
+        weaknesses.push('مادة مرتين للشعبة يوم الجمعة ×' +
+          prog.fridayRepeat + '.');
+      if (prog.repeatExcess > 0)
+        weaknesses.push('تكرار مادة في اليوم غير ضروري ×' +
+          prog.repeatExcess + '.');
+    }
+    warnings.forEach(function (w) { weaknesses.push(w); });
+    if (!weaknesses.length && !errors.length)
+      strengths.push('لا مخالفة قيود مسجلة بعدّادات البرنامج.');
+    return {
+      ok: !errors.length,
+      acceptable: !errors.length,
+      errors: errors, warnings: warnings,
+      cells: cells,
+      totalLessons: cells.length,
+      expectedLessons: payload.totalRequiredLessons,
+      missingTotal: missingTotal, extraTotal: extraTotal,
+      requestId: payload.requestId,
+      quality: quality, violations: violations,
+      mandatoryUnmet: mandatoryUnmet,
+      programming: prog,
+      strengths: strengths, weaknesses: weaknesses
+    };
+  }
+
+
   return {
     CONFIG: CONFIG,
     DAYS: CONFIG.DAYS,
@@ -22289,6 +22651,8 @@
     validateBusSupervisor: validateBusSupervisor,
     dutiesPrintFit: dutiesPrintFit,
     generationMetrics: generationMetrics, timetableQuality: timetableQuality,
+    aiToolPrompt: aiToolPrompt, aiToolEncodeCells: aiToolEncodeCells,
+    reviewAiToolCode: reviewAiToolCode, AI_TOOL_FORMAT: AI_TOOL_FORMAT,
     teacherQualitySummary: teacherQualitySummary,
     CONSTRAINT_DEFS: CONSTRAINT_DEFS, CONSTRAINT_PRIORITIES: CONSTRAINT_PRIORITIES,
     normalizeConstraints: normalizeConstraints, constraintsOf: constraintsOf,
