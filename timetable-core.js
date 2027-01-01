@@ -22309,7 +22309,7 @@
       '6) نفّذ القيود بحسب أولوياتها في constraints: الإلزامي أولاً، ثم إن أمكن، والأولويات البرمجية الثابتة لا تُترك. «عدم تطبيق» لا يُطلب.',
       '7) إن اضطررت إلى تنازل معين فتنازل جزئياً فقط، ولا تتنازل كلياً عن أي قيد: اجعل عدم التطبيق لأقل عدد معلمين، ثم لأقل عدد شعب، ثم لأقل أيام، ثم لأقل حصص، ووزّع الضرر بالعدل بين المعلمين والشعب بدل تركيزه على معلم أو شعبة واحدة.',
       '8) وازن بين المعلمين والشعب والمدرسة: توزيع أيام المعلم متناسق، وحضور الجمعة لمن نصابه 10 فأكثر بحصة على الأقل ويفضل حصتان، والمواد ذات 6 أو 7 حصص أسبوعياً حاضرة كل يوم للشعبة ما أمكن، وذات 5 حصص يفضل حضورها كل يوم ولا تغيب أكثر من يوم واحد للشعبة.',
-      '9) قبل الإرسال راجع بنفسك: العدد الكلي، عدد كل صف في requiredLessons، التعارضات، والتوقيتات المحظورة.',
+      '9) قبل الإرسال راجع بنفسك: العدد الكلي، عدد كل صف في requiredLessons، التعارضات، والتوقيتات المحظورة. ولا تكسر الأسطر داخل النصوص في الكود.',
       '',
       'البيانات (JSON):',
       JSON.stringify(payload),
@@ -22353,6 +22353,32 @@
      the code. Mandatory-constraint shortfalls and quality are
      reported by the program's own counters as strengths and
      weaknesses; approval stays with Mahmoud. */
+  /* Messaging apps wrap long pasted code and can break a line
+     INSIDE a JSON string ("الفنون السمع\nية", "5\n3"), which
+     JSON.parse rejects as a bad control character even though
+     the timetable itself is complete. Drop control characters
+     that sit inside strings (joining the wrapped word back
+     together) and zero-width marks anywhere; structural
+     whitespace outside strings is left untouched. */
+  function cleanAiToolJsonText(text) {
+    var out = '', inString = false, escaped = false;
+    for (var i = 0; i < text.length; i++) {
+      var ch = text[i], code = text.charCodeAt(i);
+      if (code === 0xFEFF || code === 0x200B || code === 0x200C ||
+          code === 0x200D) continue;
+      if (inString) {
+        if (escaped) { out += ch; escaped = false; continue; }
+        if (ch === '\\') { out += ch; escaped = true; continue; }
+        if (ch === '"') { out += ch; inString = false; continue; }
+        if (code < 0x20) continue;
+        out += ch;
+      } else {
+        out += ch;
+        if (ch === '"') inString = true;
+      }
+    }
+    return out;
+  }
   function reviewAiToolCode(state, text) {
     var errors = [], warnings = [];
     var payload = aiToolPayload(state);
@@ -22366,12 +22392,30 @@
         errors.push('الكود الملصق ليس بصيغة ' + AI_TOOL_FORMAT +
           ' المطلوبة.');
       } else {
-        try { parsed = JSON.parse(raw.slice(start, end + 1)); }
-        catch (e) {
+        try {
+          parsed = JSON.parse(
+            cleanAiToolJsonText(raw.slice(start, end + 1)));
+        } catch (e) {
           errors.push('تعذّرت قراءة الكود: ليس JSON سليماً (' +
             e.message + '). اطلب من الأداة إعادة إرساله بالصيغة نفسها دون شرح.');
         }
       }
+    }
+    if (!parsed) {
+      /* Unreadable code: report ONLY the reading failure. Running
+         the missing-lesson counters against zero cells would bury
+         it under every required row as a false "shortage"
+         (Mahmoud's photo: 141 errors, 140 of them this cascade). */
+      return {
+        ok: false, acceptable: false,
+        errors: errors, warnings: warnings,
+        cells: [], totalLessons: 0,
+        expectedLessons: payload.totalRequiredLessons,
+        missingTotal: 0, extraTotal: 0,
+        requestId: payload.requestId,
+        quality: null, violations: [], mandatoryUnmet: [],
+        programming: null, strengths: [], weaknesses: []
+      };
     }
     var rows = [];
     if (parsed) {
