@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="razi-build" content="20270102c">
+<meta name="razi-build" content="20270102d">
 <script>
 /* Self-update guard (Mahmoud 2026-12-24): he must never clear the
    cache by hand to receive a new build. The HTML itself is the one
@@ -44,7 +44,7 @@
 <title>إدارة الجدول المدرسي — مدرسة الرازي</title>
 <link rel="icon" type="image/png" href="./school_logo.png?v=20261223">
 <link rel="apple-touch-icon" href="./school_logo.png?v=20261223">
-<link rel="stylesheet" href="./timetable-ui.css?v=20270102c">
+<link rel="stylesheet" href="./timetable-ui.css?v=20270102d">
 </head>
 <body>
 <header class="app-header" id="appHeader"></header>
@@ -635,10 +635,10 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="./datalink.js?v=20270102c"></script>
-<script src="./timetable-core.js?v=20270102c"></script>
-<script src="./timetable-app.js?v=20270102c"></script>
-<script src="./qrcode-lib.js?v=20270102c"></script>
+<script src="./datalink.js?v=20270102d"></script>
+<script src="./timetable-core.js?v=20270102d"></script>
+<script src="./timetable-app.js?v=20270102d"></script>
+<script src="./qrcode-lib.js?v=20270102d"></script>
 <script>
 (function () {
   'use strict';
@@ -4923,13 +4923,24 @@
         '<p>انسخ البرومبت وأرسله إلى أي أداة ذكاء اصطناعي. الأسماء الحقيقية مخفية برموز، وفيه الخطة والشعب وشعب كل معلم والحصص المطلوبة والانتداب والتفريغ والقيود بأولوياتها. ' +
         info.totalLessons + ' حصة، ' + info.teacherCount + ' معلماً، ' +
         info.classCount + ' شعبة.</p>' +
+        (info.planMismatch
+          ? '<div class="alert err">⛔ ' +
+            esc(info.planMismatch.message) +
+            ' النسخ موقوف حتى يتساوى المجموعان.</div>'
+          : '') +
         (info.unassignedCount
           ? '<div class="alert err">⚠️ في البيانات ' +
             info.unassignedCount +
             ' حصة بلا معلم مسند؛ صحّح الشعب أو سد الشاغر أولاً، فلن يُعتمد جدول ناقص الإسناد.</div>'
           : '') +
-        '<div class="btn-row"><button type="button" class="btn primary" id="aiCopyPromptBtn">📋 نسخ البرومبت</button></div>' +
-        '<textarea id="aiPromptText" readonly rows="8" style="width:100%;direction:rtl"></textarea>' +
+        '<div class="btn-row"><button type="button" class="btn primary" id="aiCopyPromptBtn"' +
+        (info.planMismatch ? ' disabled' : '') +
+        '>📋 نسخ البرومبت</button></div>' +
+        '<textarea id="aiPromptText" readonly rows="8" style="width:100%;direction:rtl"' +
+        (info.planMismatch
+          ? ' placeholder="لا برومبت حتى تتساوى سعة الأسبوع ومجموع الخطة."'
+          : '') +
+        '></textarea>' +
         '<h3>الكود الراجع من الأداة</h3>' +
         '<p class="muted">الصق الكود كما أعادته الأداة، وسيُراجع خلية خلية: تعارض، نقص أو زيادة، شعبة المعلم، مادته، والانتداب والتفريغ. الخاطئ يُرفض ولا يمس جدولك الحالي.</p>' +
         '<textarea id="aiCodeText" rows="8" style="width:100%;direction:ltr;text-align:left" placeholder="```RAZI_TT_V1 ...```"></textarea>' +
@@ -4945,6 +4956,23 @@
         promptEl.value = info.prompt;
         modalEl.querySelector('#aiCopyPromptBtn')
           .addEventListener('click', function () {
+            /* Regenerate at the copy click: another tab may have
+               changed the plan or the week behind this modal, and
+               copying the stale text would hand the tool numbers
+               review will reject (or an impossible week). */
+            var fresh = App.coreCall('aiToolPrompt', [S()]);
+            if (fresh.missing || fresh.error || !fresh.value) {
+              App.toast('تعذّر تجهيز البرومبت؛ لم يُنسخ شيء.', 'err');
+              return;
+            }
+            info = fresh.value;
+            promptEl.value = info.prompt;
+            if (info.planMismatch) {
+              this.disabled = true;
+              App.toast('⛔ ' + info.planMismatch.message +
+                ' النسخ موقوف حتى يتساوى المجموعان.', 'err');
+              return;
+            }
             function fallback() {
               promptEl.focus(); promptEl.select();
               try { document.execCommand('copy'); } catch (e) { /* manual */ }

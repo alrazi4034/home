@@ -22202,6 +22202,185 @@
     }
     return ('0000000' + (h >>> 0).toString(16)).slice(-8);
   }
+  /* Plan-vs-week mismatch for the AI prompt (Mahmoud 2027-01-02):
+     changing the plan or the periods per day used to flow into
+     the prompt unchecked, so the tool was asked for an impossible
+     timetable and he only learned it when review rejected the
+     returned code. Plans can differ per section (grade rows,
+     per-section overrides, activity/third-language exceptions),
+     so each section is checked on its own — the same sections
+     planTotalProblems judges at save time, vacancy overlay
+     excluded (a reduced vacancy plan is deliberate, not an
+     error). Null when every section total equals the week's
+     slots. */
+  function aiPlanMismatch(state) {
+    var v = planValidation(state);
+    var bad = (v.sections.length ? v.sections : v.rows)
+      .filter(function (r) { return !r.ok; });
+    if (!bad.length) return null;
+    var totals = [];
+    bad.forEach(function (r) {
+      if (totals.indexOf(r.total) < 0) totals.push(r.total);
+    });
+    totals.sort(function (a, b) { return a - b; });
+    var who = v.sections.length
+      ? (bad.length === 1
+        ? 'شعبة ' + classLabel(bad[0].classId)
+        : 'الشعب المخالفة (عددها ' + bad.length + ')')
+      : 'الصفوف المخالفة (عددها ' + bad.length + ')';
+    return {
+      slots: v.slots,
+      mismatches: bad.map(function (r) {
+        return { classId: r.classId || null, grade: r.grade,
+          total: r.total, slots: r.slots, diff: r.diff };
+      }),
+      message: 'سعة الأسبوع ' + v.slots + ' حصة، ومجموع خطة ' +
+        who + ' ' + totals.join(' و') +
+        ' حصة؛ صحّح الخطة أو حصص الأيام أولاً حتى يتساوى المجموعان.'
+    };
+  }
+  /* Guidance wording must follow the actual data, not the
+     factory week (Mahmoud 2027-01-02): Friday may hold 0 or 5
+     periods and a subject may hold 8 lessons, while the static
+     texts still spoke of a 4-lesson Friday and 5/6/7-lesson
+     subjects. The rules themselves are his and unchanged —
+     Friday presence for load 10+, daily presence for subjects
+     above the number of school days, second priority for a
+     subject equal to it, Friday fill by density tiers — only
+     the numbers are read from the live periods and plans. */
+  function aiGuidanceContext(state, classes) {
+    var ppd = CONFIG.DAYS.map(function (name, i) {
+      return Math.max(0, Math.floor(num(
+        configOf(state).periodsPerDay[i])));
+    });
+    var activeDays = ppd.filter(function (n) { return n > 0; }).length;
+    var counts = [];
+    arr(classes).forEach(function (c) {
+      Object.keys(c.weeklyPlan || {}).forEach(function (subject) {
+        if (SUPPORT_SUBJECTS.indexOf(subject) >= 0 ||
+            subject === 'ريادة') return;
+        var n = Math.floor(num(c.weeklyPlan[subject]));
+        if (n > 0 && counts.indexOf(n) < 0) counts.push(n);
+      });
+    });
+    counts.sort(function (a, b) { return a - b; });
+    return {
+      ppd: ppd, friday: ppd[4] || 0, activeDays: activeDays,
+      counts: counts,
+      dailyCounts: counts.filter(function (n) {
+        return n > activeDays;
+      }),
+      equalCount: activeDays > 0 && counts.indexOf(activeDays) >= 0
+    };
+  }
+  function aiDailyPresenceText(ctx) {
+    var parts = [];
+    if (ctx.dailyCounts.length)
+      parts.push('المواد ذات ' + ctx.dailyCounts.join(' أو ') +
+        ' حصص أسبوعياً حاضرة كل يوم دراسي للشعبة ما أمكن' +
+        ' ولا يُتنازل عن حضورها إلا للضرورة القصوى');
+    if (ctx.equalCount)
+      parts.push('ذات ' + ctx.activeDays +
+        ' حصص يفضّل حضورها كل يوم دراسي ولا تغيب أكثر من يوم واحد للشعبة');
+    if (!parts.length)
+      return 'لا مادة في الخطة الحالية تبلغ عدد أيام الدراسة (' +
+        ctx.activeDays + ')، فوزّع حصص كل مادة على الأيام بلا تكديس';
+    return parts.join('، و');
+  }
+  function aiFridayPresenceText(ctx) {
+    if (!ctx.friday) return '';
+    return 'حضور الجمعة (' + ctx.friday +
+      ' حصص) لمن نصابه 10 فأكثر بحصة على الأقل' +
+      (ctx.friday >= 2 ? ' ويفضل حصتان' : '') +
+      '، ومن دون العشر يجوز أن تكون جمعته فارغة';
+  }
+  /* Dynamic replacement for a constraint description in the AI
+     payload, or null to keep the static text. Priorities are
+     untouched; only numbers that depend on the week or the plan
+     are rewritten. */
+  function aiDynamicConstraintDesc(c, ctx) {
+    var fri = ctx.friday, days = ctx.activeDays;
+    if (c.key === 'fridayFill') {
+      if (!fri)
+        return 'لا حصص يوم الجمعة في هذا الأسبوع، فلا تُطلب ' +
+          'تعبئة جمعة ولا حضور جمعة لأي معلم، وهذا القيد غير ' +
+          'منطبق على هذه البيانات.';
+      var descent = [];
+      for (var n = fri; n >= 1; n--) descent.push(n);
+      var wantWord = function (w) {
+        return w === 1 ? 'حصة واحدة' : w === 2 ? 'حصتان'
+          : w === 3 ? 'ثلاث حصص' : w + ' حصص';
+      };
+      return 'تعبئة الجمعة (' + fri + ' حصص) أولويات لا ' + fri +
+        ' حصص إلزاماً للجميع: الأولوية الأولى تخفيف التكدس على ' +
+        'أصحاب النصاب العالي، وكثافة المعلم نصابه مقسوماً على ' +
+        'أيام حضوره الموزونة بحصص كل يوم، فمن كثافته 5.5 فأعلى ' +
+        'فتعبئة جمعته أولاً حتى ' + fri + ' حصص لأنها تنزّل يومه ' +
+        'المكدس. ثم معلمو مواد ' + (days + 2) +
+        ' حصص أسبوعياً فأكثر ' + wantWord(Math.min(3, fri)) +
+        '، ثم مواد ' + (days + 1) + ' حصص ' +
+        wantWord(Math.min(2, fri)) +
+        '، ثم بقية المعلمين بالعدل. و' +
+        aiFridayPresenceText(ctx) +
+        '، ولو أوقف هذا القيد. وإن تعذرت التعبئة الكاملة نزلت ' +
+        'تدريجياً (' + descent.join(' ثم ') +
+        ') ولا يُتجاهل المعلم كلياً عند الفشل. من كان مفرّغاً ' +
+        'يوم الجمعة كله لا تُطلب له حصص جمعة. أولوية القيد كما ' +
+        'هي في priority.';
+    }
+    if (c.key === 'minDailyFree') {
+      if (!fri)
+        return 'في كل يوم دراسي لا تقل حصص الفراغ للمعلم، أي ' +
+          'حصص اليوم التي لا يدرّس فيها، عن العدد المختار في ' +
+          'value: حصة أو حصتين أو ثلاث. الأولوية كما هي في priority.';
+      return 'في كل يوم عدا الجمعة لا تقل حصص الفراغ للمعلم، ' +
+        'أي حصص اليوم التي لا يدرّس فيها، عن العدد المختار في ' +
+        'value: حصة أو حصتين أو ثلاث. الجمعة مستثناة من هذا ' +
+        'القيد أصلاً بأي عدد وأي أولوية، فلا يمنع ' + fri +
+        ' حصص جمعة للأعلى كثافة. الأولوية كما هي في priority.';
+    }
+    if (c.key === 'idealDayBalance') {
+      var names = CONFIG.DAYS.filter(function (name, i) {
+        return ctx.ppd[i] > 0 && i !== 4;
+      }).join(' و');
+      if (!fri)
+        return 'فارق حصة أو حصتين بين أعلى يوم وأقل يوم للمعلم ' +
+          'في أيام الدراسة (' + names + ') مقبول، والمخالفة تبدأ ' +
+          'من فارق ثلاث حصص فأكثر، وتقليل الفارق أفضل دائماً ' +
+          'حتى داخل المقبول. أيام الانتداب أو التفريغ الكامل لا ' +
+          'تدخل الحساب. الأولوية كما هي في priority، وعدم ' +
+          'التكديس يبقى أولوية برمجية ثابتة فوقه.';
+      return 'فارق حصة أو حصتين بين أعلى يوم وأقل يوم للمعلم في ' +
+        names + ' مقبول، والجمعة (' + fri +
+        ' حصص) لا تدخل الحساب أصلاً. المخالفة تبدأ من فارق ثلاث ' +
+        'حصص فأكثر، وتقليل الفارق أفضل دائماً حتى داخل المقبول، ' +
+        'ففارق حصة خير من فارق حصتين. أيام الانتداب أو التفريغ ' +
+        'الكامل لا تدخل الحساب. الأولوية كما هي في priority، ' +
+        'وعدم التكديس يبقى أولوية برمجية ثابتة فوقه.';
+    }
+    if (c.key === 'noRepeatSubjectDay')
+      return 'أولوية برمجية ثابتة لا قيداً تُختار أولويته، وهي ' +
+        'وضع البرنامج الافتراضي: المواد ذات ' + days +
+        ' حصص فأقل لا تتكرر للشعبة في يوم واحد إلا لضرورة' +
+        (fri ? ' كأن تكون الجمعة ' + fri +
+          ' حصص والمعلم يعلّم أكثر من ' + fri +
+          ' شعب أو مفرّغاً أياماً معينة'
+          : ' كتفريغ المعلم أياماً معينة') +
+        '. والحضور اليومي بحسب نصاب المادة في الخطة: ' +
+        aiDailyPresenceText(ctx) +
+        '. وحصتا المادة في يوم متفرقتان بطبيعتهما ما لم تُختر ' +
+        'المادة في قيد الحصتين المتتاليتين.';
+    if (c.key === 'dayBalance')
+      return 'أولوية برمجية ثابتة لا قيداً تُختار أولويته: لا ' +
+        'تكديس، فلا يوم للمعلم بحصتين وآخر بسبع؛ حصصه موزعة ' +
+        'بتناسق على أيام دوامه' +
+        (fri ? '، و' + aiFridayPresenceText(ctx) : '') + '.';
+    if (c.key === 'twoLessonSpread' && !fri)
+      return 'مادة حصتيها أسبوعياً لا تتركز شعبها في الأيام ' +
+        'نفسها؛ شعبة في أول الأسبوع وأخرى في آخره، حتى لا ' +
+        'يختل تركيز خطة الدروس.';
+    return null;
+  }
   function aiToolPayload(state) {
     var codes = aiTeacherCodes(state);
     var cfg = configOf(state);
@@ -22267,17 +22446,27 @@
       return { classId: cid, label: classLabel(cid),
         grade: gradeOfClass(cid), weeklyPlan: clean };
     });
+    var guidance = aiGuidanceContext(state, classes);
     var constraints = constraintsOf(state).map(function (c) {
       var row = {
-        key: c.key, label: c.label,
+        key: c.key,
+        label: !guidance.friday && c.key === 'fridayFill'
+          ? c.label + ' (غير منطبق: لا حصص جمعة)'
+          : !guidance.friday && c.key === 'idealDayBalance'
+            ? 'توزيع مثالي على أيام المعلم' : c.label,
         priority: c.priority === 'fixed' ? 'أولوية برمجية ثابتة'
           : c.priority === 'mandatory' ? 'إلزامي'
           : c.priority === 'optional' ? 'إن أمكن' : 'عدم تطبيق',
         /* Constraint descriptions are written for Mahmoud and one
            names him with a date; the prompt is anonymized, so no
-           real name may ride along in a description. */
-        description: String(c.desc || '')
-          .replace(/\(محمود[^)]*\)/g, '').replace(/محمود/g, 'صاحب الجدول')
+           real name may ride along in a description. Week/plan
+           numbers inside a description are rewritten from the
+           live data (Friday periods, subject counts) so a changed
+           week never reaches the tool with factory numbers. */
+        description: aiDynamicConstraintDesc(c, guidance) ||
+          String(c.desc || '')
+            .replace(/\(محمود[^)]*\)/g, '')
+            .replace(/محمود/g, 'صاحب الجدول')
       };
       if (c.key === 'maxConsecutive') {
         row.firstLimit = c.value;
@@ -22316,6 +22505,18 @@
   function aiToolPrompt(state) {
     var payload = aiToolPayload(state);
     var total = payload.totalRequiredLessons;
+    var mismatch = aiPlanMismatch(state);
+    var guidance = aiGuidanceContext(state, payload.classes);
+    var zeroDays = CONFIG.DAYS.filter(function (name, i) {
+      return !guidance.ppd[i];
+    });
+    var exampleDay = guidance.ppd.findIndex(function (n) {
+      return n > 0;
+    });
+    var exampleClass = payload.classes.length
+      ? payload.classes[0].classId : '51';
+    var exampleSubject = payload.requiredLessons.length
+      ? payload.requiredLessons[0][1] : 'الرياضيات';
     var lines = [
       'أنت خبير جداول مدرسية. صمّم جدولاً أسبوعياً كاملاً من البيانات المجهّلة أدناه، وأعد النتيجة بالصيغة المحددة حرفياً في نهاية هذا الطلب.',
       '',
@@ -22324,10 +22525,17 @@
       '2) ضع كل حصة مطلوبة في requiredLessons بعددها الدقيق تماماً: المجموع ' + total + ' حصة، لا ناقصة ولا زائدة، ولا تنقل حصة إلى معلم أو شعبة أو مادة أخرى؛ شعب كل معلم يدوية ملزمة.',
       '3) لا معلم في حصتين في التوقيت نفسه، ولا شعبة في حصتين في التوقيت نفسه.',
       '4) لا حصة في توقيت محظور على معلمها في blockedSlotsBySubject (انتداب أو تفريغ).',
-      '5) الأيام مرقمة: 0 الاثنين، 1 الثلاثاء، 2 الأربعاء، 3 الخميس، 4 الجمعة، وعدد حصص كل يوم في days، والحصة period تبدأ من 1.',
+      '5) الأيام مرقمة: 0 الاثنين، 1 الثلاثاء، 2 الأربعاء، 3 الخميس، 4 الجمعة، وعدد حصص كل يوم في days، والحصة period تبدأ من 1.' +
+        (zeroDays.length
+          ? ' لا حصة في يوم حصصه صفر: ' + zeroDays.join(' و') + '.'
+          : ''),
       '6) نفّذ القيود بحسب أولوياتها في constraints: الإلزامي أولاً، ثم إن أمكن، والأولويات البرمجية الثابتة لا تُترك. «عدم تطبيق» لا يُطلب.',
       '7) إن اضطررت إلى تنازل معين فتنازل جزئياً فقط، ولا تتنازل كلياً عن أي قيد: اجعل عدم التطبيق لأقل عدد معلمين، ثم لأقل عدد شعب، ثم لأقل أيام، ثم لأقل حصص، ووزّع الضرر بالعدل بين المعلمين والشعب بدل تركيزه على معلم أو شعبة واحدة.',
-      '8) وازن بين المعلمين والشعب والمدرسة: توزيع أيام المعلم متناسق، وحضور الجمعة لمن نصابه 10 فأكثر بحصة على الأقل ويفضل حصتان، والمواد ذات 6 أو 7 حصص أسبوعياً حاضرة كل يوم للشعبة ما أمكن، وذات 5 حصص يفضل حضورها كل يوم ولا تغيب أكثر من يوم واحد للشعبة.',
+      '8) وازن بين المعلمين والشعب والمدرسة: توزيع أيام المعلم متناسق' +
+        (guidance.friday
+          ? '، و' + aiFridayPresenceText(guidance)
+          : '') +
+        '، و' + aiDailyPresenceText(guidance) + '.',
       '9) قبل الإرسال راجع بنفسك: العدد الكلي، عدد كل صف في requiredLessons، التعارضات، والتوقيتات المحظورة. ولا تكسر الأسطر داخل النصوص في الكود.',
       '',
       'البيانات (JSON):',
@@ -22338,10 +22546,20 @@
       '{"format":"' + AI_TOOL_FORMAT + '","requestId":"' +
         payload.requestId + '","cells":[[day,period,"classId","teacherCode","subject"], ...]}',
       '```',
-      'كل عنصر في cells مصفوفة من خمسة: [رقم اليوم، رقم الحصة، رمز الشعبة كنص، رمز المعلم، اسم المادة كما هو في البيانات تماماً]. مثال لعنصر واحد: [0,1,"51","T01","الرياضيات"]. عدد العناصر يجب أن يكون ' + total + ' بالضبط، وrequestId كما هو أعلاه دون تغيير.'
+      'كل عنصر في cells مصفوفة من خمسة: [رقم اليوم، رقم الحصة، رمز الشعبة كنص، رمز المعلم، اسم المادة كما هو في البيانات تماماً]. مثال لعنصر واحد: [' +
+        Math.max(0, exampleDay) + ',1,"' + exampleClass +
+        '","T01","' + exampleSubject +
+        '"]. عدد العناصر يجب أن يكون ' + total +
+        ' بالضبط، وrequestId كما هو أعلاه دون تغيير.'
     ];
     return {
-      prompt: lines.join('\n'),
+      /* An impossible prompt is never handed out: when a section
+         plan total differs from the week's slots the text is
+         withheld and the caller shows the one-line mismatch
+         instead (copy blocked in the page as well). */
+      prompt: mismatch ? '' : lines.join('\n'),
+      planMismatch: mismatch,
+      copyBlocked: !!mismatch,
       requestId: payload.requestId,
       format: AI_TOOL_FORMAT,
       totalLessons: total,
@@ -22519,6 +22737,12 @@
   function reviewAiToolCode(state, text) {
     var errors = [], warnings = [];
     var payload = aiToolPayload(state);
+    /* A code copied from an older prompt (before this guard) for
+       data whose plan total differs from the week's slots must
+       not approve either: the same one-line mismatch rejects it
+       and the current timetable stays untouched. */
+    var mismatch = aiPlanMismatch(state);
+    if (mismatch) errors.push(mismatch.message);
     var codes = aiTeacherCodes(state);
     var raw = String(text == null ? '' : text).trim();
     if (!raw) errors.push('لا كود ملصقاً بعد.');
@@ -22922,6 +23146,7 @@
     dutiesPrintFit: dutiesPrintFit,
     generationMetrics: generationMetrics, timetableQuality: timetableQuality,
     aiToolPrompt: aiToolPrompt, aiToolEncodeCells: aiToolEncodeCells,
+    aiPlanMismatch: aiPlanMismatch,
     reviewAiToolCode: reviewAiToolCode, AI_TOOL_FORMAT: AI_TOOL_FORMAT,
     teacherQualitySummary: teacherQualitySummary,
     CONSTRAINT_DEFS: CONSTRAINT_DEFS, CONSTRAINT_PRIORITIES: CONSTRAINT_PRIORITIES,
