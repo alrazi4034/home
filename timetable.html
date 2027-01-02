@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="razi-build" content="20270102a">
+<meta name="razi-build" content="20270102b">
 <script>
 /* Self-update guard (Mahmoud 2026-12-24): he must never clear the
    cache by hand to receive a new build. The HTML itself is the one
@@ -44,7 +44,7 @@
 <title>إدارة الجدول المدرسي — مدرسة الرازي</title>
 <link rel="icon" type="image/png" href="./school_logo.png?v=20261223">
 <link rel="apple-touch-icon" href="./school_logo.png?v=20261223">
-<link rel="stylesheet" href="./timetable-ui.css?v=20270102a">
+<link rel="stylesheet" href="./timetable-ui.css?v=20270102b">
 </head>
 <body>
 <header class="app-header" id="appHeader"></header>
@@ -635,10 +635,10 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="./datalink.js?v=20270102a"></script>
-<script src="./timetable-core.js?v=20270102a"></script>
-<script src="./timetable-app.js?v=20270102a"></script>
-<script src="./qrcode-lib.js?v=20270102a"></script>
+<script src="./datalink.js?v=20270102b"></script>
+<script src="./timetable-core.js?v=20270102b"></script>
+<script src="./timetable-app.js?v=20270102b"></script>
+<script src="./qrcode-lib.js?v=20270102b"></script>
 <script>
 (function () {
   'use strict';
@@ -5012,6 +5012,31 @@
           });
         approveBtn.addEventListener('click', function () {
           if (!reviewed || !reviewed.acceptable) return;
+          /* Re-review against the CURRENT state at approval time
+             (audit 2027-01-02): another tab's newer draft can be
+             adopted behind this modal, and approving the stale
+             review would install cells judged against data that
+             no longer exists, fingerprint and all. */
+          var fresh = App.coreCall('reviewAiToolCode',
+            [S(), codeEl.value]);
+          if (fresh.missing || fresh.error || !fresh.value ||
+              !fresh.value.acceptable) {
+            reviewed = (!fresh.missing && !fresh.error &&
+              fresh.value) || null;
+            approveBtn.disabled = true;
+            reportEl.innerHTML = '<div class="alert err">⛔ تغيّرت ' +
+              'البيانات منذ المراجعة، فلم يُعتمد الكود. راجعه من ' +
+              'جديد على البيانات الحالية.</div>' +
+              (reviewed && reviewed.errors.length
+                ? '<ul>' + reviewed.errors.slice(0, 30).map(
+                    function (e) {
+                      return '<li>' + esc(e) + '</li>';
+                    }).join('') + '</ul>' : '');
+            App.toast('تغيّرت البيانات منذ المراجعة؛ لم يُعتمد الكود.',
+              'err');
+            return;
+          }
+          reviewed = fresh.value;
           var res = {
             cells: reviewed.cells, unplaced: [], complete: true,
             mandatoryUnmet: reviewed.mandatoryUnmet,
@@ -5024,9 +5049,15 @@
             _mandatoryApproved: true
           };
           close(true);
-          // Same replacement guard as generation: a wholesale or
-          // worse copy needs his explicit approval with counts.
-          applyGeneration(null, res);
+          /* Same unsaved-manual-edits backup guard as the
+             generation button (audit 2027-01-02): approving used
+             to replace a manually edited current timetable with
+             no backup offer at all. Then the same replacement
+             guard as generation: a wholesale or worse copy needs
+             his explicit approval with counts. */
+          guardUnsavedBackup(function () {
+            applyGeneration(null, res);
+          });
         });
       }
     });
@@ -6505,7 +6536,7 @@
     if (!r.missing && !r.error && r.value) { next(); return; }
     App.modal({
       title: '⚠️ الجدول الحالي معدّل يدوياً بلا نسخة احتياطية',
-      bodyHTML: '<p>الجدول الحالي فيه تعديلات يدوية لم تُحفظ في نسخة احتياطية، والتوليد الجديد سيستبدله. ' +
+      bodyHTML: '<p>الجدول الحالي فيه تعديلات يدوية لم تُحفظ في نسخة احتياطية، والجدول الجديد سيستبدله. ' +
         'يُنصح بحفظ نسخة احتياطية بتاريخ ورقم مرجعي قبل المتابعة حتى يمكنك الرجوع إليه لاحقاً.</p>',
       actions: [
         { label: '🗄️ حفظ نسخة احتياطية ثم المتابعة', kind: 'primary', value: 'backup' },

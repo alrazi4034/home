@@ -22223,8 +22223,23 @@
     }).map(function (t) {
       var subjects = canonicalSubjects(arr(t.subjects).length
         ? t.subjects : [t.dept]);
+      /* Blocked slots must cover every subject this teacher is
+         REQUIRED to teach, not only his own subjects: a vacancy-
+         cover (سد شاغر) or pinned lesson in another subject is
+         still blocked by his delegation/free time in review, so
+         omitting it from the prompt made the tool place lessons
+         the program then rejected for a rule it was never told
+         (proactive audit 2027-01-02). */
+      var blockedSubjects = subjects.slice();
+      required.forEach(function (e) {
+        if (String(e.teacherId) === String(t.id)) {
+          var cs = canonicalSubject(e.subject);
+          if (cs && blockedSubjects.indexOf(cs) < 0)
+            blockedSubjects.push(cs);
+        }
+      });
       var blocked = {};
-      subjects.forEach(function (subject) {
+      blockedSubjects.forEach(function (subject) {
         var slotsBlocked = [];
         slots(state).forEach(function (s) {
           if (isFreeBlocked(state, t, subject, s.day, s.period))
@@ -22258,7 +22273,11 @@
         priority: c.priority === 'fixed' ? 'أولوية برمجية ثابتة'
           : c.priority === 'mandatory' ? 'إلزامي'
           : c.priority === 'optional' ? 'إن أمكن' : 'عدم تطبيق',
-        description: c.desc
+        /* Constraint descriptions are written for Mahmoud and one
+           names him with a date; the prompt is anonymized, so no
+           real name may ride along in a description. */
+        description: String(c.desc || '')
+          .replace(/\(محمود[^)]*\)/g, '').replace(/محمود/g, 'صاحب الجدول')
       };
       if (c.key === 'maxConsecutive') {
         row.firstLimit = c.value;
@@ -22367,7 +22386,14 @@
       if (code === 0xFEFF || code === 0x200B || code === 0x200C ||
           code === 0x200D) continue;
       if (inString) {
-        if (escaped) { out += ch; escaped = false; continue; }
+        if (escaped) {
+          /* A wrap right after a backslash ("الريا\<newline>ضيات")
+             is not a JSON escape: drop the backslash and the
+             control character, joining the word back together. */
+          if (code < 0x20) out = out.slice(0, -1);
+          else out += ch;
+          escaped = false; continue;
+        }
         if (ch === '\\') { out += ch; escaped = true; continue; }
         if (ch === '"') { out += ch; inString = false; continue; }
         if (code < 0x20) continue;
@@ -22379,27 +22405,111 @@
     }
     return out;
   }
+  /* Messy real-world paste (proactive audit 2027-01-02): tools
+     add prose with braces around the block, a second copy, smart
+     or single quotes, or a trailing comma, although the prompt
+     forbids all of it. Extract the first balanced {...} object
+     that parses as the timetable code instead of slicing from
+     the first { to the last } of the whole paste, which turned
+     every one of those into an unreadable-code rejection. */
+  function aiBalancedObject(text, start) {
+    var depth = 0, inString = false, escaped = false, quote = '"';
+    for (var i = start; i < text.length; i++) {
+      var ch = text[i];
+      if (inString) {
+        if (escaped) escaped = false;
+        else if (ch === '\\') escaped = true;
+        else if (ch === quote ||
+            (quote === '”' && ch === '“') ||
+            (quote === '’' && ch === '‘')) inString = false;
+        continue;
+      }
+      if (ch === '"' || ch === "'" || ch === '“' || ch === '‘') {
+        inString = true;
+        quote = ch === '“' ? '”' : ch === '‘' ? '’' : ch;
+      } else if (ch === '{' || ch === '[') depth++;
+      else if (ch === '}' || ch === ']') {
+        depth--;
+        if (depth === 0) return text.slice(start, i + 1);
+        if (depth < 0) return null;
+      }
+    }
+    return null;
+  }
+  function aiRepairJsonText(text) {
+    var t = cleanAiToolJsonText(text)
+      .replace(/[“”]/g, '"').replace(/[‘’]/g, "'");
+    /* Trailing commas before ] or } (outside strings). */
+    var out = '', inString = false, escaped = false;
+    for (var i = 0; i < t.length; i++) {
+      var ch = t[i];
+      if (inString) {
+        out += ch;
+        if (escaped) escaped = false;
+        else if (ch === '\\') escaped = true;
+        else if (ch === '"') inString = false;
+        continue;
+      }
+      if (ch === '"') { inString = true; out += ch; continue; }
+      if (ch === ',') {
+        var j = i + 1;
+        while (j < t.length && /\s/.test(t[j])) j++;
+        if (t[j] === ']' || t[j] === '}') continue;
+      }
+      out += ch;
+    }
+    return out;
+  }
+  function parseAiToolCodeText(raw) {
+    var firstParsed = null, firstError = null, tries = 0;
+    for (var at = raw.indexOf('{'); at >= 0 && tries < 25;
+        at = raw.indexOf('{', at + 1)) {
+      var candidate = aiBalancedObject(raw, at);
+      if (!candidate) continue;
+      tries++;
+      var variants = [candidate];
+      var repaired = aiRepairJsonText(candidate);
+      if (repaired !== candidate) variants.push(repaired);
+      if (repaired.indexOf("'") >= 0)
+        variants.push(repaired.replace(/'/g, '"'));
+      for (var v = 0; v < variants.length; v++) {
+        try {
+          var obj = JSON.parse(cleanAiToolJsonText(variants[v]));
+          if (obj && typeof obj === 'object' &&
+              (obj.format === AI_TOOL_FORMAT ||
+               Array.isArray(obj.cells)))
+            return { parsed: obj };
+          if (!firstParsed && obj && typeof obj === 'object')
+            firstParsed = obj;
+        } catch (e) { if (!firstError) firstError = e; }
+      }
+    }
+    if (firstParsed) return { parsed: firstParsed };
+    return { parsed: null, error: firstError };
+  }
   function reviewAiToolCode(state, text) {
     var errors = [], warnings = [];
     var payload = aiToolPayload(state);
     var codes = aiTeacherCodes(state);
     var raw = String(text == null ? '' : text).trim();
     if (!raw) errors.push('لا كود ملصقاً بعد.');
+    /* A pasted mega-text must fail fast with one named error, not
+       freeze the phone building hundreds of thousands of cell
+       errors (200k rows measured ~6s and 400k errors in Node). */
+    if (raw.length > 500000)
+      errors.push('الكود الملصق ضخم جداً (' + raw.length +
+        ' حرفاً)؛ الصق كتلة ' + AI_TOOL_FORMAT + ' وحدها.');
     var parsed = null;
-    if (raw) {
-      var start = raw.indexOf('{'), end = raw.lastIndexOf('}');
-      if (start < 0 || end <= start) {
-        errors.push('الكود الملصق ليس بصيغة ' + AI_TOOL_FORMAT +
-          ' المطلوبة.');
-      } else {
-        try {
-          parsed = JSON.parse(
-            cleanAiToolJsonText(raw.slice(start, end + 1)));
-        } catch (e) {
-          errors.push('تعذّرت قراءة الكود: ليس JSON سليماً (' +
-            e.message + '). اطلب من الأداة إعادة إرساله بالصيغة نفسها دون شرح.');
-        }
-      }
+    if (raw && !errors.length) {
+      var found = parseAiToolCodeText(raw);
+      parsed = found.parsed;
+      if (!parsed)
+        errors.push(found.error
+          ? 'تعذّرت قراءة الكود: ليس JSON سليماً (' +
+            found.error.message +
+            '). اطلب من الأداة إعادة إرساله بالصيغة نفسها دون شرح.'
+          : 'الكود الملصق ليس بصيغة ' + AI_TOOL_FORMAT +
+            ' المطلوبة.');
     }
     if (!parsed) {
       /* Unreadable code: report ONLY the reading failure. Running
@@ -22426,6 +22536,14 @@
           'إما أنه لطلب قديم أو تغيّرت البيانات بعده. انسخ البرومبت من جديد وأرسله.');
       if (!Array.isArray(parsed.cells))
         errors.push('لا قائمة cells في الكود.');
+      else if (parsed.cells.length >
+          Math.max(2000, payload.totalRequiredLessons * 3))
+        /* Same fast-fail as the paste-size cap: a code carrying
+           far more cells than required is one named error, not
+           a per-cell error flood. */
+        errors.push('في الكود ' + parsed.cells.length +
+          ' عنصراً، والمطلوب ' + payload.totalRequiredLessons +
+          ' حصة فقط؛ اطلب من الأداة إعادة إرساله بالصيغة نفسها.');
       else rows = parsed.cells;
     }
     var classSet = {};
@@ -22433,24 +22551,64 @@
       classSet[String(c)] = 1;
     });
     var ppd = configOf(state).periodsPerDay;
+    /* Day/period must be whole numbers: a fractional period
+       (1.5) passed every check and approved into a cell no grid
+       shows, evading double-booking too (audit 2027-01-02).
+       Numeric strings and Arabic-Indic digits stay accepted. */
+    function aiInt(v) {
+      if (typeof v === 'string')
+        v = v.trim().replace(/[٠-٩]/g, function (d) {
+          return String(d.charCodeAt(0) - 0x660);
+        });
+      if (typeof v !== 'number' && typeof v !== 'string') return -1;
+      var n = Number(v);
+      return isFinite(n) && Math.floor(n) === n ? n : -1;
+    }
+    function aiCode(v) {
+      var c = String(v == null ? '' : v).trim().toUpperCase()
+        .replace(/[٠-٩]/g, function (d) {
+          return String(d.charCodeAt(0) - 0x660);
+        });
+      var m = /^T0*(\d+)$/.exec(c);
+      if (m) c = 'T' + ('0' + m[1]).slice(-2);
+      if (m && Number(m[1]) > 99) c = 'T' + Number(m[1]);
+      return c;
+    }
+    function aiClassId(v) {
+      var c = String(v == null ? '' : v).trim()
+        .replace(/[٠-٩]/g, function (d) {
+          return String(d.charCodeAt(0) - 0x660);
+        });
+      if (!classSet[c]) {
+        var squashed = c.replace(/[\/\-_\s]/g, '');
+        if (classSet[squashed]) c = squashed;
+      }
+      return c;
+    }
     var cells = [];
     rows.forEach(function (row, i) {
-      var day, period, classId, code, subject;
+      var day, period, classId, code, subject, subjectRaw;
       if (Array.isArray(row)) {
-        day = num(row[0], -1); period = num(row[1], -1);
-        classId = String(row[2] == null ? '' : row[2]);
-        code = String(row[3] == null ? '' : row[3]);
-        subject = canonicalSubject(row[4] || '');
+        day = aiInt(row[0]); period = aiInt(row[1]);
+        classId = aiClassId(row[2]);
+        code = aiCode(row[3]);
+        subjectRaw = row[4];
       } else if (row && typeof row === 'object') {
-        day = num(row.day, -1); period = num(row.period, -1);
-        classId = String(row.classId == null ? '' : row.classId);
-        code = String(row.teacherCode || row.teacher || '');
-        subject = canonicalSubject(row.subject || '');
+        day = aiInt(row.day); period = aiInt(row.period);
+        classId = aiClassId(row.classId);
+        code = aiCode(row.teacherCode || row.teacher || '');
+        subjectRaw = row.subject;
       } else {
         errors.push('العنصر رقم ' + (i + 1) + ' في cells ليس مصفوفة صالحة.');
         return;
       }
-      var teacher = codes.byCode[code];
+      /* An overlong subject would make fuzzy matching crawl;
+         no real subject name is anywhere near this long. */
+      subject = typeof subjectRaw === 'string' &&
+          subjectRaw.length <= 80
+        ? canonicalSubject(subjectRaw) : '';
+      var teacher = Object.prototype.hasOwnProperty.call(
+        codes.byCode, code) ? codes.byCode[code] : null;
       if (!teacher) {
         errors.push('رمز معلم غير معروف: ' + (code || '(فارغ)') +
           ' في العنصر ' + (i + 1) + '.');
@@ -22472,6 +22630,26 @@
       }
       cells.push({ day: day, period: period, classId: classId,
         subject: subject, teacherId: teacher.id });
+    });
+    /* Flag vacancy-cover cells exactly as generation does.
+       Without the flag teacherLoads counted them in base AND
+       added the allocation again as vacancy (30 instead of 25
+       measured), the «سد شاغر» tag vanished, and redistribution
+       pools treated them as ordinary lessons (audit 2027-01-02).
+       Which slots of a triple are the cover ones is arbitrary;
+       the count per class/subject/teacher is what matters. */
+    var vacancyWant = {};
+    requiredLessons(state).forEach(function (e) {
+      if (!e.vacancy || e.teacherId == null) return;
+      var k = String(e.classId) + '|' + canonicalSubject(e.subject) +
+        '|' + String(e.teacherId);
+      vacancyWant[k] = (vacancyWant[k] || 0) + num(e.count);
+    });
+    cells.slice().sort(function (a, b) {
+      return a.day - b.day || a.period - b.period;
+    }).forEach(function (c) {
+      var k = c.classId + '|' + c.subject + '|' + String(c.teacherId);
+      if (vacancyWant[k] > 0) { c.vacancy = true; vacancyWant[k]--; }
     });
     // Exact required multiset: missing / extra / wrong pairing.
     var want = {}, got = {};
