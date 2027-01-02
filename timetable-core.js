@@ -22421,12 +22421,15 @@
         else if (ch === '\\') escaped = true;
         else if (ch === quote ||
             (quote === '”' && ch === '“') ||
-            (quote === '’' && ch === '‘')) inString = false;
+            (quote === '’' && ch === '‘') ||
+            (quote === '»' && ch === '«')) inString = false;
         continue;
       }
-      if (ch === '"' || ch === "'" || ch === '“' || ch === '‘') {
+      if (ch === '"' || ch === "'" || ch === '“' || ch === '‘' ||
+          ch === '«') {
         inString = true;
-        quote = ch === '“' ? '”' : ch === '‘' ? '’' : ch;
+        quote = ch === '“' ? '”' : ch === '‘' ? '’'
+          : ch === '«' ? '»' : ch;
       } else if (ch === '{' || ch === '[') depth++;
       else if (ch === '}' || ch === ']') {
         depth--;
@@ -22438,7 +22441,7 @@
   }
   function aiRepairJsonText(text) {
     var t = cleanAiToolJsonText(text)
-      .replace(/[“”]/g, '"').replace(/[‘’]/g, "'");
+      .replace(/[“”«»]/g, '"').replace(/[‘’]/g, "'");
     /* Trailing commas before ] or } (outside strings). */
     var out = '', inString = false, escaped = false;
     for (var i = 0; i < t.length; i++) {
@@ -22460,31 +22463,57 @@
     }
     return out;
   }
-  function parseAiToolCodeText(raw) {
-    var firstParsed = null, firstError = null, tries = 0;
-    for (var at = raw.indexOf('{'); at >= 0 && tries < 25;
-        at = raw.indexOf('{', at + 1)) {
-      var candidate = aiBalancedObject(raw, at);
-      if (!candidate) continue;
+  function parseAiToolCodeText(raw, wantRequestId) {
+    /* Prefer the block that actually answers THIS request: prose
+       can carry an example {"cells":[]}, and a tool can paste a
+       stale copy before its corrected one — taking the first
+       cells-bearing object judged the wrong block and buried the
+       real one under a false-shortage cascade (audit of the
+       2027-01-02 messy-paste fix, same day). A plain junk object
+       is not a code at all: it must not become the parsed result
+       either. */
+    var firstRazi = null, firstCells = null, firstError = null,
+      tries = 0;
+    var at = raw.indexOf('{');
+    while (at >= 0 && tries < 25) {
+      /* Count EVERY attempt, unclosed ones included: a paste of
+         500k '{' never balances, and not counting those rescanned
+         to the end from every brace — O(n²), minutes frozen,
+         measured. The cap is on scan work, not on successes. */
       tries++;
+      var candidate = aiBalancedObject(raw, at);
+      if (!candidate) { at = raw.indexOf('{', at + 1); continue; }
       var variants = [candidate];
       var repaired = aiRepairJsonText(candidate);
       if (repaired !== candidate) variants.push(repaired);
       if (repaired.indexOf("'") >= 0)
         variants.push(repaired.replace(/'/g, '"'));
-      for (var v = 0; v < variants.length; v++) {
+      var hit = null;
+      for (var v = 0; v < variants.length && !hit; v++) {
         try {
           var obj = JSON.parse(cleanAiToolJsonText(variants[v]));
           if (obj && typeof obj === 'object' &&
               (obj.format === AI_TOOL_FORMAT ||
                Array.isArray(obj.cells)))
-            return { parsed: obj };
-          if (!firstParsed && obj && typeof obj === 'object')
-            firstParsed = obj;
+            hit = obj;
         } catch (e) { if (!firstError) firstError = e; }
       }
+      if (hit) {
+        if (hit.format === AI_TOOL_FORMAT) {
+          if (String(hit.requestId || '') ===
+              String(wantRequestId || ''))
+            return { parsed: hit };
+          if (!firstRazi) firstRazi = hit;
+        } else if (!firstCells) firstCells = hit;
+        /* Skip past this block: its inner row objects are not
+           rival code blocks and must not burn the try budget. */
+        at = raw.indexOf('{', at + candidate.length);
+      } else {
+        at = raw.indexOf('{', at + 1);
+      }
     }
-    if (firstParsed) return { parsed: firstParsed };
+    if (firstRazi) return { parsed: firstRazi };
+    if (firstCells) return { parsed: firstCells };
     return { parsed: null, error: firstError };
   }
   function reviewAiToolCode(state, text) {
@@ -22501,7 +22530,7 @@
         ' حرفاً)؛ الصق كتلة ' + AI_TOOL_FORMAT + ' وحدها.');
     var parsed = null;
     if (raw && !errors.length) {
-      var found = parseAiToolCodeText(raw);
+      var found = parseAiToolCodeText(raw, payload.requestId);
       parsed = found.parsed;
       if (!parsed)
         errors.push(found.error
@@ -22527,24 +22556,43 @@
         programming: null, strengths: [], weaknesses: []
       };
     }
-    var rows = [];
+    var rows = [], structural = false;
     if (parsed) {
       if (parsed.format !== AI_TOOL_FORMAT)
         errors.push('صيغة الكود ليست ' + AI_TOOL_FORMAT + '.');
       if (String(parsed.requestId || '') !== payload.requestId)
         errors.push('هذا الكود لا يطابق البيانات الحالية (requestId مختلف): ' +
           'إما أنه لطلب قديم أو تغيّرت البيانات بعده. انسخ البرومبت من جديد وأرسله.');
-      if (!Array.isArray(parsed.cells))
+      if (!Array.isArray(parsed.cells)) {
         errors.push('لا قائمة cells في الكود.');
-      else if (parsed.cells.length >
-          Math.max(2000, payload.totalRequiredLessons * 3))
+        structural = true;
+      } else if (parsed.cells.length >
+          Math.max(2000, payload.totalRequiredLessons * 3)) {
         /* Same fast-fail as the paste-size cap: a code carrying
            far more cells than required is one named error, not
            a per-cell error flood. */
         errors.push('في الكود ' + parsed.cells.length +
           ' عنصراً، والمطلوب ' + payload.totalRequiredLessons +
           ' حصة فقط؛ اطلب من الأداة إعادة إرساله بالصيغة نفسها.');
-      else rows = parsed.cells;
+        structural = true;
+      } else rows = parsed.cells;
+    }
+    if (structural) {
+      /* No usable cells list: report the structural failure(s)
+         alone. Falling through judged zero cells and reported
+         every required row as missing (73 errors measured for
+         an over-cap code, 72 of them that false cascade) — the
+         same defect the unreadable-code return above prevents. */
+      return {
+        ok: false, acceptable: false,
+        errors: errors, warnings: warnings,
+        cells: [], totalLessons: 0,
+        expectedLessons: payload.totalRequiredLessons,
+        missingTotal: 0, extraTotal: 0,
+        requestId: payload.requestId,
+        quality: null, violations: [], mandatoryUnmet: [],
+        programming: null, strengths: [], weaknesses: []
+      };
     }
     var classSet = {};
     arr(state && state.classes).forEach(function (c) {
